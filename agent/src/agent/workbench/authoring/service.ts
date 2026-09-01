@@ -2,6 +2,7 @@ import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createReactAgentRunner} from '../../execution/react_runner';
 import {PROGRAM_DSL_AUTHORING_GUIDE} from '../../execution/program/authoring';
+import {createKnowledgeTools, type KnowledgeSeamDeps} from '../../execution/knowledge';
 import type {AgentModelRuntime} from '../../model/runtime';
 
 export const BUILD_UPDATE_SOURCE_TOOL = 'workbench.build.update_source';
@@ -11,7 +12,9 @@ export const BUILD_AUTHORING_SYSTEM_PROMPT = [
     'The supplied current source is the complete current draft; inspect it before proposing changes.',
     `Use ${BUILD_UPDATE_SOURCE_TOOL} to submit a complete replacement source and a concise semantic change summary.`,
     'The tool validates the candidate and reports diagnostics. Repair rejected candidates with another tool call.',
-    'Do not execute, save, persist, or interact with a browser. Do not reveal private reasoning.',
+    'You may use the supplied read-only browser observation and workspace knowledge tools to understand the current page and reusable symbols.',
+    'Never call or request a browser mutation. Do not execute, save, or persist the Automation. Do not reveal private reasoning.',
+    'Prefer inspected Page Knowledge and Procedure symbols over inventing business tags or duplicating reusable procedures.',
     PROGRAM_DSL_AUTHORING_GUIDE,
 ].join('\n');
 
@@ -46,6 +49,8 @@ export type BuildAuthoringService = Readonly<{
 export type BuildAuthoringServiceOptions = Readonly<{
     modelRuntime?: AgentModelRuntime;
     validateSource: (source: string, programName?: string) => BuildSourceValidation | Promise<BuildSourceValidation>;
+    readTools?: readonly AgentTool[];
+    knowledge?: KnowledgeSeamDeps;
 }>;
 
 type UpdateSourceInput = {
@@ -133,10 +138,12 @@ export const createBuildAuthoringService = (
                 return toolResult({accepted: true});
             },
         };
+        const readTools = options.readTools ?? [];
+        const knowledgeTools = options.knowledge ? createKnowledgeTools(options.knowledge) : [];
         const runner = createReactAgentRunner({
-            tools: [updateSource],
+            tools: [...readTools, ...knowledgeTools, updateSource],
             modelRuntime: options.modelRuntime,
-            classifyToolCall: () => 'control',
+            classifyToolCall: (toolName) => toolName === BUILD_UPDATE_SOURCE_TOOL ? 'control' : 'read',
             signal: request.signal,
         });
         await runner.run({

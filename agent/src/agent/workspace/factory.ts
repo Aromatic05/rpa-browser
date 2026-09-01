@@ -158,6 +158,11 @@ export const createWorkspaceAgentFactory = (
             ...((options.productModelSettings?.runtime ?? options.modelRuntime)
                 ? {modelRuntime: options.productModelSettings?.runtime ?? options.modelRuntime}
                 : {}),
+            buildReadTools: createWorkspaceAgentReadTools(toolDeps),
+            buildKnowledge: {
+                library: workspaceLibrary,
+                entityRules: lazyWorkspaceEntityRules(deps.workspaceName, deps.runStepsDeps),
+            },
             modelConfigured: () => options.productModelSettings?.status().configured
                 ?? Boolean(options.productDefaults?.provider && options.productDefaults.model),
             runService: savedAutomationRuns,

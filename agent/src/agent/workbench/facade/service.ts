@@ -4,6 +4,8 @@ import type {SessionManager} from '../../service/session/manager';
 import type {AgentExecutionMode} from '../../execution/types';
 import type {AgentModelSettings} from '../../model/settings';
 import type {AgentModelRuntime} from '../../model/runtime';
+import type {AgentTool} from '@earendil-works/pi-agent-core';
+import type {KnowledgeSeamDeps} from '../../execution/knowledge';
 import {createChatService, createFileSystemChatStorage, type ChatService} from '../chat';
 import {createProgramDocumentService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
@@ -20,6 +22,8 @@ export type WorkbenchFacadeOptions = Readonly<{
     modelConfigured?: () => boolean;
     modelSettings?: AgentModelSettings;
     modelRuntime?: AgentModelRuntime;
+    buildReadTools?: readonly AgentTool[];
+    buildKnowledge?: KnowledgeSeamDeps;
     activateTaskTab?: (tabName: string) => boolean;
     currentTabName?: () => string | undefined;
     entityService?: WorkbenchEntityService;
@@ -56,6 +60,8 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         const modelRuntime = options.modelSettings?.runtime ?? options.modelRuntime;
         buildAuthoring = createBuildAuthoringService({
             ...(modelRuntime ? {modelRuntime} : {}),
+            readTools: options.buildReadTools,
+            knowledge: options.buildKnowledge,
             validateSource: (source, programName) => {
                 const validation = programService().validateSource(source, programName);
                 return {

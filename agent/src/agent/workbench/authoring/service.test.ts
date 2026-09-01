@@ -99,3 +99,42 @@ test('fails when the model finishes without submitting a valid source candidate'
             && error.code === 'ERR_BUILD_SOURCE_NOT_PROPOSED',
     );
 });
+
+test('Build may inspect through supplied read-only tools before proposing source', async () => {
+    const {Type} = await import('@earendil-works/pi-ai');
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'author'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.snapshot', {})),
+        fauxAssistantMessage(fauxToolCall(BUILD_UPDATE_SOURCE_TOOL, {
+            source: 'output title = input.title',
+            semanticChangeSummary: 'Adds a title output based on the observed page task.',
+        })),
+        fauxAssistantMessage('Done.'),
+    ]);
+    let reads = 0;
+    const readTool = {
+        name: 'browser.snapshot',
+        label: 'browser.snapshot',
+        description: 'Read-only page observation.',
+        parameters: Type.Object({}, {additionalProperties: false}),
+        execute: async () => {
+            reads += 1;
+            return {content: [{type: 'text' as const, text: 'Observed page'}], details: {title: 'Observed page'}};
+        },
+    };
+    const service = createBuildAuthoringService({
+        modelRuntime: createRuntime(faux),
+        readTools: [readTool],
+        validateSource: () => ({valid: true, diagnostics: []}),
+    });
+
+    const result = await service.author({
+        currentSource: '',
+        instruction: 'Build from the current page.',
+        provider: 'faux',
+        model: 'author',
+    });
+
+    assert.equal(reads, 1);
+    assert.equal(result.source, 'output title = input.title');
+});
