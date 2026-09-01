@@ -3,6 +3,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {TEST_GATE_MAX_MS} from '../test_gate.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -24,6 +25,11 @@ test('root package scripts only address existing workspace directories', () => {
 test('root typecheck delegates to package typecheck contracts', () => {
     assert.equal(packageJson.scripts['typecheck:agent'], 'pnpm --filter ./agent typecheck');
     assert.equal(packageJson.scripts['typecheck:extension'], 'pnpm --filter ./extension typecheck');
+});
+
+test('default test gate has a five minute hard upper bound', () => {
+    assert.equal(packageJson.scripts.test, 'node scripts/test_gate.mjs');
+    assert.equal(TEST_GATE_MAX_MS, 300_000);
 });
 
 test('documentation index only lists existing documents', () => {

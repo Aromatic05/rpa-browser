@@ -30,7 +30,7 @@
         "test:repo-contract": "node --test scripts/__tests__/repository_contract.test.mjs",
         "test:agent:snapshot": "pnpm --filter ./agent test:snapshot",
         "test:agent:entity-rules": "pnpm --filter ./agent test:entity-rules",
-        "test": "pnpm test:repo-contract && pnpm typecheck && pnpm lint && pnpm --filter ./agent test:ci && pnpm test:extension && pnpm test:product:gui && pnpm test:dev-cdp"
+        "test": "node scripts/test_gate.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

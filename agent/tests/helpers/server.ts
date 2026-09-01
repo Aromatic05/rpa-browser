@@ -21,6 +21,10 @@ export const startFixtureServer = async () => {
     await new Promise<void>((resolve) => {
         server.listen(0, '127.0.0.1', () => resolve());
     });
+    // A failed test setup must not leave a referenced fixture listener that
+    // keeps the Node test worker alive forever. The server is still fully
+    // usable while tests hold it; unref only removes it as an exit blocker.
+    server.unref();
     const address = server.address();
     if (typeof address === 'string' || !address) {
         throw new Error('Failed to start server');
@@ -31,11 +35,16 @@ export const startFixtureServer = async () => {
         baseURL,
         close: () =>
             new Promise<void>((resolve) => {
-                const timer = setTimeout(() => resolve(), 2000);
+                const timer = setTimeout(() => {
+                    server.closeAllConnections();
+                    resolve();
+                }, 2000);
+                timer.unref();
                 server.close(() => {
                     clearTimeout(timer);
                     resolve();
                 });
+                server.closeIdleConnections();
             }),
     };
 };
