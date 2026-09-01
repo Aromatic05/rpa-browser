@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../../debug/execution/contracts';
+import type {DslDebugPort} from '../../../../automation/dsl/debug/contracts';
 import type {AgentProgram, AgentProgramExecutionStart} from '../../../execution/program/contracts';
 import type {AgentLoadedProgram} from '../../../execution/program/library';
 import type {RunExecutionPort} from '../contracts';
@@ -273,4 +274,49 @@ test('projects only the observable start of an effect pause', async () => {
     assert.equal(service.get('run-effect')?.action?.id, 'effect-7');
     assert.equal(service.get('run-effect')?.action?.risk, 'irreversible');
     assert.equal('args' in (service.get('run-effect')?.action ?? {}), false);
+});
+
+test('streams truthful loop cardinality from an observed Program executor before completion', async () => {
+    const pending = deferred<AgentProgramExecutionStart>();
+    const execute = async (_program: AgentProgram): Promise<AgentProgramExecutionStart> => await pending.promise;
+    const executor = Object.assign(execute, {
+        executeObserved: async (program: AgentProgram, observer: DslDebugPort) => {
+            await observer.beforeStatement({
+                location: {programId: 'main', path: 'body.0.body.0', kind: 'output', loops: [{path: 'body.0', iteration: 2}], callStack: []},
+                scope: {input: program.input, vars: {}, output: {}},
+                statement: {kind: 'output', name: 'current', expr: {kind: 'ref', ref: 'input.value'}},
+                frames: [{
+                    kind: 'for',
+                    statementPath: 'body.0',
+                    parentBlockPath: 'body',
+                    statementIndex: 0,
+                    parentScope: {input: program.input, vars: {}, output: {}},
+                    item: 'invoice',
+                    items: ['a', 'b', 'c', 'd'],
+                    iteration: 2,
+                    loops: [],
+                }],
+            });
+            return await pending.promise;
+        },
+    });
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor,
+        createRunId: () => 'run-live-loop',
+        now: () => 80,
+    });
+
+    const started = await service.start({automationName: 'invoice', input: {value: 3}});
+    assert.equal(started.status, 'started');
+    await afterCallbacks();
+    const live = service.get('run-live-loop');
+    assert.ok(live);
+    assert.equal(live.status, 'running');
+    assert.deepEqual(live.progress, {completed: 3, total: 4});
+    assert.deepEqual(live.loops, [{path: 'body.0', item: 'invoice', iteration: 2, total: 4}]);
+
+    pending.resolve(completed({source: loadedProgram().source, input: {value: 3}}, {count: 4}));
+    await afterCallbacks();
+    assert.equal(service.get('run-live-loop')?.status, 'completed');
 });

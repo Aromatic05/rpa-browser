@@ -1,4 +1,5 @@
-import type {AgentProgramExecutor} from '../../../execution/program/contracts';
+import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '../../../execution/program/contracts';
+import type {DslDebugPort} from '../../../../automation/dsl/debug/contracts';
 import type {AgentProgramLibrary} from '../../../execution/program/library';
 import type {AutomationRun, RunEvent, RunExecutionPort} from '../contracts';
 import type {
@@ -8,7 +9,9 @@ import type {
 
 export type SavedAutomationLoaderPort = Pick<AgentProgramLibrary, 'load'>;
 
-export type SavedAutomationExecutorPort = AgentProgramExecutor;
+export type SavedAutomationExecutorPort = AgentProgramExecutor & Readonly<{
+    executeObserved?: (program: AgentProgram, observer: DslDebugPort) => Promise<AgentProgramExecutionStart>;
+}>;
 
 export type SavedAutomationRunCoordinatorFactory = (
     execution: RunExecutionPort,

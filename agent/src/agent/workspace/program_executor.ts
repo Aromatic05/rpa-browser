@@ -20,6 +20,7 @@ import {
     UnsupportedError,
 } from '../../program/dsl/diagnostics/errors';
 import {createDslDebugExecutionSession} from '../debug/execution/dsl_session';
+import type {DslDebugPort} from '../../automation/dsl/debug/contracts';
 import type {
     DslDebugExecutionSession,
     DslDebugTerminalFailure,
@@ -53,6 +54,7 @@ export type CreateWorkspaceProgramExecutorOptions = {
 };
 
 export type WorkspaceProgramExecutor = AgentProgramExecutor & {
+    executeObserved: (program: AgentProgram, observer: DslDebugPort) => Promise<AgentProgramExecutionStart>;
     exportContinuation: (start: AgentProgramExecutionStart) => unknown;
     restoreContinuation: (image: unknown) => Promise<
         | Readonly<{ok: true; start: AgentProgramExecutionStart}>
@@ -166,7 +168,7 @@ const summary = (
 export const createWorkspaceProgramExecutor = (
     options: CreateWorkspaceProgramExecutorOptions,
 ): WorkspaceProgramExecutor => {
-    const executeProgram = async (program: AgentProgram): Promise<AgentProgramExecutionStart> => {
+    const executeProgram = async (program: AgentProgram, observer?: DslDebugPort): Promise<AgentProgramExecutionStart> => {
         return await options.runWorkspaceExecution('agent.program.start', async () => {
             const workspace = options.deps.resolveWorkspace(options.workspaceName);
             const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
@@ -239,6 +241,7 @@ export const createWorkspaceProgramExecutor = (
                 barrierOn: ['unknown', 'compensatable', 'irreversible'],
                 barrierResumeMode: 'continue',
             },
+            ...(observer ? {observer} : {}),
         });
         if (runtime.image) {runtimeImages.set(session, runtime.image);}
         const initial = await Promise.race([
@@ -399,7 +402,11 @@ export const createWorkspaceProgramExecutor = (
             },
         };
     };
-    return Object.assign(executeProgram, {exportContinuation, restoreContinuation});
+    return Object.assign(executeProgram, {
+        executeObserved: (program: AgentProgram, observer: DslDebugPort) => executeProgram(program, observer),
+        exportContinuation,
+        restoreContinuation,
+    });
 };
 
 export const createWorkspaceContinuationRestorer = (

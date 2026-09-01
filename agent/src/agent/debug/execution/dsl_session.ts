@@ -91,6 +91,9 @@ export type CreateDslDebugExecutionSessionOptions = {
     compensationPort?: DebugCompensationPort;
     debug?: CreateDslDebugControllerOptions;
     restore?: Readonly<{image: ProgramExecutionImage; liveView: WorldView}>;
+    /** Read-only best-effort observer for product/debug projections. Its return
+     * values are ignored and observer failures never affect execution. */
+    observer?: DslDebugPort;
 };
 
 type ActivePause = {
@@ -136,6 +139,10 @@ export const createDslDebugExecutionSession = (
     let transaction: DebugTransaction | null = null;
     let transactionEffectStartSequence = restored?.transactionEffectStartSequence ?? 0;
     let latestEffectRollbackSavepointId: string | undefined = restored?.latestEffectRollbackSavepointId;
+    const observe = async (notify: (() => void | Promise<void>) | undefined): Promise<void> => {
+        if (!notify) {return;}
+        try {await notify();} catch { /* observation must never affect execution */ }
+    };
     /** Per-checkpoint recovery attempt counts keyed by failure point, durable
      *  across recovery re-entries inside one retained task (maxAttempts). */
     const recoveryAttemptsByPoint = new Map<string, Record<string, number>>(
@@ -329,6 +336,11 @@ export const createDslDebugExecutionSession = (
                     statement: structuredClone(resolution.statement),
                 });
             }
+            const observedEvent = currentStatementEvent;
+            const observerBeforeStatement = options.observer?.beforeStatement;
+            await observe(observerBeforeStatement
+                ? async () => {await observerBeforeStatement(observedEvent);}
+                : undefined);
             return patch
                 ? resolution ?? Object.freeze({statement: structuredClone(patch.statement)})
                 : resolution;
@@ -338,6 +350,8 @@ export const createDslDebugExecutionSession = (
             if (currentStatementEvent && isSameProgramPoint(currentStatementEvent.location, event.location)) {
                 currentStatementEvent = null;
             }
+            const observerAfterStatement = options.observer?.afterStatement;
+            if (observerAfterStatement) {void observe(async () => {await observerAfterStatement(event);});}
         },
         beforeEffect: async (event) => {
             await ensureTransaction();
@@ -345,6 +359,11 @@ export const createDslDebugExecutionSession = (
             await controller.port.beforeEffect?.(event);
             const effect = pendingEffectOverrides.get(event.effect.stepId) ?? event.effect;
             pendingEffectOverrides.delete(event.effect.stepId);
+            const observedEvent = effect === event.effect ? event : Object.freeze({...event, effect});
+            const observerBeforeEffect = options.observer?.beforeEffect;
+            await observe(observerBeforeEffect
+                ? async () => {await observerBeforeEffect(observedEvent);}
+                : undefined);
             const worldBefore = await options.worldViewSource.pin();
             ensureEffectRollbackAnchor(event.location, worldBefore);
             journal.begin(Object.freeze({...event, effect}), worldBefore);
@@ -353,10 +372,28 @@ export const createDslDebugExecutionSession = (
         afterEffect: async (event) => {
             journal.finish(event, await options.worldViewSource.pin());
             await controller.port.afterEffect?.(event);
+            const observerAfterEffect = options.observer?.afterEffect;
+            await observe(observerAfterEffect
+                ? async () => {await observerAfterEffect(event);}
+                : undefined);
         },
-        onFailure: async (event) => {await controller.port.onFailure?.(event);},
-        onValue: (event) => {provenance.record(event);},
-        onProgram: (event) => {programs.set(event.programId, buildDebugProgramView(event));},
+        onFailure: async (event) => {
+            await controller.port.onFailure?.(event);
+            const observerFailure = options.observer?.onFailure;
+            await observe(observerFailure
+                ? async () => {await observerFailure(event);}
+                : undefined);
+        },
+        onValue: (event) => {
+            provenance.record(event);
+            const observerValue = options.observer?.onValue;
+            if (observerValue) {void observe(async () => {await observerValue(event);});}
+        },
+        onProgram: (event) => {
+            programs.set(event.programId, buildDebugProgramView(event));
+            const observerProgram = options.observer?.onProgram;
+            if (observerProgram) {void observe(async () => {await observerProgram(event);});}
+        },
     };
     const rawStepExecutionPort = options.context.stepExecutionPort;
     const stepExecutionPort: StepExecutionPort | undefined = rawStepExecutionPort

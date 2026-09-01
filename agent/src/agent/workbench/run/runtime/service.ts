@@ -163,11 +163,21 @@ export const createSavedAutomationRunService = (
 
     const launchInitial = (execution: RuntimeExecution): void => {
         execution.phase = 'running';
+        const projection = createDslRunDebugPort({
+            runId: execution.runId,
+            now,
+            // Final pause state is emitted from the authoritative retained
+            // execution result below; ignore the projection's provisional
+            // failure pause to avoid duplicate/synthetic continuation ids.
+            emit: (event) => {if (event.kind !== 'run_paused') {coordinator.append(event);}},
+        });
         const task = Promise.resolve()
-            .then(async () => await options.executor({
-                source: execution.source,
-                input: structuredClone(execution.input),
-            }))
+            .then(async () => {
+                const program = {source: execution.source, input: structuredClone(execution.input)};
+                return options.executor.executeObserved
+                    ? await options.executor.executeObserved(program, projection)
+                    : await options.executor(program);
+            })
             .then(async (start) => {
                 await applyInitialResult(execution, start);
             })
