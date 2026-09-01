@@ -17,6 +17,7 @@ import type {
     ProgramDocument,
     ProgramListItem,
     ProgramSaveResult,
+    ProgramSourceValidation,
     ProgramValidationResult,
 } from './contracts';
 
@@ -33,6 +34,7 @@ export type ProgramDocumentService = Readonly<{
     read: (documentId: string) => ProgramDocument;
     updateDraft: (documentId: string, source: string) => ProgramDocument;
     validate: (documentId: string) => ProgramValidationResult;
+    validateSource: (source: string, programName?: string) => ProgramSourceValidation;
     save: (documentId: string, options?: {expectedRevision?: string | null}) => ProgramSaveResult;
     close: (documentId: string, options?: {discardChanges?: boolean}) => ProgramCloseResult;
     reload: (documentId: string) => ProgramDocument;
@@ -166,6 +168,14 @@ export const createProgramDocumentService = (
         return {valid: diagnostics.length === 0, diagnostics: structuredClone(diagnostics), document: snapshot(record)};
     };
 
+    const validateDraftSource = (source: string, programName = 'draft'): ProgramSourceValidation => {
+        if (typeof source !== 'string') {
+            throw new ProgramDocumentError('draft source must be a string', 'ERR_BAD_ARGS');
+        }
+        const diagnostics = validateSource(source, programName, {}, options);
+        return {valid: diagnostics.length === 0, diagnostics: structuredClone(diagnostics)};
+    };
+
     const save = (documentId: string, saveOptions: {expectedRevision?: string | null} = {}): ProgramSaveResult => {
         const record = requireOpen(documentId);
         const expectedRevision = saveOptions.expectedRevision === undefined
@@ -228,7 +238,7 @@ export const createProgramDocumentService = (
     };
 
     return {
-        list, open, create, read, updateDraft, validate, save, close, reload,
+        list, open, create, read, updateDraft, validate, validateSource: validateDraftSource, save, close, reload,
         listPrograms: list,
         openProgram: open,
         createProgram: create,

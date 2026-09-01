@@ -26,6 +26,7 @@ import {createWorkspaceProgramSaver} from './program_persistence';
 import {createWorkspaceProgramLibrary} from './program_library';
 import {createDslEntityRulesResolver} from '../../automation/dsl/link';
 import {createWorkbenchFacade} from '../workbench/facade';
+import {createSavedAutomationRunService} from '../workbench/run/runtime';
 
 export type WorkspaceAgentFactoryOptions = {
     modelRuntime?: AgentModelRuntime;
@@ -96,13 +97,14 @@ export const createWorkspaceAgentFactory = (
         workspaceName: deps.workspaceName,
         deps: deps.runStepsDeps,
     });
+    const programLibrary = createWorkspaceProgramLibrary({
+        workspaceName: deps.workspaceName,
+        deps: deps.runStepsDeps,
+    });
     const programRunner = createProgramFirstAgentRunner({
         readTools: createWorkspaceAgentReadTools(toolDeps),
         executeProgram: programExecutor,
-        programLibrary: createWorkspaceProgramLibrary({
-            workspaceName: deps.workspaceName,
-            deps: deps.runStepsDeps,
-        }),
+        programLibrary,
         saveProgram: programSaver,
         knowledge: {
             library: workspaceLibrary,
@@ -112,6 +114,10 @@ export const createWorkspaceAgentFactory = (
         modelRuntime: options.modelRuntime,
         governancePolicy: options.governancePolicy,
         governanceController: options.governanceController,
+    });
+    const savedAutomationRuns = createSavedAutomationRunService({
+        loader: programLibrary,
+        executor: programExecutor,
     });
     const runner = createAgentExecutionRouter({
         baseline: baselineRunner,
@@ -145,6 +151,7 @@ export const createWorkspaceAgentFactory = (
             modelSettings: options.productModelSettings,
             modelConfigured: () => options.productModelSettings?.status().configured
                 ?? Boolean(options.productDefaults?.provider && options.productDefaults.model),
+            runService: savedAutomationRuns,
             activateTaskTab: (tabName) => {
                 if (!deps.tabs.hasTab(tabName)) {return false;}
                 deps.tabs.setActiveTab(tabName);

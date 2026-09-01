@@ -5,6 +5,7 @@ import type {AgentModelSettings} from '../../model/settings';
 import {createChatService, createFileSystemChatStorage, type ChatService} from '../chat';
 import {createProgramDocumentService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
+import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
@@ -15,6 +16,7 @@ export type WorkbenchFacadeOptions = Readonly<{
     modelConfigured?: () => boolean;
     modelSettings?: AgentModelSettings;
     activateTaskTab?: (tabName: string) => boolean;
+    runService?: SavedAutomationRunService;
     resolveProgramServices?: () => Readonly<{
         workflow: Parameters<typeof createProgramDocumentService>[0]['workflow'];
         checkpointProvider: Parameters<typeof createProgramDocumentService>[0]['checkpointProvider'];
@@ -38,8 +40,10 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         programs = createProgramDocumentService(options.resolveProgramServices());
         return programs;
     };
-    const runs: AutomationRunCoordinator = createAutomationRunCoordinator({now});
+    const fallbackRuns: AutomationRunCoordinator = createAutomationRunCoordinator({now});
     const runIds = new Set<string>();
+    const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
+    const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
     const sessionChats = new Map<string, {chatId: string; messageId: string}>();
     for (const link of chat.sessionLinks()) {
         if (link.assistantStatus === 'streaming') {
@@ -123,7 +127,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                     return state ? [{...state, chatId: linked.chatId}] : [];
                 }),
                 runs: [...runIds].flatMap((id) => {
-                    const run = runs.read(id);
+                    const run = runGet(id);
                     return run ? [run] : [];
                 }),
                 connection: 'connected',
@@ -136,13 +140,32 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         pauseTurn: (sessionId) => {options.manager.pause(sessionId); reconcileSessions(); return controlState(sessionId);},
         resumeTurn: async (sessionId) => {await options.manager.resume(sessionId); reconcileSessions(); return controlState(sessionId);},
         stopTurn: (sessionId) => {options.manager.cancel(sessionId); reconcileSessions(); return controlState(sessionId);},
-        runGet: (runId) => runs.read(runId),
-        runEvents: (runId) => runs.events(runId),
+        runStart: async (input) => {
+            if (!options.runService) {throw new Error('saved Automation Run service is unavailable');}
+            const result = await options.runService.start(input);
+            if (result.status === 'started') {runIds.add(result.run.runId);}
+            return result;
+        },
+        runGet,
+        runEvents,
+        runPause: async (runId) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.pause(runId);
+        },
+        runResume: async (runId) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.resume(runId);
+        },
+        runStop: async (runId, reason) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.stop(runId, reason);
+        },
         programList: () => programService().list(),
         programOpen: (name) => {const doc = programService().open(name); openProgramIds.add(doc.documentId); return doc;},
         programCreate: (input) => {const doc = programService().create(input); openProgramIds.add(doc.documentId); return doc;},
         programUpdateDraft: (id, source) => programService().updateDraft(id, source),
         programValidate: (id) => programService().validate(id),
+        programValidateSource: (source, programName) => programService().validateSource(source, programName),
         programSave: (id, expectedRevision) => programService().save(id, expectedRevision === undefined ? {} : {expectedRevision}),
         programReload: (id) => programService().reload(id),
         programClose: (id, discardChanges) => {const result = programService().close(id, {discardChanges}); if (result.ok) {openProgramIds.delete(id);} return result;},

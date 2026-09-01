@@ -48,11 +48,17 @@ export type WorkbenchDocumentCommand =
     | {verb: 'programCreate'; name: string; source?: string}
     | {verb: 'programUpdateDraft'; documentId: string; source: string}
     | {verb: 'programValidate'; documentId: string}
+    | {verb: 'programValidateSource'; source: string; programName?: string}
     | {verb: 'programSave'; documentId: string; expectedRevision?: string | null}
     | {verb: 'programReload'; documentId: string}
     | {verb: 'programClose'; documentId: string; discardChanges?: boolean};
-// Run is read-only in this integration pass; execution remains owned by the existing runner.
-export type WorkbenchRunCommand = {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string};
+export type WorkbenchRunCommand =
+    | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>}
+    | {verb: 'runGet'; runId: string}
+    | {verb: 'runEvents'; runId: string}
+    | {verb: 'runPause'; runId: string}
+    | {verb: 'runResume'; runId: string}
+    | {verb: 'runStop'; runId: string; reason?: string};
 export type WorkbenchProductCommand = WorkbenchDocumentCommand | WorkbenchRunCommand;
 
 export type ProductCommandEnvelope = ProductCommand | WorkbenchProductCommand;
@@ -101,11 +107,16 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     programCreate: new Set(['verb', 'name', 'source']),
     programUpdateDraft: new Set(['verb', 'documentId', 'source']),
     programValidate: new Set(['verb', 'documentId']),
+    programValidateSource: new Set(['verb', 'source', 'programName']),
     programSave: new Set(['verb', 'documentId', 'expectedRevision']),
     programReload: new Set(['verb', 'documentId']),
     programClose: new Set(['verb', 'documentId', 'discardChanges']),
+    runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input']),
     runGet: new Set(['verb', 'runId']),
     runEvents: new Set(['verb', 'runId']),
+    runPause: new Set(['verb', 'runId']),
+    runResume: new Set(['verb', 'runId']),
+    runStop: new Set(['verb', 'runId', 'reason']),
 };
 
 const COMMAND_FIELDS = new Map<string, ReadonlySet<string>>([
@@ -143,6 +154,15 @@ function optionalText(record: Record<string, unknown>, field: string): string | 
     return raw;
 }
 
+function optionalObject(record: Record<string, unknown>, field: string): Record<string, unknown> | undefined {
+    const raw = record[field];
+    if (raw === undefined) {return undefined;}
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        reject(`${field} must be an object`);
+    }
+    return structuredClone(raw as Record<string, unknown>);
+}
+
 function requireGuidanceMode(record: Record<string, unknown>): GuidanceMode {
     const mode = requireText(record, 'mode');
     if (!GUIDANCE_MODES.has(mode)) {reject("mode must be 'manual', 'teach' or 'annotate'");}
@@ -168,6 +188,8 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'programUpdateDraft':
             return {verb, documentId: text('documentId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string')};
         case 'programValidate': return {verb, documentId: text('documentId')};
+        case 'programValidateSource':
+            return {verb, source: typeof record.source === 'string' ? record.source : reject('source must be a string'), ...(record.programName === undefined ? {} : {programName: text('programName')})};
         case 'programSave': {
             const expectedRevision = record.expectedRevision;
             if (expectedRevision !== undefined && expectedRevision !== null
@@ -183,8 +205,21 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
             }
             return {verb, documentId: text('documentId'), ...(record.discardChanges === undefined ? {} : {discardChanges: record.discardChanges})};
         }
+        case 'runStart': {
+            const expectedRevision = optionalText(record, 'expectedRevision')?.trim();
+            if (expectedRevision?.length === 0) {reject('expectedRevision must be a non-empty string when provided');}
+            return {
+                verb,
+                automationName: text('automationName'),
+                ...(expectedRevision === undefined ? {} : {expectedRevision}),
+                input: optionalObject(record, 'input') ?? {},
+            };
+        }
         case 'runGet': return {verb, runId: text('runId')};
         case 'runEvents': return {verb, runId: text('runId')};
+        case 'runPause': return {verb, runId: text('runId')};
+        case 'runResume': return {verb, runId: text('runId')};
+        case 'runStop': return {verb, runId: text('runId'), ...(record.reason === undefined ? {} : {reason: text('reason')})};
     }
 };
 
@@ -348,11 +383,16 @@ export const dispatchProductCommand = async (
             case 'programCreate': return workbench.programCreate(parsed);
             case 'programUpdateDraft': return workbench.programUpdateDraft(parsed.documentId, parsed.source);
             case 'programValidate': return workbench.programValidate(parsed.documentId);
+            case 'programValidateSource': return workbench.programValidateSource(parsed.source, parsed.programName);
             case 'programSave': return workbench.programSave(parsed.documentId, parsed.expectedRevision);
             case 'programReload': return workbench.programReload(parsed.documentId);
             case 'programClose': return workbench.programClose(parsed.documentId, parsed.discardChanges);
+            case 'runStart': return await workbench.runStart(parsed);
             case 'runGet': return workbench.runGet(parsed.runId);
             case 'runEvents': return workbench.runEvents(parsed.runId);
+            case 'runPause': return await workbench.runPause(parsed.runId);
+            case 'runResume': return await workbench.runResume(parsed.runId);
+            case 'runStop': return await workbench.runStop(parsed.runId, parsed.reason);
             }
         } catch (error) {
             const code = error instanceof Error && typeof (error as Error & {code?: unknown}).code === 'string'

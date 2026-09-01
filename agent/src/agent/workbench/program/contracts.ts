@@ -34,6 +34,8 @@ export type ProgramCreateInput = Readonly<{
     stepResolves?: Record<string, StepResolve>;
 }>;
 
+export type ProgramSourceValidation = Readonly<{valid: boolean; diagnostics: readonly DslDiagnostic[]}>;
+
 export type ProgramValidationResult = Readonly<{
     valid: boolean;
     diagnostics: readonly DslDiagnostic[];

@@ -240,3 +240,27 @@ test('Workbench commands are bounded and programClose fails closed on non-boolea
     assert.throws(() => parseProductCommand({verb: 'programClose', documentId: 'doc-1', discardChanges: 'yes'}), /discardChanges must be a boolean/);
     assert.throws(() => parseProductCommand({verb: 'workbenchSnapshot', raw: true}), /unexpected field/);
 });
+
+test('programValidateSource accepts DSL source without requiring a persisted document', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'programValidateSource', source: 'output ok = input.ok', programName: 'draft'}),
+        {verb: 'programValidateSource', source: 'output ok = input.ok', programName: 'draft'},
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'programValidateSource', source: 42}),
+        /source must be a string/,
+    );
+});
+
+test('Run Workbench commands are bounded and preserve exact revision/input', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'runStart', automationName: 'invoice', expectedRevision: 'rev-7', input: {month: '2026-08'}}),
+        {verb: 'runStart', automationName: 'invoice', expectedRevision: 'rev-7', input: {month: '2026-08'}},
+    );
+    assert.deepEqual(parseProductCommand({verb: 'runStart', automationName: 'invoice'}), {
+        verb: 'runStart', automationName: 'invoice', input: {},
+    });
+    assert.deepEqual(parseProductCommand({verb: 'runResume', runId: 'run-1'}), {verb: 'runResume', runId: 'run-1'});
+    assert.throws(() => parseProductCommand({verb: 'runStart', automationName: 'invoice', input: []}), /input must be an object/);
+    assert.throws(() => parseProductCommand({verb: 'runStart', automationName: 'invoice', expectedRevision: '  '}), /expectedRevision must be a non-empty string/);
+});

@@ -100,3 +100,23 @@ test('preserves compiler diagnostics on validation and save', () => {
         delete process.env.RPA_WORKFLOW_ROOT;
     }
 });
+
+
+test('validates an unsaved source buffer without creating a workflow artifact', () => {
+    const artifacts = path.join(process.cwd(), '.artifacts');
+    fs.mkdirSync(artifacts, {recursive: true});
+    const root = fs.mkdtempSync(path.join(artifacts, 'program-document-source-'));
+    process.env.RPA_WORKFLOW_ROOT = root;
+    const workflow = createWorkflowOnFs('source-validation');
+    try {
+        const service = createProgramDocumentService({workflow, checkpointProvider: provider});
+        const before = workflow.list({kind: 'dsl'}).length;
+        const validation = service.validateSource('output ok = input.ok');
+        assert.equal(validation.valid, true);
+        assert.equal(workflow.list({kind: 'dsl'}).length, before);
+    } finally {
+        deleteWorkflowFromFs('source-validation');
+        fs.rmSync(root, {recursive: true, force: true});
+        delete process.env.RPA_WORKFLOW_ROOT;
+    }
+});

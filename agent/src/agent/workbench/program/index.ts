@@ -12,5 +12,6 @@ export type {
     ProgramListItem,
     ProgramSaveConflict,
     ProgramSaveResult,
+    ProgramSourceValidation,
     ProgramValidationResult,
 } from './contracts';

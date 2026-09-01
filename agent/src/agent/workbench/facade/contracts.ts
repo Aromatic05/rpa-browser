@@ -1,7 +1,8 @@
 import type {ChatDocumentView, ChatId, ChatTurn, MessageId} from '../chat';
-import type {ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramValidationResult, ProgramCloseResult} from '../program';
+import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult} from '../program';
 import type {SessionState} from '../../service/session/types';
-import type {AutomationRun, RunEvent} from '../run';
+import type {AutomationRun, RunEvent, RunControlResult} from '../run';
+import type {StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
 
 export type ChatTurnControlState = Readonly<{
     sessionId: string;
@@ -35,13 +36,18 @@ export type WorkbenchFacade = Readonly<{
     pauseTurn: (sessionId: string) => ChatTurnControlState | null;
     resumeTurn: (sessionId: string) => Promise<ChatTurnControlState | null>;
     stopTurn: (sessionId: string) => ChatTurnControlState | null;
+    runStart: (input: StartSavedAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
     runGet: (runId: string) => AutomationRun | null;
     runEvents: (runId: string) => readonly RunEvent[];
+    runPause: (runId: string) => Promise<RunControlResult>;
+    runResume: (runId: string) => Promise<RunControlResult>;
+    runStop: (runId: string, reason?: string) => Promise<RunControlResult>;
     programList: () => readonly ProgramListItem[];
     programOpen: (name: string) => ProgramDocument;
     programCreate: (input: ProgramCreateInput) => ProgramDocument;
     programUpdateDraft: (documentId: string, source: string) => ProgramDocument;
     programValidate: (documentId: string) => ProgramValidationResult;
+    programValidateSource: (source: string, programName?: string) => ProgramSourceValidation;
     programSave: (documentId: string, expectedRevision?: string | null) => ProgramSaveResult;
     programReload: (documentId: string) => ProgramDocument;
     programClose: (documentId: string, discardChanges?: boolean) => ProgramCloseResult;

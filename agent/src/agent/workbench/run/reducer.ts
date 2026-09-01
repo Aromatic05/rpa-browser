@@ -48,10 +48,17 @@ const progressOf = (loops: readonly RunLoopFrame[]) => {
 };
 
 const controlsForStatus = (controls: AutomationRunControls, status: AutomationRun['status']): AutomationRunControls => {
-    const gate = (capability: AutomationRunControls[keyof AutomationRunControls], enabled: boolean) =>
-        capability.supported
+    const gate = (capability: AutomationRunControls[keyof AutomationRunControls], enabled: boolean) => {
+        // State gating is temporary. A capability that was disabled only by a
+        // previous state transition must become available again when the Run
+        // enters a state that supports it; a genuinely missing runtime port
+        // keeps its specific unsupported reason.
+        const runtimeSupported = capability.supported
+            || capability.reason === 'not available in current run state';
+        return runtimeSupported
             ? Object.freeze(enabled ? {supported: true} : {supported: false, reason: 'not available in current run state'})
             : capability;
+    };
     return Object.freeze({
         pause: gate(controls.pause, status === 'running'),
         resume: gate(controls.resume, status === 'paused' || status === 'waiting_for_user'),
