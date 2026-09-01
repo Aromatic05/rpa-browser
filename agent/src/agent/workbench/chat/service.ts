@@ -1,0 +1,122 @@
+/**
+ * Chat document service. Facade over the ChatRepository that produces the
+ * sanitized, product-facing document view and offers a streaming assistant
+ * lifecycle (start/delta/finish) that updates ONE stable AssistantMessage.
+ */
+import {
+    type ChatBlock,
+    type ChatDocument,
+    type ChatDocumentView,
+    type ChatId,
+    type ChatTurn,
+    type MessageId,
+} from './contracts';
+import {createChatRepository, type ChatRepository, type UserMessageInput} from './repository';
+import type {ChatStorage} from './storage';
+
+export type ChatServiceOptions = Readonly<{
+    storage?: ChatStorage;
+    now?: () => number;
+    defaultTitle?: string;
+}>;
+
+export type CreateChatServiceInput = Readonly<{
+    chatId?: ChatId;
+    title?: string;
+    createdAt?: number;
+}>;
+
+export type ChatService = Readonly<{
+    create: (input?: CreateChatServiceInput) => ChatDocumentView;
+    get: (chatId: ChatId) => ChatDocumentView | null;
+    list: () => ReadonlyArray<ChatId>;
+    appendUserMessage: (chatId: ChatId, input: UserMessageInput) => ChatTurn;
+    /** Returns the stable message id for streaming updates. */
+    beginAssistant: (chatId: ChatId, startedAt?: number) => MessageId;
+    streamAssistant: (chatId: ChatId, messageId: MessageId, delta: string) => void;
+    endAssistant: (chatId: ChatId, messageId: MessageId, finishedAt?: number) => void;
+    failAssistant: (
+        chatId: ChatId,
+        messageId: MessageId,
+        error: Readonly<{code: string; message: string}>,
+        finishedAt?: number,
+    ) => void;
+    delete: (chatId: ChatId) => void;
+    prune: (chatId: ChatId, maxEventsPerChat: number) => void;
+}>;
+
+/**
+ * Produces the sanitized public view. The block payloads are already bounded
+ * and free of hidden chain-of-thought / raw tool internals by construction;
+ * this view additionally strips the derived document fields that are purely
+ * internal (e.g. full turn linkage) down to what a product surface needs.
+ */
+export const toChatView = (chat: ChatDocument): ChatDocumentView =>
+    Object.freeze({
+        chatId: chat.chatId,
+        title: chat.title,
+        createdAt: chat.createdAt,
+        updatedAt: chat.updatedAt,
+        lastSeq: chat.lastSeq,
+        turns: Object.freeze(chat.turns.map((turn) => Object.freeze({turnId: turn.turnId}))),
+        blocks: Object.freeze(chat.blocks.map((block): ChatBlock => Object.freeze({...block}))),
+    });
+
+export const createChatService = (options: ChatServiceOptions = {}): ChatService => {
+    const repository: ChatRepository = createChatRepository({
+        storage: options.storage,
+        now: options.now,
+    });
+    const titleOf = (input?: CreateChatServiceInput): string =>
+        input?.title?.trim().length ? input.title.trim() : (options.defaultTitle ?? 'Untitled chat');
+
+    const requireGet = (chatId: ChatId): ChatDocument => {
+        const chat = repository.get(chatId);
+        if (chat === null) {
+            throw new Error(`chat ${chatId} does not exist`);
+        }
+        return chat;
+    };
+
+    return {
+        create: (input) => {
+            const chat = repository.create({
+                ...(input?.chatId === undefined ? {} : {chatId: input.chatId}),
+                title: titleOf(input),
+                ...(input?.createdAt === undefined ? {} : {createdAt: input.createdAt}),
+            });
+            return toChatView(chat);
+        },
+        get: (chatId) => {
+            const chat = repository.get(chatId);
+            return chat === null ? null : toChatView(chat);
+        },
+        list: () => repository.list(),
+        appendUserMessage: (chatId, input) => {
+            requireGet(chatId);
+            return repository.appendUserMessage(chatId, input);
+        },
+        beginAssistant: (chatId, startedAt) => {
+            requireGet(chatId);
+            return repository.startAssistantMessage(chatId, startedAt);
+        },
+        streamAssistant: (chatId, messageId, delta) => {
+            requireGet(chatId);
+            repository.deltaAssistantMessage(chatId, messageId, delta);
+        },
+endAssistant: (chatId, messageId, finishedAt) => {
+            requireGet(chatId);
+            repository.finishAssistantMessage(chatId, messageId, finishedAt);
+        },
+        failAssistant: (chatId, messageId, error, finishedAt) => {
+            requireGet(chatId);
+            repository.failAssistantMessage(chatId, messageId, error, finishedAt);
+        },
+        delete: (chatId) => {
+            repository.delete(chatId);
+        },
+        prune: (chatId, maxEventsPerChat) => {
+            repository.prune(chatId, {maxEventsPerChat});
+        },
+    };
+};
