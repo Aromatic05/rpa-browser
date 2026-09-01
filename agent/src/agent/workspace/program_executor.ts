@@ -167,59 +167,59 @@ export const createWorkspaceProgramExecutor = (
     options: CreateWorkspaceProgramExecutorOptions,
 ): WorkspaceProgramExecutor => {
     const executeProgram = async (program: AgentProgram): Promise<AgentProgramExecutionStart> => {
-    const workspace = options.deps.resolveWorkspace(options.workspaceName);
-    const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
-    let runtime: ReturnType<typeof materializeReferencedCheckpointRuntimeSnapshot>;
-    try {
-        const allCheckpoints = listRecoveryCheckpoints(checkpointProvider);
-        const recoveryCheckpoints = allCheckpoints.filter(isAutomaticRecoveryCheckpoint);
-        const checkpointStepResolves = Object.fromEntries(recoveryCheckpoints.map((checkpoint) => [
-            checkpoint.id,
-            checkpointProvider.getCheckpointResolves?.(checkpoint.id) ?? {},
-        ]));
-        const checkpointBodies = Object.fromEntries(recoveryCheckpoints.flatMap((checkpoint) => {
-            const body = checkpointProvider.getCheckpointBody?.(checkpoint.id);
-            return body ? [[checkpoint.id, body.source] as const] : [];
-        }));
-        const recoverySources = Object.values(checkpointBodies);
-        runtime = materializeReferencedCheckpointRuntimeSnapshot({
-            sources: [program.source, ...recoverySources],
-            checkpointProvider,
-            checkpoints: allCheckpoints,
-            checkpointStepResolves,
-            checkpointBodies,
-            workflow: workspace.workflow,
-            entityRulesProvider: workspace.entityRules.getProvider(workspace.workflow),
-        });
-        compileDslSource(program.source, runtime.entityRulesResolver, runtime.resolveResolver);
-    } catch (error) {
-        if (error instanceof DslParseError || error instanceof DslValidationError || error instanceof UnsupportedError) {
-            return invalidProgram(program, error);
-        }
-        throw error;
-    }
+        return await options.runWorkspaceExecution('agent.program.start', async () => {
+            const workspace = options.deps.resolveWorkspace(options.workspaceName);
+            const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
+            let runtime: ReturnType<typeof materializeReferencedCheckpointRuntimeSnapshot>;
+            try {
+                const allCheckpoints = listRecoveryCheckpoints(checkpointProvider);
+                const recoveryCheckpoints = allCheckpoints.filter(isAutomaticRecoveryCheckpoint);
+                const checkpointStepResolves = Object.fromEntries(recoveryCheckpoints.map((checkpoint) => [
+                    checkpoint.id,
+                    checkpointProvider.getCheckpointResolves?.(checkpoint.id) ?? {},
+                ]));
+                const checkpointBodies = Object.fromEntries(recoveryCheckpoints.flatMap((checkpoint) => {
+                    const body = checkpointProvider.getCheckpointBody?.(checkpoint.id);
+                    return body ? [[checkpoint.id, body.source] as const] : [];
+                }));
+                const recoverySources = Object.values(checkpointBodies);
+                runtime = materializeReferencedCheckpointRuntimeSnapshot({
+                    sources: [program.source, ...recoverySources],
+                    checkpointProvider,
+                    checkpoints: allCheckpoints,
+                    checkpointStepResolves,
+                    checkpointBodies,
+                    workflow: workspace.workflow,
+                    entityRulesProvider: workspace.entityRules.getProvider(workspace.workflow),
+                });
+                compileDslSource(program.source, runtime.entityRulesResolver, runtime.resolveResolver);
+            } catch (error) {
+                if (error instanceof DslParseError || error instanceof DslValidationError || error instanceof UnsupportedError) {
+                    return invalidProgram(program, error);
+                }
+                throw error;
+            }
 
-    const worldViewSource = options.worldViewSource ?? createWorkspaceWorldViewSource({
-        workspaceName: options.workspaceName,
-        deps: options.deps,
-    });
-    const resolver = options.credentialResolver ?? createDenyAllCredentialResolver();
-    const executeStep = (step: Parameters<typeof executeStepWithRuntimeContracts>[0]) =>
-        executeStepWithRuntimeContracts(step, options.workspaceName, options.deps, {
-            checkpointProvider: runtime.provider,
-            entityRulesProvider: runtime.entityRulesProvider,
-            entityRulesResolver: runtime.entityRulesResolver,
-            resolveResolver: runtime.resolveResolver,
-        });
-    const executeWithCredentials = createCredentialResolvingStepExecutor({resolver, execute: executeStep});
-    const stepExecutionPort: StepExecutionPort = {
-        execute: async (step, precondition) => executeWithCredentials(step, precondition),
-    };
-    const compensationPort = {
-        execute: executeStep,
-    };
+            const worldViewSource = options.worldViewSource ?? createWorkspaceWorldViewSource({
+                workspaceName: options.workspaceName,
+                deps: options.deps,
+            });
+            const resolver = options.credentialResolver ?? createDenyAllCredentialResolver();
+            const executeStep = (step: Parameters<typeof executeStepWithRuntimeContracts>[0]) =>
+                executeStepWithRuntimeContracts(step, options.workspaceName, options.deps, {
+                    checkpointProvider: runtime.provider,
+                    entityRulesProvider: runtime.entityRulesProvider,
+                    entityRulesResolver: runtime.entityRulesResolver,
+                    resolveResolver: runtime.resolveResolver,
+                });
+            const executeWithCredentials = createCredentialResolvingStepExecutor({resolver, execute: executeStep});
+            const stepExecutionPort: StepExecutionPort = {
+                execute: async (step, precondition) => executeWithCredentials(step, precondition),
+            };
+            const compensationPort = {
+                execute: executeStep,
+            };
 
-    return await options.runWorkspaceExecution('agent.program.start', async () => {
         const session = createDslDebugExecutionSession({
             source: program.source,
             context: {
