@@ -169,6 +169,36 @@ test('stop is a cancellation distinct from deny and releases the reservation', a
     assert.equal(manager.activityReservation().owner, 'none');
 });
 
+test('Retry creates a new task from the original full prompt, not the truncated product summary', async () => {
+    const requests: Array<{prompt: string}> = [];
+    const manager = createSessionManager({
+        runner: {
+            run: (request) => {
+                requests.push({prompt: request.prompt});
+                return Promise.resolve(makeResult({text: 'done'}));
+            },
+        },
+        now: () => 1000,
+    });
+    const controller = createProductController({
+        manager,
+        workspace: 'ws-retry',
+        defaults: {provider: 'test', model: 'model'},
+        now: () => 1000,
+    });
+    const prompt = `place this order with all original constraints ${'x'.repeat(120)}`;
+    const first = controller.startTask({prompt});
+    await flush();
+    assert.equal(controller.taskView(first.taskId)?.status, 'completed');
+
+    const retried = controller.retryTask({taskId: first.taskId});
+    assert.ok(retried);
+    assert.notEqual(retried.taskId, first.taskId, 'Retry creates a new Task identity');
+    await flush();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1]?.prompt, prompt, 'Retry reuses the stored full prompt exactly');
+});
+
 test('a stale interaction token is rejected and nothing is executed', async () => {
     const {controller, manager, settleRun} = makeHarness();
     const view = controller.startTask({prompt: 'fill the order form'});

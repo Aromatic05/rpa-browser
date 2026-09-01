@@ -132,7 +132,7 @@ export const productStyles = `
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 4px;
     padding: 8px;
     border-bottom: 1px solid var(--rpa-border);
@@ -142,23 +142,27 @@ export const productStyles = `
     font-size: 17px;
     font-weight: 700;
     margin-right: 8px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .rpa-nav {
     display: flex;
     align-items: center;
-    gap: 2px;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
 }
 .rpa-nav-btn {
     border: none;
     background: transparent;
     color: var(--rpa-text-muted);
     font-size: 13px;
-    padding: 6px 10px;
+    padding: 6px 8px;
     border-radius: 8px;
     cursor: pointer;
+    flex: 1 1 0;
 }
 .rpa-nav-btn:hover {
     background: var(--rpa-surface-raised);
@@ -179,6 +183,11 @@ export const productStyles = `
     gap: 4px;
     margin-left: auto;
     flex: 0 0 auto;
+}
+.rpa-header-state {
+    color: var(--rpa-text-muted);
+    font-size: 12px;
+    white-space: nowrap;
 }
 .rpa-header-action {
     padding: 5px 8px;
@@ -215,7 +224,7 @@ export const productStyles = `
 .rpa-footer {
     flex: 0 0 auto;
     border-top: 1px solid var(--rpa-border);
-    padding: 8px 12px;
+    padding: 8px;
     background: var(--rpa-surface);
 }
 
@@ -566,11 +575,6 @@ export const productStyles = `
     100% {
         left: 100%;
     }
-}
-
-/* ---- History cards ---- */
-.rpa-history-card {
-    cursor: pointer;
 }
 
 /* ---- Teach setup ---- */

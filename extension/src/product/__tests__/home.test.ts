@@ -150,3 +150,115 @@ test('Teach setup distinguishes Structured Teach from Basic Demonstration', () =
         fixture.cleanup();
     }
 });
+
+test('an active Teach activity takes over the surface instead of coexisting with setup controls', () => {
+    const fixture = mount({
+        ...idleView(),
+        reservation: 'teach',
+        authoring: {
+            teach: {
+                teachKind: 'procedure',
+                phase: 'recording',
+                stepCount: 3,
+                businessAreas: [],
+                unsavedAsset: true,
+            },
+        },
+    });
+    try {
+        openPanel(fixture);
+        assert.equal(fixture.body.dataset.rpaProductSurface, 'teach');
+        assert.match(bodyText(fixture), /Teaching · 3 actions/);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="stop-teach"]'));
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="start-teach"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="teach-kind"]'), null);
+        assert.equal(bodyText(fixture).includes('What are you teaching?'), false);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Teach review takes over the surface and exposes only review/save/discard actions', () => {
+    const fixture = mount({
+        ...idleView(),
+        reservation: 'teach',
+        authoring: {
+            teach: {
+                teachKind: 'procedure',
+                phase: 'review',
+                stepCount: 2,
+                businessAreas: [],
+                unsavedAsset: true,
+                review: {
+                    summary: '2 actions recorded',
+                    stepSummaries: ['Open orders', 'Submit form'],
+                    canSave: true,
+                },
+            },
+        },
+    });
+    try {
+        openPanel(fixture);
+        assert.match(bodyText(fixture), /Ready to save/);
+        assert.match(bodyText(fixture), /Open orders/);
+        assert.match(bodyText(fixture), /Submit form/);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="save-teach"]'));
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="discard-teach"]'));
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="start-teach"]'), null);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('active Annotate takes over the surface and makes unsaved state and discard semantics explicit', () => {
+    const fixture = mount({
+        ...idleView(),
+        reservation: 'annotate',
+        authoring: {
+            annotate: {
+                active: true,
+                canvasOpen: true,
+                stage: 'edit',
+                dirty: true,
+            },
+        },
+    });
+    try {
+        openPanel(fixture);
+        assert.equal(fixture.body.dataset.rpaProductSurface, 'annotate');
+        assert.match(bodyText(fixture), /Annotating on the page/);
+        assert.match(bodyText(fixture), /Unsaved changes/);
+        assert.match(bodyText(fixture), /Closing now discards changes/);
+        const close = fixture.shadow.querySelector('[data-rpa-product-action="close-annotator"]') as HTMLButtonElement;
+        assert.match(close.textContent, /Discard & Close/);
+        close.click();
+        assert.equal(fixture.calls.some((call) => call.name === 'closeAnnotate'), true);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="open-annotator"]'), null,
+            'an already-open canvas does not show a redundant Open button');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('active Annotate with a closed canvas offers Reopen without restoring the idle launcher copy', () => {
+    const fixture = mount({
+        ...idleView(),
+        reservation: 'annotate',
+        authoring: {
+            annotate: {
+                active: true,
+                canvasOpen: false,
+                dirty: false,
+            },
+        },
+    });
+    try {
+        openPanel(fixture);
+        assert.match(bodyText(fixture), /Annotation is active, but the canvas is closed/);
+        const reopen = fixture.shadow.querySelector('[data-rpa-product-action="open-annotator"]') as HTMLButtonElement;
+        assert.match(reopen.textContent, /Reopen Annotator/);
+        assert.equal(bodyText(fixture).includes('Open the annotator canvas to label'), false);
+    } finally {
+        fixture.cleanup();
+    }
+});

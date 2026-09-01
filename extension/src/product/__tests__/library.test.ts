@@ -47,15 +47,20 @@ test('an unavailable Library projection says so instead of faking completeness',
     }
 });
 
-test('Library exposes only actions that are actually implemented', () => {
+test('Library exposes real Run, Replay, Details and Page Knowledge edit actions', () => {
     const fixture = mount(libraryView());
     try {
         openLibrary(fixture);
-        assert.equal(
-            fixture.shadow.querySelector('[data-rpa-product-action="replay"]'),
-            null,
-            'demonstration replay is not advertised until its product lifecycle is actually wired',
-        );
+        (fixture.shadow.querySelector('[data-rpa-product-action="run-automation"]') as HTMLButtonElement).click();
+        assert.deepEqual(fixture.calls.find((call) => call.name === 'runAutomation')?.args, ['Submit weekly report']);
+
+        (fixture.shadow.querySelector('[data-rpa-product-action="replay-demonstration"]') as HTMLButtonElement).click();
+        assert.deepEqual(fixture.calls.find((call) => call.name === 'replayDemonstration')?.args, ['New vendor onboarding']);
+
+        const details = fixture.shadow.querySelectorAll('[data-rpa-product-action="library-details"]');
+        assert.ok(details.length >= 4, 'every asset class has an explicit details affordance');
+        (details[1] as HTMLButtonElement).click();
+        assert.match(bodyText(fixture), /dependency changed or needs review/i);
 
         (fixture.shadow.querySelector('[data-rpa-product-action="edit-page-knowledge"]') as HTMLButtonElement).click();
         const editCall = fixture.calls.find((call) => call.name === 'editPageKnowledge');
@@ -71,7 +76,11 @@ test('editing is disabled while another workspace activity owns the reservation'
     try {
         openLibrary(fixture);
         const edit = fixture.shadow.querySelector('[data-rpa-product-action="edit-page-knowledge"]') as HTMLButtonElement;
+        const run = fixture.shadow.querySelector('[data-rpa-product-action="run-automation"]') as HTMLButtonElement;
+        const replay = fixture.shadow.querySelector('[data-rpa-product-action="replay-demonstration"]') as HTMLButtonElement;
         assert.equal(edit.disabled, true, 'Edit disabled under an active reservation');
+        assert.equal(run.disabled, true, 'Run disabled under an active reservation');
+        assert.equal(replay.disabled, true, 'Replay disabled under an active reservation');
         assert.match(bodyText(fixture), /The workspace is in use\./);
     } finally {
         fixture.cleanup();

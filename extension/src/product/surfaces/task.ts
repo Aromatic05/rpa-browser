@@ -16,12 +16,23 @@ import {
     sectionTitle,
     statusLine,
     stopButton,
+    taskControlTransition,
     type SurfaceContext,
 } from '../components/common.js';
 import { renderInteractionCard } from '../components/interactions.js';
 import { renderResultView } from './result.js';
 
-const renderTaskStatus = (task: AgentTaskView): HTMLElement => {
+const renderTaskStatus = (ctx: SurfaceContext, task: AgentTaskView): HTMLElement => {
+    const transition = taskControlTransition(ctx);
+    if (transition === 'pausing') {
+        return statusLine('Ⅱ', 'Pausing at the next safe point…', 'info', true);
+    }
+    if (transition === 'resuming') {
+        return statusLine('●', 'Resuming…', 'info', true);
+    }
+    if (transition === 'stopping') {
+        return statusLine('⊘', 'Stopping…', 'muted', false);
+    }
     if (task.status === 'running') {
         const text = task.phase ? `Running · ${phaseLabel(task.phase)}` : 'Running';
         return statusLine('●', text, 'running', true);
@@ -119,7 +130,7 @@ export const renderTaskSurface = (root: HTMLElement, ctx: SurfaceContext): void 
         return;
     }
 
-    const header = card([cardTitle(task.title), renderTaskStatus(task)]);
+    const header = card([cardTitle(task.title), renderTaskStatus(ctx, task)]);
     header.dataset.rpaProductBlock = 'task-header';
     root.append(header);
 
@@ -137,8 +148,17 @@ export const renderTaskSurface = (root: HTMLElement, ctx: SurfaceContext): void 
         return;
     }
 
+    const transition = taskControlTransition(ctx);
     const actions = el('div', 'rpa-row');
-    if (task.status === 'running') {
+    if (transition === 'pausing') {
+        actions.append(
+            button('Pausing…', () => undefined, 'ghost', {disabled: true, dataAction: 'pausing-task'}),
+        );
+    } else if (transition === 'resuming') {
+        actions.append(
+            button('Resuming…', () => undefined, 'primary', {disabled: true, dataAction: 'resuming-task'}),
+        );
+    } else if (task.status === 'running') {
         actions.append(
             button('Pause', () => { ctx.commands.pauseTask(); }, 'ghost', {dataAction: 'pause-task'}),
         );
@@ -151,5 +171,10 @@ export const renderTaskSurface = (root: HTMLElement, ctx: SurfaceContext): void 
     actions.append(
         button('History', () => { ctx.commands.navigate('history'); }, 'ghost', { dataAction: 'history' }),
     );
-    root.append(card([sectionTitle('Timeline'), renderTimeline(ctx, task), renderIndeterminate(), actions]));
+    const timelineChildren: Array<Node | string> = [sectionTitle('Timeline'), renderTimeline(ctx, task)];
+    if (task.status === 'running' && transition === undefined) {
+        timelineChildren.push(renderIndeterminate());
+    }
+    timelineChildren.push(actions);
+    root.append(card(timelineChildren));
 };

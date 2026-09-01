@@ -20,6 +20,7 @@ export type ProductCommand =
     | {verb: 'pauseTask'; taskId: string}
     | {verb: 'resumeTask'; taskId: string}
     | {verb: 'stopTask'; taskId: string}
+    | {verb: 'retryTask'; taskId: string}
     | {verb: 'saveAutomation'; taskId: string; name: string}
     | {verb: 'approve'; taskId: string; interactionToken: string}
     | {verb: 'deny'; taskId: string; interactionToken: string; reason: string; requestedAlternative?: string}
@@ -49,6 +50,7 @@ const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>
     pauseTask: new Set(['verb', 'taskId']),
     resumeTask: new Set(['verb', 'taskId']),
     stopTask: new Set(['verb', 'taskId']),
+    retryTask: new Set(['verb', 'taskId']),
     saveAutomation: new Set(['verb', 'taskId', 'name']),
     approve: new Set(['verb', 'taskId', 'interactionToken']),
     deny: new Set(['verb', 'taskId', 'interactionToken', 'reason', 'requestedAlternative']),
@@ -142,6 +144,8 @@ export const parseProductCommand = (value: unknown): ProductCommand => {
             return {verb: 'resumeTask', taskId: requireText(record, 'taskId')};
         case 'stopTask':
             return {verb: 'stopTask', taskId: requireText(record, 'taskId')};
+        case 'retryTask':
+            return {verb: 'retryTask', taskId: requireText(record, 'taskId')};
         case 'saveAutomation':
             return {verb: 'saveAutomation', taskId: requireText(record, 'taskId'), name: requireText(record, 'name')};
         case 'events': {
@@ -254,6 +258,8 @@ export const dispatchProductCommand = async (
             return requireTaskView(await product.resumeTask({taskId: parsed.taskId}), parsed.taskId);
         case 'stopTask':
             return requireTaskView(product.stopTask({taskId: parsed.taskId}), parsed.taskId);
+        case 'retryTask':
+            return requireTaskView(product.retryTask({taskId: parsed.taskId}), parsed.taskId);
         case 'saveAutomation':
             return await product.saveAutomation({taskId: parsed.taskId, name: parsed.name});
         case 'approve':

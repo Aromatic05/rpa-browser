@@ -996,6 +996,7 @@ const legacyCanvasFromProfile = (
     const rootRule = (rootBinding
         ? profile.match.rules.find((rule) => rule.ruleId === rootBinding.ruleId)
         : undefined) ?? profile.match.rules[0];
+    const ruleById = new Map(profile.match.rules.map((rule) => [rule.ruleId, rule] as const));
     const kind = profile.page?.kind ?? inferPageKind(projection);
     const component = projection.components.find((candidate) => candidate.domain === kind);
     const rootTarget = component && projection.targets.find((target) => target.kind === 'structural-root'
@@ -1015,6 +1016,38 @@ const legacyCanvasFromProfile = (
         columns: [],
         origin: 'confirmed',
     };
+    let annotationIndex = 0;
+    for (const binding of profile.annotation.bindings) {
+        if (binding === rootBinding) {continue;}
+        const fieldKey = readString(binding.fieldKey);
+        const actionIntent = readString(binding.actionIntent);
+        if (!fieldKey && !actionIntent) {continue;}
+        // Row/column actions and pagination are reconstructed by richer legacyCanvas
+        // metadata when available. Without that metadata, do not flatten them into
+        // entity-level controls and change their business semantics.
+        if (readString(binding.columnFieldKey) || readString(binding.paginationRole)) {continue;}
+        const rule = ruleById.get(binding.ruleId);
+        if (!rule) {continue;}
+        const type: LegacyAnnotation['type'] = fieldKey ? 'field' : 'action';
+        const businessKey = fieldKey ?? actionIntent;
+        if (!businessKey) {continue;}
+        entity.annotations.push({
+            id: `a${String(annotationIndex)}`,
+            type,
+            name: type === 'field'
+                ? readString(binding.fieldName) ?? businessKey
+                : readString(binding.actionText) ?? businessKey,
+            businessKey,
+            target: legacyTargetFromRule(rule.match),
+            expect: rule.expect ?? (type === 'action' ? 'one_or_more' : 'unique'),
+            origin: 'confirmed',
+            disposition: 'active',
+            ...(isRecord(binding.effect)
+                ? {effect: structuredClone(binding.effect) as EffectDeclaration}
+                : {}),
+        });
+        annotationIndex += 1;
+    }
     return {
         version: 1,
         profileName: profile.name,
@@ -1169,11 +1202,11 @@ const repeatedControlTarget = (
 
 const legacyTargetFromRule = (
     value: unknown,
-    kind: LegacyEntityKind,
+    kind?: LegacyEntityKind,
 ): LegacyTarget => {
     const record = isRecord(value) ? value : {};
     return {
-        kind,
+        ...(kind ? {kind} : {}),
         ...(typeof record.nameContains === 'string' ? {nameContains: record.nameContains} : {}),
         ...(typeof record.idEquals === 'string' ? {idEquals: record.idEquals} : {}),
         ...(typeof record.nameEquals === 'string' ? {nameEquals: record.nameEquals} : {}),

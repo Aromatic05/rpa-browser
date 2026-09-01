@@ -6,6 +6,7 @@
 import type {
     CommandPort,
     ProductSurface,
+    TaskControlTransition,
     TeachKind,
     WorkspaceProductView,
 } from '../model/contracts.js';
@@ -30,6 +31,7 @@ export type UiState = {
     automationSaveOpen: boolean;
     automationName: string;
     demonstrationName: string;
+    selectedLibraryAsset: string | null;
 };
 
 export const createUiState = (): UiState => ({
@@ -52,6 +54,7 @@ export const createUiState = (): UiState => ({
     automationSaveOpen: false,
     automationName: '',
     demonstrationName: '',
+    selectedLibraryAsset: null,
 });
 
 export type SurfaceContext = {
@@ -205,6 +208,9 @@ export const detailsBlock = (summary: string, lines: string[]): HTMLElement => {
 
 export const isMutationDisabled = (ctx: SurfaceContext): boolean => ctx.view.connection !== 'connected';
 
+export const taskControlTransition = (ctx: SurfaceContext): TaskControlTransition | undefined =>
+    ctx.view.taskControl;
+
 export const clearStopTimer = (ctx: SurfaceContext): void => {
     if (ctx.ui.stopArmTimer !== null) {
         clearTimeout(ctx.ui.stopArmTimer);
@@ -215,6 +221,14 @@ export const clearStopTimer = (ctx: SurfaceContext): void => {
 /** Two-step destructive Stop (spec §6/§7): armed for 3s before confirmation. */
 export const stopButton = (ctx: SurfaceContext): HTMLButtonElement => {
     const disabled = isMutationDisabled(ctx);
+    if (ctx.view.taskControl === 'stopping') {
+        return button(
+            'Stopping…',
+            () => undefined,
+            'danger',
+            { disabled: true, dataAction: 'stopping-task', ariaLabel: 'Stopping task' },
+        );
+    }
     if (ctx.ui.stopArmed) {
         return button(
             'Confirm stop',

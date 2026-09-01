@@ -28,7 +28,7 @@ test('http client maps product intents to the real /agent/product routes', async
         if (url.endsWith('/events')) {
             return json({ events: [], nextSeq: 0, gap: false });
         }
-        if (url.includes('/pause') || url.includes('/resume') || url.includes('/stop') || url.includes('/approve') || url.includes('/deny')
+        if (url.includes('/pause') || url.includes('/resume') || url.includes('/stop') || url.includes('/retry') || url.includes('/approve') || url.includes('/deny')
             || url.includes('/answer') || url.includes('/recovery') || url.includes('/takeover')
             || url.includes('/return-control')) {
             return json({ taskId: 'task-1', status: 'running', title: 't', promptSummary: 't' });
@@ -45,6 +45,7 @@ test('http client maps product intents to the real /agent/product routes', async
     await client.pauseTask('task-1');
     await client.resumeTask('task-1');
     await client.stopTask('task-1');
+    await client.retryTask('task-1');
     await client.approve('task-1', 'tok-1');
     await client.deny('task-1', 'tok-1', 'not that');
     await client.answer('task-1', 'tok-1', '42');
@@ -65,6 +66,7 @@ test('http client maps product intents to the real /agent/product routes', async
         ['POST', '/agent/product/tasks/task-1/pause', '{}'],
         ['POST', '/agent/product/tasks/task-1/resume', '{}'],
         ['POST', '/agent/product/tasks/task-1/stop', '{}'],
+        ['POST', '/agent/product/tasks/task-1/retry', '{}'],
         ['POST', '/agent/product/tasks/task-1/approve', '{"interactionToken":"tok-1"}'],
         ['POST', '/agent/product/tasks/task-1/deny', '{"interactionToken":"tok-1","reason":"not that"}'],
         ['POST', '/agent/product/tasks/task-1/answer', '{"interactionToken":"tok-1","value":"42"}'],
@@ -140,6 +142,7 @@ test('dispatchProductRequest forwards every product verb to the backend client',
         resumeTask: () => { dispatched.push('resumeTask'); return Promise.resolve({}); },
         saveAutomation: (_taskId, name) => { dispatched.push('saveAutomation'); return Promise.resolve({saved: true, name}); },
         stopTask: () => { dispatched.push('stopTask'); return Promise.resolve({}); },
+        retryTask: () => { dispatched.push('retryTask'); return Promise.resolve({}); },
         approve: () => { dispatched.push('approve'); return Promise.resolve({}); },
         deny: () => { dispatched.push('deny'); return Promise.resolve({}); },
         answer: () => { dispatched.push('answer'); return Promise.resolve({}); },
@@ -161,6 +164,7 @@ test('dispatchProductRequest forwards every product verb to the backend client',
         { request: { verb: 'resumeTask', taskId: 't' }, name: 'resumeTask' },
         { request: { verb: 'saveAutomation', taskId: 't', name: 'saved' }, name: 'saveAutomation' },
         { request: { verb: 'stopTask', taskId: 't' }, name: 'stopTask' },
+        { request: { verb: 'retryTask', taskId: 't' }, name: 'retryTask' },
         { request: { verb: 'approve', taskId: 't', interactionToken: 'tok' }, name: 'approve' },
         { request: { verb: 'deny', taskId: 't', interactionToken: 'tok', reason: 'r' }, name: 'deny' },
         { request: { verb: 'answer', taskId: 't', interactionToken: 'tok', value: 1 }, name: 'answer' },

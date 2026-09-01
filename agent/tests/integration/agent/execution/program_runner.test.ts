@@ -49,6 +49,42 @@ test('program-first runner makes program execution the only mutation control', a
     assert.equal(result.trace.metrics.effectCalls, 0);
 });
 
+test('user pause before a pending tool leaves a resumable toolResult transcript', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('agent.execute_program', {
+            source: 'output ok = input.ok',
+            input: {ok: true},
+        })),
+    ]);
+    let executeCalls = 0;
+    let pauseRequested = true;
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: async (program) => {
+            executeCalls += 1;
+            return {summary: {...program, status: 'completed', text: 'unexpected'}};
+        },
+        modelRuntime: runtime(faux),
+    });
+
+    const paused = await runner.run(
+        {prompt: 'Produce output', provider: 'faux', model: 'planner'},
+        {pauseRequested: () => pauseRequested},
+    );
+    assert.equal(paused.pausedByUser, true);
+    assert.equal(executeCalls, 0, 'the pending tool stays behind the safe pause boundary');
+    assert.ok(paused.continuation, 'user pause preserves an in-memory continuation');
+    assert.equal(faux.state.callCount, 1, 'pause does not leak into another model turn');
+
+    faux.appendResponses([fauxAssistantMessage('Continued after the user resumed the task.')]);
+    pauseRequested = false;
+    const resumed = await paused.continuation!.resume();
+    assert.equal(resumed.pausedByUser, undefined);
+    assert.equal(resumed.text, 'Continued after the user resumed the task.');
+    assert.equal(executeCalls, 0, 'the blocked tool is not replayed behind the user’s back');
+});
+
 test('program-first runner permits compile repair before execution starts', async () => {
     const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
     faux.setResponses([

@@ -8,7 +8,13 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import {contentText, Type, type ToolResultMessage} from '@earendil-works/pi-ai';
 import type {createReactAgentRunner, GovernedAgentRunResult} from '../react_runner';
-import {createReactAgentSession, type ReactAgentSession} from '../../loop/react';
+import {
+    createReactAgentSession,
+    normalizeReactAgentUserPause,
+    resumeReactAgentAfterUserPause,
+    type ReactAgentSession,
+    UserPauseBoundaryError,
+} from '../../loop/react';
 import {validateModelRequestedInteraction, type ModelRequestedInteraction} from '../../interaction';
 import type {AgentModelRuntime} from '../../model/runtime';
 import {getDefaultAgentModelRuntime} from '../../model/runtime';
@@ -450,7 +456,6 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     const pauseAtBoundary = (): void => {
         if (!pauseRequested()) {return;}
         outcome.pausedByUser = true;
-        agentRef.current?.abort();
     };
 
     const stop = (reason: GovernanceStopReason): void => {
@@ -551,6 +556,9 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     const prepareNextTurn: NonNullable<AgentOptions['prepareNextTurnWithContext']> = async (
         context: PrepareNextTurnContext,
     ) => {
+        if (outcome.pausedByUser === true) {
+            throw new UserPauseBoundaryError();
+        }
         const next = deps.prepareNextTurnWithContext
             ? await deps.prepareNextTurnWithContext(context)
             : undefined;
@@ -599,6 +607,9 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     };
 
     const settleRun = (request: AgentRunRequest): ProgramFirstAgentRunResult => {
+        if (outcome.pausedByUser === true && session) {
+            normalizeReactAgentUserPause(session.agent);
+        }
         const controlledStop = outcome.stopReason !== undefined
             || outcome.pendingApproval !== undefined
             || outcome.requestedInteraction !== undefined
@@ -661,7 +672,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             }
             resetOutcome();
             agentRef.current = session.agent;
-            await session.agent.continue();
+            await resumeReactAgentAfterUserPause(session.agent);
             return settleRun(activeRequest);
         },
         control: async (input) => {

@@ -385,6 +385,7 @@ export const createAgentHttpServer = async (
                         ? 'sessionCancel'
                         : productRoute.verb === 'pause'
                             || productRoute.verb === 'resume'
+                            || productRoute.verb === 'retry'
                             || productRoute.verb === 'save'
                             || productRoute.verb === 'approve'
                             || productRoute.verb === 'deny'
@@ -399,6 +400,7 @@ export const createAgentHttpServer = async (
                     const body = productRoute.verb === 'stop'
                         || productRoute.verb === 'pause'
                         || productRoute.verb === 'resume'
+                        || productRoute.verb === 'retry'
                         ? {}
                         : (await readJsonBody(req)) as Record<string, unknown>;
                     const taskId = productRoute.taskId;
@@ -420,6 +422,9 @@ export const createAgentHttpServer = async (
                             break;
                         case 'stop':
                             view = product.stopTask({taskId});
+                            break;
+                        case 'retry':
+                            view = product.retryTask({taskId});
                             break;
                         case 'approve':
                             view = await product.approveTask({

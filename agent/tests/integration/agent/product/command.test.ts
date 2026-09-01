@@ -31,6 +31,7 @@ const stubProduct = (overrides: Partial<Record<keyof ProductController, unknown>
         pauseTask: record('pauseTask', view),
         resumeTask: record('resumeTask', view),
         stopTask: record('stopTask', view),
+        retryTask: record('retryTask', view),
         saveAutomation: record('saveAutomation', {saved: true, name: 'saved'}),
         approveTask: record('approveTask', view),
         denyTask: record('denyTask', view),
@@ -72,6 +73,7 @@ test('parseProductCommand normalizes every registered verb', () => {
     assert.deepEqual(parseProductCommand({verb: 'pauseTask', taskId: 't'}), {verb: 'pauseTask', taskId: 't'});
     assert.deepEqual(parseProductCommand({verb: 'resumeTask', taskId: 't'}), {verb: 'resumeTask', taskId: 't'});
     assert.deepEqual(parseProductCommand({verb: 'stopTask', taskId: 't'}), {verb: 'stopTask', taskId: 't'});
+    assert.deepEqual(parseProductCommand({verb: 'retryTask', taskId: 't'}), {verb: 'retryTask', taskId: 't'});
     assert.deepEqual(parseProductCommand({verb: 'saveAutomation', taskId: 't', name: ' saved '}),
         {verb: 'saveAutomation', taskId: 't', name: 'saved'});
     assert.deepEqual(parseProductCommand({verb: 'approve', taskId: 't', interactionToken: 'tok'}),
@@ -136,6 +138,7 @@ test('parseProductCommand rejects unknown fields for every verb (additionalPrope
         {verb: 'pauseTask', taskId: 't', internal: 1},
         {verb: 'resumeTask', taskId: 't', internal: 1},
         {verb: 'stopTask', taskId: 't', internal: 1},
+        {verb: 'retryTask', taskId: 't', internal: 1},
         {verb: 'saveAutomation', taskId: 't', name: 'x', internal: 1},
         {verb: 'approve', taskId: 't', interactionToken: 'tok', provider: 'p'},
         {verb: 'deny', taskId: 't', interactionToken: 'tok', reason: 'r', model: 'm'},
@@ -181,6 +184,7 @@ test('dispatchProductCommand routes each verb to exactly one controller method',
         {command: {verb: 'pauseTask', taskId: 't'}, method: 'pauseTask', args: [{taskId: 't'}]},
         {command: {verb: 'resumeTask', taskId: 't'}, method: 'resumeTask', args: [{taskId: 't'}]},
         {command: {verb: 'stopTask', taskId: 't'}, method: 'stopTask', args: [{taskId: 't'}]},
+        {command: {verb: 'retryTask', taskId: 't'}, method: 'retryTask', args: [{taskId: 't'}]},
         {command: {verb: 'saveAutomation', taskId: 't', name: 'saved'}, method: 'saveAutomation', args: [{taskId: 't', name: 'saved'}]},
         {command: {verb: 'approve', taskId: 't', interactionToken: 'tok'}, method: 'approveTask', args: [{taskId: 't', interactionToken: 'tok'}]},
         {command: {verb: 'deny', taskId: 't', interactionToken: 'tok', reason: 'r'}, method: 'denyTask', args: [{taskId: 't', interactionToken: 'tok', reason: 'r'}]},

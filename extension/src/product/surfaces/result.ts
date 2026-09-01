@@ -4,7 +4,7 @@
  * active task pinned, newest first. Raw reports stay in Developer Mode.
  */
 import type { AgentTaskView, TaskHistoryEntry, TaskOutcome } from '../model/contracts.js';
-import { isTerminalStatus, relativeTimeLabel } from '../model/projection.js';
+import { isActiveActivity, isTerminalStatus, relativeTimeLabel } from '../model/projection.js';
 import {
     button,
     card,
@@ -29,7 +29,7 @@ const failedTaskCopy = (task: AgentTaskView): string => {
     if (task.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED') {
         return 'The model service could not complete this request. Check Model settings or service availability, then try again.';
     }
-    return task.error?.message ?? 'The task failed.';
+    return task.error?.message ?? task.result?.errorMessage ?? 'The task failed.';
 };
 
 const primaryCopy = (task: AgentTaskView, outcome: TaskOutcome): Node => {
@@ -47,6 +47,15 @@ const primaryCopy = (task: AgentTaskView, outcome: TaskOutcome): Node => {
     return muted('The agent service restarted. This task is not resumable.');
 };
 
+const retryButton = (ctx: SurfaceContext, taskId: string): HTMLButtonElement =>
+    button('Retry', () => {ctx.commands.retryTask(taskId);}, 'primary', {
+        disabled: ctx.view.connection !== 'connected' || isActiveActivity(ctx.view),
+        dataAction: 'retry-task',
+    });
+
+const isValidAutomationName = (value: string): boolean =>
+    /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
+
 /** Spec §9.1: terminal result view for the current task. */
 export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: AgentTaskView): void => {
     const outcome = isTerminalStatus(task.status) ? task.status : undefined;
@@ -63,7 +72,12 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
     const reportCopy = result?.reportAvailable ? ' · Report available' : '';
     body.append(muted(`Effects applied: ${String(result?.effectsCount ?? 0)}${reportCopy}`));
     const row = el('div', 'rpa-row');
-    row.append(button('New Task', () => { ctx.commands.newTask(); }, 'primary', { dataAction: 'new-task' }));
+    if (outcome === 'failed' || outcome === 'cancelled' || outcome === 'interrupted') {
+        row.append(retryButton(ctx, task.taskId));
+        row.append(button('New Task', () => { ctx.commands.newTask(); }, 'ghost', { dataAction: 'new-task' }));
+    } else {
+        row.append(button('New Task', () => { ctx.commands.newTask(); }, 'primary', { dataAction: 'new-task' }));
+    }
     if (outcome === 'completed' && result?.saveEligible) {
         if (!ctx.ui.automationSaveOpen && ctx.view.automationSave?.status !== 'saved') {
             row.append(
@@ -93,6 +107,20 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
         const saveState = ctx.view.automationSave;
         if (saveState?.status === 'saved') {
             saveCard.append(statusLine('✓', `Saved as ${saveState.name}`, 'success'));
+            const savedActions = el('div', 'rpa-row');
+            savedActions.append(
+                button('Open in Library', () => {ctx.commands.navigate('library');}, 'ghost', {
+                    dataAction: 'open-saved-automation',
+                }),
+                button('Run it', () => {
+                    ctx.commands.runAutomation(saveState.name);
+                    ctx.commands.navigate('library');
+                }, 'primary', {
+                    disabled: ctx.view.connection !== 'connected' || isActiveActivity(ctx.view),
+                    dataAction: 'run-saved-automation',
+                }),
+            );
+            saveCard.append(savedActions);
         } else {
             saveCard.append(input);
             if (saveState?.status === 'conflict' || saveState?.status === 'failed') {
@@ -101,11 +129,23 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
                 saveCard.append(muted('Saving…'));
             }
             const saveRow = el('div', 'rpa-row');
+            const validation = muted('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.');
+            validation.hidden = isValidAutomationName(ctx.ui.automationName);
+            const saveButton = button('Save', () => {ctx.commands.saveAutomation(ctx.ui.automationName);}, 'primary', {
+                disabled: ctx.view.connection !== 'connected'
+                    || saveState?.status === 'saving'
+                    || !isValidAutomationName(ctx.ui.automationName),
+                dataAction: 'confirm-save-automation',
+            });
+            input.disabled = saveState?.status === 'saving';
+            input.addEventListener('input', () => {
+                const valid = isValidAutomationName(input.value);
+                saveButton.disabled = ctx.view.connection !== 'connected' || saveState?.status === 'saving' || !valid;
+                validation.hidden = valid;
+            });
+            saveCard.append(validation);
             saveRow.append(
-                button('Save', () => {ctx.commands.saveAutomation(ctx.ui.automationName);}, 'primary', {
-                    disabled: ctx.view.connection !== 'connected' || saveState?.status === 'saving',
-                    dataAction: 'confirm-save-automation',
-                }),
+                saveButton,
                 button('Cancel', () => {
                     ctx.ui.automationSaveOpen = false;
                     ctx.rerender();
@@ -127,22 +167,64 @@ const renderHistoryEntry = (ctx: SurfaceContext, entry: TaskHistoryEntry): HTMLE
     ]);
     entryCard.dataset.rpaProductHistoryEntry = 'true';
     entryCard.classList.add('rpa-history-card');
+    entryCard.append(
+        button('Open', () => {ctx.commands.openHistoryTask(entry.taskId);}, 'ghost', {
+            dataAction: 'open-history-task',
+        }),
+    );
     return entryCard;
+};
+
+const renderHistoryDetail = (root: HTMLElement, ctx: SurfaceContext, task: AgentTaskView): void => {
+    const outcome = isTerminalStatus(task.status) ? task.status : undefined;
+    if (!outcome) {return;}
+    const meta = OUTCOME_META[outcome];
+    root.append(sectionTitle('History'));
+    root.append(
+        button('← History', () => {ctx.commands.closeHistoryTask();}, 'ghost', {dataAction: 'close-history-task'}),
+    );
+    const detail = card([
+        statusLine(meta.glyph, meta.label, meta.tone),
+        cardTitle(task.title),
+        primaryCopy(task, outcome),
+        muted(`Effects applied: ${String(task.result?.effectsCount ?? 0)}${task.reportAvailable ? ' · Report available' : ''}`),
+    ]);
+    const row = el('div', 'rpa-row');
+    row.append(retryButton(ctx, task.taskId));
+    row.append(button('New Task', () => {ctx.commands.newTask();}, 'ghost', {dataAction: 'new-task'}));
+    detail.append(row);
+    root.append(detail);
 };
 
 /** Spec §9.2: active task pinned on top, terminal tasks newest first. */
 export const renderHistorySurface = (root: HTMLElement, ctx: SurfaceContext): void => {
-    root.append(sectionTitle('History'));
-
+    if (ctx.view.historyDetail) {
+        renderHistoryDetail(root, ctx, ctx.view.historyDetail);
+        return;
+    }
     const active = ctx.view.activeTask;
     if (active && !isTerminalStatus(active.status)) {
+        const activeLabel = ctx.view.taskControl === 'pausing'
+            ? 'Pausing…'
+            : ctx.view.taskControl === 'resuming'
+                ? 'Resuming…'
+                : ctx.view.taskControl === 'stopping'
+                    ? 'Stopping…'
+                    : active.status === 'paused'
+                        ? 'Paused'
+                        : active.status === 'waiting_for_user'
+                            ? 'Waiting for you'
+                            : 'Running';
         const pinned = card([
             muted('Active (pinned)'),
             el('div', 'rpa-row', [
                 el('div', 'rpa-library-name', [active.title]),
-                statusLine('●', 'Running', 'running', true),
+                statusLine('●', activeLabel, active.status === 'waiting_for_user' ? 'warning' : 'running', active.status === 'running'),
             ]),
         ]);
+        pinned.append(
+            button('Open Task', () => {ctx.commands.navigate('task');}, 'ghost', {dataAction: 'open-active-task'}),
+        );
         pinned.dataset.rpaProductHistoryPinned = 'true';
         root.append(pinned);
     }

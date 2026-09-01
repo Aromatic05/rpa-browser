@@ -1,11 +1,37 @@
 import {
     Agent,
+    type AgentMessage,
     type AgentEvent,
     type AgentOptions,
     type AgentTool,
     type StreamFn,
 } from '@earendil-works/pi-agent-core';
 import type {Api, Model} from '@earendil-works/pi-ai';
+
+const USER_PAUSE_BOUNDARY = 'RPA_USER_PAUSE_BOUNDARY';
+
+export class UserPauseBoundaryError extends Error {
+    constructor() {
+        super(USER_PAUSE_BOUNDARY);
+        this.name = 'UserPauseBoundaryError';
+    }
+}
+
+const isPauseBoundaryMessage = (message: AgentMessage | undefined): boolean =>
+    message?.role === 'assistant'
+    && message.stopReason === 'error'
+    && message.errorMessage === USER_PAUSE_BOUNDARY;
+
+export const normalizeReactAgentUserPause = (agent: Agent): void => {
+    const messages = agent.state.messages.slice();
+    while (isPauseBoundaryMessage(messages.at(-1))) {messages.pop();}
+    agent.state.messages = messages;
+};
+
+export const resumeReactAgentAfterUserPause = async (agent: Agent): Promise<void> => {
+    normalizeReactAgentUserPause(agent);
+    await agent.continue();
+};
 
 export type ReactAgentSessionOptions = {
     model: Model<Api>;

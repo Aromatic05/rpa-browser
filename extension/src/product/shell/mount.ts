@@ -10,7 +10,6 @@ import {
     muted,
     sectionTitle,
     statusLine,
-    stopButton,
     type SurfaceContext,
     type UiState,
 } from '../components/common.js';
@@ -65,7 +64,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         width: number;
         collapsed: boolean;
         productStateKey: string;
-        surfaceHistory: ProductSurface[];
+        annotateAutoCollapsed: boolean;
+        surfaceBeforeAnnotate?: ProductSurface;
     } = {
         view: opts.view,
         ui: createUiState(),
@@ -73,7 +73,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         width: clampWidth(opts.initialWidth ?? DEFAULT_WIDTH),
         collapsed: true,
         productStateKey: '',
-        surfaceHistory: [],
+        annotateAutoCollapsed: false,
     };
 
     const now = opts.now ?? (() => Date.now());
@@ -142,33 +142,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderLauncher();
     };
 
-    const navigateTo = (surface: ProductSurface, recordHistory = true): void => {
+    const navigateTo = (surface: ProductSurface): void => {
         if (surface === 'task' && !state.view.activeTask) {
             return;
         }
         if (surface === state.surface) {
             return;
         }
-        if (recordHistory) {
-            state.surfaceHistory.push(state.surface);
-            if (state.surfaceHistory.length > 12) {
-                state.surfaceHistory.shift();
-            }
-        }
         state.surface = surface;
-        renderAll();
-    };
-
-    const navigateBack = (): void => {
-        while (state.surfaceHistory.length > 0) {
-            const previous = state.surfaceHistory.pop();
-            if (!previous) {break;}
-            if (previous === 'task' && !state.view.activeTask) {continue;}
-            state.surface = previous;
-            renderAll();
-            return;
-        }
-        state.surface = 'home';
         renderAll();
     };
 
@@ -345,18 +326,21 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         launcher.setAttribute('title', ariaLabel);
     };
 
+    const surfaceLabel = (): string => {
+        switch (state.surface) {
+            case 'home': return 'Agent';
+            case 'task': return 'Task';
+            case 'library': return 'Library';
+            case 'history': return 'History';
+            case 'teach': return 'Teach the agent';
+            case 'annotate': return 'Annotate this page';
+            case 'developer': return 'Developer mode';
+        }
+    };
+
     const renderHeader = (): void => {
         header.innerHTML = '';
         const authoringLocked = state.view.reservation === 'teach' || state.view.reservation === 'annotate';
-        if (state.surface !== 'home') {
-            header.append(
-                button('← Back', navigateBack, 'ghost', {
-                    className: 'rpa-header-action',
-                    dataAction: 'back',
-                    ariaLabel: 'Back',
-                }),
-            );
-        }
         if (authoringLocked) {
             const title = state.view.reservation === 'teach' ? 'Teach the agent' : 'Annotate this page';
             header.append(el('div', 'rpa-brand', [title]));
@@ -371,51 +355,22 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             header.append(tools);
             return;
         }
-        header.append(el('div', 'rpa-brand', ['Agent']));
-        const nav = el('div', 'rpa-nav');
-        const navItems: Array<{ key: ProductSurface; label: string; enabled: boolean }> = [
-            { key: 'home', label: 'Home', enabled: true },
-            { key: 'task', label: 'Task', enabled: state.view.activeTask !== undefined },
-            { key: 'library', label: 'Library', enabled: true },
-            { key: 'history', label: 'History', enabled: true },
-        ];
-        for (const item of navItems) {
-            const navBtn = document.createElement('button');
-            navBtn.type = 'button';
-            navBtn.className = 'rpa-nav-btn';
-            navBtn.textContent = item.label;
-            navBtn.dataset.rpaProductNav = item.key;
-            if (state.surface === item.key) {
-                navBtn.classList.add('active');
-            }
-            if (!item.enabled) {
-                navBtn.disabled = true;
-            }
-            navBtn.addEventListener('click', () => { navigateTo(item.key); });
-            nav.append(navBtn);
-        }
-        header.append(nav);
+        header.append(el('div', 'rpa-brand', [surfaceLabel()]));
         const tools = el('div', 'rpa-header-tools');
         const activeTask = state.view.activeTask;
         if (activeTask && !isTerminalStatus(activeTask.status)) {
-            if (activeTask.status === 'running') {
-                tools.append(
-                    button('Pause', () => { commands.pauseTask(); }, 'ghost', {
-                        className: 'rpa-header-action',
-                        dataAction: 'pause-task',
-                        ariaLabel: 'Pause task',
-                    }),
-                );
-            } else if (activeTask.status === 'paused') {
-                tools.append(
-                    button('Resume', () => { commands.resumeTask(); }, 'primary', {
-                        className: 'rpa-header-action',
-                        dataAction: 'resume-task',
-                        ariaLabel: 'Resume task',
-                    }),
-                );
-            }
-            tools.append(stopButton(buildContext()));
+            const taskStatus = state.view.taskControl === 'pausing'
+                ? 'Pausing…'
+                : state.view.taskControl === 'resuming'
+                    ? 'Resuming…'
+                    : state.view.taskControl === 'stopping'
+                        ? 'Stopping…'
+                        : activeTask.status === 'paused'
+                            ? 'Paused'
+                            : activeTask.status === 'waiting_for_user'
+                                ? 'Needs input'
+                                : 'Running';
+            tools.append(el('span', 'rpa-header-state', [taskStatus]));
         }
         const devBtn = document.createElement('button');
         devBtn.type = 'button';
@@ -446,34 +401,65 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         header.append(tools);
     };
 
+    const renderPrimaryNav = (): HTMLElement => {
+        const nav = el('nav', 'rpa-nav');
+        nav.setAttribute('aria-label', 'Product navigation');
+        const navItems: Array<{ key: ProductSurface; label: string; enabled: boolean }> = [
+            { key: 'home', label: 'Home', enabled: true },
+            { key: 'task', label: 'Task', enabled: state.view.activeTask !== undefined },
+            { key: 'library', label: 'Library', enabled: true },
+            { key: 'history', label: 'History', enabled: true },
+        ];
+        for (const item of navItems) {
+            const navBtn = document.createElement('button');
+            navBtn.type = 'button';
+            navBtn.className = 'rpa-nav-btn';
+            navBtn.textContent = item.label;
+            navBtn.dataset.rpaProductNav = item.key;
+            if (state.surface === item.key) {
+                navBtn.classList.add('active');
+            }
+            if (!item.enabled) {
+                navBtn.disabled = true;
+            }
+            navBtn.addEventListener('click', () => { navigateTo(item.key); });
+            nav.append(navBtn);
+        }
+        return nav;
+    };
+
     const renderFooter = (): void => {
         footer.innerHTML = '';
-        footer.hidden = !state.ui.devEnabled && !state.ui.devConfirm;
-        if (footer.hidden) {
+        const authoringLocked = state.view.reservation === 'teach' || state.view.reservation === 'annotate';
+        footer.hidden = authoringLocked;
+        if (authoringLocked) {
             return;
         }
-        const disclosure = el('div', 'rpa-dev-disclosure');
-        disclosure.dataset.rpaProductDevDisclosure = 'true';
-        disclosure.append(
-            el('span', undefined, [state.ui.devEnabled ? 'Developer mode: on' : 'Developer mode: off']),
-        );
-        const action = state.ui.devEnabled
-            ? button('Disable', () => { disableDev(); }, 'ghost', { dataAction: 'disable-dev' })
-            : button(
-                  state.ui.devConfirm ? 'Confirm enable' : 'Enable',
-                  () => {
-                      if (state.ui.devConfirm) {
-                          enableDev();
-                      } else {
-                          state.ui.devConfirm = true;
-                          renderAll();
-                      }
-                  },
-                  'ghost',
-                  { dataAction: 'enable-dev' },
-              );
-        disclosure.append(action);
-        footer.append(disclosure);
+        if (state.ui.devEnabled || state.ui.devConfirm) {
+            const disclosure = el('div', 'rpa-dev-disclosure');
+            disclosure.dataset.rpaProductDevDisclosure = 'true';
+            disclosure.append(
+                el('span', undefined, [state.ui.devEnabled ? 'Developer mode: on' : 'Developer mode: off']),
+            );
+            const action = state.ui.devEnabled
+                ? button('Disable', () => { disableDev(); }, 'ghost', { dataAction: 'disable-dev' })
+                : button(
+                      state.ui.devConfirm ? 'Confirm enable' : 'Enable',
+                      () => {
+                          if (state.ui.devConfirm) {
+                              enableDev();
+                          } else {
+                              state.ui.devConfirm = true;
+                              renderAll();
+                          }
+                      },
+                      'ghost',
+                      { dataAction: 'enable-dev' },
+                  );
+            disclosure.append(action);
+            footer.append(disclosure);
+        }
+        footer.append(renderPrimaryNav());
     };
 
     const renderAll = (): void => {
@@ -565,10 +551,32 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     document.addEventListener('keydown', onKeyDown, true);
 
     const setView = (view: WorkspaceProductView): void => {
+        const previousReservation = state.view.reservation;
+        const enteringAnnotate = previousReservation !== 'annotate' && view.reservation === 'annotate';
+        const leavingAnnotate = previousReservation === 'annotate' && view.reservation !== 'annotate';
+        const wasCollapsed = state.collapsed;
         const key = `${view.reservation}|${view.activeTask?.status ?? ''}`;
         const previousKey = state.productStateKey;
         state.view = view;
         state.productStateKey = key;
+        if (enteringAnnotate && !wasCollapsed) {
+            state.surfaceBeforeAnnotate = state.surface;
+            state.annotateAutoCollapsed = true;
+            collapsePanel();
+            return;
+        }
+        if (leavingAnnotate && state.annotateAutoCollapsed) {
+            const restore = state.surfaceBeforeAnnotate;
+            state.annotateAutoCollapsed = false;
+            state.surfaceBeforeAnnotate = undefined;
+            if (restore && (restore !== 'task' || view.activeTask)) {
+                state.surface = restore;
+            } else {
+                state.surface = defaultSurfaceFor(view);
+            }
+            openPanel();
+            return;
+        }
         const userSelectedSurface =
             state.surface === 'library' || state.surface === 'history' || state.surface === 'developer';
         if (previousKey !== key && !userSelectedSurface) {

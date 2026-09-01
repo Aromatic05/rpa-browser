@@ -8,7 +8,13 @@ import type {
     BeforeToolCallContext,
     PrepareNextTurnContext,
 } from '@earendil-works/pi-agent-core';
-import {createReactAgentSession, REACT_BASELINE_SYSTEM_PROMPT} from '../loop/react';
+import {
+    createReactAgentSession,
+    normalizeReactAgentUserPause,
+    REACT_BASELINE_SYSTEM_PROMPT,
+    resumeReactAgentAfterUserPause,
+    UserPauseBoundaryError,
+} from '../loop/react';
 import {getDefaultAgentModelRuntime, type AgentModelRuntime} from '../model/runtime';
 import {throwIfAgentModelRequestFailed} from '../model/failure';
 import {classifyAgentToolCall, type AgentToolClassification} from '../tools/policy';
@@ -103,7 +109,6 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
         const pauseAtBoundary = (): void => {
             if (!pauseRequested()) {return;}
             pausedByUser = true;
-            agentRef.current?.abort();
         };
 
         const stop = (reason: GovernanceStopReason): void => {
@@ -195,6 +200,9 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
         const prepareNextTurn: NonNullable<AgentOptions['prepareNextTurnWithContext']> = async (
             context: PrepareNextTurnContext,
         ) => {
+            if (pausedByUser) {
+                throw new UserPauseBoundaryError();
+            }
             const next = deps.prepareNextTurnWithContext
                 ? await deps.prepareNextTurnWithContext(context)
                 : undefined;
@@ -233,6 +241,9 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
         });
         agentRef.current = session.agent;
         const projectResult = (): GovernedAgentRunResult => {
+            if (pausedByUser) {
+                normalizeReactAgentUserPause(session.agent);
+            }
             const controlledStop = outcome.stopReason !== undefined
                 || outcome.pendingApproval !== undefined
                 || pausedByUser
@@ -257,7 +268,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                         continuation: {
                             resume: async () => {
                                 pausedByUser = false;
-                                await session.agent.continue();
+                                await resumeReactAgentAfterUserPause(session.agent);
                                 return projectResult();
                             },
                         },

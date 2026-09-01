@@ -197,6 +197,7 @@ export type ProductStartTaskInput = Readonly<{
 export type ProductStopTaskInput = Readonly<{taskId: string}>;
 export type ProductPauseTaskInput = Readonly<{taskId: string}>;
 export type ProductResumeTaskInput = Readonly<{taskId: string}>;
+export type ProductRetryTaskInput = Readonly<{taskId: string}>;
 export type ProductSaveAutomationInput = Readonly<{taskId: string; name: string}>;
 export type ProductSaveAutomationResult = Readonly<{
     saved: boolean;

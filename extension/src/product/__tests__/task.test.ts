@@ -41,6 +41,42 @@ test('running with a backend-emitted phase shows the phase truthfully', () => {
     }
 });
 
+test('control transitions replace fake Working progress with explicit Pausing, Resuming and Stopping states', () => {
+    const pausing = mount({...runningView(), taskControl: 'pausing'});
+    try {
+        openPanel(pausing);
+        assert.match(bodyText(pausing), /Pausing at the next safe point/);
+        assert.equal(bodyText(pausing).includes('Working…'), false);
+        const pausePending = pausing.shadow.querySelector('[data-rpa-product-action="pausing-task"]') as HTMLButtonElement;
+        assert.equal(pausePending.disabled, true);
+        assert.ok(pausing.shadow.querySelector('[data-rpa-product-action="stop"]'), 'Stop remains available while pausing');
+    } finally {
+        pausing.cleanup();
+    }
+
+    const resuming = mount({...runningView({status: 'paused', resumable: true}), taskControl: 'resuming'});
+    try {
+        openPanel(resuming);
+        assert.match(bodyText(resuming), /Resuming/);
+        assert.equal(bodyText(resuming).includes('Working…'), false);
+        const resumePending = resuming.shadow.querySelector('[data-rpa-product-action="resuming-task"]') as HTMLButtonElement;
+        assert.equal(resumePending.disabled, true);
+    } finally {
+        resuming.cleanup();
+    }
+
+    const stopping = mount({...runningView(), taskControl: 'stopping'});
+    try {
+        openPanel(stopping);
+        assert.match(bodyText(stopping), /Stopping/);
+        assert.equal(bodyText(stopping).includes('Working…'), false);
+        const stopPending = stopping.shadow.querySelector('[data-rpa-product-action="stopping-task"]') as HTMLButtonElement;
+        assert.equal(stopPending.disabled, true);
+    } finally {
+        stopping.cleanup();
+    }
+});
+
 test('the sanitized timeline renders observable activity and nothing internal', () => {
     const task: AgentTaskView = {
         ...runningTask({

@@ -67,6 +67,7 @@ export interface ProductBackendClient {
     pauseTask(taskId: string): Promise<BackendTaskView>;
     resumeTask(taskId: string): Promise<BackendTaskView>;
     stopTask(taskId: string): Promise<BackendTaskView>;
+    retryTask(taskId: string): Promise<BackendTaskView>;
     saveAutomation(taskId: string, name: string): Promise<{saved: boolean; name: string; reason?: 'conflict'}>;
     approve(taskId: string, interactionToken: string): Promise<BackendTaskView>;
     deny(taskId: string, interactionToken: string, reason: string, requestedAlternative?: string): Promise<BackendTaskView>;
@@ -161,6 +162,7 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
         pauseTask: (taskId) => request('POST', `${taskBase(taskId)}/pause`, {}),
         resumeTask: (taskId) => request('POST', `${taskBase(taskId)}/resume`, {}),
         stopTask: (taskId) => request('POST', `${taskBase(taskId)}/stop`, {}),
+        retryTask: (taskId) => request('POST', `${taskBase(taskId)}/retry`, {}),
         saveAutomation: (taskId, name) => request('POST', `${taskBase(taskId)}/save`, {name}),
         approve: (taskId, interactionToken) =>
             request('POST', `${taskBase(taskId)}/approve`, { interactionToken }),
@@ -197,6 +199,7 @@ export type ProductRequest =
     | { verb: 'pauseTask'; taskId: string }
     | { verb: 'resumeTask'; taskId: string }
     | { verb: 'stopTask'; taskId: string }
+    | { verb: 'retryTask'; taskId: string }
     | { verb: 'saveAutomation'; taskId: string; name: string }
     | { verb: 'approve'; taskId: string; interactionToken: string }
     | { verb: 'deny'; taskId: string; interactionToken: string; reason: string; requestedAlternative?: string }
@@ -231,6 +234,8 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             return await client.resumeTask(typeof body.taskId === 'string' ? body.taskId : '');
         case 'stopTask':
             return await client.stopTask(typeof body.taskId === 'string' ? body.taskId : '');
+        case 'retryTask':
+            return await client.retryTask(typeof body.taskId === 'string' ? body.taskId : '');
         case 'saveAutomation':
             return await client.saveAutomation(
                 typeof body.taskId === 'string' ? body.taskId : '',
@@ -330,6 +335,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
         pauseTask: (taskId) => call({ verb: 'pauseTask', taskId }) as Promise<BackendTaskView>,
         resumeTask: (taskId) => call({ verb: 'resumeTask', taskId }) as Promise<BackendTaskView>,
         stopTask: (taskId) => call({ verb: 'stopTask', taskId }) as Promise<BackendTaskView>,
+        retryTask: (taskId) => call({ verb: 'retryTask', taskId }) as Promise<BackendTaskView>,
         saveAutomation: (taskId, name) =>
             call({ verb: 'saveAutomation', taskId, name }) as Promise<{saved: boolean; name: string; reason?: 'conflict'}>,
         approve: (taskId, interactionToken) =>

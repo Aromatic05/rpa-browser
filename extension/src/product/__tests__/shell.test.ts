@@ -24,30 +24,34 @@ test('launcher toggles the right-docked panel and an explicit collapse button re
     }
 });
 
-test('non-home surfaces always expose a visible back button', () => {
+test('top-level surfaces use one compact primary nav instead of Back plus tabs', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
         const libraryNav = fixture.shadow.querySelector('[data-rpa-product-nav="library"]') as HTMLButtonElement;
         libraryNav.click();
-        const back = fixture.shadow.querySelector('[data-rpa-product-action="back"]') as HTMLButtonElement;
-        assert.ok(back);
-        assert.match(back.textContent, /Back/);
-        back.click();
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="back"]'), null);
+        assert.equal(fixture.shadow.querySelectorAll('[data-rpa-product-nav]').length, 4);
+        assert.match(fixture.shadow.querySelector('.rpa-header')?.textContent ?? '', /Library/);
+        (fixture.shadow.querySelector('[data-rpa-product-nav="home"]') as HTMLButtonElement).click();
         assert.equal(fixture.body.dataset.rpaProductSurface, 'home');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('active tasks keep Pause and Stop visible in the shell header', () => {
+test('Task owns Pause and Stop; the shell header only reports global task state', () => {
     const fixture = mount(runningView());
     try {
         openPanel(fixture);
+        const header = fixture.shadow.querySelector('.rpa-header') as HTMLElement;
         const pause = fixture.shadow.querySelector('[data-rpa-product-action="pause-task"]') as HTMLButtonElement;
         const stop = fixture.shadow.querySelector('[data-rpa-product-action="stop"]') as HTMLButtonElement;
-        assert.ok(pause, 'Pause is always reachable from the shell header');
-        assert.ok(stop, 'Stop is always reachable from the shell header');
+        assert.ok(pause, 'Pause is reachable from the Task surface');
+        assert.ok(stop, 'Stop is reachable from the Task surface');
+        assert.equal(header.querySelector('[data-rpa-product-action="pause-task"]'), null);
+        assert.equal(header.querySelector('[data-rpa-product-action="stop"]'), null);
+        assert.match(header.textContent, /Running/);
         pause.click();
         assert.equal(fixture.calls.some((call) => call.name === 'pauseTask'), true);
     } finally {
@@ -55,14 +59,18 @@ test('active tasks keep Pause and Stop visible in the shell header', () => {
     }
 });
 
-test('a user-paused task exposes Resume and Stop in the shell header', () => {
+test('a user-paused task exposes Resume and Stop only on Task and never renders Working', () => {
     const fixture = mount(runningView({status: 'paused', resumable: true}));
     try {
         openPanel(fixture);
+        const header = fixture.shadow.querySelector('.rpa-header') as HTMLElement;
         const resume = fixture.shadow.querySelector('[data-rpa-product-action="resume-task"]') as HTMLButtonElement;
         const stop = fixture.shadow.querySelector('[data-rpa-product-action="stop"]') as HTMLButtonElement;
         assert.ok(resume);
         assert.ok(stop);
+        assert.equal(header.querySelector('[data-rpa-product-action="resume-task"]'), null);
+        assert.equal(header.querySelector('[data-rpa-product-action="stop"]'), null);
+        assert.equal(fixture.body.textContent.includes('Working…'), false);
         resume.click();
         assert.equal(fixture.calls.some((call) => call.name === 'resumeTask'), true);
     } finally {
@@ -81,7 +89,7 @@ test('host, launcher and panel all carry the snapshot-ignore attribute', () => {
     }
 });
 
-test('header navigation switches surfaces and Task is disabled while idle', () => {
+test('compact footer navigation switches surfaces and Task is disabled while idle', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
@@ -110,7 +118,9 @@ test('developer disclosure is a separate confirmable slot, off by default', () =
         openPanel(fixture);
         assert.equal(fixture.body.dataset.rpaProductSurface, 'home', 'product surface by default');
         const footer = fixture.shadow.querySelector('.rpa-footer') as HTMLElement;
-        assert.equal(footer.hidden, true, 'developer disclosure does not consume ordinary product space');
+        assert.equal(footer.hidden, false, 'footer remains available for primary navigation');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-dev-disclosure]'), null,
+            'developer disclosure does not consume ordinary product space');
 
         const gear = fixture.shadow.querySelector('[data-rpa-product-dev]') as HTMLButtonElement;
         gear.click();

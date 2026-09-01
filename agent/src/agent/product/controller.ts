@@ -20,6 +20,7 @@ import type {
     ProductEndAuthoringInput,
     ProductEventsResponse,
     ProductPauseTaskInput,
+    ProductRetryTaskInput,
     ProductModelSetupStatus,
     ProductResumeTaskInput,
     ProductReturnControlInput,
@@ -83,6 +84,7 @@ export type ProductController = Readonly<{
     pauseTask: (input: ProductPauseTaskInput) => AgentTaskView | null;
     resumeTask: (input: ProductResumeTaskInput) => Promise<AgentTaskView | null>;
     stopTask: (input: ProductStopTaskInput) => AgentTaskView | null;
+    retryTask: (input: ProductRetryTaskInput) => AgentTaskView | null;
     saveAutomation: (input: ProductSaveAutomationInput) => Promise<ProductSaveAutomationResult>;
     approveTask: (input: ProductApproveInput) => Promise<AgentTaskView | null>;
     denyTask: (input: ProductDenyInput) => Promise<AgentTaskView | null>;
@@ -445,6 +447,17 @@ export const createProductController = (options: ProductControllerOptions): Prod
             if (!snapshot) {return null;}
             sync();
             return viewFor(input.taskId);
+        },
+        retryTask: (input) => {
+            sync();
+            const previous = manager.status(input.taskId);
+            if (!previous) {return null;}
+            if (!TERMINAL_STATES.has(previous.state)) {
+                throw new ProductCommandError('ERR_BAD_STATE', 'only a finished task can be retried');
+            }
+            const snapshot = manager.start(requestWithDefaults({prompt: previous.request.prompt}));
+            sync();
+            return viewFor(snapshot.sessionId)!;
         },
         saveAutomation: async (input) => {
             const name = input.name.trim();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { mountProductFromContent } from '../../content/product_mount.js';
+import { buildAuthoringBridge, mountProductFromContent } from '../../content/product_mount.js';
 import type { ProductMountHandle } from '../../content/product_mount.js';
 import {
     ProductTransportError,
@@ -23,6 +23,27 @@ const settle = async (): Promise<void> => {
         await Promise.resolve();
     }
 };
+
+test('Library asset bridge reuses the existing dsl.run and play.start execution actions', async () => {
+    const dispatched: Array<{type: string; payload: Record<string, unknown>}> = [];
+    const bridge = buildAuthoringBridge({
+        workspaceName: 'ws-1',
+        dispatchAction: (type, payload) => {
+            dispatched.push({type, payload: payload ?? {}});
+            return Promise.resolve({v: 1, id: 'reply', type: `${type}.result`, payload: {started: true}});
+        },
+    }, () => undefined);
+    try {
+        assert.equal(await bridge.runAutomation('weekly-report'), true);
+        assert.equal(await bridge.replayDemonstration('vendor-onboarding'), true);
+        assert.deepEqual(dispatched, [
+            {type: 'dsl.run', payload: {dslName: 'weekly-report'}},
+            {type: 'play.start', payload: {recordingName: 'vendor-onboarding'}},
+        ]);
+    } finally {
+        bridge.dispose();
+    }
+});
 
 const task = (overrides: Record<string, unknown> = {}): BackendTaskView => ({
     taskId: 'task-1',
@@ -92,6 +113,7 @@ const connectedClient = (): ProductBackendClient & { live: CallLog[] } => {
         resumeTask: async () => await Promise.resolve(future),
         saveAutomation: async (_taskId, name) => await Promise.resolve({saved: true, name}),
         stopTask: async () => await Promise.resolve(future),
+        retryTask: async () => await Promise.resolve(future),
         approve: async () => await Promise.resolve(future),
         deny: async () => await Promise.resolve(future),
         answer: async () => await Promise.resolve(future),
@@ -291,6 +313,7 @@ const authoringClient = (
     resumeTask: () => Promise.resolve({}),
     saveAutomation: (_taskId, name) => Promise.resolve({saved: true, name}),
     stopTask: () => Promise.resolve({}),
+    retryTask: () => Promise.resolve({}),
     approve: () => Promise.resolve({}),
     deny: () => Promise.resolve({}),
     answer: () => Promise.resolve({}),

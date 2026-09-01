@@ -187,6 +187,11 @@ export const buildAuthoringBridge = (
         return {ok, ...(actionPayload(reply) ? {payload: actionPayload(reply)} : {})};
     };
 
+    const dispatchAssetAction = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
+        const reply = asAction(await options.dispatchAction(type, payload));
+        return actionSucceeded(reply);
+    };
+
     return {
         beginStructuredTeach: (kind, selector) => {
             void ensureRecorder().begin(kind, selector);
@@ -194,9 +199,7 @@ export const buildAuthoringBridge = (
         stopStructuredTeach: () => {
             void ensureRecorder().stop();
         },
-        saveStructuredTeach: () => {
-            void ensureRecorder().save();
-        },
+        saveStructuredTeach: async () => await ensureRecorder().save(),
         discardStructuredTeach: () => {
             if (recorder) {void recorder.cancel();}
         },
@@ -222,11 +225,10 @@ export const buildAuthoringBridge = (
                 if (result.ok) {demoActive = 'review';}
             })();
         },
-        saveDemonstration: (recordingName) => {
-            void (async () => {
-                const result = await dispatchObserved('record.save', {recordingName});
-                if (result.ok) {demoActive = null;}
-            })();
+        saveDemonstration: async (recordingName) => {
+            const result = await dispatchObserved('record.save', {recordingName});
+            if (result.ok) {demoActive = null;}
+            return result.ok;
         },
         discardDemonstration: () => {
             void (async () => {
@@ -276,6 +278,8 @@ export const buildAuthoringBridge = (
                 demoActive = null;
             }
         },
+        runAutomation: async (name) => await dispatchAssetAction('dsl.run', {dslName: name}),
+        replayDemonstration: async (name) => await dispatchAssetAction('play.start', {recordingName: name}),
         dispose: () => {
             recorder?.unmount();
             recorder = null;

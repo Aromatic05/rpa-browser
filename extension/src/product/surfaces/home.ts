@@ -23,6 +23,7 @@ import {
 } from '../components/common.js';
 
 const SUGGESTIONS = ['Order form', 'Sync contacts', 'Summarize this page'];
+const isValidArtifactName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
 
 const TEACH_KIND_OPTIONS: Array<{ value: TeachKind; label: string; hint: string; structured: boolean }> = [
     {
@@ -231,9 +232,11 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
             ? 'Teaching interrupted — recording did not resume on this page'
             : `Teaching · ${String(teach.stepCount)} actions`;
         const pill = statusLine('●', copy, teach.interrupted ? 'waiting' : 'running', !teach.interrupted);
+        const activityCopy = teach.interrupted
+            ? hint('The workspace is still reserved for this teaching activity. Discard it, or restart teaching from a new session.')
+            : muted('The on-page recorder owns this teaching activity. Finish the workflow there, then stop to review it here.');
         const row = el('div', 'rpa-row');
         row.append(
-            pill,
             button(
                 'Stop & Review',
                 () => {
@@ -248,7 +251,7 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
                 button('Discard', () => { ctx.commands.discardTeach(); }, 'danger', { dataAction: 'discard-teach' }),
             );
         }
-        root.append(card([row]));
+        root.append(card([pill, activityCopy, row]));
         return;
     }
     if (teach.phase === 'review') {
@@ -270,18 +273,21 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
                 ctx.rerender();
             });
             summary.push(name);
+            if (!isValidArtifactName(ctx.ui.demonstrationName)) {
+                summary.push(hint('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.'));
+            }
         }
         const row = el('div', 'rpa-row');
-        const demonstrationNameMissing = teach.teachKind === 'demonstration'
-            && ctx.ui.demonstrationName.trim().length === 0;
+        const demonstrationNameInvalid = teach.teachKind === 'demonstration'
+            && !isValidArtifactName(ctx.ui.demonstrationName);
         row.append(
             button(saveLabel, () => { ctx.commands.saveTeach(ctx.ui.demonstrationName); }, 'primary', {
-                disabled: isMutationDisabled(ctx) || (review ? !review.canSave : false) || demonstrationNameMissing,
+                disabled: isMutationDisabled(ctx) || (review ? !review.canSave : false) || demonstrationNameInvalid,
                 dataAction: 'save-teach',
             }),
             button('Discard', () => { ctx.commands.discardTeach(); }, 'danger', { dataAction: 'discard-teach' }),
         );
-        root.append(card([...summary, row]));
+        root.append(card([statusLine('✓', 'Ready to save', 'success'), ...summary, row]));
         return;
     }
     if (teach.phase === 'saving') {
@@ -293,14 +299,27 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
             button('End Teaching', () => { ctx.commands.discardTeach(); }, 'ghost', { dataAction: 'end-teach' }),
         );
         root.append(card([
-            muted('Pick the area and start recording in the on-page recorder.'),
+            statusLine('…', 'Preparing teaching activity', 'info', true),
+            muted('The workspace is reserved while the on-page recorder starts.'),
             row,
         ]));
     }
 };
 
 export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void => {
-    root.append(sectionTitle('Teach the agent'));
+    if (ctx.view.reservation === 'teach') {
+        const teach = ctx.view.authoring?.teach;
+        if (teach) {
+            renderTeachStatus(root, ctx);
+        } else {
+            root.append(card([
+                statusLine('…', 'Restoring teaching activity', 'info', true),
+                muted('This workspace is reserved for teaching. The activity state is being restored.'),
+                button('End Teaching', () => {ctx.commands.discardTeach();}, 'ghost', {dataAction: 'end-teach'}),
+            ]));
+        }
+        return;
+    }
 
     const isStructured = ctx.ui.teachKind === 'procedure' || ctx.ui.teachKind === 'recovery';
 
@@ -393,8 +412,60 @@ export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void
 };
 
 export const renderAnnotateSurface = (root: HTMLElement, ctx: SurfaceContext): void => {
-    root.append(sectionTitle('Annotate this page'));
     const annotate = ctx.view.authoring?.annotate;
+    if (ctx.view.reservation === 'annotate' || annotate?.active) {
+        const cardBody: Array<Node | string> = [];
+        if (!annotate) {
+            cardBody.push(
+                statusLine('…', 'Restoring annotation activity', 'info', true),
+                muted('This workspace is reserved for annotation. The canvas state is being restored.'),
+            );
+        } else if (!annotate.canvasOpen) {
+            cardBody.push(
+                statusLine('⚠', 'Annotation is active, but the canvas is closed', 'waiting'),
+                muted('Reopen the canvas to continue editing this page.'),
+            );
+        } else {
+            cardBody.push(statusLine('✎', 'Annotating on the page', 'info'));
+            if (annotate.stage) {
+                cardBody.push(muted(`Stage: ${annotate.stage}`));
+            }
+            if (annotate.dirty) {
+                cardBody.push(statusLine('●', 'Unsaved changes', 'warning'));
+            } else {
+                cardBody.push(muted('No unsaved changes reported by the canvas.'));
+            }
+        }
+        if (annotate?.savedSummary) {
+            const summary = annotate.savedSummary;
+            cardBody.push(
+                statusLine('✓', 'Page Knowledge saved', 'success'),
+                muted(summary.entityCount === undefined
+                    ? summary.profileName
+                    : `${summary.profileName} · ${String(summary.entityCount)} objects`),
+            );
+        }
+        const row = el('div', 'rpa-row');
+        if (!annotate?.canvasOpen) {
+            row.append(
+                button('Reopen Annotator', () => {ctx.commands.openAnnotate();}, 'primary', {
+                    dataAction: 'open-annotator',
+                }),
+            );
+        }
+        row.append(
+            button(annotate?.dirty ? 'Discard & Close' : 'Close Activity', () => {ctx.commands.closeAnnotate();}, annotate?.dirty ? 'danger' : 'ghost', {
+                dataAction: 'close-annotator',
+            }),
+        );
+        if (annotate?.dirty) {
+            cardBody.push(hint('Closing now discards changes that have not been saved in the canvas.'));
+        }
+        cardBody.push(row);
+        root.append(card(cardBody));
+        return;
+    }
+
     const cardBody: Array<Node | string> = [
         muted('Open the annotator canvas to label this page’s business objects into Page Knowledge.'),
     ];

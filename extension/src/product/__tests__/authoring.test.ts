@@ -59,12 +59,12 @@ const makeBridge = (): TestBridge => {
         openResult: true,
         beginStructuredTeach: (kind, selector) => { push('beginStructuredTeach')(kind, selector); },
         stopStructuredTeach: () => { push('stopStructuredTeach')(); },
-        saveStructuredTeach: () => { push('saveStructuredTeach')(); },
+        saveStructuredTeach: () => { push('saveStructuredTeach')(); return Promise.resolve(true); },
         discardStructuredTeach: () => { push('discardStructuredTeach')(); },
         readStructuredTeachState: () => Promise.resolve(bridge.structured),
         startDemonstration: () => { push('startDemonstration')(); },
         stopDemonstration: () => { push('stopDemonstration')(); },
-        saveDemonstration: () => { push('saveDemonstration')(); },
+        saveDemonstration: (name) => { push('saveDemonstration')(name); return Promise.resolve(true); },
         discardDemonstration: () => { push('discardDemonstration')(); },
         readDemonstrationState: () => Promise.resolve(bridge.demo),
         openAnnotator: (profileName) => {
@@ -73,6 +73,8 @@ const makeBridge = (): TestBridge => {
         },
         closeAnnotator: () => { push('closeAnnotator')(); },
         endLinkedTeach: () => { push('endLinkedTeach')(); },
+        runAutomation: (name) => {push('runAutomation')(name); return Promise.resolve(true);},
+        replayDemonstration: (name) => {push('replayDemonstration')(name); return Promise.resolve(true);},
     };
     return bridge;
 };
@@ -523,6 +525,31 @@ test('library unavailability is projected truthfully instead of an empty success
     const controller = create(client, bridge);
     await controller.refresh();
     assert.equal(controller.getView().libraryUnavailable, true);
+});
+
+test('Library Run and Replay dispatch through the existing execution bridges and report started truthfully', async () => {
+    const client = makeClient();
+    const bridge = makeBridge();
+    const controller = create(client, bridge);
+    await controller.refresh();
+
+    controller.commands.runAutomation('weekly-report');
+    await settle();
+    assert.deepEqual(bridge.log.find((entry) => entry.name === 'runAutomation')?.args, ['weekly-report']);
+    assert.deepEqual(controller.getView().libraryAction, {
+        kind: 'automation',
+        name: 'weekly-report',
+        status: 'started',
+    });
+
+    controller.commands.replayDemonstration('vendor-onboarding');
+    await settle();
+    assert.deepEqual(bridge.log.find((entry) => entry.name === 'replayDemonstration')?.args, ['vendor-onboarding']);
+    assert.deepEqual(controller.getView().libraryAction, {
+        kind: 'demonstration',
+        name: 'vendor-onboarding',
+        status: 'started',
+    });
 });
 
 test('the authoring projection never leaks internal ids or recorder selectors into visible summaries', async () => {
