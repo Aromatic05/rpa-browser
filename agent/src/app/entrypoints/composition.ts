@@ -77,7 +77,7 @@ export const composeWorkspaceAgentDependencies = async (
 
     const modelDefaults = config.agent.model;
     assertConfigurationComplete(modelDefaults.provider, modelDefaults.model, modelDefaults.baseUrl);
-    const modelSettings = createAgentModelSettings({
+    const modelSettings = await createAgentModelSettings({
         initial: modelDefaults,
         secretResolver,
         baseDir,

@@ -45,6 +45,28 @@ type MutableModelConfig = {
     apiKeyRef: string;
 };
 
+const persistedModelConfig = (
+    root: Record<string, unknown>,
+    fallback: AgentModelDefaults,
+): MutableModelConfig => {
+    const agent = asRecord(root.agent);
+    const model = asRecord(agent.model);
+    const hasPersistedModel = ['provider', 'model', 'baseUrl', 'apiKeyRef']
+        .some((key) => Object.hasOwn(model, key));
+    if (!hasPersistedModel) {return {...fallback};}
+
+    const provider = typeof model.provider === 'string' ? model.provider : '';
+    const modelId = typeof model.model === 'string' ? model.model : '';
+    const baseUrl = typeof model.baseUrl === 'string' ? model.baseUrl : '';
+    const apiKeyRef = typeof model.apiKeyRef === 'string' ? model.apiKeyRef : '';
+    return {
+        provider: requireText(provider, 'persisted agent.model.provider', 120),
+        model: requireText(modelId, 'persisted agent.model.model', 240),
+        baseUrl: requireBaseUrl(baseUrl),
+        apiKeyRef: requireText(apiKeyRef, 'persisted agent.model.apiKeyRef', 2048),
+    };
+};
+
 const asRecord = (value: unknown): Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown>
@@ -89,7 +111,9 @@ const atomicWrite = async (filePath: string, content: string, mode = 0o600): Pro
     await fs.chmod(filePath, mode);
 };
 
-export const createAgentModelSettings = (options: CreateAgentModelSettingsOptions): AgentModelSettings => {
+export const createAgentModelSettings = async (
+    options: CreateAgentModelSettingsOptions,
+): Promise<AgentModelSettings> => {
     const baseDir = path.resolve(options.baseDir);
     const configPath = path.resolve(
         options.configPath
@@ -98,7 +122,7 @@ export const createAgentModelSettings = (options: CreateAgentModelSettingsOption
     );
     const secretPath = path.join(path.dirname(configPath), 'secrets', 'model-api-key');
     const secretRef = `file:${path.relative(baseDir, secretPath)}`;
-    let current: MutableModelConfig = {...options.initial};
+    let current = persistedModelConfig(await readConfigFile(configPath), options.initial);
 
     const configured = (): boolean =>
         current.provider.trim().length > 0

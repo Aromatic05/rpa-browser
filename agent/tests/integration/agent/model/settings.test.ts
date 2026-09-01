@@ -22,7 +22,7 @@ test('first-run model setup persists only a secret reference and updates the liv
             baseDir,
             requirePrivateFileMode: true,
         });
-        const settings = createAgentModelSettings({initial: emptyModel, secretResolver: resolver, baseDir});
+        const settings = await createAgentModelSettings({initial: emptyModel, secretResolver: resolver, baseDir});
         assert.deepEqual(settings.status(), {configured: false, credentialConfigured: false});
 
         const status = await settings.configure({
@@ -66,11 +66,54 @@ test('updating model identity can retain an already configured credential', asyn
             baseDir,
             requirePrivateFileMode: true,
         });
-        const settings = createAgentModelSettings({initial: emptyModel, secretResolver: resolver, baseDir});
+        const settings = await createAgentModelSettings({initial: emptyModel, secretResolver: resolver, baseDir});
         await settings.configure({provider: 'p', model: 'm1', baseUrl: 'https://example.test/v1', apiKey: 'secret'});
         const status = await settings.configure({provider: 'p', model: 'm2', baseUrl: 'https://example.test/v1'});
         assert.equal(status.credentialConfigured, true);
         assert.equal(await settings.runtime.resolve('p', 'm2')?.getApiKey?.('p'), 'secret');
+    } finally {
+        await fs.rm(baseDir, {recursive: true, force: true});
+    }
+});
+
+test('saved model setup is restored by a fresh settings instance after process restart', async () => {
+    const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-model-setup-restart-'));
+    try {
+        const createResolver = () => createSecretRefResolver({
+            env: envOf({}),
+            fs: nodeFileSystem(),
+            baseDir,
+            requirePrivateFileMode: true,
+        });
+        const first = await createAgentModelSettings({
+            initial: emptyModel,
+            secretResolver: createResolver(),
+            baseDir,
+        });
+        await first.configure({
+            provider: 'openai-compatible',
+            model: 'persisted-model',
+            baseUrl: 'https://example.test/v1',
+            apiKey: 'persisted-secret',
+        });
+
+        const restarted = await createAgentModelSettings({
+            initial: emptyModel,
+            secretResolver: createResolver(),
+            baseDir,
+        });
+        assert.deepEqual(restarted.status(), {
+            configured: true,
+            credentialConfigured: true,
+            provider: 'openai-compatible',
+            model: 'persisted-model',
+            baseUrl: 'https://example.test/v1',
+        });
+        assert.deepEqual(restarted.defaults(), {provider: 'openai-compatible', model: 'persisted-model'});
+        assert.equal(
+            await restarted.runtime.resolve('openai-compatible', 'persisted-model')?.getApiKey?.('openai-compatible'),
+            'persisted-secret',
+        );
     } finally {
         await fs.rm(baseDir, {recursive: true, force: true});
     }
