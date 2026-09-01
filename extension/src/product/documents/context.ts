@@ -34,6 +34,8 @@ export type WorkbenchActions = {
     editScriptSource(source: string): void;
     validateScript(): void;
     saveScript(): void;
+    /** Reload the persisted source for a saved automation, discarding edits. */
+    reloadScript(): void;
     discardScriptDraft(): void;
     createDraft(): void;
     runAutomation(name: string): void;
@@ -56,7 +58,7 @@ export type DocumentContext = {
     /** The open Script editor buffer, if any. */
     script: ProgramDocumentState | null;
     programDocuments: ProgramDocumentService;
-    scriptBusy: 'saving' | 'validating' | null;
+    scriptBusy: 'saving' | 'validating' | 'reloading' | null;
     scriptError: string | null;
     /** Persistent Chat document state (disabled → legacy projection). */
     workbenchChat: WorkbenchChatState;

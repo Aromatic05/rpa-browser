@@ -14,6 +14,7 @@ import {
     fieldLabel,
     hint,
     isMutationDisabled,
+    muted,
     statusLine,
 } from '../components/common.js';
 import { isActiveActivity } from '../model/projection.js';
@@ -87,6 +88,9 @@ const renderEditor = (root: HTMLElement, ctx: DocumentContext): void => {
 
     const headerRow = el('div', 'rpa-script-header');
     headerRow.append(el('span', 'rpa-script-name', [script.automationName ?? uiText('Untitled draft')]));
+    if (script.revision !== undefined) {
+        headerRow.append(muted(uiText(`Revision: ${script.revision}`)));
+    }
     if (dirty()) {
         headerRow.append(statusLine('●', 'Unsaved changes', 'warning'));
     } else if (script.automationName) {
@@ -151,13 +155,21 @@ const renderEditor = (root: HTMLElement, ctx: DocumentContext): void => {
         { dataAction: 'validate-script', ariaLabel: 'Validate automation' },
     );
     actions.append(saveButton, validateButton);
+    let reloadButton: HTMLButtonElement | null = null;
     let testRunButton: HTMLButtonElement | null = null;
     if (script.automationName) {
+        // Reload discards unsaved edits by re-fetching the persisted source.
+        reloadButton = button(
+            ctx.scriptBusy === 'reloading' ? 'Reloading…' : 'Reload',
+            () => { ctx.actions.reloadScript(); },
+            'ghost',
+            { dataAction: 'reload-script', ariaLabel: 'Reload automation' },
+        );
         testRunButton = button('Test Run', () => { ctx.actions.runAutomation(script.automationName ?? ''); }, 'ghost', {
             dataAction: 'test-run',
             ariaLabel: 'Test run this automation',
         });
-        actions.append(testRunButton);
+        actions.append(reloadButton, testRunButton);
     } else {
         actions.append(
             button('Discard draft', () => { ctx.actions.discardScriptDraft(); }, 'danger', {
@@ -175,6 +187,9 @@ const renderEditor = (root: HTMLElement, ctx: DocumentContext): void => {
         const nameValid = script.automationName !== undefined || isValidAutomationName(currentName);
         saveButton.disabled = busy || !dirty() || !nameValid;
         validateButton.disabled = busy;
+        if (reloadButton) {
+            reloadButton.disabled = busy;
+        }
         if (testRunButton) {
             testRunButton.disabled = busy || dirty() || isActiveActivity(ctx.view);
         }

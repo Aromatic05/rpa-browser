@@ -18,6 +18,8 @@ export type PaletteActions = {
     openRecentRun(taskId: string): void;
     openTeach(): void;
     openAnnotate(): void;
+    /** Create an unsaved Script draft (only when program documents are wired). */
+    newDraft?(): void;
     close(): void;
 };
 
@@ -142,6 +144,15 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
     const busy = isActiveActivity(ctx.view);
     const authoring = el('div', 'rpa-palette-authoring');
     authoring.append(el('div', 'rpa-palette-heading', [uiText('Author resources')]));
+    if (ctx.actions.newDraft) {
+        authoring.append(
+            button('New automation draft', () => { ctx.actions.newDraft?.(); }, 'ghost', {
+                disabled: busy || ctx.view.connection !== 'connected',
+                dataAction: 'new-draft',
+                ariaLabel: 'New automation draft',
+            }),
+        );
+    }
     const teachButton = button('Teach a procedure', () => { ctx.actions.openTeach(); }, 'ghost', {
         disabled: busy || ctx.view.connection !== 'connected',
         dataAction: 'teach',

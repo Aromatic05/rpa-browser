@@ -1010,12 +1010,48 @@ export const productStyles = `
     margin-bottom: 12px;
 }
 .rpa-run-terminal,
-.rpa-run-save,
-.rpa-resource-detail {
+.rpa-run-save {
     display: flex;
     flex-direction: column;
     gap: 6px;
     margin-bottom: 12px;
+}
+.rpa-resource-doc-header {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.rpa-resource-symbol {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+}
+.rpa-resource-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+}
+.rpa-resource-field {
+    display: flex;
+    gap: 8px;
+    font-size: 12px;
+}
+.rpa-resource-field-label {
+    color: var(--rpa-text-muted);
+    min-width: 90px;
+}
+.rpa-resource-field-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.rpa-resource-missing {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.rpa-composer-context {
+    margin-top: 6px;
 }
 .rpa-activity-bar {
     display: flex;

@@ -145,7 +145,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         annotateAutoCollapsed: boolean;
         documentBeforeAnnotate?: string;
         script: ProgramDocumentState | null;
-        scriptBusy: 'saving' | 'validating' | null;
+        scriptBusy: 'saving' | 'validating' | 'reloading' | null;
         scriptError: string | null;
         pendingRunName: string | null;
         liveRunTaskId: string | null;
@@ -587,17 +587,23 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 ui: state.ui,
                 rerender: renderAll,
                 now,
-                actions: {
-                    openAutomation: (name) => { workbenchActions.openAutomation(name); },
-                    openResource: (kind, name) => { workbenchActions.openResource(kind, name); },
-                    openRecentRun: (taskId) => { workbenchActions.openRecentRun(taskId); },
-                    openTeach: () => { commands.openTeach(); },
-                    openAnnotate: () => { commands.openAnnotate(); },
-                    close: () => {
-                        state.paletteOpen = false;
-                        renderAll();
-                    },
+            actions: {
+                openAutomation: (name) => { workbenchActions.openAutomation(name); },
+                openResource: (kind, name) => { workbenchActions.openResource(kind, name); },
+                openRecentRun: (taskId) => { workbenchActions.openRecentRun(taskId); },
+                openTeach: () => { commands.openTeach(); },
+                openAnnotate: () => { commands.openAnnotate(); },
+                newDraft: programDocuments.available
+                    ? () => {
+                          state.paletteOpen = false;
+                          workbenchActions.createDraft();
+                      }
+                    : undefined,
+                close: () => {
+                    state.paletteOpen = false;
+                    renderAll();
                 },
+            },
             });
             return;
         }
@@ -653,7 +659,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             commands,
             ui: state.ui,
             mode: state.composerMode,
-            buildContextReady: state.script !== null,
+            buildContextName: state.script === null
+                ? undefined
+                : (state.script.automationName ?? uiText('Untitled draft')),
             setMode: (mode) => {
                 state.composerMode = mode;
                 renderComposerHost();
@@ -881,6 +889,27 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }).catch((error: unknown) => {
                 state.scriptBusy = null;
                 state.scriptError = error instanceof Error ? error.message : 'Saving failed.';
+                renderAll();
+            });
+        },
+        reloadScript: () => {
+            // Reload replaces the buffer with the persisted source (discarding
+            // unsaved edits) and refreshes the revision identity.
+            const name = state.script?.automationName;
+            if (!programDocuments.available || state.scriptBusy !== null || name === undefined) {
+                return;
+            }
+            state.scriptBusy = 'reloading';
+            renderAll();
+            void programDocuments.openProgram(name).then((document) => {
+                state.script = document;
+                state.ui.automationName = '';
+                state.scriptBusy = null;
+                syncScriptTab();
+                renderAll();
+            }).catch(() => {
+                state.scriptBusy = null;
+                state.scriptError = 'The automation source could not be loaded.';
                 renderAll();
             });
         },

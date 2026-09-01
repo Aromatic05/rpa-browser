@@ -38,8 +38,10 @@ test('the palette replaces the Library page and opens every resource kind as a d
 
         (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
         assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Procedure: Ensure login']);
-        assert.match(bodyText(fixture), /Procedure · callable from automations/);
-        assert.match(bodyText(fixture), /Needs review/);
+        const header = fixture.shadow.querySelector('[data-rpa-product-block="resource-header"]');
+        assert.match(header?.textContent ?? '', /Procedure/);
+        assert.match(header?.textContent ?? '', /Ensure login/);
+        assert.match(header?.textContent ?? '', /Needs review/);
     } finally {
         fixture.cleanup();
     }
@@ -81,7 +83,9 @@ test('resource documents expose real actions: Replay, Annotate/Edit and Teach ag
         openPanel(fixture);
         openPalette(fixture);
         (fixture.shadow.querySelector('[data-rpa-product-palette-item="demonstration:New vendor onboarding"]') as HTMLButtonElement).click();
-        assert.match(bodyText(fixture), /12 recorded actions/);
+        const fields = fixture.shadow.querySelector('.rpa-resource-fields');
+        assert.match(fields?.textContent ?? '', /Steps/);
+        assert.match(fields?.textContent ?? '', /12/);
         clickAction(fixture, 'replay-demonstration');
         assert.deepEqual(fixture.calls.at(-1), { name: 'replayDemonstration', args: ['New vendor onboarding'] });
 

@@ -12,7 +12,7 @@
 import { uiText } from '../../shared/ui_locale.js';
 import type { CommandPort, WorkspaceProductView } from '../model/contracts.js';
 import { isActiveActivity } from '../model/projection.js';
-import { button, el, hint, type UiState } from './common.js';
+import { button, el, hint, muted, type UiState } from './common.js';
 
 export type ComposerMode = 'agent' | 'build';
 
@@ -21,8 +21,12 @@ export type ComposerContext = {
     commands: CommandPort;
     ui: UiState;
     mode: ComposerMode;
-    /** True when a Script/Resource document with an open program is active. */
-    buildContextReady: boolean;
+    /**
+     * Build context identity: the name of the open Script document (or the
+     * unsaved-draft label). Undefined means no Script buffer is open; Build
+     * then shows it truthfully instead of promising an auto-created draft.
+     */
+    buildContextName?: string;
     setMode(mode: ComposerMode): void;
     rerender: () => void;
 };
@@ -54,9 +58,7 @@ const sendGuard = (ctx: ComposerContext): SendGuard => {
 
 const guardHint = (ctx: ComposerContext, guard: SendGuard): string | null => {
     if (guard.ok) {
-        return ctx.mode === 'build' && !ctx.buildContextReady
-            ? uiText('Build will start a new automation draft from your instruction.')
-            : null;
+        return null;
     }
     switch (guard.reason) {
         case 'disconnected':
@@ -146,6 +148,22 @@ export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void =>
 
     controls.append(modeSelect, sendButton);
     wrap.append(textarea, controls);
+
+    // Build's primary context is the current Script document/draft; when none
+    // is open the messaging stays truthful instead of promising an
+    // auto-created draft.
+    if (ctx.mode === 'build') {
+        const context = el('div', 'rpa-composer-context');
+        context.dataset.rpaProductBlock = 'build-context';
+        context.append(
+            muted(
+                ctx.buildContextName !== undefined
+                    ? uiText(`Build context: ${ctx.buildContextName}`)
+                    : uiText('Build context: none'),
+            ),
+        );
+        wrap.append(context);
+    }
 
     if (ctx.view.modelConfigured === false) {
         wrap.append(

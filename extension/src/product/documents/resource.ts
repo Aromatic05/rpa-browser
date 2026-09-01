@@ -1,15 +1,14 @@
 /**
  * Resource document (AgentProductUI §9): Procedure / Recovery / Page Knowledge
- * / Demonstration / Automation opened as on-demand IDE documents instead of a
- * permanent Library page. Each document shows the real backend-projected
- * summary and exposes the existing authoring/execution capabilities as
- * resource actions (W8/W9) — Teach, Annotate, Replay, Run.
+ * / Demonstration / Automation opened as reference/symbol documents, not
+ * Library cards. The layout renders only the real backend-projected fields of
+ * the resource — symbol identity, dependency health, and projected details —
+ * and exposes the existing authoring/execution capabilities as resource
+ * actions (W8/W9) — Teach, Annotate, Replay, Run.
  */
 import { uiText } from '../../shared/ui_locale.js';
 import {
     button,
-    card,
-    cardTitle,
     el,
     hint,
     isMutationDisabled,
@@ -47,11 +46,16 @@ const KIND_LABELS: Record<ResourceKind, string> = {
     automation: 'Automation',
 };
 
+/** One real projected field rendered in the symbol document. */
+type ResourceField = { label: string; value: string };
+
 type ResourceInfo = {
     name: string;
-    description?: string;
-    meta: string;
     health?: LibraryHealth;
+    /** Real backend-projected fields only; no fabricated description text. */
+    fields: ResourceField[];
+    /** Projected description (automation) or URL pattern (page knowledge). */
+    description?: string;
 };
 
 const findResource = (view: WorkspaceProductView, kind: ResourceKind, name: string): ResourceInfo | undefined => {
@@ -59,39 +63,34 @@ const findResource = (view: WorkspaceProductView, kind: ResourceKind, name: stri
     switch (kind) {
         case 'procedure': {
             const found = library.procedures.find((item) => item.name === name);
-            return found
-                ? { name: found.name, meta: uiText('Procedure · callable from automations'), health: found.health }
-                : undefined;
+            return found ? { name: found.name, fields: [], health: found.health } : undefined;
         }
         case 'recovery': {
             const found = library.recoveries.find((item) => item.name === name);
-            return found
-                ? { name: found.name, meta: uiText('Recovery · used by the runner on failure'), health: found.health }
-                : undefined;
+            return found ? { name: found.name, fields: [], health: found.health } : undefined;
         }
         case 'demonstration': {
             const found = library.demonstrations.find((item) => item.name === name);
             return found
-                ? { name: found.name, meta: uiText(`${String(found.stepCount)} recorded actions`), health: found.health }
+                ? { name: found.name, fields: [{ label: 'Steps', value: String(found.stepCount) }], health: found.health }
                 : undefined;
         }
         case 'page_knowledge': {
             const found = library.pageKnowledge.find((item) => item.profileName === name);
             if (!found) { return undefined; }
-            const parts = [
-                found.pageKind ? uiText(found.pageKind) : undefined,
-                found.entityCount === 1
-                    ? uiText('1 entity')
-                    : found.entityCount > 1
-                      ? uiText(`${String(found.entityCount)} entities`)
-                      : '',
-            ].filter((part): part is string => part !== undefined && part.length > 0);
-            return { name: found.label, description: found.urlPattern, meta: parts.join(' · '), health: found.health };
+            const fields: ResourceField[] = [];
+            if (found.pageKind !== undefined) {
+                fields.push({ label: 'Page kind', value: uiText(found.pageKind) });
+            }
+            if (found.entityCount > 0) {
+                fields.push({ label: 'Entities', value: String(found.entityCount) });
+            }
+            return { name: found.label, description: found.urlPattern, fields, health: found.health };
         }
         case 'automation': {
             const found = library.automations.find((item) => item.name === name);
             return found
-                ? { name: found.name, description: found.description, meta: uiText('Automation'), health: found.health }
+                ? { name: found.name, description: found.description, fields: [], health: found.health }
                 : undefined;
         }
     }
@@ -103,6 +102,23 @@ const actionStatus = (ctx: DocumentContext, kind: 'automation' | 'demonstration'
     if (state.status === 'starting') { return uiText('Starting…'); }
     if (state.status === 'started') { return uiText(kind === 'automation' ? 'Automation started.' : 'Replay started.'); }
     return state.message ?? uiText('The action could not be started.');
+};
+
+const renderFields = (info: ResourceInfo): HTMLElement => {
+    const fields = el('div', 'rpa-resource-fields');
+    if (info.description && info.description !== info.name) {
+        fields.append(renderFieldRow('Description', info.description));
+    }
+    for (const field of info.fields) {
+        fields.append(renderFieldRow(field.label, field.value));
+    }
+    return fields;
+};
+
+const renderFieldRow = (label: string, value: string): HTMLElement => {
+    const row = el('div', 'rpa-resource-field');
+    row.append(el('span', 'rpa-resource-field-label', [uiText(label)]), el('span', 'rpa-resource-field-value', [value]));
+    return row;
 };
 
 export const renderResourceDocument = (
@@ -117,30 +133,30 @@ export const renderResourceDocument = (
     const disabled = isMutationDisabled(ctx) || busy;
 
     if (!info) {
-        const missing = card([
-            cardTitle(name),
-            muted(uiText('This resource is not in the current workspace projection. It may have been removed.')),
-        ]);
+        const missing = el('div', 'rpa-resource-missing');
         missing.dataset.rpaProductBlock = 'resource-missing';
+        missing.append(
+            el('h3', 'rpa-resource-symbol', [name]),
+            muted(uiText('This resource is not in the current workspace projection. It may have been removed.')),
+        );
         root.append(missing);
         return;
     }
 
-    const header = card([
+    const header = el('div', 'rpa-resource-doc-header');
+    header.dataset.rpaProductBlock = 'resource-header';
+    header.append(
         muted(uiText(KIND_LABELS[kind])),
-        cardTitle(info.name),
+        el('h3', 'rpa-resource-symbol', [info.name]),
         healthStatus(info.health),
         hint(healthDetail(info.health)),
-    ]);
-    header.dataset.rpaProductBlock = 'resource-header';
+    );
     root.append(header);
 
-    const detail = el('div', 'rpa-resource-detail');
-    detail.append(muted(info.meta));
-    if (info.description && info.description !== info.name) {
-        detail.append(muted(info.description));
+    const detail = renderFields(info);
+    if (detail.childElementCount > 0) {
+        root.append(detail);
     }
-    root.append(detail);
 
     const actions = el('div', 'rpa-row');
     switch (kind) {
@@ -160,7 +176,7 @@ export const renderResourceDocument = (
             }
             const status = actionStatus(ctx, 'automation', info.name);
             if (status) {
-                detail.append(muted(status));
+                root.append(muted(status));
             }
             break;
         }
@@ -184,7 +200,7 @@ export const renderResourceDocument = (
             );
             const status = actionStatus(ctx, 'demonstration', info.name);
             if (status) {
-                detail.append(muted(status));
+                root.append(muted(status));
             }
             break;
         }

@@ -309,6 +309,22 @@ const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomation
  * Controls appear only for capabilities the backend declares supported, and
  * closing the tab never touches the runtime (spec §15.5).
  */
+/** The real automation identity on a service run; rendered only when defined
+ *  and program documents can actually open a Script. */
+const renderOpenInScript = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
+    const name = run.automation.name;
+    if (name === undefined || !ctx.programDocuments.available) {
+        return null;
+    }
+    const row = el('div', 'rpa-row');
+    row.append(
+        button('Open in Script', () => { ctx.actions.openAutomation(name); }, 'ghost', {
+            dataAction: 'open-in-script',
+        }),
+    );
+    return row;
+};
+
 export const renderServiceRunDocument = (
     root: HTMLElement,
     ctx: DocumentContext,
@@ -320,6 +336,14 @@ export const renderServiceRunDocument = (
     const header = card([cardTitle(title), statusLine(meta.glyph, meta.label, meta.tone, meta.pulse)]);
     header.dataset.rpaProductBlock = 'run-header';
     root.append(header);
+
+    // Real revision identity from the backend contract; never fabricated.
+    root.append(muted(uiText(`Revision: ${run.automation.revision}`)));
+
+    const openScript = renderOpenInScript(ctx, run);
+    if (openScript) {
+        root.append(openScript);
+    }
 
     if (run.location !== undefined && !isWorkbenchRunTerminal(run.status)) {
         const stage = el('div', 'rpa-run-stage');
