@@ -33,6 +33,7 @@ export type UiState = {
     automationName: string;
     demonstrationName: string;
     selectedLibraryAsset: string | null;
+    paletteFilter: string;
 };
 
 export const createUiState = (): UiState => ({
@@ -56,6 +57,7 @@ export const createUiState = (): UiState => ({
     automationName: '',
     demonstrationName: '',
     selectedLibraryAsset: null,
+    paletteFilter: '',
 });
 
 export type SurfaceContext = {

@@ -657,6 +657,377 @@ export const productStyles = `
     width: 100%;
 }
 
+/* ---- Workbench document tabs (spec §3) ---- */
+.rpa-tabhost {
+    flex: 0 0 auto;
+    position: relative;
+    border-bottom: 1px solid var(--rpa-border);
+    background: var(--rpa-surface);
+}
+.rpa-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 4px 4px 0;
+}
+.rpa-tabs-scroll {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    overflow-x: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    scrollbar-width: thin;
+}
+.rpa-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    color: var(--rpa-text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+}
+.rpa-tab:hover {
+    background: var(--rpa-surface-raised);
+    color: var(--rpa-text);
+}
+.rpa-tab--active {
+    background: var(--rpa-surface-raised);
+    border-color: var(--rpa-border);
+    color: var(--rpa-text);
+    font-weight: 600;
+}
+.rpa-tab:focus-visible {
+    outline: 2px solid var(--rpa-focus-ring);
+    outline-offset: -2px;
+}
+.rpa-tab-label {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rpa-tab-dirty,
+.rpa-tab-run-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex: 0 0 auto;
+}
+.rpa-tab-dirty {
+    background: var(--rpa-warning);
+}
+.rpa-tab-run-dot {
+    background: var(--rpa-info);
+}
+.rpa-tab-pin {
+    border: none;
+    background: transparent;
+    font-size: 10px;
+    color: var(--rpa-text-muted);
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 4px;
+    line-height: 1;
+}
+.rpa-tab-pin:hover {
+    background: var(--rpa-border);
+    color: var(--rpa-text);
+}
+.rpa-tab-pin--active {
+    color: var(--rpa-accent);
+}
+.rpa-tab-close {
+    border: none;
+    background: transparent;
+    color: var(--rpa-text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 1;
+    padding: 2px;
+    border-radius: 4px;
+}
+.rpa-tab-close:hover {
+    background: var(--rpa-border);
+    color: var(--rpa-text);
+}
+.rpa-tabs-chrome {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+.rpa-chrome-action {
+    padding: 4px 8px;
+    white-space: nowrap;
+}
+.rpa-authoring-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px;
+}
+.rpa-menu {
+    position: absolute;
+    top: 100%;
+    right: 4px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 180px;
+    padding: 8px;
+    border: 1px solid var(--rpa-border);
+    border-radius: 8px;
+    background: var(--rpa-surface);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+}
+
+/* ---- Shared composer (spec §4) ---- */
+.rpa-composer-host {
+    flex: 0 0 auto;
+    border-top: 1px solid var(--rpa-border);
+    background: var(--rpa-surface);
+    padding: 8px;
+}
+.rpa-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.rpa-composer-input {
+    min-height: 56px;
+    max-height: 160px;
+    resize: vertical;
+}
+.rpa-composer-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.rpa-composer-mode {
+    width: auto;
+    flex: 0 0 auto;
+}
+.rpa-composer-send {
+    margin-left: auto;
+    min-width: 40px;
+}
+
+/* ---- Open resource palette (spec §3.2) ---- */
+.rpa-palette {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.rpa-palette-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+.rpa-palette-heading {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--rpa-text-muted);
+    margin-top: 8px;
+}
+.rpa-palette-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--rpa-border);
+    border-radius: 8px;
+    background: var(--rpa-surface);
+    padding: 8px 10px;
+    cursor: pointer;
+    font: inherit;
+    color: var(--rpa-text);
+}
+.rpa-palette-item:hover {
+    background: var(--rpa-surface-raised);
+}
+.rpa-palette-item-title {
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rpa-palette-item-meta {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--rpa-text-muted);
+}
+.rpa-palette-authoring {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-top: 1px solid var(--rpa-border);
+    padding-top: 8px;
+}
+
+/* ---- Script document (spec §6) ---- */
+.rpa-script-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.rpa-script-open-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.rpa-script-open-item {
+    text-align: left;
+}
+.rpa-script-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.rpa-script-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.rpa-script-name {
+    font-weight: 700;
+    font-size: 13px;
+}
+.rpa-script-source {
+    width: 100%;
+    min-height: 40vh;
+    box-sizing: border-box;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 8px;
+    color: var(--rpa-text);
+    background: var(--rpa-surface);
+    border: 1px solid var(--rpa-border);
+    border-radius: 8px;
+    resize: vertical;
+    white-space: pre;
+}
+.rpa-diagnostics {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.rpa-diagnostic {
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+.rpa-diagnostic--error {
+    color: var(--rpa-error);
+    background: rgba(185, 28, 28, 0.06);
+}
+.rpa-diagnostic--warning {
+    color: var(--rpa-warning);
+    background: rgba(217, 119, 6, 0.08);
+}
+
+/* ---- Chat document (spec §10) ---- */
+.rpa-chat-empty {
+    padding: 8px 0;
+}
+.rpa-chat-transcript {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.rpa-chat-block {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+}
+.rpa-chat-block-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--rpa-text-muted);
+}
+.rpa-chat-block--user .rpa-chat-text {
+    background: var(--rpa-surface);
+    border: 1px solid var(--rpa-border);
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+.rpa-chat-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.rpa-chat-caret {
+    display: inline-block;
+    width: 7px;
+    height: 14px;
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    background: var(--rpa-accent);
+    animation: rpa-pulse 1.2s ease-in-out infinite;
+}
+.rpa-chat-block--action,
+.rpa-chat-block--interaction,
+.rpa-chat-block--artifact,
+.rpa-chat-block--notice {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--rpa-text-muted);
+}
+.rpa-chat-block--failed {
+    color: var(--rpa-error);
+}
+.rpa-chat-block--warning {
+    color: var(--rpa-warning);
+}
+.rpa-chat-interaction {
+    margin-top: 12px;
+}
+
+/* ---- Run / resource documents ---- */
+.rpa-run-stage {
+    margin-bottom: 12px;
+}
+.rpa-run-interaction {
+    margin-bottom: 12px;
+}
+.rpa-run-terminal,
+.rpa-run-save,
+.rpa-resource-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.rpa-activity-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border: 1px solid var(--rpa-border);
+    border-radius: 8px;
+    background: var(--rpa-surface);
+    padding: 8px 10px;
+    margin-bottom: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .rpa-pulse .rpa-icon {
         animation: none;
@@ -664,6 +1035,9 @@ export const productStyles = `
     .rpa-indeterminate::after {
         animation: none;
         display: none;
+    }
+    .rpa-chat-caret {
+        animation: none;
     }
 }
 `;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     bodyText,
+    idleView,
     keydown,
     mount,
     openPanel,
@@ -12,37 +13,62 @@ import {
 } from './harness.js';
 import type { AgentTaskView, InteractionRequest } from '../model/contracts.js';
 
-test('running without an emitted phase shows exactly Running', () => {
-    const fixture = mount(runningView({ phase: undefined }));
+test('an empty Chat shows a minimal ready state, never a welcome page', () => {
+    const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const header = fixture.shadow.querySelector('[data-rpa-product-block="task-header"]') as HTMLElement;
-        assert.ok(header, 'task header rendered');
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'chat');
+        assert.match(bodyText(fixture), /Ask or tell the agent/);
+        assert.equal(fixture.body.querySelector('.rpa-card'), null, 'no hero cards');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat projects user and assistant messages as a Codex-style transcript', () => {
+    const fixture = mount(runningView());
+    try {
+        openPanel(fixture);
+        const transcript = fixture.shadow.querySelector('.rpa-chat-transcript') as HTMLElement;
+        assert.ok(transcript, 'transcript rendered');
+        assert.equal(transcript.getAttribute('role'), 'log');
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        const headerText = header.textContent ?? '';
-        assert.match(headerText, /Running/);
-        for (const phase of ['Planning', 'Observing', 'Executing', 'Recovering']) {
-            assert.equal(headerText.includes(phase), false, `phase must not render: ${phase}`);
-        }
+        const text = transcript.textContent ?? '';
+        assert.match(text, /Fill the order form and submit the delivery address/);
+        assert.match(text, /On it — filling the form\./);
     } finally {
         fixture.cleanup();
     }
 });
 
-test('running with a backend-emitted phase shows the phase truthfully', () => {
-    const fixture = mount(runningView({ phase: 'observing' }));
+test('raw tool rows, durations and phases never enter the Chat transcript', () => {
+    const task: AgentTaskView = runningTask({
+        timeline: [
+            { kind: 'task_created', summary: 'Fill the order form', at: 1000 },
+            { kind: 'phase_changed', phase: 'executing', at: 1500 },
+            { kind: 'tool_started', callIndex: 1, toolName: 'browser.fill', classification: 'effect', argsSummary: '{"a":1}', at: 2000 },
+            { kind: 'tool_finished', callIndex: 1, toolName: 'browser.fill', status: 'succeeded', durationMs: 812, at: 2500 },
+            { kind: 'effect_applied', summary: 'Filled field "Delivery address"', status: 'ok', at: 3000 },
+            { kind: 'world_conflict', summary: 'Expected order id differs from actual', at: 3500 },
+        ],
+    });
+    const fixture = mount(runningView(task));
     try {
         openPanel(fixture);
-        const headerText = fixture.shadow.querySelector('[data-rpa-product-block="task-header"]')?.textContent ?? '';
-        assert.match(headerText, /Running · Observing/);
-        assert.equal(headerText.includes('Planning'), false);
+        const text = bodyText(fixture);
+        assert.match(text, /Filled field "Delivery address"/, 'semantic browser action is rendered');
+        assert.match(text, /Expected order id differs from actual/, 'world conflict is a system notice');
+        for (const banned of ['browser.fill', '812', '{"a":1}', 'Executing', 'tool']) {
+            assert.equal(text.includes(banned), false, `chat must not expose ${banned}`);
+        }
+        assert.equal(fixture.shadow.querySelector('.rpa-timeline'), null, 'the old tool timeline is gone');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('control transitions replace fake Working progress with explicit Pausing, Resuming and Stopping states', () => {
-    const pausing = mount({...runningView(), taskControl: 'pausing'});
+test('control transitions replace fake Working progress with explicit states', () => {
+    const pausing = mount({ ...runningView(), taskControl: 'pausing' });
     try {
         openPanel(pausing);
         assert.match(bodyText(pausing), /Pausing at the next safe point/);
@@ -54,54 +80,14 @@ test('control transitions replace fake Working progress with explicit Pausing, R
         pausing.cleanup();
     }
 
-    const resuming = mount({...runningView({status: 'paused', resumable: true}), taskControl: 'resuming'});
+    const resuming = mount({ ...runningView({ status: 'paused', resumable: true }), taskControl: 'resuming' });
     try {
         openPanel(resuming);
         assert.match(bodyText(resuming), /Resuming/);
-        assert.equal(bodyText(resuming).includes('Working…'), false);
         const resumePending = resuming.shadow.querySelector('[data-rpa-product-action="resuming-task"]') as HTMLButtonElement;
         assert.equal(resumePending.disabled, true);
     } finally {
         resuming.cleanup();
-    }
-
-    const stopping = mount({...runningView(), taskControl: 'stopping'});
-    try {
-        openPanel(stopping);
-        assert.match(bodyText(stopping), /Stopping/);
-        assert.equal(bodyText(stopping).includes('Working…'), false);
-        const stopPending = stopping.shadow.querySelector('[data-rpa-product-action="stopping-task"]') as HTMLButtonElement;
-        assert.equal(stopPending.disabled, true);
-    } finally {
-        stopping.cleanup();
-    }
-});
-
-test('the sanitized timeline renders observable activity and nothing internal', () => {
-    const task: AgentTaskView = {
-        ...runningTask({
-            timeline: [
-                { kind: 'task_created', summary: 'Task started', at: 1000 },
-                { kind: 'phase_changed', phase: 'executing', at: 1500 },
-                { kind: 'effect_applied', summary: 'Filled field "Delivery address"', status: 'ok', at: 2000 },
-                { kind: 'world_conflict', summary: 'Expected order id differs from actual', at: 2500 },
-            ],
-        }),
-    };
-    const fixture = mount(runningView(task));
-    try {
-        openPanel(fixture);
-        const timeline = fixture.shadow.querySelector('.rpa-timeline') as HTMLElement;
-        assert.ok(timeline);
-        assert.equal(timeline.getAttribute('role'), 'list');
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        const text = timeline.textContent ?? '';
-        assert.match(text, /Task started/);
-        assert.match(text, /Now Executing/);
-        assert.match(text, /Applied: Filled field "Delivery address"/);
-        assert.match(text, /Conflict: Expected order id differs from actual/);
-    } finally {
-        fixture.cleanup();
     }
 });
 
@@ -133,12 +119,12 @@ test('two-step Stop: Stop arms, Confirm stop emits stopTask, Escape disarms', ()
     }
 });
 
-test('waiting_for_user without an interaction shows Preparing with no CTAs', () => {
+test('waiting_for_user without an interaction shows no fabricated card', () => {
     const task: AgentTaskView = runningTask({ status: 'waiting_for_user', interaction: undefined });
     const fixture = mount(runningView(task));
     try {
         openPanel(fixture);
-        assert.match(bodyText(fixture), /Preparing…/);
+        assert.match(bodyText(fixture), /Waiting for you/);
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-card]'), null, 'no card while preparing');
     } finally {
         fixture.cleanup();
@@ -278,12 +264,16 @@ test('takeover card renders only backend-approved guidance modes and Return Cont
     }
 });
 
-test('dev-override banner appears only when a dev override is applied to the task', () => {
-    const fixture = mount(runningView({ devOverride: { model: 'claude-3.5', executionMode: 'program' } }));
+test('a terminal task settles in place with an outcome notice, never a Result page', () => {
+    const fixture = mount(runningView({
+        status: 'completed',
+        result: { outcome: 'completed', output: 'Done.', effectsCount: 3, reportAvailable: false, saveEligible: false },
+    }));
     try {
         openPanel(fixture);
-        assert.ok(fixture.shadow.querySelector('[data-rpa-product-dev-banner]'), 'override banner rendered');
-        assert.match(bodyText(fixture), /Dev override/);
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'chat');
+        assert.match(bodyText(fixture), /Task completed/);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="stop"]'), null, 'no controls after settle');
     } finally {
         fixture.cleanup();
     }

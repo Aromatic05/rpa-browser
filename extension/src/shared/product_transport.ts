@@ -19,6 +19,153 @@ export type BackendTaskList = Readonly<{ active: readonly BackendTaskView[]; his
 export type BackendEventsResponse = Readonly<{ events: readonly BackendEvent[]; nextSeq: number; gap: boolean }>;
 export type BackendLibrarySummary = Record<string, unknown>;
 
+export type BackendDslDiagnostic = Readonly<{code: string; message: string; path?: string}>;
+export type BackendProgramDocument = Readonly<{
+    documentId: string;
+    workflowName: string;
+    programName: string;
+    persistedRevision: string;
+    draftSource: string;
+    dirty: boolean;
+    diagnostics: readonly BackendDslDiagnostic[];
+    saveConflict: Readonly<{expectedRevision: string | null | undefined; actualRevision: string | null}> | null;
+    lifecycle: 'open' | 'closed';
+}>;
+export type BackendProgramListItem = Readonly<{
+    name: string;
+    title: string;
+    summary: string;
+    artifactRevision: string;
+    updatedAt?: number;
+}>;
+export type BackendProgramSourceValidation = Readonly<{valid: boolean; diagnostics: readonly BackendDslDiagnostic[]}>;
+export type BackendProgramValidationResult = Readonly<{
+    valid: boolean;
+    diagnostics: readonly BackendDslDiagnostic[];
+    document: BackendProgramDocument;
+}>;
+export type BackendProgramSaveResult =
+    | Readonly<{ok: true; document: BackendProgramDocument}>
+    | Readonly<{ok: false; reason: 'conflict'; document: BackendProgramDocument; conflict: NonNullable<BackendProgramDocument['saveConflict']>}>
+    | Readonly<{ok: false; reason: 'validation'; document: BackendProgramDocument; diagnostics: readonly BackendDslDiagnostic[]}>;
+export type BackendProgramCloseResult =
+    | Readonly<{ok: true; document: BackendProgramDocument}>
+    | Readonly<{ok: false; reason: 'dirty'; document: BackendProgramDocument}>;
+
+export type BackendChatBlock =
+    | Readonly<{kind: 'user_message'; blockId: string; text: string; createdAt: number}>
+    | Readonly<{kind: 'assistant_message'; blockId: string; text: string; status: 'streaming' | 'complete' | 'failed'; startedAt: number; finishedAt?: number; error?: Readonly<{code: string; message: string}>}>
+    | Readonly<{kind: 'browser_action'; blockId: string; action: Readonly<{presentationActionId: string; verb: string; entity?: string; valuePresentation?: string; effectSemantics?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'; state: 'started' | 'finished'; status?: 'succeeded' | 'failed'}>; at: number}>
+    | Readonly<{kind: 'program_change'; blockId: string; change: Readonly<{changeId: string; assetKind: 'automation' | 'procedure' | 'recovery' | 'page_knowledge'; assetName?: string; summary: string; revision?: string; at: number}>}>
+    | Readonly<{kind: 'interaction'; blockId: string; interaction: Readonly<{interactionId: string; kind: 'approval' | 'clarification' | 'recovery_decision' | 'takeover'; headline: string; status: 'pending' | 'resolved'; resolvedAt?: number}>}>
+    | Readonly<{kind: 'system_notice'; blockId: string; text: string; level: 'info' | 'warning' | 'error'; at: number}>;
+export type BackendChatDocument = Readonly<{
+    chatId: string;
+    title: string;
+    createdAt: number;
+    updatedAt: number;
+    lastSeq: number;
+    turns: readonly Readonly<{turnId: string}>[];
+    blocks: readonly BackendChatBlock[];
+}>;
+export type BackendChatAppendResult = Readonly<{
+    chat: BackendChatDocument;
+    turn: Readonly<{turnId: string; sessionId?: string; userMessageId: string; assistantMessageId: string; createdAt: number}>;
+    assistantMessageId: string;
+    sessionId: string;
+}>;
+export type BackendChatTurnControl = Readonly<{sessionId: string; state: 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted'; resumable: boolean}>;
+export type BackendActiveChatTurn = BackendChatTurnControl & Readonly<{chatId: string}>;
+export type BackendRunLocation = Readonly<{
+    programId: string;
+    path: string;
+    kind: string;
+    source?: Readonly<{line: number; column: number; endLine: number; endColumn: number}>;
+    callStack: readonly string[];
+}>;
+export type BackendRunEntityRef = Readonly<{id: string; businessTag?: string; label?: string}>;
+export type BackendRunControlCapability = Readonly<{supported: boolean; reason?: string}>;
+export type BackendAutomationRun = Readonly<{
+    runId: string;
+    automation: Readonly<{id: string; name?: string; revision: string}>;
+    input: Readonly<Record<string, unknown>>;
+    status: 'queued' | 'running' | 'paused' | 'waiting_for_user' | 'stopping' | 'completed' | 'failed' | 'stopped';
+    startedAt: number;
+    endedAt?: number;
+    location?: BackendRunLocation;
+    callStack: readonly string[];
+    loops: readonly Readonly<{path: string; item: string; iteration: number; total?: number}>[];
+    progress?: Readonly<{completed: number; total?: number}>;
+    entity?: BackendRunEntityRef;
+    action?: Readonly<{id: string; verb: string; state: 'started' | 'succeeded' | 'failed'; risk: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'; entity?: BackendRunEntityRef; location: BackendRunLocation}>;
+    output?: Readonly<Record<string, unknown>>;
+    hitl: Readonly<{
+        pending?: Readonly<{interactionId: string; kind: 'approval' | 'clarification' | 'recovery_decision' | 'takeover'; summary: string; risk?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'}>;
+        resolved: readonly Readonly<{interactionId: string; status: string}>[];
+    }>;
+    recovery: Readonly<{
+        active?: Readonly<{checkpointId: string; name?: string}>;
+        attempts: number;
+        lastOutcome?: 'recovered' | 'failed' | 'blocked' | 'none';
+    }>;
+    failure?: Readonly<{code: string; message: string; kind: string; location?: BackendRunLocation}>;
+    provenance: Readonly<{
+        closureId?: string;
+        dependencies: readonly Readonly<{kind: 'procedure' | 'recovery' | 'page_knowledge'; id: string; revision: string}>[];
+    }>;
+    controls: Readonly<{
+        pause: BackendRunControlCapability;
+        resume: BackendRunControlCapability;
+        stop: BackendRunControlCapability;
+    }>;
+    eventSequence: number;
+}>;
+export type BackendRunEvent = Readonly<{runId: string; sequence: number; occurredAt: number; kind: string}>;
+export type BackendRunStartResult =
+    | Readonly<{status: 'started'; run: BackendAutomationRun}>
+    | Readonly<{status: 'not_found'; automationName: string}>
+    | Readonly<{status: 'conflict'; automationName: string; expectedRevision: string; actualRevision: string}>
+    | Readonly<{status: 'duplicate'; runId: string}>;
+export type BackendRunControlResult =
+    | Readonly<{ok: true; run: BackendAutomationRun}>
+    | Readonly<{ok: false; run: BackendAutomationRun | null; reason: string}>;
+export type BackendWorkbenchSnapshot = Readonly<{
+    workspace: string;
+    modelConfigured: boolean;
+    defaultChatId?: string;
+    chats: readonly string[];
+    programs: readonly BackendProgramListItem[];
+    openPrograms: readonly BackendProgramDocument[];
+    activeTurns: readonly BackendActiveChatTurn[];
+    runs: readonly BackendAutomationRun[];
+    connection: 'connected';
+}>;
+export type WorkbenchBackendClient = Readonly<{
+    snapshot(): Promise<BackendWorkbenchSnapshot>;
+    chatOpen(chatId: string): Promise<BackendChatDocument>;
+    chatCreate(title?: string): Promise<BackendChatDocument>;
+    chatGet(chatId: string): Promise<BackendChatDocument>;
+    chatAppendUser(chatId: string, text: string, tabName?: string): Promise<BackendChatAppendResult>;
+    chatPause(sessionId: string): Promise<BackendChatTurnControl | null>;
+    chatResume(sessionId: string): Promise<BackendChatTurnControl | null>;
+    chatStop(sessionId: string): Promise<BackendChatTurnControl | null>;
+    programList(): Promise<readonly BackendProgramListItem[]>;
+    programOpen(name: string): Promise<BackendProgramDocument>;
+    programCreate(name: string, source?: string): Promise<BackendProgramDocument>;
+    programUpdateDraft(documentId: string, source: string): Promise<BackendProgramDocument>;
+    programValidate(documentId: string): Promise<BackendProgramValidationResult>;
+    programValidateSource(source: string, programName?: string): Promise<BackendProgramSourceValidation>;
+    programSave(documentId: string, expectedRevision?: string | null): Promise<BackendProgramSaveResult>;
+    programReload(documentId: string): Promise<BackendProgramDocument>;
+    programClose(documentId: string, discardChanges?: boolean): Promise<BackendProgramCloseResult>;
+    runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>): Promise<BackendRunStartResult>;
+    runGet(runId: string): Promise<BackendAutomationRun | null>;
+    runEvents(runId: string): Promise<readonly BackendRunEvent[]>;
+    runPause(runId: string): Promise<BackendRunControlResult>;
+    runResume(runId: string): Promise<BackendRunControlResult>;
+    runStop(runId: string, reason?: string): Promise<BackendRunControlResult>;
+}>;
+
 export type GuidanceMode = 'manual' | 'teach' | 'annotate';
 
 export type TeachKind = 'procedure' | 'recovery' | 'demonstration';
@@ -78,6 +225,7 @@ export interface ProductBackendClient {
     beginAuthoring(input: {activity: 'teach'; teachKind: TeachKind} | {activity: 'annotate'}): Promise<BackendWorkspaceView>;
     endAuthoring(outcome: AuthoringOutcome): Promise<BackendWorkspaceView>;
     librarySummary(): Promise<BackendLibrarySummary>;
+    workbench?: WorkbenchBackendClient;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -211,9 +359,52 @@ export type ProductRequest =
     | { verb: 'endAuthoring'; outcome: AuthoringOutcome }
     | { verb: 'librarySummary' };
 
+export type WorkbenchProductRequest =
+    | {verb: 'workbenchSnapshot'} | {verb: 'chatOpen'; chatId: string} | {verb: 'chatCreate'; title?: string}
+    | {verb: 'chatGet'; chatId: string} | {verb: 'chatAppendUser'; chatId: string; text: string; tabName?: string}
+    | {verb: 'chatPause'; sessionId: string} | {verb: 'chatResume'; sessionId: string} | {verb: 'chatStop'; sessionId: string}
+    | {verb: 'programList'} | {verb: 'programOpen'; name: string} | {verb: 'programCreate'; name: string; source?: string}
+    | {verb: 'programUpdateDraft'; documentId: string; source: string} | {verb: 'programValidate'; documentId: string}
+    | {verb: 'programValidateSource'; source: string; programName?: string}
+    | {verb: 'programSave'; documentId: string; expectedRevision?: string | null} | {verb: 'programReload'; documentId: string}
+    | {verb: 'programClose'; documentId: string; discardChanges?: boolean}
+    | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>}
+    | {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string}
+    | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string} | {verb: 'runStop'; runId: string; reason?: string};
+
+export type ProductRequestEnvelope = ProductRequest | WorkbenchProductRequest;
+
 /** Pure dispatcher: maps a typed product request onto the backend client. */
-export const dispatchProductRequest = async (client: ProductBackendClient, request: ProductRequest): Promise<unknown> => {
+export const dispatchProductRequest = async (client: ProductBackendClient, request: ProductRequestEnvelope): Promise<unknown> => {
     const body = request as unknown as Record<string, unknown>;
+    if (client.workbench && typeof body.verb === 'string' && (body.verb === 'workbenchSnapshot' || body.verb.startsWith('chat') || body.verb.startsWith('program') || body.verb.startsWith('run'))) {
+        const wb = client.workbench;
+        switch (body.verb) {
+            case 'workbenchSnapshot': return await wb.snapshot();
+            case 'chatOpen': return await wb.chatOpen(String(body.chatId));
+            case 'chatCreate': return await wb.chatCreate(typeof body.title === 'string' ? body.title : undefined);
+            case 'chatGet': return await wb.chatGet(String(body.chatId));
+            case 'chatAppendUser': return await wb.chatAppendUser(String(body.chatId), String(body.text), typeof body.tabName === 'string' ? body.tabName : undefined);
+            case 'chatPause': return await wb.chatPause(String(body.sessionId));
+            case 'chatResume': return await wb.chatResume(String(body.sessionId));
+            case 'chatStop': return await wb.chatStop(String(body.sessionId));
+            case 'programList': return await wb.programList();
+            case 'programOpen': return await wb.programOpen(String(body.name));
+            case 'programCreate': return await wb.programCreate(String(body.name), typeof body.source === 'string' ? body.source : undefined);
+            case 'programUpdateDraft': return await wb.programUpdateDraft(String(body.documentId), String(body.source));
+            case 'programValidate': return await wb.programValidate(String(body.documentId));
+            case 'programValidateSource': return await wb.programValidateSource(String(body.source), typeof body.programName === 'string' ? body.programName : undefined);
+            case 'programSave': return await wb.programSave(String(body.documentId), body.expectedRevision === undefined ? undefined : body.expectedRevision as string | null);
+            case 'programReload': return await wb.programReload(String(body.documentId));
+            case 'programClose': return await wb.programClose(String(body.documentId), body.discardChanges === true);
+            case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined);
+            case 'runGet': return await wb.runGet(String(body.runId));
+            case 'runEvents': return await wb.runEvents(String(body.runId));
+            case 'runPause': return await wb.runPause(String(body.runId));
+            case 'runResume': return await wb.runResume(String(body.runId));
+            case 'runStop': return await wb.runStop(String(body.runId), typeof body.reason === 'string' ? body.reason : undefined);
+        }
+    }
     switch (body.verb) {
         case 'workspaceView':
             return await client.workspaceView();
@@ -312,7 +503,7 @@ export type ProductMessageReply =
 /** Content-side client: proxies each product call to the SW which holds the
  *  CORS-free HTTP fetch against the configured product service. */
 export const createProductMessageClient = (): ProductBackendClient => {
-    const call = async (request: ProductRequest): Promise<unknown> => {
+    const call = async (request: ProductRequestEnvelope): Promise<unknown> => {
         const reply: ProductMessageReply | undefined = await chrome.runtime.sendMessage({
             type: MSG.PRODUCT,
             request,
@@ -325,6 +516,31 @@ export const createProductMessageClient = (): ProductBackendClient => {
             status: failed.status,
             detailCode: failed.detailCode,
         });
+    };
+    const workbench: WorkbenchBackendClient = {
+        snapshot: () => call({verb: 'workbenchSnapshot'}) as Promise<BackendWorkbenchSnapshot>,
+        chatOpen: (chatId) => call({verb: 'chatOpen', chatId}) as Promise<BackendChatDocument>,
+        chatCreate: (title) => call({verb: 'chatCreate', ...(title === undefined ? {} : {title})}) as Promise<BackendChatDocument>,
+        chatGet: (chatId) => call({verb: 'chatGet', chatId}) as Promise<BackendChatDocument>,
+        chatAppendUser: (chatId, text, tabName) => call({verb: 'chatAppendUser', chatId, text, ...(tabName === undefined ? {} : {tabName})}) as Promise<BackendChatAppendResult>,
+        chatPause: (sessionId) => call({verb: 'chatPause', sessionId}) as Promise<BackendChatTurnControl | null>,
+        chatResume: (sessionId) => call({verb: 'chatResume', sessionId}) as Promise<BackendChatTurnControl | null>,
+        chatStop: (sessionId) => call({verb: 'chatStop', sessionId}) as Promise<BackendChatTurnControl | null>,
+        programList: () => call({verb: 'programList'}) as Promise<readonly BackendProgramListItem[]>,
+        programOpen: (name) => call({verb: 'programOpen', name}) as Promise<BackendProgramDocument>,
+        programCreate: (name, source) => call({verb: 'programCreate', name, ...(source === undefined ? {} : {source})}) as Promise<BackendProgramDocument>,
+        programUpdateDraft: (documentId, source) => call({verb: 'programUpdateDraft', documentId, source}) as Promise<BackendProgramDocument>,
+        programValidate: (documentId) => call({verb: 'programValidate', documentId}) as Promise<BackendProgramValidationResult>,
+        programValidateSource: (source, programName) => call({verb: 'programValidateSource', source, ...(programName === undefined ? {} : {programName})}) as Promise<BackendProgramSourceValidation>,
+        programSave: (documentId, expectedRevision) => call({verb: 'programSave', documentId, ...(expectedRevision === undefined ? {} : {expectedRevision})}) as Promise<BackendProgramSaveResult>,
+        programReload: (documentId) => call({verb: 'programReload', documentId}) as Promise<BackendProgramDocument>,
+        programClose: (documentId, discardChanges) => call({verb: 'programClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendProgramCloseResult>,
+        runStart: (automationName, expectedRevision, input) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input})}) as Promise<BackendRunStartResult>,
+        runGet: (runId) => call({verb: 'runGet', runId}) as Promise<BackendAutomationRun | null>,
+        runEvents: (runId) => call({verb: 'runEvents', runId}) as Promise<readonly BackendRunEvent[]>,
+        runPause: (runId) => call({verb: 'runPause', runId}) as Promise<BackendRunControlResult>,
+        runResume: (runId) => call({verb: 'runResume', runId}) as Promise<BackendRunControlResult>,
+        runStop: (runId, reason) => call({verb: 'runStop', runId, ...(reason === undefined ? {} : {reason})}) as Promise<BackendRunControlResult>,
     };
     return {
         workspaceView: () => call({ verb: 'workspaceView' }) as Promise<BackendWorkspaceView>,
@@ -358,6 +574,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
             }) as Promise<BackendWorkspaceView>,
         endAuthoring: (outcome) => call({ verb: 'endAuthoring', outcome }) as Promise<BackendWorkspaceView>,
         librarySummary: () => call({ verb: 'librarySummary' }) as Promise<BackendLibrarySummary>,
+        workbench,
     };
 };
 

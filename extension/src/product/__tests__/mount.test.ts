@@ -364,10 +364,22 @@ const entityRulePayload = {
 const openTeachSurface = (shadow: ShadowRoot, panel: HTMLElement): void => {
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     launcher.click();
+    const palette = shadow.querySelector('[data-rpa-product-action="open-palette"]') as HTMLButtonElement;
+    assert.ok(palette, 'the workbench offers the open-resource palette');
+    palette.click();
     const teach = shadow.querySelector('[data-rpa-product-action="teach"]') as HTMLButtonElement;
-    assert.ok(teach, 'home offers the Teach entry');
+    assert.ok(teach, 'the palette offers the Teach authoring operation');
     teach.click();
     void panel;
+};
+
+const openAnnotateFromPalette = (shadow: ShadowRoot): void => {
+    const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
+    launcher.click();
+    (shadow.querySelector('[data-rpa-product-action="open-palette"]') as HTMLButtonElement).click();
+    const annotate = shadow.querySelector('[data-rpa-product-action="annotate"]') as HTMLButtonElement;
+    assert.ok(annotate, 'the palette offers the Annotate authoring operation');
+    annotate.click();
 };
 
 test('procedures start with the backend reservation, then open the existing recorder', async () => {
@@ -494,11 +506,16 @@ test('Annotate acquires the reservation and opens the existing canvas without du
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
             const shadow = host.shadowRoot as ShadowRoot;
-            (shadow.querySelector('[data-rpa-product-action="annotate"]') as HTMLButtonElement).click();
+            openAnnotateFromPalette(shadow);
             await settle();
 
             assert.deepEqual(live.find((entry) => entry.name === 'beginAuthoring')?.args, [{ activity: 'annotate' }]);
             assert.equal(opened, undefined, 'the existing annotator session controller received the open');
+            // Annotate capture takes over the page: the workbench auto-collapses…
+            const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
+            assert.equal(panel.hidden, true, 'the workbench yields the page to the annotator canvas');
+            // …and reopening it shows the truthful annotation activity state.
+            (shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement).click();
             const body = shadow.querySelector('.rpa-body') as HTMLElement;
             assert.equal(body.textContent.includes('正在页面上标注'), true);
         } finally {

@@ -763,6 +763,44 @@ await log('MSG.PRODUCT travels as one agent.product Action over the session WS w
     }
 });
 
+await log('Workbench chatAppendUser is pinned to the originating bound page like startTask', async () => {
+    globalThis.chrome = createChromeMock();
+    const sent = [];
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        wsClient: withActionReplies(async (action) => {
+            sent.push(action);
+            return {ok: true, data: {}};
+        }),
+        onRefresh: () => undefined,
+    });
+    router.handleInboundAction({
+        v: 1,
+        id: 'bind-product-chat',
+        type: ACTION_TYPES.TAB_BIND,
+        workspaceName: 'ws-bound',
+        payload: {tabName: 'tab-bound', chromeTabNo: 11, windowId: 7},
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    let response;
+    router.handleMessage(
+        {type: MSG.PRODUCT, request: {verb: 'chatAppendUser', chatId: 'default', text: 'summarize this page'}},
+        {tab: {id: 11, windowId: 7, url: 'https://example.com'}},
+        (payload) => { response = payload; },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const productAction = sent.find((action) => action.type === ACTION_TYPES.AGENT_PRODUCT);
+    assert.equal(response?.ok, true);
+    assert.deepEqual(productAction?.payload, {
+        verb: 'chatAppendUser',
+        chatId: 'default',
+        text: 'summarize this page',
+        tabName: 'tab-bound',
+    });
+});
+
 await log('MSG.PRODUCT converts Action failures preserving stale/not_found/conflict/bad_args classification', async () => {
     globalThis.chrome = createChromeMock();
     const cases = [

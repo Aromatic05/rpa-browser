@@ -1,0 +1,191 @@
+import type {
+    BackendAutomationRun,
+    BackendChatBlock,
+    BackendChatDocument,
+    BackendWorkbenchSnapshot,
+    WorkbenchBackendClient,
+} from '../shared/product_transport.js';
+import type {
+    WorkbenchAutomationRun,
+    WorkbenchChatBlock,
+    WorkbenchChatDocument,
+    WorkbenchDocumentService,
+    WorkbenchSnapshot,
+} from '../product/model/workbenchDocuments.js';
+
+const boundedText = (value: string, max = 240): string =>
+    value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+
+const presentScalar = (value: unknown): string | undefined => {
+    if (typeof value === 'string') {return boundedText(value);}
+    if (typeof value === 'number' || typeof value === 'boolean') {return String(value);}
+    if (value === null) {return 'null';}
+    if (Array.isArray(value) && value.every((item) =>
+        typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean' || item === null)) {
+        const visible = value.slice(0, 6).map((item) => boundedText(String(item), 60)).join(', ');
+        return value.length > 6 ? `${visible}, … (${String(value.length)} items)` : visible;
+    }
+    return undefined;
+};
+
+/** Product output intentionally avoids dumping structured runtime objects/JSON. */
+const presentOutput = (output: Readonly<Record<string, unknown>> | undefined): string | undefined => {
+    if (!output) {return undefined;}
+    const entries = Object.entries(output);
+    if (entries.length === 0) {return undefined;}
+    const lines = entries.slice(0, 8).map(([key, value]) => {
+        const scalar = presentScalar(value);
+        return scalar === undefined ? `${key}: structured result` : `${key}: ${scalar}`;
+    });
+    if (entries.length > 8) {lines.push(`… ${String(entries.length - 8)} more outputs`);}
+    return lines.join('\n');
+};
+
+const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
+    switch (block.kind) {
+        case 'user_message':
+            return block;
+        case 'assistant_message':
+            return {
+                kind: block.kind,
+                blockId: block.blockId,
+                text: block.text,
+                status: block.status,
+                startedAt: block.startedAt,
+                ...(block.finishedAt === undefined ? {} : {finishedAt: block.finishedAt}),
+            };
+        case 'browser_action':
+            return {
+                kind: block.kind,
+                blockId: block.blockId,
+                action: {
+                    verb: block.action.verb,
+                    ...(block.action.entity === undefined ? {} : {entity: block.action.entity}),
+                    ...(block.action.valuePresentation === undefined ? {} : {valuePresentation: block.action.valuePresentation}),
+                    state: block.action.state,
+                    ...(block.action.status === undefined ? {} : {status: block.action.status}),
+                },
+                at: block.at,
+            };
+        case 'program_change':
+            return {
+                kind: block.kind,
+                blockId: block.blockId,
+                change: {
+                    assetKind: block.change.assetKind,
+                    ...(block.change.assetName === undefined ? {} : {assetName: block.change.assetName}),
+                    summary: block.change.summary,
+                    ...(block.change.revision === undefined ? {} : {revision: block.change.revision}),
+                    at: block.change.at,
+                },
+            };
+        case 'interaction':
+            return {
+                kind: block.kind,
+                blockId: block.blockId,
+                interaction: {
+                    kind: block.interaction.kind,
+                    headline: block.interaction.headline,
+                    status: block.interaction.status,
+                },
+            };
+        case 'system_notice':
+            return block;
+    }
+};
+
+const chatFrom = (chat: BackendChatDocument): WorkbenchChatDocument => ({
+    chatId: chat.chatId,
+    title: chat.title,
+    blocks: chat.blocks.map(chatBlockFrom),
+});
+
+const locationLabel = (run: BackendAutomationRun): string | undefined => {
+    const location = run.location;
+    if (!location) {return undefined;}
+    const procedure = location.callStack.at(-1);
+    if (location.source) {
+        return `${procedure ? `${procedure} · ` : ''}Line ${String(location.source.line)}`;
+    }
+    return procedure ?? location.kind;
+};
+
+const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
+    const location = locationLabel(run);
+    const output = presentOutput(run.output);
+    const actionEntity = run.action?.entity;
+    const entityLabel = actionEntity?.label ?? actionEntity?.businessTag;
+    return {
+        runId: run.runId,
+        automation: run.automation,
+        status: run.status,
+        startedAt: run.startedAt,
+        ...(run.endedAt === undefined ? {} : {endedAt: run.endedAt}),
+        ...(location === undefined ? {} : {location}),
+        ...(run.progress === undefined ? {} : {progress: run.progress}),
+        ...(run.action === undefined ? {} : {
+            action: {
+                verb: run.action.verb,
+                ...(entityLabel === undefined ? {} : {entity: entityLabel}),
+                state: run.action.state,
+            },
+        }),
+        ...(output === undefined ? {} : {output}),
+        ...(run.failure === undefined ? {} : {failure: {code: run.failure.code, message: run.failure.message}}),
+        controls: run.controls,
+    };
+};
+
+const snapshotFrom = (snapshot: BackendWorkbenchSnapshot): WorkbenchSnapshot => ({
+    workspace: snapshot.workspace,
+    modelConfigured: snapshot.modelConfigured,
+    ...(snapshot.defaultChatId === undefined ? {} : {defaultChatId: snapshot.defaultChatId}),
+    chats: snapshot.chats,
+    activeTurns: snapshot.activeTurns,
+    runs: snapshot.runs.map(runFrom),
+});
+
+export const createWorkbenchDocuments = (
+    workbench: WorkbenchBackendClient,
+): WorkbenchDocumentService => ({
+    snapshot: async () => snapshotFrom(await workbench.snapshot()),
+    openChat: async (chatId) => chatFrom(await workbench.chatOpen(chatId)),
+    getChat: async (chatId) => chatFrom(await workbench.chatGet(chatId)),
+    appendUserMessage: async (chatId, text) => {
+        const result = await workbench.chatAppendUser(chatId, text);
+        return {chat: chatFrom(result.chat), turnId: result.turn.turnId};
+    },
+    startRun: async (automationName, expectedRevision) => {
+        const result = await workbench.runStart(automationName, expectedRevision);
+        return result.status === 'started' ? {status: 'started', run: runFrom(result.run)} : result;
+    },
+    getRun: async (runId) => {
+        const run = await workbench.runGet(runId);
+        return run ? runFrom(run) : null;
+    },
+    runEvents: async (runId) => await workbench.runEvents(runId),
+    pauseRun: async (runId) => {
+        const result = await workbench.runPause(runId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    resumeRun: async (runId) => {
+        const result = await workbench.runResume(runId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    stopRun: async (runId, reason) => {
+        const result = await workbench.runStop(runId, reason);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+});

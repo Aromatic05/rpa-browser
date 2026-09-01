@@ -37,6 +37,7 @@ import {
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
+    type WorkbenchBackendClient,
 } from '../shared/product_transport.js';
 
 /** Coarse recorder state projected by the narrow checkpoint-recorder bridge. */
@@ -97,6 +98,7 @@ export type ProductControllerHandle = {
     getView(): WorkspaceProductView;
     subscribe(handler: (view: WorkspaceProductView) => void): () => void;
     commands: CommandPort;
+    workbench?: WorkbenchBackendClient;
     start(): void;
     stop(): void;
     /** One authoritative sync + event cursor pass. Exposed for tests/integration. */
@@ -1372,6 +1374,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             };
         },
         commands,
+        ...(client.workbench ? {workbench: client.workbench} : {}),
         start,
         stop,
         refresh: syncOnce,

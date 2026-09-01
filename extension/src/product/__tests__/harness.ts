@@ -9,6 +9,8 @@ import type {
     LibrarySummary,
     WorkspaceProductView,
 } from '../model/contracts.js';
+import type { ProgramDocumentService } from '../model/programDocument.js';
+import type { WorkbenchDocumentService } from '../model/workbenchDocuments.js';
 
 export type CommandCall = { name: string; args: unknown[] };
 
@@ -60,6 +62,8 @@ export type MountOptions = {
     now?: () => number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
     locale?: UiLocale;
+    programDocuments?: ProgramDocumentService;
+    workbenchDocuments?: WorkbenchDocumentService;
 };
 
 export type MountResult = {
@@ -71,6 +75,7 @@ export type MountResult = {
     launcher: HTMLButtonElement;
     panel: HTMLElement;
     body: HTMLElement;
+    composerHost: HTMLElement;
     commands: CommandPort;
     calls: CommandCall[];
     cleanup: () => void;
@@ -114,12 +119,15 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         now: opts.now,
         initialLocale: opts.locale ?? 'en',
         renderDeveloperSurface: opts.renderDeveloperSurface,
+        programDocuments: opts.programDocuments,
+        workbenchDocuments: opts.workbenchDocuments,
     });
     const host = document.getElementById('rpa-product-panel') as HTMLElement;
     const shadow = host.shadowRoot as ShadowRoot;
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
     const body = shadow.querySelector('.rpa-body') as HTMLElement;
+    const composerHost = shadow.querySelector('.rpa-composer-host') as HTMLElement;
     return {
         dom,
         handle,
@@ -129,6 +137,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         launcher,
         panel,
         body,
+        composerHost,
         commands,
         calls,
         cleanup: () => {
@@ -153,13 +162,49 @@ export const bodyText = (fixture: MountResult): string => {
     return fixture.body.textContent ?? '';
 };
 
-export const footerText = (fixture: MountResult): string => {
-    const footer = fixture.shadow.querySelector('.rpa-footer');
-    if (!footer) {
-        return '';
-    }
+export const composerText = (fixture: MountResult): string => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-    return footer.textContent ?? '';
+    return fixture.composerHost.textContent ?? '';
+};
+
+/** Labels of the document tabs, left to right. */
+export const tabLabels = (fixture: MountResult): string[] =>
+    Array.from(fixture.shadow.querySelectorAll('[data-rpa-product-tab] .rpa-tab-label')).map(
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
+        (node) => node.textContent ?? '',
+    );
+
+export const activeDocumentKind = (fixture: MountResult): string =>
+    fixture.body.dataset.rpaProductDocument ?? '';
+
+export const clickTab = (fixture: MountResult, id: string): void => {
+    const tab = fixture.shadow.querySelector(`[data-rpa-product-tab="${id}"]`);
+    if (!tab) {
+        throw new Error(`tab ${id} not found`);
+    }
+    (tab as HTMLElement).click();
+};
+
+export const clickAction = (fixture: MountResult, action: string): void => {
+    const node = fixture.shadow.querySelector(`[data-rpa-product-action="${action}"]`);
+    if (!node) {
+        throw new Error(`action ${action} not found`);
+    }
+    (node as HTMLButtonElement).click();
+};
+
+export const composerInput = (fixture: MountResult): HTMLTextAreaElement => {
+    const node = fixture.shadow.querySelector('[data-rpa-product-composer]');
+    if (!node) {
+        throw new Error('composer not found');
+    }
+    return node as HTMLTextAreaElement;
+};
+
+export const typeIntoComposer = (fixture: MountResult, value: string): void => {
+    const input = composerInput(fixture);
+    input.value = value;
+    input.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
 };
 
 export const typeInto = (fixture: MountResult, field: string, value: string): void => {
@@ -172,9 +217,15 @@ export const typeInto = (fixture: MountResult, field: string, value: string): vo
     input.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
 };
 
-export const keydown = (fixture: MountResult, key: string): void => {
+export const keydown = (fixture: MountResult, key: string, opts: { ctrl?: boolean; meta?: boolean } = {}): void => {
     fixture.dom.window.document.dispatchEvent(
-        new fixture.dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        new fixture.dom.window.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: opts.ctrl ?? false,
+            metaKey: opts.meta ?? false,
+        }),
     );
 };
 
@@ -201,8 +252,8 @@ export const runningTask = (overrides: Partial<AgentTaskView> = {}): AgentTaskVi
     title: 'Order form fill',
     promptSummary: 'Fill the order form and submit the delivery address',
     timeline: [
-        { kind: 'task_created', summary: 'Task started', at: 1000 },
-        { kind: 'activity', summary: 'Observing the page', at: 2000 },
+        { kind: 'task_created', summary: 'Fill the order form and submit the delivery address', at: 1000 },
+        { kind: 'assistant_output', text: 'On it — filling the form.', at: 2000 },
     ],
     reportAvailable: false,
     resumable: false,

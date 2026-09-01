@@ -20,7 +20,9 @@ import {
 import { button, muted, sectionTitle } from '../product/components/common.js';
 import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
 import type { BusinessArea } from '../product/model/contracts.js';
-import { createProductMessageClient, type ProductBackendClient } from '../shared/product_transport.js';
+import { createProductMessageClient, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
+import {createWorkbenchProgramDocuments} from './workbench_program_documents.js';
+import {createWorkbenchDocuments} from './workbench_documents.js';
 import { mountCheckpointRecorderUI, type CheckpointRecorderUIHandle } from './checkpoint_recorder_ui.js';
 import {
     createProductController,
@@ -61,6 +63,8 @@ export type ProductMountHandle = {
     noteAuthoringAction: (notice: AuthoringActionNotice) => void;
     /** Truthful annotator canvas open/close signal. */
     noteAnnotateCanvas: (open: boolean) => void;
+    /** Compatibility seam for the Workbench UI; no UI is implemented here. */
+    workbench?: WorkbenchBackendClient;
 };
 
 const passiveHandle = (): ProductMountHandle => ({
@@ -354,21 +358,31 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         },
     });
     controllerRef = controller;
+    const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
     const uiHandle: ProductUIHandle = mountProductUIImpl({
         view: controller.getView(),
         commands: controller.commands,
+        ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
+        ...(workbenchDocuments ? {workbenchDocuments} : {}),
         now: options.now,
         initialLocale: DEFAULT_UI_LOCALE,
         renderDeveloperSurface: (root) => {
             renderDeveloperSurface(root, controller);
         },
     });
+    let unmounted = false;
+    const refreshWorkbench = (): void => {
+        if (unmounted || !workbenchDocuments) {return;}
+        void workbenchDocuments.snapshot().then((snapshot) => {
+            if (!unmounted) {uiHandle.setWorkbenchSnapshot(snapshot);}
+        }).catch(() => undefined);
+    };
     const unsubscribe = controller.subscribe((view) => {
         uiHandle.setView(view);
+        refreshWorkbench();
     });
     controller.start();
 
-    let unmounted = false;
     const storageApi = typeof chrome === 'undefined' ? undefined : chrome.storage;
     void storageApi?.local.get([UI_LOCALE_STORAGE_KEY]).then((values) => {
         if (!unmounted) {
@@ -411,6 +425,7 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         noteAnnotateCanvas: (open) => {
             if (!unmounted) {controller.noteAnnotateCanvas(open);}
         },
+        ...(controller.workbench ? {workbench: controller.workbench} : {}),
         unmount: () => {
             if (unmounted) {
                 return;

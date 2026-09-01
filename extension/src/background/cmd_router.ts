@@ -5,7 +5,7 @@ import { MSG } from '../shared/protocol.js';
 import type { WsClient } from '../actions/ws_client.js';
 import {
     productReplyFromAction,
-    type ProductRequest,
+    type ProductRequestEnvelope,
 } from '../shared/product_transport.js';
 import { createRouterState, type RouterState } from './state.js';
 import { createLifecycleRuntime } from './life.js';
@@ -339,13 +339,13 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
 
         if (typedMessage.type === MSG.PRODUCT) {
             (async () => {
-                const request = typedMessage.request as ProductRequest | undefined;
+                const request = typedMessage.request as ProductRequestEnvelope | undefined;
                 if (!request || typeof request !== 'object' || typeof request.verb !== 'string') {
                     sendResponse({ ok: false, error: { code: 'bad_args', message: 'invalid product request' } });
                     return;
                 }
-                let productRequest = request;
-                if (request.verb === 'startTask' && typeof sender.tab?.id === 'number') {
+                let productRequest: ProductRequestEnvelope = request;
+                if ((request.verb === 'startTask' || request.verb === 'chatAppendUser') && typeof sender.tab?.id === 'number') {
                     const chromeTabNo = sender.tab.id;
                     const windowId = sender.tab.windowId;
                     let bound = await life.ensureBoundTabRef(chromeTabNo, windowId);
