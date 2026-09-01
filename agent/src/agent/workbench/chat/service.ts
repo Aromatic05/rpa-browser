@@ -37,6 +37,10 @@ export type ChatService = Readonly<{
     /** Returns the stable message id for streaming updates. */
     beginAssistant: (chatId: ChatId, startedAt?: number, messageId?: MessageId) => MessageId;
     /** Backend-only durable links used to reconcile restored Agent Sessions. */
+    /** Marks streaming assistants with no durable Agent Session as interrupted.
+     * Call once when a Workbench process starts; active Build proposals are
+     * process-local, so an unbound streaming block after restart has no owner. */
+    recoverInterruptedUnboundAssistants: (error?: Readonly<{code: string; message: string}>) => number;
     sessionLinks: () => ReadonlyArray<Readonly<{
         chatId: ChatId;
         turnId: string;
@@ -113,6 +117,26 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
         beginAssistant: (chatId, startedAt, messageId) => {
             requireGet(chatId);
             return repository.startAssistantMessage(chatId, startedAt, messageId);
+        },
+        recoverInterruptedUnboundAssistants: (error) => {
+            const failure = error ?? {
+                code: 'ERR_BUILD_INTERRUPTED',
+                message: 'Build authoring was interrupted before the proposed Automation source could be applied.',
+            };
+            let recovered = 0;
+            for (const chatId of repository.list()) {
+                const document = repository.get(chatId);
+                if (!document) {continue;}
+                for (const turn of document.turns) {
+                    if (turn.sessionId) {continue;}
+                    const assistant = document.blocks.find((block) =>
+                        block.kind === 'assistant_message' && block.blockId === turn.assistantMessageId);
+                    if (assistant?.kind !== 'assistant_message' || assistant.status !== 'streaming') {continue;}
+                    repository.failAssistantMessage(chatId, assistant.blockId, failure);
+                    recovered += 1;
+                }
+            }
+            return recovered;
         },
         sessionLinks: () => repository.list().flatMap((chatId) => {
             const document = repository.get(chatId);

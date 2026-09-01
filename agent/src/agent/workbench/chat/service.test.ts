@@ -120,6 +120,38 @@ test('repository: create rejects duplicate chat id', () => {
     assert.throws(() => repo.create({chatId: 'chat-1', title: 't'}), /already exists/);
 });
 
+
+test('service: process restart marks unbound streaming Build assistants as interrupted', () => {
+    const storage = createInMemoryChatStorage();
+    const serviceA = createChatService({storage, now: () => 100});
+    serviceA.create({chatId: 'chat-build', title: 'Build'});
+    const turn = serviceA.appendUserMessage('chat-build', {text: 'Create the automation'});
+    serviceA.beginAssistant('chat-build', 100, turn.assistantMessageId);
+
+    const serviceB = createChatService({storage, now: () => 200});
+    assert.equal(serviceB.recoverInterruptedUnboundAssistants(), 1);
+    const recovered = serviceB.get('chat-build');
+    assert.ok(recovered);
+    const assistant = recovered.blocks.find((block) => block.kind === 'assistant_message');
+    assert.ok(assistant);
+    assert.equal(assistant.status, 'failed');
+    assert.equal(assistant.error?.code, 'ERR_BUILD_INTERRUPTED');
+    assert.match(assistant.error?.message ?? '', /interrupted/i);
+    assert.equal(serviceB.recoverInterruptedUnboundAssistants(), 0, 'recovery is idempotent');
+});
+
+test('service: restart recovery never fails a streaming Assistant owned by a durable Agent Session', () => {
+    const storage = createInMemoryChatStorage();
+    const service = createChatService({storage, now: () => 100});
+    service.create({chatId: 'chat-agent', title: 'Agent'});
+    const turn = service.appendUserMessage('chat-agent', {text: 'Summarize', sessionId: 'session-1'});
+    service.beginAssistant('chat-agent', 100, turn.assistantMessageId);
+    assert.equal(service.recoverInterruptedUnboundAssistants(), 0);
+    const chat = service.get('chat-agent');
+    const assistant = chat?.blocks.find((block) => block.kind === 'assistant_message');
+    assert.equal(assistant?.kind === 'assistant_message' ? assistant.status : undefined, 'streaming');
+});
+
 test('service: sanitized public view excludes raw tool internals', () => {
     const storage = createInMemoryChatStorage();
     const service = createChatService({storage, now: () => 100});

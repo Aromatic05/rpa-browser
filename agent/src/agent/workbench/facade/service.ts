@@ -45,6 +45,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         now,
         defaultTitle: 'Chat',
     });
+    chat.recoverInterruptedUnboundAssistants();
     let programs: ProgramDocumentService | undefined = options.programDocuments;
     const openProgramIds = new Set<string>();
     const programService = (): ProgramDocumentService => {
