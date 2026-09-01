@@ -283,6 +283,7 @@ const validateExpr = (
         ));
         return;
     }
+    if (expr.kind === 'page_query') {return;}
     if (expr.kind === 'entity_query') {
         diagnostics.push(createDiagnostic(
             'ERR_DSL_NOT_LINKED',

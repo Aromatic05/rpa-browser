@@ -9,6 +9,8 @@ export const collectDslExpressionDependencies = (expr: DslExpr): readonly string
         collectComputeDependencies(expr.expr.args, values);
     } else if (expr.kind === 'query') {
         collectPayloadDependencies(expr.payload, values);
+    } else if (expr.kind === 'page_query') {
+        // Page metadata is observed directly from the current World and has no DSL value dependencies.
     }
     return Object.freeze([...values].sort());
 };

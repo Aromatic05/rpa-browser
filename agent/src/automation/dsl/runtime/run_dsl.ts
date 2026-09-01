@@ -4,7 +4,7 @@ import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult,
 import {evaluateComputeExpression} from '../../../program/compute/evaluate';
 import { runDslCheckpointCall, type DslCheckpointProvider } from '../emit/checkpoint_call';
 import { getLogger, type Logger } from '../../../platform/logging/logger';
-import { buildClickStep, buildFillStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep } from '../emit/step_builder';
+import { buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep } from '../emit/step_builder';
 import { DslRuntimeError } from '../../../program/dsl/diagnostics/errors';
 import type { DslExpr, DslProgram, DslStmt } from '../../../program/dsl/ast/types';
 import { collectDefinitelyAssignedVariables } from '../../../program/dsl/analysis/definite_assignment';
@@ -184,6 +184,24 @@ const executeStmt = async (
     const execution = {scope, ctx, port, logger, stmtIndex, location, frames};
     switch (stmt.kind) {
         case 'let': {
+            if (stmt.expr.kind === 'page_query') {
+                const step = buildPageInfoStep();
+                const result = await emitStepAndWait(step, execution);
+                const pageInfo = result && typeof result === 'object' && !Array.isArray(result)
+                    ? result as Record<string, unknown>
+                    : {};
+                const value = stmt.expr.field === 'info' ? structuredClone(pageInfo) : pageInfo[stmt.expr.field];
+                const target = `vars.${stmt.name}`;
+                setDslValue(scope, target, value);
+                await notifyValue(ctx, target, location, Object.freeze({
+                    kind: 'query' as const,
+                    expression: structuredClone(stmt.expr),
+                    stepId: step.id,
+                    dependencies: Object.freeze([]),
+                }));
+                safeLog(logger, 'debug', 'dsl.scope.write', {key: target, valuePreview: previewValue(value)});
+                return;
+            }
             if (stmt.expr.kind === 'query') {
                 const step = buildQueryStep(stmt.expr, (ref) => resolveDslValue(ref, scope));
                 const compiled = compileBrowserQuery(step.args);

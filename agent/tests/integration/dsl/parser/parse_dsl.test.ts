@@ -58,6 +58,22 @@ test('parseDsl parses let query entity.target fill and click', () => {
     });
 });
 
+
+test('parseDsl parses page metadata queries as first-class Query expressions', () => {
+    const program = parseDsl(`
+        let page = query page info
+        let title = query page title
+        let url = query page url
+        output observed = page.title
+    `);
+
+    assert.deepEqual(program.body.slice(0, 3), [
+        {kind: 'let', name: 'page', expr: {kind: 'page_query', field: 'info'}},
+        {kind: 'let', name: 'title', expr: {kind: 'page_query', field: 'title'}},
+        {kind: 'let', name: 'url', expr: {kind: 'page_query', field: 'url'}},
+    ]);
+});
+
 test('parseDsl throws DslParseError on invalid object literals', () => {
     assert.throws(
         () =>

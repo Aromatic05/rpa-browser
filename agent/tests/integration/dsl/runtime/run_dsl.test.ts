@@ -28,6 +28,19 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
         pluginHost: {
             getExecutors: () =>
                 ({
+                    'browser.get_page_info': async (step: StepUnion) => {
+                        calls.push({name: step.name, args: step.args as Record<string, unknown>, resolve: step.resolve});
+                        return {
+                            stepId: step.id,
+                            ok: true,
+                            data: {
+                                url: 'https://catos.info/',
+                                title: 'CatOS',
+                                tab_id: 'tk-dsl',
+                                tabs: [{tabName: 'tk-dsl', title: 'CatOS'}],
+                            },
+                        };
+                    },
                     'browser.query': async (step: StepUnion) => {
                         calls.push({ name: step.name, args: step.args as Record<string, unknown>, resolve: step.resolve });
                         return {
@@ -98,6 +111,29 @@ test('runDsl executes query then fill through one task stream and writes vars/ou
         value: 'alice',
     });
     assert.deepEqual(result.scope.output, {});
+});
+
+
+test('runDsl observes current page metadata through the Query layer without turning it into input', async () => {
+    const calls: StubCall[] = [];
+    const result = await runDslSource(`
+        let page = query page info
+        let title = query page title
+        output title = page.title
+        output url = page.url
+        output direct = title
+    `, {
+        workspaceName: 'ws-dsl',
+        deps: createDeps(calls),
+    });
+
+    assert.deepEqual(calls.map((call) => call.name), ['browser.get_page_info', 'browser.get_page_info']);
+    assert.deepEqual(result.scope.output, {
+        title: 'CatOS',
+        url: 'https://catos.info/',
+        direct: 'CatOS',
+    });
+    assert.deepEqual(result.scope.input, {});
 });
 
 test('runDsl checkpoint applies resolve sidecar without retaining resolveId', async () => {

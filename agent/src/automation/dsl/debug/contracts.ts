@@ -1,4 +1,4 @@
-import type {DslComputeExpr, DslExpr, DslProgram, DslStmt, QueryExpr} from '../../../program/dsl/ast/types';
+import type {DslComputeExpr, DslExpr, DslProgram, DslStmt, PageQueryExpr, QueryExpr} from '../../../program/dsl/ast/types';
 import type {StepName} from '../../runner/steps/types';
 import type {BrowserOperationClassification} from '../../runner/steps/effects';
 import type {EffectSemantics} from '../../../program/effects/contracts';
@@ -77,7 +77,7 @@ export type DslValueObservedRevision = Readonly<{
 export type DslValueProvenanceSource =
     | Readonly<{
         kind: 'query';
-        expression: QueryExpr;
+        expression: QueryExpr | PageQueryExpr;
         query?: QueryIR;
         stepId: string;
         dependencies: readonly string[];
