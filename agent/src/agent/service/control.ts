@@ -279,7 +279,7 @@ export const createAgentControl = (service: WorkspaceAgentService): AgentControl
             }
             case 'agent.product': {
                 try {
-                    const data = await dispatchProductCommand(service.product, action.payload);
+                    const data = await dispatchProductCommand(service.product, action.payload, service.workbench);
                     return {reply: replyAction(action, data), events: []};
                 } catch (error) {
                     if (error instanceof ActionError) {throw error;}

@@ -24,6 +24,8 @@ import {
 import {createWorkspaceProgramExecutor} from './program_executor';
 import {createWorkspaceProgramSaver} from './program_persistence';
 import {createWorkspaceProgramLibrary} from './program_library';
+import {createDslEntityRulesResolver} from '../../automation/dsl/link';
+import {createWorkbenchFacade} from '../workbench/facade';
 
 export type WorkspaceAgentFactoryOptions = {
     modelRuntime?: AgentModelRuntime;
@@ -135,6 +137,28 @@ export const createWorkspaceAgentFactory = (
             deps.tabs.setActiveTab(tabName);
             return true;
         },
+        workbenchFactory: (manager) => createWorkbenchFacade({
+            workspace: deps.workspaceName,
+            manager,
+            dataDir: options.dataDir,
+            defaults: options.productDefaults,
+            modelSettings: options.productModelSettings,
+            modelConfigured: () => options.productModelSettings?.status().configured
+                ?? Boolean(options.productDefaults?.provider && options.productDefaults.model),
+            activateTaskTab: (tabName) => {
+                if (!deps.tabs.hasTab(tabName)) {return false;}
+                deps.tabs.setActiveTab(tabName);
+                return true;
+            },
+            resolveProgramServices: () => {
+                const workspace = deps.runStepsDeps.resolveWorkspace(deps.workspaceName);
+                return {
+                    workflow: workspace.workflow,
+                    checkpointProvider: workspace.checkpoint.getProvider(workspace.workflow),
+                    entityRulesResolver: createDslEntityRulesResolver(workspace.entityRules.getProvider(workspace.workflow)),
+                };
+            },
+        }),
         productLibrary: () => workspaceLibrary.list(),
         productSaveAutomation: programSaver,
         continuationRestorer: async (request, image) => {

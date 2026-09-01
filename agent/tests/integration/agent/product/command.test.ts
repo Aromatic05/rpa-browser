@@ -232,3 +232,11 @@ test('dispatchProductCommand preserves controller product errors unchanged', asy
         'ERR_ACTIVITY_CONFLICT',
     );
 });
+
+
+test('Workbench commands are bounded and programClose fails closed on non-boolean discardChanges', () => {
+    assert.deepEqual(parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: 'hello', tabName: 'page-1'}), {verb: 'chatAppendUser', chatId: 'chat-1', text: 'hello', tabName: 'page-1'});
+    assert.deepEqual(parseProductCommand({verb: 'programClose', documentId: 'doc-1', discardChanges: true}), {verb: 'programClose', documentId: 'doc-1', discardChanges: true});
+    assert.throws(() => parseProductCommand({verb: 'programClose', documentId: 'doc-1', discardChanges: 'yes'}), /discardChanges must be a boolean/);
+    assert.throws(() => parseProductCommand({verb: 'workbenchSnapshot', raw: true}), /unexpected field/);
+});

@@ -32,7 +32,15 @@ export type ChatService = Readonly<{
     list: () => ReadonlyArray<ChatId>;
     appendUserMessage: (chatId: ChatId, input: UserMessageInput) => ChatTurn;
     /** Returns the stable message id for streaming updates. */
-    beginAssistant: (chatId: ChatId, startedAt?: number) => MessageId;
+    beginAssistant: (chatId: ChatId, startedAt?: number, messageId?: MessageId) => MessageId;
+    /** Backend-only durable links used to reconcile restored Agent Sessions. */
+    sessionLinks: () => ReadonlyArray<Readonly<{
+        chatId: ChatId;
+        turnId: string;
+        sessionId: string;
+        assistantMessageId: MessageId;
+        assistantStatus: 'missing' | 'streaming' | 'complete' | 'failed';
+    }>>;
     streamAssistant: (chatId: ChatId, messageId: MessageId, delta: string) => void;
     endAssistant: (chatId: ChatId, messageId: MessageId, finishedAt?: number) => void;
     failAssistant: (
@@ -96,15 +104,34 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
             requireGet(chatId);
             return repository.appendUserMessage(chatId, input);
         },
-        beginAssistant: (chatId, startedAt) => {
+        beginAssistant: (chatId, startedAt, messageId) => {
             requireGet(chatId);
-            return repository.startAssistantMessage(chatId, startedAt);
+            return repository.startAssistantMessage(chatId, startedAt, messageId);
         },
+        sessionLinks: () => repository.list().flatMap((chatId) => {
+            const document = repository.get(chatId);
+            if (!document) {return [];}
+            return document.turns.flatMap((turn) => {
+                if (!turn.sessionId) {return [];}
+                const direct = document.blocks.find((block) =>
+                    block.kind === 'assistant_message' && block.blockId === turn.assistantMessageId);
+                const userIndex = document.blocks.findIndex((block) => block.blockId === turn.userMessageId);
+                const legacy = direct ?? document.blocks.slice(userIndex + 1).find((block) => block.kind === 'assistant_message');
+                const assistant = legacy?.kind === 'assistant_message' ? legacy : undefined;
+                return [{
+                    chatId,
+                    turnId: turn.turnId,
+                    sessionId: turn.sessionId,
+                    assistantMessageId: assistant?.blockId ?? turn.assistantMessageId,
+                    assistantStatus: assistant?.status ?? 'missing',
+                }];
+            });
+        }),
         streamAssistant: (chatId, messageId, delta) => {
             requireGet(chatId);
             repository.deltaAssistantMessage(chatId, messageId, delta);
         },
-endAssistant: (chatId, messageId, finishedAt) => {
+        endAssistant: (chatId, messageId, finishedAt) => {
             requireGet(chatId);
             repository.finishAssistantMessage(chatId, messageId, finishedAt);
         },

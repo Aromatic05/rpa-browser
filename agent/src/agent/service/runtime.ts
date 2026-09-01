@@ -19,6 +19,7 @@ import type {SessionInteractionPolicy} from './session/types';
 import type {SessionRetentionPolicy} from './session/store';
 import {createAgentServiceSecurity} from './security';
 import type {AgentServiceSecurityOptions} from './security/contracts';
+import type {WorkbenchFacade} from '../workbench/facade';
 
 export type WorkspaceAgentService = WorkspaceService & {
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;
@@ -26,6 +27,7 @@ export type WorkspaceAgentService = WorkspaceService & {
     /** The one ProductController this service owns; the HTTP server and the
      *  `agent.product` Action plane both operate on this exact instance. */
     product: ProductController;
+    workbench?: WorkbenchFacade;
 };
 
 export type WorkspaceAgentServiceDeps = {
@@ -70,6 +72,7 @@ export type WorkspaceAgentServiceDeps = {
     /** Process-level dynamic model setup shared by all workspace services. */
     productModelSettings?: AgentModelSettings;
     productActivateTaskTab?: (tabName: string) => boolean;
+    workbenchFactory?: (manager: SessionManager) => WorkbenchFacade;
     continuationRestorer?: ContinuationRestorer;
 };
 
@@ -102,6 +105,7 @@ export const createWorkspaceAgentService = (deps: WorkspaceAgentServiceDeps): Wo
         ...(deps.productLibrary === undefined ? {} : {library: deps.productLibrary}),
         ...(deps.productSaveAutomation === undefined ? {} : {saveAutomation: deps.productSaveAutomation}),
     });
+    const workbench = deps.workbenchFactory?.(sessions);
 
     return {
         name: 'agent',
@@ -109,6 +113,7 @@ export const createWorkspaceAgentService = (deps: WorkspaceAgentServiceDeps): Wo
         run: (request) => sessions.run(request),
         sessions,
         product,
+        workbench,
         async start(): Promise<WorkspaceServiceStartResult> {
             if (status === 'running' && port !== null) {
                 return {serviceName: 'agent', workspaceName: deps.workspaceName, port, status};

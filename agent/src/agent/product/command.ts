@@ -8,6 +8,7 @@
  */
 import type {GuidanceMode, TeachKind} from '../interaction/contracts';
 import {ProductCommandError, type ProductController} from './controller';
+import type {WorkbenchFacade} from '../workbench/facade';
 
 export type ProductCommand =
     | {verb: 'workspaceView'}
@@ -32,6 +33,29 @@ export type ProductCommand =
     | {verb: 'beginAuthoring'; activity: 'annotate'}
     | {verb: 'endAuthoring'; outcome: 'saved' | 'discarded'}
     | {verb: 'librarySummary'};
+
+export type WorkbenchDocumentCommand =
+    | {verb: 'workbenchSnapshot'}
+    | {verb: 'chatOpen'; chatId: string}
+    | {verb: 'chatCreate'; title?: string}
+    | {verb: 'chatGet'; chatId: string}
+    | {verb: 'chatAppendUser'; chatId: string; text: string; tabName?: string}
+    | {verb: 'chatPause'; sessionId: string}
+    | {verb: 'chatResume'; sessionId: string}
+    | {verb: 'chatStop'; sessionId: string}
+    | {verb: 'programList'}
+    | {verb: 'programOpen'; name: string}
+    | {verb: 'programCreate'; name: string; source?: string}
+    | {verb: 'programUpdateDraft'; documentId: string; source: string}
+    | {verb: 'programValidate'; documentId: string}
+    | {verb: 'programSave'; documentId: string; expectedRevision?: string | null}
+    | {verb: 'programReload'; documentId: string}
+    | {verb: 'programClose'; documentId: string; discardChanges?: boolean};
+// Run is read-only in this integration pass; execution remains owned by the existing runner.
+export type WorkbenchRunCommand = {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string};
+export type WorkbenchProductCommand = WorkbenchDocumentCommand | WorkbenchRunCommand;
+
+export type ProductCommandEnvelope = ProductCommand | WorkbenchProductCommand;
 
 const GUIDANCE_MODES = new Set<string>(['manual', 'teach', 'annotate']);
 const TEACH_KINDS = new Set<string>(['procedure', 'recovery', 'demonstration']);
@@ -62,6 +86,36 @@ const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>
     endAuthoring: new Set(['verb', 'outcome']),
     librarySummary: new Set(['verb']),
 };
+
+const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<string>> = {
+    workbenchSnapshot: new Set(['verb']),
+    chatOpen: new Set(['verb', 'chatId']),
+    chatCreate: new Set(['verb', 'title']),
+    chatGet: new Set(['verb', 'chatId']),
+    chatAppendUser: new Set(['verb', 'chatId', 'text', 'tabName']),
+    chatPause: new Set(['verb', 'sessionId']),
+    chatResume: new Set(['verb', 'sessionId']),
+    chatStop: new Set(['verb', 'sessionId']),
+    programList: new Set(['verb']),
+    programOpen: new Set(['verb', 'name']),
+    programCreate: new Set(['verb', 'name', 'source']),
+    programUpdateDraft: new Set(['verb', 'documentId', 'source']),
+    programValidate: new Set(['verb', 'documentId']),
+    programSave: new Set(['verb', 'documentId', 'expectedRevision']),
+    programReload: new Set(['verb', 'documentId']),
+    programClose: new Set(['verb', 'documentId', 'discardChanges']),
+    runGet: new Set(['verb', 'runId']),
+    runEvents: new Set(['verb', 'runId']),
+};
+
+const COMMAND_FIELDS = new Map<string, ReadonlySet<string>>([
+    ...Object.entries(PRODUCT_COMMAND_FIELDS),
+    ...Object.entries(WORKBENCH_FIELDS),
+]);
+const WORKBENCH_VERBS = new Set<string>(Object.keys(WORKBENCH_FIELDS));
+
+const isWorkbenchProductCommand = (command: ProductCommandEnvelope): command is WorkbenchProductCommand =>
+    WORKBENCH_VERBS.has(command.verb);
 
 function reject(message: string): never {
     throw new ProductCommandError('ERR_BAD_ARGS', message);
@@ -95,22 +149,60 @@ function requireGuidanceMode(record: Record<string, unknown>): GuidanceMode {
     return mode as GuidanceMode;
 }
 
+const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProductCommand => {
+    const verb = record.verb as WorkbenchProductCommand['verb'];
+    const text = (field: string) => requireText(record, field);
+    switch (verb) {
+        case 'workbenchSnapshot': return {verb};
+        case 'chatOpen': return {verb, chatId: text('chatId')};
+        case 'chatGet': return {verb, chatId: text('chatId')};
+        case 'chatCreate': return {verb, ...(record.title === undefined ? {} : {title: text('title')})};
+        case 'chatAppendUser': return {verb, chatId: text('chatId'), text: text('text'), ...(record.tabName === undefined ? {} : {tabName: text('tabName')})};
+        case 'chatPause': return {verb, sessionId: text('sessionId')};
+        case 'chatResume': return {verb, sessionId: text('sessionId')};
+        case 'chatStop': return {verb, sessionId: text('sessionId')};
+        case 'programList': return {verb};
+        case 'programOpen': return {verb, name: text('name')};
+        case 'programCreate':
+            return {verb, name: text('name'), ...(record.source === undefined ? {} : {source: typeof record.source === 'string' ? record.source : reject('source must be a string')})};
+        case 'programUpdateDraft':
+            return {verb, documentId: text('documentId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string')};
+        case 'programValidate': return {verb, documentId: text('documentId')};
+        case 'programSave': {
+            const expectedRevision = record.expectedRevision;
+            if (expectedRevision !== undefined && expectedRevision !== null
+                && (typeof expectedRevision !== 'string' || expectedRevision.length === 0)) {
+                reject('expectedRevision must be a non-empty string or null');
+            }
+            return {verb, documentId: text('documentId'), ...(expectedRevision === undefined ? {} : {expectedRevision})};
+        }
+        case 'programReload': return {verb, documentId: text('documentId')};
+        case 'programClose': {
+            if (record.discardChanges !== undefined && typeof record.discardChanges !== 'boolean') {
+                reject('discardChanges must be a boolean when provided');
+            }
+            return {verb, documentId: text('documentId'), ...(record.discardChanges === undefined ? {} : {discardChanges: record.discardChanges})};
+        }
+        case 'runGet': return {verb, runId: text('runId')};
+        case 'runEvents': return {verb, runId: text('runId')};
+    }
+};
+
 /** Strictly parses an untrusted payload into the bounded ProductCommand union.
  *  Malformed verbs/fields fail closed with a product/action bad-args error. */
-export const parseProductCommand = (value: unknown): ProductCommand => {
+export const parseProductCommand = (value: unknown): ProductCommandEnvelope => {
     const record = asRecord(value);
     if (typeof record.verb !== 'string' || record.verb.trim().length === 0) {
         reject('product command verb is required');
     }
-    if (!Object.prototype.hasOwnProperty.call(PRODUCT_COMMAND_FIELDS, record.verb)) {
-        reject(`unsupported product command verb: ${record.verb}`);
-    }
-    const allowedFields = PRODUCT_COMMAND_FIELDS[record.verb as ProductCommand['verb']];
+    const allowedFields = COMMAND_FIELDS.get(record.verb);
+    if (!allowedFields) {reject(`unsupported product command verb: ${record.verb}`);}
     for (const key of Object.keys(record)) {
         if (!allowedFields.has(key)) {
             reject(`unexpected field '${key}' for product command '${record.verb}'`);
         }
     }
+    if (WORKBENCH_VERBS.has(record.verb)) {return parseWorkbenchCommand(record);}
     switch (record.verb) {
         case 'workspaceView':
             return {verb: 'workspaceView'};
@@ -135,7 +227,7 @@ export const parseProductCommand = (value: unknown): ProductCommand => {
                 reject('startTask must not carry provider/model; the product surface resolves them from workspace defaults');
             }
             const tabName = optionalText(record, 'tabName')?.trim();
-            if (tabName !== undefined && tabName.length === 0) {reject('tabName must be a non-empty string when provided');}
+            if (tabName?.length === 0) {reject('tabName must be a non-empty string when provided');}
             return {
                 verb: 'startTask',
                 prompt: requireText(record, 'prompt'),
@@ -236,8 +328,47 @@ const requireTaskView = <T extends {taskId: string} | null>(view: T, taskId: str
 export const dispatchProductCommand = async (
     product: ProductController,
     command: unknown,
+    workbench?: WorkbenchFacade,
 ): Promise<unknown> => {
     const parsed = parseProductCommand(command);
+    if (isWorkbenchProductCommand(parsed)) {
+        if (!workbench) {throw new ProductCommandError('ERR_BAD_STATE', 'workbench facade is unavailable');}
+        try {
+            switch (parsed.verb) {
+            case 'workbenchSnapshot': return workbench.snapshot();
+            case 'chatOpen': return workbench.chatOpen(parsed.chatId);
+            case 'chatCreate': return workbench.chatCreate(parsed.title);
+            case 'chatGet': return workbench.chatGet(parsed.chatId);
+            case 'chatAppendUser': return workbench.chatAppendUser(parsed);
+            case 'chatPause': return workbench.pauseTurn(parsed.sessionId);
+            case 'chatResume': return workbench.resumeTurn(parsed.sessionId);
+            case 'chatStop': return workbench.stopTurn(parsed.sessionId);
+            case 'programList': return workbench.programList();
+            case 'programOpen': return workbench.programOpen(parsed.name);
+            case 'programCreate': return workbench.programCreate(parsed);
+            case 'programUpdateDraft': return workbench.programUpdateDraft(parsed.documentId, parsed.source);
+            case 'programValidate': return workbench.programValidate(parsed.documentId);
+            case 'programSave': return workbench.programSave(parsed.documentId, parsed.expectedRevision);
+            case 'programReload': return workbench.programReload(parsed.documentId);
+            case 'programClose': return workbench.programClose(parsed.documentId, parsed.discardChanges);
+            case 'runGet': return workbench.runGet(parsed.runId);
+            case 'runEvents': return workbench.runEvents(parsed.runId);
+            }
+        } catch (error) {
+            const code = error instanceof Error && typeof (error as Error & {code?: unknown}).code === 'string'
+                ? (error as Error & {code: string}).code
+                : '';
+            const message = error instanceof Error ? error.message : String(error);
+            if (code === 'ERR_NOT_FOUND' || /not found/u.test(message)) {
+                throw new ProductCommandError('ERR_NOT_FOUND', message);
+            }
+            if (code === 'ERR_CONFLICT') {throw new ProductCommandError('ERR_CONFLICT', message);}
+            if (code === 'ERR_ACTIVITY_CONFLICT' || code === 'ERR_BAD_STATE') {
+                throw new ProductCommandError('ERR_BAD_STATE', message);
+            }
+            throw new ProductCommandError('ERR_BAD_ARGS', message);
+        }
+    }
     switch (parsed.verb) {
         case 'workspaceView':
             return product.workspaceView();

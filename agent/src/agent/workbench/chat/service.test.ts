@@ -279,3 +279,21 @@ test('a full chat view is derived from a repository and matches its document', (
     assert.equal(view.lastSeq, chat.lastSeq);
     assert.equal(view.blocks.length, chat.blocks.length);
 });
+
+test('a turn reserves a distinct stable assistant message id and exposes durable session links', () => {
+    const service = createChatService({now: () => 100});
+    service.create({chatId: 'chat-links', title: 'Links'});
+    const turn = service.appendUserMessage('chat-links', {text: 'hello', sessionId: 'session-links'});
+    assert.notEqual(turn.userMessageId, turn.assistantMessageId);
+    const messageId = service.beginAssistant('chat-links', 101, turn.assistantMessageId);
+    assert.equal(messageId, turn.assistantMessageId);
+    assert.deepEqual(service.sessionLinks(), [{
+        chatId: 'chat-links',
+        turnId: turn.turnId,
+        sessionId: 'session-links',
+        assistantMessageId: turn.assistantMessageId,
+        assistantStatus: 'streaming',
+    }]);
+    service.endAssistant('chat-links', turn.assistantMessageId, 102);
+    assert.equal(service.sessionLinks()[0]?.assistantStatus, 'complete');
+});

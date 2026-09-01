@@ -40,7 +40,7 @@ export type ChatRepository = Readonly<{
     events: (chatId: ChatId) => ReadonlyArray<ChatEvent>;
     list: () => ReadonlyArray<ChatId>;
     appendUserMessage: (chatId: ChatId, input: UserMessageInput) => ChatTurn;
-    startAssistantMessage: (chatId: ChatId, startedAt?: number) => MessageId;
+    startAssistantMessage: (chatId: ChatId, startedAt?: number, messageId?: MessageId) => MessageId;
     deltaAssistantMessage: (chatId: ChatId, blockId: MessageId, delta: string) => void;
     finishAssistantMessage: (chatId: ChatId, blockId: MessageId, finishedAt?: number) => void;
     failAssistantMessage: (
@@ -143,6 +143,7 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
         },
         appendUserMessage: (chatId, input) => {
             const blockId: MessageId = newId();
+            const assistantMessageId: MessageId = newId();
             const turnId = input.turnId ?? newId();
             const createdAt = input.createdAt ?? now();
             const event: ChatEvent = Object.freeze({
@@ -152,6 +153,7 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
                 blockId,
                 turnId,
                 ...(input.sessionId === undefined ? {} : {sessionId: input.sessionId}),
+                assistantMessageId,
                 text: input.text,
                 createdAt,
             });
@@ -160,12 +162,12 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
                 turnId,
                 ...(input.sessionId === undefined ? {} : {sessionId: input.sessionId}),
                 userMessageId: blockId,
-                assistantMessageId: blockId,
+                assistantMessageId,
                 createdAt,
             });
         },
-        startAssistantMessage: (chatId, startedAt) => {
-            const blockId: MessageId = newId();
+        startAssistantMessage: (chatId, startedAt, messageId) => {
+            const blockId: MessageId = messageId ?? newId();
             const event: ChatEvent = Object.freeze({
                 seq: nextSeq(chatId),
                 kind: 'assistant_message_started',

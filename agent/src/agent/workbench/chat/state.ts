@@ -81,7 +81,7 @@ export const applyEvent = (chat: MutableChat, event: ChatEvent): void => {
                 turnId: event.turnId,
                 ...(event.sessionId === undefined ? {} : {sessionId: event.sessionId}),
                 userMessageId: event.blockId,
-                assistantMessageId: event.blockId,
+                assistantMessageId: event.assistantMessageId ?? event.blockId,
                 createdAt: event.createdAt,
             }));
             chat.blocks.push(Object.freeze({

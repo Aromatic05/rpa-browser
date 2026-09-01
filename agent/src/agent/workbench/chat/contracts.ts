@@ -161,6 +161,8 @@ export type ChatEvent =
         blockId: MessageId;
         turnId: TurnId;
         sessionId?: SessionId;
+        /** Stable assistant block reserved for this turn. Older logs may omit it. */
+        assistantMessageId?: MessageId;
         text: string;
         createdAt: number;
     }>
