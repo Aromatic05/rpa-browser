@@ -131,7 +131,7 @@ These are current-source facts, not proposals. Anything the runtime does not emi
 
 -   Runtime authority: Dsl.md, Checkpoint.md, EntityRules.md, Recording.md, Replay.md, Workflow.md.
 -   Source pointers: `agent/src/automation/dsl/{runtime,link,emit,validate}`, `agent/src/automation/runner/{run_steps,steps,checkpoint}`, `agent/src/automation/snapshot/rules`, `agent/src/program/{dsl,effects,query}`.
--   Consumed by: Overview.md (layering), AgentProductInteraction.md (product identity/authoring/guidance), AgentProductUI.md (Library/Teach presentation).
+-   Consumed by: Overview.md (layering), AgentProductInteraction.md (Workbench interaction, Build source semantics, Run ownership/HITL), AgentProductUI.md (Script/Chat/Run document tabs, resource documents, Entity/Page interaction).
 
 ## 9. Terminology evolution (non-blocking)
 
