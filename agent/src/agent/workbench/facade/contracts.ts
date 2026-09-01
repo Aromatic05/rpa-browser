@@ -26,17 +26,18 @@ export type WorkbenchSnapshot = Readonly<{
 }>;
 
 
-export type BuildApplyInput = Readonly<{
+export type BuildProposeInput = Readonly<{
     chatId: ChatId;
     source: string;
     instruction: string;
     programName?: string;
 }>;
 
-export type BuildApplyResult = Readonly<{
+export type BuildProposeResult = Readonly<{
     chat: ChatDocumentView;
     turn: ChatTurn;
     assistantMessageId: MessageId;
+    proposalId: string;
     source: string;
     semanticChangeSummary: string;
     changed: boolean;
@@ -51,7 +52,9 @@ export type WorkbenchFacade = Readonly<{
     chatCreate: (title?: string) => ChatDocumentView;
     chatGet: (chatId: ChatId) => ChatDocumentView;
     chatAppendUser: (input: ChatAppendInput) => ChatAppendResult;
-    buildApply: (input: BuildApplyInput) => Promise<BuildApplyResult>;
+    buildPropose: (input: BuildProposeInput) => Promise<BuildProposeResult>;
+    buildCommit: (proposalId: string) => ChatDocumentView;
+    buildDiscard: (proposalId: string, reason?: string) => ChatDocumentView;
     pauseTurn: (sessionId: string) => ChatTurnControlState | null;
     resumeTurn: (sessionId: string) => Promise<ChatTurnControlState | null>;
     stopTurn: (sessionId: string) => ChatTurnControlState | null;

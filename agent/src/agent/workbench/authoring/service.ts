@@ -1,6 +1,7 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createReactAgentRunner} from '../../execution/react_runner';
+import {PROGRAM_DSL_AUTHORING_GUIDE} from '../../execution/program/authoring';
 import type {AgentModelRuntime} from '../../model/runtime';
 
 export const BUILD_UPDATE_SOURCE_TOOL = 'workbench.build.update_source';
@@ -11,7 +12,8 @@ export const BUILD_AUTHORING_SYSTEM_PROMPT = [
     `Use ${BUILD_UPDATE_SOURCE_TOOL} to submit a complete replacement source and a concise semantic change summary.`,
     'The tool validates the candidate and reports diagnostics. Repair rejected candidates with another tool call.',
     'Do not execute, save, persist, or interact with a browser. Do not reveal private reasoning.',
-].join(' ');
+    PROGRAM_DSL_AUTHORING_GUIDE,
+].join('\n');
 
 export type BuildSourceDiagnostic = Readonly<{
     code: string;
@@ -71,6 +73,7 @@ const toolResult = (details: unknown) => ({
 });
 
 const promptFor = (request: BuildAuthoringRequest): string => [
+    ...(request.programName ? ['Automation:', request.programName, ''] : []),
     'User instruction:',
     request.instruction,
     '',

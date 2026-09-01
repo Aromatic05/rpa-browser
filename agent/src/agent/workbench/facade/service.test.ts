@@ -110,9 +110,21 @@ test('facade restores a durable streaming Chat to its authoritative Agent Sessio
 });
 
 
-test('semantic BrowserAction activity coalesces into one persistent Chat block', () => {
+test('semantic BrowserAction activity coalesces into one persistent Chat block and one EntityRef', () => {
     const fake = createFakeManager();
-    const facade = createWorkbenchFacade({workspace: 'ws-actions', manager: fake.manager, defaults: {provider: 'test', model: 'test'}});
+    let registerCount = 0;
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-actions',
+        manager: fake.manager,
+        defaults: {provider: 'test', model: 'test'},
+        currentTabName: () => 'tab-orders',
+        entityService: {
+            register: () => {
+                registerCount += 1;
+                return {entityId: 'entity-1', label: 'Order Form', kind: 'form', pageOrTab: 'tab-orders', revealTarget: 'reveal-1', sensitivity: 'none', resolvable: true};
+            },
+        } as never,
+    });
     const result = facade.chatAppendUser({chatId: 'default', text: 'submit the order'});
     const base = {
         presentationActionId: 'step-1',
@@ -133,9 +145,11 @@ test('semantic BrowserAction activity coalesces into one persistent Chat block',
     const chat = facade.chatGet('default');
     const actions = chat.blocks.filter((block) => block.kind === 'browser_action');
     assert.equal(actions.length, 1);
+    assert.equal(registerCount, 1);
     const action = actions[0];
     assert.equal(action.action.state, 'finished');
     assert.equal(action.action.status, 'succeeded');
+    assert.equal(action.action.entityRef?.revealTarget, 'reveal-1');
     assert.match(action.action.presentationActionId, /^session-1:/u);
 });
 
@@ -161,7 +175,7 @@ test('Build authors the current Script source, records a semantic ProgramChange,
         buildAuthoringService: build,
     });
 
-    const result = await facade.buildApply({
+    const result = await facade.buildPropose({
         chatId: 'default',
         source: 'output value = input.value',
         programName: 'invoice',
@@ -171,11 +185,15 @@ test('Build authors the current Script source, records a semantic ProgramChange,
     assert.equal(result.changed, true);
     assert.match(result.source, /output copied/u);
     const kinds = result.chat.blocks.map((block) => block.kind);
-    assert.deepEqual(kinds, ['user_message', 'assistant_message', 'program_change']);
+    assert.deepEqual(kinds, ['user_message', 'assistant_message']);
     const assistant = result.chat.blocks.find((block) => block.kind === 'assistant_message');
-    assert.equal(assistant?.kind === 'assistant_message' ? assistant.text : '', 'Adds a copied output.');
-    assert.equal(assistant?.kind === 'assistant_message' ? assistant.status : '', 'complete');
-    const change = result.chat.blocks.find((block) => block.kind === 'program_change');
+    assert.equal(assistant?.kind === 'assistant_message' ? assistant.text : '', '');
+    assert.equal(assistant?.kind === 'assistant_message' ? assistant.status : '', 'streaming');
+    const committed = facade.buildCommit(result.proposalId);
+    const committedAssistant = committed.blocks.find((block) => block.kind === 'assistant_message');
+    assert.equal(committedAssistant?.kind === 'assistant_message' ? committedAssistant.text : '', 'Adds a copied output.');
+    assert.equal(committedAssistant?.kind === 'assistant_message' ? committedAssistant.status : '', 'complete');
+    const change = committed.blocks.find((block) => block.kind === 'program_change');
     assert.equal(change?.kind === 'program_change' ? change.change.assetName : '', 'invoice');
     assert.equal(change?.kind === 'program_change' ? change.change.summary : '', 'Adds a copied output.');
 });
@@ -196,10 +214,10 @@ test('Build supports an unnamed unsaved Script and serializes authoring turns pe
         buildAuthoringService: build,
     });
 
-    const pending = facade.buildApply({chatId: 'default', source: '', instruction: 'Create an output.'});
+    const pending = facade.buildPropose({chatId: 'default', source: '', instruction: 'Create an output.'});
     await Promise.resolve();
     await assert.rejects(
-        () => facade.buildApply({chatId: 'default', source: '', instruction: 'Another edit.'}),
+        () => facade.buildPropose({chatId: 'default', source: '', instruction: 'Another edit.'}),
         (error: unknown) => error instanceof Error
             && (error as Error & {code?: string}).code === 'ERR_BUILD_CONFLICT',
     );
@@ -207,6 +225,10 @@ test('Build supports an unnamed unsaved Script and serializes authoring turns pe
     release({source: 'output created = input.value', semanticChangeSummary: 'Creates the output.'});
     const result = await pending;
     assert.equal(result.source, 'output created = input.value');
-    const change = result.chat.blocks.find((block) => block.kind === 'program_change');
-    assert.equal(change?.kind === 'program_change' ? change.change.assetName : undefined, undefined);
+    assert.equal(result.chat.blocks.some((block) => block.kind === 'program_change'), false);
+    const discarded = facade.buildDiscard(result.proposalId, 'Script changed before the proposal could be applied.');
+    const discardedAssistant = discarded.blocks.find((block) => block.kind === 'assistant_message');
+    assert.equal(discardedAssistant?.kind === 'assistant_message' ? discardedAssistant.status : '', 'failed');
+    assert.equal(discardedAssistant?.kind === 'assistant_message' ? discardedAssistant.error?.code : '', 'ERR_BUILD_NOT_APPLIED');
+    assert.throws(() => facade.buildDiscard(result.proposalId), /proposal not found/iu);
 });

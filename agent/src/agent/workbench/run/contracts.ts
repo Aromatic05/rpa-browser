@@ -56,7 +56,7 @@ export type RunProgress = Readonly<{
     total?: number;
 }>;
 
-export type RunProgramNodeLifecycle = 'pending' | 'running' | 'completed' | 'failed';
+export type RunProgramNodeLifecycle = 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
 
 export type RunProgramNodeKind =
     | 'sequence' | 'statement' | 'loop' | 'branch' | 'procedure' | 'output';

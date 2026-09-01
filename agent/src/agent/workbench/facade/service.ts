@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import type {SessionManager} from '../../service/session/manager';
 import type {AgentExecutionMode} from '../../execution/types';
@@ -9,7 +10,7 @@ import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../
 import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchEntityService} from '../entity';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
-import type {BuildApplyInput, BuildApplyResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
+import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
     workspace: string;
@@ -69,11 +70,13 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         return buildAuthoring;
     };
     const activeBuildChats = new Set<string>();
+    const buildProposals = new Map<string, Readonly<{chatId: string; assistantMessageId: string; programName?: string; summary: string; changed: boolean}>>();
     const fallbackRuns: AutomationRunCoordinator = createAutomationRunCoordinator({now});
     const runIds = new Set<string>();
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
     const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
     const sessionChats = new Map<string, {chatId: string; messageId: string}>();
+    const actionEntityRefs = new Map<string, ReturnType<NonNullable<WorkbenchFacadeOptions['entityService']>['register']>>();
     for (const link of chat.sessionLinks()) {
         if (link.assistantStatus === 'streaming') {
             sessionChats.set(link.sessionId, {chatId: link.chatId, messageId: link.assistantMessageId});
@@ -87,12 +90,15 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             return;
         }
         if (event.kind === 'browser_action') {
-            const entityRef = event.action.entityBinding && options.entityService
-                ? options.entityService.register({
+            const actionKey = `${sessionId}:${event.action.presentationActionId}`;
+            let entityRef = actionEntityRefs.get(actionKey);
+            if (!entityRef && event.action.entityBinding && options.entityService) {
+                entityRef = options.entityService.register({
                     ...event.action.entityBinding,
                     ...(options.currentTabName?.() ? {tabName: options.currentTabName()} : {}),
-                })
-                : undefined;
+                });
+                actionEntityRefs.set(actionKey, entityRef);
+            }
             const {entityBinding: _entityBinding, ...publicAction} = event.action;
             chat.upsertBrowserAction(linked.chatId, {
                 ...publicAction,
@@ -108,7 +114,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 } : {}),
                 // Step ids are stable only inside one Agent session. Prefix the
                 // session so separate turns never coalesce into one Chat block.
-                presentationActionId: `${sessionId}:${event.action.presentationActionId}`,
+                presentationActionId: actionKey,
             }, now());
         }
     });
@@ -166,7 +172,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             throw error;
         }
     };
-    const applyBuild = async (input: BuildApplyInput): Promise<BuildApplyResult> => {
+    const proposeBuild = async (input: BuildProposeInput): Promise<BuildProposeResult> => {
         reconcileSessions();
         const instruction = input.instruction.trim();
         if (!instruction) {throw new Error('build instruction must not be empty');}
@@ -192,20 +198,19 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 ...(input.programName ? {programName: input.programName} : {}),
             });
             const changed = authored.source !== input.source;
-            if (changed) {
-                chat.addProgramChange(input.chatId, {
-                    assetKind: 'automation',
-                    ...(input.programName ? {assetName: input.programName} : {}),
-                    summary: authored.semanticChangeSummary,
-                    at: now(),
-                });
-            }
-            chat.streamAssistant(input.chatId, assistantMessageId, authored.semanticChangeSummary);
-            chat.endAssistant(input.chatId, assistantMessageId, now());
+            const proposalId = crypto.randomUUID();
+            buildProposals.set(proposalId, Object.freeze({
+                chatId: input.chatId,
+                assistantMessageId,
+                ...(input.programName ? {programName: input.programName} : {}),
+                summary: authored.semanticChangeSummary,
+                changed,
+            }));
             return {
                 chat: requireChat(input.chatId),
                 turn,
                 assistantMessageId,
+                proposalId,
                 source: authored.source,
                 semanticChangeSummary: authored.semanticChangeSummary,
                 changed,
@@ -251,7 +256,33 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         chatCreate: (title) => chat.create({title}),
         chatGet: (chatId) => {reconcileSessions(); return requireChat(chatId);},
         chatAppendUser: appendUser,
-        buildApply: applyBuild,
+        buildPropose: proposeBuild,
+        buildCommit: (proposalId) => {
+            const proposal = buildProposals.get(proposalId);
+            if (!proposal) {throw new Error(`Build proposal not found: ${proposalId}`);}
+            chat.streamAssistant(proposal.chatId, proposal.assistantMessageId, proposal.summary);
+            chat.endAssistant(proposal.chatId, proposal.assistantMessageId, now());
+            if (proposal.changed) {
+                chat.addProgramChange(proposal.chatId, {
+                    assetKind: 'automation',
+                    ...(proposal.programName ? {assetName: proposal.programName} : {}),
+                    summary: proposal.summary,
+                    at: now(),
+                });
+            }
+            buildProposals.delete(proposalId);
+            return requireChat(proposal.chatId);
+        },
+        buildDiscard: (proposalId, reason) => {
+            const proposal = buildProposals.get(proposalId);
+            if (!proposal) {throw new Error(`Build proposal not found: ${proposalId}`);}
+            chat.failAssistant(proposal.chatId, proposal.assistantMessageId, {
+                code: 'ERR_BUILD_NOT_APPLIED',
+                message: reason?.trim() || 'the proposed Automation source change was not applied',
+            }, now());
+            buildProposals.delete(proposalId);
+            return requireChat(proposal.chatId);
+        },
         pauseTurn: (sessionId) => {options.manager.pause(sessionId); reconcileSessions(); return controlState(sessionId);},
         resumeTurn: async (sessionId) => {await options.manager.resume(sessionId); reconcileSessions(); return controlState(sessionId);},
         stopTurn: (sessionId) => {options.manager.cancel(sessionId); reconcileSessions(); return controlState(sessionId);},

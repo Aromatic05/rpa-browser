@@ -43,7 +43,9 @@ export type WorkbenchDocumentCommand =
     | {verb: 'chatPause'; sessionId: string}
     | {verb: 'chatResume'; sessionId: string}
     | {verb: 'chatStop'; sessionId: string}
-    | {verb: 'buildApply'; chatId: string; source: string; instruction: string; programName?: string}
+    | {verb: 'buildPropose'; chatId: string; source: string; instruction: string; programName?: string}
+    | {verb: 'buildCommit'; proposalId: string}
+    | {verb: 'buildDiscard'; proposalId: string; reason?: string}
     | {verb: 'programList'}
     | {verb: 'programOpen'; name: string}
     | {verb: 'programCreate'; name: string; source?: string}
@@ -104,7 +106,9 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     chatPause: new Set(['verb', 'sessionId']),
     chatResume: new Set(['verb', 'sessionId']),
     chatStop: new Set(['verb', 'sessionId']),
-    buildApply: new Set(['verb', 'chatId', 'source', 'instruction', 'programName']),
+    buildPropose: new Set(['verb', 'chatId', 'source', 'instruction', 'programName']),
+    buildCommit: new Set(['verb', 'proposalId']),
+    buildDiscard: new Set(['verb', 'proposalId', 'reason']),
     programList: new Set(['verb']),
     programOpen: new Set(['verb', 'name']),
     programCreate: new Set(['verb', 'name', 'source']),
@@ -185,7 +189,9 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'chatPause': return {verb, sessionId: text('sessionId')};
         case 'chatResume': return {verb, sessionId: text('sessionId')};
         case 'chatStop': return {verb, sessionId: text('sessionId')};
-        case 'buildApply': return {verb, chatId: text('chatId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string'), instruction: text('instruction'), ...(record.programName === undefined ? {} : {programName: text('programName')})};
+        case 'buildPropose': return {verb, chatId: text('chatId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string'), instruction: text('instruction'), ...(record.programName === undefined ? {} : {programName: text('programName')})};
+        case 'buildCommit': return {verb, proposalId: text('proposalId')};
+        case 'buildDiscard': return {verb, proposalId: text('proposalId'), ...(record.reason === undefined ? {} : {reason: text('reason')})};
         case 'programList': return {verb};
         case 'programOpen': return {verb, name: text('name')};
         case 'programCreate':
@@ -397,7 +403,9 @@ export const dispatchProductCommand = async (
             case 'chatPause': return workbench.pauseTurn(parsed.sessionId);
             case 'chatResume': return workbench.resumeTurn(parsed.sessionId);
             case 'chatStop': return workbench.stopTurn(parsed.sessionId);
-            case 'buildApply': return await workbench.buildApply(parsed);
+            case 'buildPropose': return await workbench.buildPropose(parsed);
+            case 'buildCommit': return workbench.buildCommit(parsed.proposalId);
+            case 'buildDiscard': return workbench.buildDiscard(parsed.proposalId, parsed.reason);
             case 'programList': return workbench.programList();
             case 'programOpen': return workbench.programOpen(parsed.name);
             case 'programCreate': return workbench.programCreate(parsed);

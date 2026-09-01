@@ -94,6 +94,30 @@ test('projects compiled Program hierarchy and runtime node lifecycle without syn
     assert.equal(finished.program?.nodes.find((node) => node.path === 'body.1.body.0')?.source?.line, 3);
 });
 
+test('successful completion marks never-entered Program nodes as skipped instead of leaving fake pending work', () => {
+    const coordinator = createAutomationRunCoordinator();
+    coordinator.append({runId: 'run-skipped', kind: 'run_started', occurredAt: 1, automation: start, input: {}});
+    const program: DslProgramEvent = {
+        programId: 'main',
+        source: 'if input.ok { output yes = input.ok } else { output no = input.ok }',
+        program: {body: [{kind: 'if', condition: {kind: 'ref', ref: 'input.ok'}, then: [{kind: 'output', name: 'yes', expr: {kind: 'ref', ref: 'input.ok'}}], else: [{kind: 'output', name: 'no', expr: {kind: 'ref', ref: 'input.ok'}}]}]},
+        sourceMap: {
+            'body.0': {line: 1, column: 1, endLine: 1, endColumn: 68},
+            'body.0.then.0': {line: 1, column: 15, endLine: 1, endColumn: 39},
+            'body.0.else.0': {line: 1, column: 48, endLine: 1, endColumn: 67},
+        },
+    };
+    coordinator.append({runId: 'run-skipped', kind: 'program_observed', occurredAt: 2, program});
+    coordinator.append({runId: 'run-skipped', kind: 'statement_started', occurredAt: 3, location: {...location('body.0'), kind: 'if'}, frames: []});
+    coordinator.append({runId: 'run-skipped', kind: 'statement_started', occurredAt: 4, location: {...location('body.0.then.0'), kind: 'output'}, frames: []});
+    coordinator.append({runId: 'run-skipped', kind: 'statement_finished', occurredAt: 5, location: {...location('body.0.then.0'), kind: 'output'}});
+    coordinator.append({runId: 'run-skipped', kind: 'statement_finished', occurredAt: 6, location: {...location('body.0'), kind: 'if'}});
+    const completed = coordinator.append({runId: 'run-skipped', kind: 'run_completed', occurredAt: 7, output: {yes: true}});
+    assert.ok(completed.program);
+    assert.equal(completed.program.nodes.find((node) => node.path === 'body.0.then.0')?.lifecycle, 'completed');
+    assert.equal(completed.program.nodes.find((node) => node.path === 'body.0.else.0')?.lifecycle, 'skipped');
+});
+
 test('projection emits sanitized semantic actions and HITL/recovery state', async () => {
     const coordinator = createAutomationRunCoordinator();
     coordinator.append({runId: 'run-2', kind: 'run_started', occurredAt: 1, automation: start, input: {}});

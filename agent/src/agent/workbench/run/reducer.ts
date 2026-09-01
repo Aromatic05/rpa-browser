@@ -147,6 +147,11 @@ const updateNode = (program: RunProgramProjection | undefined, location: Pick<Ds
 const currentNodeOf = (program: RunProgramProjection | undefined, location: Pick<DslStatementLocation, 'programId' | 'path'>): RunProgramNode | undefined =>
     program?.nodes.find((node) => node.id === nodeId(location.programId, location.path));
 
+const settleSuccessfulProgram = (program: RunProgramProjection | undefined): RunProgramProjection | undefined =>
+    program
+        ? clone({...program, nodes: program.nodes.map((node) => node.lifecycle === 'pending' ? {...node, lifecycle: 'skipped' as const} : node)})
+        : undefined;
+
 const controlsForStatus = (controls: AutomationRunControls, status: AutomationRun['status']): AutomationRunControls => {
     const gate = (capability: AutomationRunControls[keyof AutomationRunControls], enabled: boolean) => {
         // State gating is temporary. A capability that was disabled only by a
@@ -246,7 +251,7 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
             return freeze({...base, status: 'stopping', controls: controlsForStatus(run.controls, 'stopping')});
         case 'run_completed':
             requireStatus(run, ['running', 'paused', 'waiting_for_user'], event.kind);
-            return freeze({...base, status: 'completed', controls: controlsForStatus(run.controls, 'completed'), output: clone(event.output), endedAt: event.occurredAt});
+            return freeze({...base, status: 'completed', controls: controlsForStatus(run.controls, 'completed'), output: clone(event.output), endedAt: event.occurredAt, program: settleSuccessfulProgram(run.program)});
         case 'run_failed':
             requireStatus(run, ['running', 'paused', 'waiting_for_user', 'stopping'], event.kind);
             {

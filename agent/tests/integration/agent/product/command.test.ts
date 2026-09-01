@@ -242,19 +242,21 @@ test('Workbench commands are bounded and programClose fails closed on non-boolea
 });
 
 
-test('buildApply is a bounded authoring command over the current DSL source buffer', () => {
+test('Build propose/commit/discard commands are bounded around the current DSL source buffer', () => {
     assert.deepEqual(
-        parseProductCommand({verb: 'buildApply', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'}),
-        {verb: 'buildApply', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'},
+        parseProductCommand({verb: 'buildPropose', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'}),
+        {verb: 'buildPropose', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'},
     );
     assert.deepEqual(
-        parseProductCommand({verb: 'buildApply', chatId: 'default', source: '', instruction: 'Create an automation.'}),
-        {verb: 'buildApply', chatId: 'default', source: '', instruction: 'Create an automation.'},
+        parseProductCommand({verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create an automation.'}),
+        {verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create an automation.'},
     );
     assert.throws(
-        () => parseProductCommand({verb: 'buildApply', chatId: 'default', source: '', instruction: 'Create it.', documentId: 'hidden'}),
+        () => parseProductCommand({verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create it.', documentId: 'hidden'}),
         /unexpected field 'documentId'/,
     );
+    assert.deepEqual(parseProductCommand({verb: 'buildCommit', proposalId: 'p1'}), {verb: 'buildCommit', proposalId: 'p1'});
+    assert.deepEqual(parseProductCommand({verb: 'buildDiscard', proposalId: 'p1', reason: 'editor changed'}), {verb: 'buildDiscard', proposalId: 'p1', reason: 'editor changed'});
 });
 
 test('entityReveal accepts only opaque target + hover/reveal presentation intent', () => {
