@@ -193,7 +193,7 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
 export type ProductRequest =
     | { verb: 'workspaceView' }
     | { verb: 'listTasks' }
-    | { verb: 'startTask'; prompt: string }
+    | { verb: 'startTask'; prompt: string; tabName?: string }
     | { verb: 'taskView'; taskId: string }
     | { verb: 'events'; taskId: string; afterSeq: number }
     | { verb: 'pauseTask'; taskId: string }

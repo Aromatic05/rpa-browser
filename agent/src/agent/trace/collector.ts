@@ -3,6 +3,7 @@ import type {AgentToolClassification} from '../tools/policy';
 import {REDACTED_SECRET_PLACEHOLDER} from '../report/privacy';
 import {createRedactionPolicy, type RedactionPolicy} from '../../security/redaction';
 import type {AgentContextAccount} from '../tools/context/budget';
+import type {AgentRunActivityEvent} from '../execution/types';
 
 export type AgentWorldRevision = {
     pageEpoch: string;
@@ -48,6 +49,7 @@ export type AgentTraceCollectorOptions = {
     readWorldRevision?: () => AgentWorldRevision | null | Promise<AgentWorldRevision | null>;
     redact?: RedactionPolicy;
     context?: () => AgentTraceContextMetrics | undefined;
+    onActivity?: (event: AgentRunActivityEvent) => void;
 };
 
 const SENSITIVE_ARG_KEYS_BY_TOOL: Record<string, readonly string[] | undefined> = {
@@ -86,6 +88,9 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
     const tools: AgentToolTrace[] = [];
     const active = new Map<string, AgentToolTrace>();
     const readRevision = async () => options.readWorldRevision ? await options.readWorldRevision() : null;
+    const emitActivity = (event: AgentRunActivityEvent): void => {
+        try { options.onActivity?.(structuredClone(event)); } catch { /* tracing must not affect execution */ }
+    };
 
     return {
         handle: async (event) => {
@@ -114,6 +119,14 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
                 }
                 active.set(event.toolCallId, trace);
                 tools.push(trace);
+                emitActivity({
+                    kind: 'tool_started',
+                    toolCallId: trace.toolCallId,
+                    toolName: trace.toolName,
+                    classification: trace.classification,
+                    args: trace.args,
+                    startedAt: trace.startedAt,
+                });
                 return;
             }
             if (event.type !== 'tool_execution_end') {return;}
@@ -123,6 +136,14 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
                 trace.isError = event.isError;
                 trace.worldAfter = await readRevision();
                 active.delete(event.toolCallId);
+                emitActivity({
+                    kind: 'tool_finished',
+                    toolCallId: trace.toolCallId,
+                    toolName: trace.toolName,
+                    classification: trace.classification,
+                    isError: event.isError,
+                    durationMs: Math.max(0, trace.endedAt - trace.startedAt),
+                });
             }
             if (event.isError) {
                 failedToolCalls += 1;

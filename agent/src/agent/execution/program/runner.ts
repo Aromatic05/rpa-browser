@@ -54,6 +54,7 @@ import {createProgramLibraryTools, LIST_PROGRAMS_TOOL, LOAD_PROGRAM_TOOL} from '
 import {PROGRAM_DSL_AUTHORING_GUIDE} from './authoring';
 import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../knowledge';
 import type {KnowledgeSeamDeps} from '../knowledge';
+import {emitVisibleAgentActivity} from '../activity';
 import type {
     AgentControlInput,
     AgentRunControl,
@@ -435,6 +436,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         classifyToolCall: deps.classifyToolCall,
         readWorldRevision: deps.readWorldRevision,
         context: () => accountant.account(),
+        onActivity: deps.runControl?.onActivity,
     });
     const outcome: {
         stopReason?: GovernanceStopReason;
@@ -474,6 +476,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
 
     const onEvent = async (event: AgentEvent): Promise<void> => {
         if (event.type === 'turn_start') {batchToolResults = [];}
+        emitVisibleAgentActivity(event, deps.runControl);
         await trace.handle(event);
         if (
             event.type === 'turn_end'

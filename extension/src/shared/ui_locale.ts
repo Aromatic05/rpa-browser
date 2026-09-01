@@ -68,6 +68,7 @@ const ZH_TEXT: Readonly<Record<string, string>> = Object.freeze({
     Pause: '暂停',
     Resume: '继续',
     Timeline: '活动记录',
+    Assistant: '智能体输出',
     'Working…': '正在处理…',
     'Preparing…': '正在准备…',
     Planning: '规划中',

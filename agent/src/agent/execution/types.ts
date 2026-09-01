@@ -34,9 +34,30 @@ export type AgentRunContinuation = Readonly<{
     exportImage?: () => unknown;
 }>;
 
+export type AgentRunActivityEvent =
+    | Readonly<{kind: 'assistant_text_delta'; delta: string}>
+    | Readonly<{kind: 'assistant_text_end'}>
+    | Readonly<{
+        kind: 'tool_started';
+        toolCallId: string;
+        toolName: string;
+        classification: 'read' | 'control' | 'effect';
+        args: unknown;
+        startedAt: number;
+    }>
+    | Readonly<{
+        kind: 'tool_finished';
+        toolCallId: string;
+        toolName: string;
+        classification: 'read' | 'control' | 'effect';
+        isError: boolean;
+        durationMs: number;
+    }>;
+
 export type AgentRunControl = Readonly<{
     signal?: AbortSignal;
     pauseRequested?: () => boolean;
+    onActivity?: (event: AgentRunActivityEvent) => void;
 }>;
 
 /**

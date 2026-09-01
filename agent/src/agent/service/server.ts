@@ -339,6 +339,7 @@ export const createAgentHttpServer = async (
                     const prompt = requireField(body, 'prompt');
                     const view = product.startTask({
                         prompt,
+                        ...(typeof body.tabName === 'string' ? {tabName: body.tabName} : {}),
                         ...(typeof body.provider === 'string' ? {provider: body.provider} : {}),
                         ...(typeof body.model === 'string' ? {model: body.model} : {}),
                         ...(body.executionMode === 'program' || body.executionMode === 'react-baseline'

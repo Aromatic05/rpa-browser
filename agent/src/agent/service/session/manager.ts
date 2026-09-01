@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
-import type {AgentRunRequest, AgentRunResult, AgentRunner, AgentControlInput} from '../../execution/types';
+import type {
+    AgentControlInput,
+    AgentRunActivityEvent,
+    AgentRunRequest,
+    AgentRunResult,
+    AgentRunner,
+} from '../../execution/types';
 import {buildAgentRunReport} from '../../report/builder';
 import type {AgentRunReport} from '../../report/contracts';
 import {
@@ -143,8 +149,15 @@ export type ContinuationRestorer = (
     image: unknown,
 ) => Promise<ContinuationRestoreResult>;
 
+export type SessionActivityEvent =
+    | Readonly<{kind: 'assistant_output'; text: string}>
+    | Extract<AgentRunActivityEvent, {kind: 'tool_started' | 'tool_finished'}>;
+
+export type SessionActivityListener = (sessionId: SessionId, event: SessionActivityEvent) => void;
+
 export type SessionManager = {
     ready: () => Promise<void>;
+    subscribeActivity: (listener: SessionActivityListener) => () => void;
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;
     runTracked: (request: AgentRunRequest) => Promise<{sessionId: SessionId; result: AgentRunResult}>;
     start: (request: AgentRunRequest) => SessionSnapshot;
@@ -235,6 +248,41 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         ?? createInteractionService({repository: createInteractionRepository(), now});
     const runIds = new Map<SessionId, RunId>();
     const reservation = options.reservation ?? createWorkspaceActivityReservation();
+    const activityListeners = new Set<SessionActivityListener>();
+    const textBuffers = new Map<SessionId, string>();
+    const textFlushTimers = new Map<SessionId, ReturnType<typeof setTimeout>>();
+    const publishActivity = (sessionId: SessionId, event: SessionActivityEvent): void => {
+        for (const listener of activityListeners) {
+            try { listener(sessionId, structuredClone(event)); } catch (error) {
+                options.log?.('agent session activity listener failed', sessionId, error);
+            }
+        }
+    };
+    const flushActivityText = (sessionId: SessionId): void => {
+        const timer = textFlushTimers.get(sessionId);
+        if (timer) {clearTimeout(timer); textFlushTimers.delete(sessionId);}
+        const text = textBuffers.get(sessionId) ?? '';
+        textBuffers.delete(sessionId);
+        if (text.length > 0) {publishActivity(sessionId, {kind: 'assistant_output', text});}
+    };
+    const scheduleActivityTextFlush = (sessionId: SessionId): void => {
+        if (textFlushTimers.has(sessionId)) {return;}
+        textFlushTimers.set(sessionId, setTimeout(() => flushActivityText(sessionId), 120));
+    };
+    const forwardRunActivity = (sessionId: SessionId, event: AgentRunActivityEvent): void => {
+        if (event.kind === 'assistant_text_delta') {
+            const next = `${textBuffers.get(sessionId) ?? ''}${event.delta}`;
+            textBuffers.set(sessionId, next);
+            if (next.length >= 2048) {flushActivityText(sessionId);} else {scheduleActivityTextFlush(sessionId);}
+            return;
+        }
+        if (event.kind === 'assistant_text_end') {
+            flushActivityText(sessionId);
+            return;
+        }
+        flushActivityText(sessionId);
+        publishActivity(sessionId, event);
+    };
     const restoredRequest = (snapshot: SessionSnapshot): AgentRunRequest => ({
         prompt: snapshot.request.prompt,
         provider: snapshot.request.provider,
@@ -444,14 +492,17 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.runner.run(request, {
                     signal: controller.signal,
                     pauseRequested: () => pauseRequests.has(sessionId),
+                    onActivity: (event) => forwardRunActivity(sessionId, event),
                 }),
                 controller.signal,
                 () => new SessionCancelledError(sessionId),
             );
+            flushActivityText(sessionId);
             const state = deriveState(result);
             settle(sessionId, state, result, null);
             return result;
         } catch (error) {
+            flushActivityText(sessionId);
             if (error instanceof SessionCancelledError) {
                 settle(sessionId, 'cancelled', null, {code: error.code, message: error.message});
             } else {
@@ -548,6 +599,10 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
 
     return {
         ready: () => readyPromise,
+        subscribeActivity: (listener) => {
+            activityListeners.add(listener);
+            return () => {activityListeners.delete(listener);};
+        },
         run: async (request) => (await runTracked(request)).result,
         runTracked,
         start: (request) => {

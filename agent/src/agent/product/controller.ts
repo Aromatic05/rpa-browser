@@ -62,6 +62,8 @@ export type ProductControllerOptions = Readonly<{
     workspace: string;
     defaults?: Readonly<{provider: string; model: string; executionMode?: AgentExecutionMode}>;
     modelSettings?: AgentModelSettings;
+    /** Pins a newly started product task to the page that originated it. */
+    activateTaskTab?: (tabName: string) => boolean;
     /** Real committed Library summaries; projected through the bounded product
      *  adapter. When absent, the Library endpoint truthfully reports unavailable. */
     library?: () => Promise<ReadonlyArray<LibraryAssetSummary>>;
@@ -147,6 +149,8 @@ export const createProductController = (options: ProductControllerOptions): Prod
         terminated: boolean;
         reportEmitted: boolean;
         effectsEmitted: Set<string>;
+        toolCalls: Map<string, number>;
+        nextToolCallIndex: number;
         interactions: Map<string, string>;
         guidance: Map<string, 'offered' | 'active'>;
     };
@@ -160,12 +164,65 @@ export const createProductController = (options: ProductControllerOptions): Prod
             terminated: false,
             reportEmitted: false,
             effectsEmitted: new Set(),
+            toolCalls: new Map(),
+            nextToolCallIndex: 1,
             interactions: new Map(),
             guidance: new Map(),
         };
         trackers.set(taskId, created);
         return created;
     };
+
+    const boundedArgsSummary = (value: unknown): string | undefined => {
+        let text: string;
+        try { text = JSON.stringify(value); } catch { text = String(value); }
+        if (!text || text === '{}' || text === 'undefined') {return undefined;}
+        return text.length <= 600 ? text : `${text.slice(0, 599)}…`;
+    };
+
+    const ensureTaskCreated = (taskId: string): void => {
+        const tracker = trackerOf(taskId);
+        if (tracker.seen) {return;}
+        const snapshot = manager.status(taskId);
+        if (!snapshot) {return;}
+        events.append(taskId, {
+            kind: 'task_created',
+            promptSummary: promptSummaryFrom(snapshot.request.prompt),
+            startedAt: snapshot.createdAt,
+        });
+        tracker.seen = true;
+    };
+
+    manager.subscribeActivity((taskId, activity) => {
+        ensureTaskCreated(taskId);
+        const tracker = trackerOf(taskId);
+        if (activity.kind === 'assistant_output') {
+            if (activity.text.length > 0) {events.append(taskId, {kind: 'assistant_output', text: activity.text});}
+            return;
+        }
+        if (activity.kind === 'tool_started') {
+            const callIndex = tracker.nextToolCallIndex++;
+            tracker.toolCalls.set(activity.toolCallId, callIndex);
+            const argsSummary = boundedArgsSummary(activity.args);
+            events.append(taskId, {
+                kind: 'tool_started',
+                callIndex,
+                toolName: activity.toolName,
+                classification: activity.classification,
+                ...(argsSummary === undefined ? {} : {argsSummary}),
+            });
+            return;
+        }
+        const callIndex = tracker.toolCalls.get(activity.toolCallId) ?? tracker.nextToolCallIndex++;
+        tracker.toolCalls.delete(activity.toolCallId);
+        events.append(taskId, {
+            kind: 'tool_finished',
+            callIndex,
+            toolName: activity.toolName,
+            status: activity.isError ? 'failed' : 'succeeded',
+            durationMs: activity.durationMs,
+        });
+    });
 
     const appendGuidanceStarted = (
         taskId: string,
@@ -191,14 +248,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             const taskId = snapshot.sessionId;
             const tracker = trackerOf(taskId);
 
-            if (!tracker.seen) {
-                events.append(taskId, {
-                    kind: 'task_created',
-                    promptSummary: promptSummaryFrom(snapshot.request.prompt),
-                    startedAt: snapshot.createdAt,
-                });
-                tracker.seen = true;
-            }
+            ensureTaskCreated(taskId);
 
             for (const record of manager.listInteractions(taskId) ?? []) {
                 const previous = tracker.interactions.get(record.id);
@@ -394,6 +444,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
         startTask: (input) => {
             if (input.prompt.trim().length === 0) {
                 throw new ProductCommandError('ERR_BAD_ARGS', 'prompt must not be empty');
+            }
+            const tabName = input.tabName?.trim();
+            if (tabName && options.activateTaskTab && !options.activateTaskTab(tabName)) {
+                throw new ProductCommandError('ERR_STALE', 'the page that started this task is no longer available');
             }
             const snapshot = manager.start(requestWithDefaults(input));
             sync();

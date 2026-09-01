@@ -140,6 +140,27 @@ export type ProductEvent =
     | Readonly<{seq: number; taskId: string; at: number; kind: 'task_created'; promptSummary: string; startedAt: number}>
     | Readonly<{seq: number; taskId: string; at: number; kind: 'phase_changed'; phase: AgentTaskPhase}>
     | Readonly<{seq: number; taskId: string; at: number; kind: 'activity'; summary: string}>
+    | Readonly<{seq: number; taskId: string; at: number; kind: 'assistant_output'; text: string}>
+    | Readonly<{
+        seq: number;
+        taskId: string;
+        at: number;
+        kind: 'tool_started';
+        callIndex: number;
+        toolName: string;
+        classification: 'read' | 'control' | 'effect';
+        argsSummary?: string;
+    }>
+    | Readonly<{
+        seq: number;
+        taskId: string;
+        at: number;
+        kind: 'tool_finished';
+        callIndex: number;
+        toolName: string;
+        status: 'succeeded' | 'failed';
+        durationMs: number;
+    }>
     | Readonly<{
         seq: number;
         taskId: string;
@@ -189,6 +210,7 @@ export type ProductEventsResponse = Readonly<{
 
 export type ProductStartTaskInput = Readonly<{
     prompt: string;
+    tabName?: string;
     provider?: string;
     model?: string;
     executionMode?: 'program' | 'react-baseline';

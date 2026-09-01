@@ -57,6 +57,23 @@ export type ActivityEvent =
     | { kind: 'task_created'; summary: string; at: number }
     | { kind: 'phase_changed'; phase: TaskPhase; at: number }
     | { kind: 'activity'; summary: string; at: number }
+    | { kind: 'assistant_output'; text: string; at: number }
+    | {
+          kind: 'tool_started';
+          callIndex: number;
+          toolName: string;
+          classification: 'read' | 'control' | 'effect';
+          argsSummary?: string;
+          at: number;
+      }
+    | {
+          kind: 'tool_finished';
+          callIndex: number;
+          toolName: string;
+          status: 'succeeded' | 'failed';
+          durationMs: number;
+          at: number;
+      }
     | { kind: 'interaction_requested'; summary: string; at: number }
     | { kind: 'interaction_resolved'; summary: string; at: number }
     | { kind: 'human_guidance_started'; mode: GuidanceMode; summary: string; at: number }

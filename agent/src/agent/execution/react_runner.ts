@@ -35,6 +35,7 @@ import {
 } from '../tools/context/budget';
 import {measureProviderVisibleContext} from '../tools/context/measure';
 import type {AgentRunControl, AgentRunRequest, AgentRunResult} from './types';
+import {emitVisibleAgentActivity} from './activity';
 
 export type CreateReactAgentRunnerDeps = {
     tools: AgentTool[];
@@ -99,6 +100,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
             classifyToolCall: deps.classifyToolCall ?? classifyAgentToolCall,
             readWorldRevision: deps.readWorldRevision,
             context: () => accountant.account(),
+            onActivity: runControl?.onActivity,
         });
         const outcome: {stopReason?: GovernanceStopReason; pendingApproval?: GovernanceApprovalRequest} = {};
         const agentRef: {current: Agent | null} = {current: null};
@@ -127,6 +129,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
 
         const onEvent = async (event: AgentEvent): Promise<void> => {
             if (event.type === 'turn_start') {batchToolResults = [];}
+            emitVisibleAgentActivity(event, runControl);
             await trace.handle(event);
             if (
                 event.type === 'turn_end'

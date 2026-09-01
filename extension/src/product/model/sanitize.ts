@@ -95,6 +95,40 @@ export const sanitizeActivityEvent = (raw: unknown): ActivityEvent | null => {
     if (kind === 'phase_changed' && isPhase(raw.phase)) {
         return { kind: 'phase_changed', phase: raw.phase, at };
     }
+    if (kind === 'assistant_output') {
+        const text = asString(raw.text);
+        return text && text.length > 0 ? {kind: 'assistant_output', text, at} : null;
+    }
+    if (kind === 'tool_started') {
+        const callIndex = asNumber(raw.callIndex);
+        const toolName = asNonEmptyString(raw.toolName);
+        const classification = raw.classification;
+        const argsSummary = asString(raw.argsSummary);
+        if (
+            callIndex === undefined || !Number.isInteger(callIndex) || callIndex <= 0 || !toolName
+            || (classification !== 'read' && classification !== 'control' && classification !== 'effect')
+        ) {return null;}
+        return {
+            kind: 'tool_started',
+            callIndex,
+            toolName,
+            classification,
+            ...(argsSummary ? {argsSummary} : {}),
+            at,
+        };
+    }
+    if (kind === 'tool_finished') {
+        const callIndex = asNumber(raw.callIndex);
+        const toolName = asNonEmptyString(raw.toolName);
+        const status = raw.status;
+        const durationMs = asNumber(raw.durationMs);
+        if (
+            callIndex === undefined || !Number.isInteger(callIndex) || callIndex <= 0 || !toolName
+            || (status !== 'succeeded' && status !== 'failed')
+            || durationMs === undefined || durationMs < 0
+        ) {return null;}
+        return {kind: 'tool_finished', callIndex, toolName, status, durationMs, at};
+    }
     if (kind === 'human_guidance_started' && isGuidanceMode(raw.mode)) {
         const summary = activitySummaryOf(kind, raw);
         if (!summary) {

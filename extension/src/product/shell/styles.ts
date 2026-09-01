@@ -447,10 +447,73 @@ export const productStyles = `
 .rpa-timeline-item--resolved .rpa-icon {
     color: var(--rpa-success);
 }
+.rpa-timeline-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
 .rpa-timeline-time {
     margin-left: auto;
+    flex: 0 0 auto;
     color: var(--rpa-text-muted);
     font-size: 11px;
+}
+.rpa-timeline-item--assistant,
+.rpa-timeline-item--tool {
+    align-items: flex-start;
+}
+.rpa-timeline-item--assistant .rpa-icon {
+    color: var(--rpa-accent);
+}
+.rpa-agent-output,
+.rpa-tool-call {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.rpa-agent-output-label {
+    color: var(--rpa-text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 3px;
+}
+.rpa-agent-output-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+}
+.rpa-tool-call-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.rpa-tool-call-name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.rpa-tool-call-status {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--rpa-text-muted);
+}
+.rpa-tool-call-status--ok {
+    color: var(--rpa-success);
+}
+.rpa-tool-call-status--failed,
+.rpa-timeline-item--tool-error .rpa-icon {
+    color: var(--rpa-error);
+}
+.rpa-tool-call-args {
+    display: block;
+    margin-top: 4px;
+    padding: 5px 7px;
+    border-radius: 6px;
+    background: var(--rpa-surface-soft);
+    color: var(--rpa-text-muted);
+    font-size: 11px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 /* ---- Library (spec §9.3) ---- */

@@ -130,6 +130,11 @@ export const createWorkspaceAgentFactory = (
         interaction: options.interaction,
         ...(options.productDefaults === undefined ? {} : {productDefaults: options.productDefaults}),
         ...(options.productModelSettings === undefined ? {} : {productModelSettings: options.productModelSettings}),
+        productActivateTaskTab: (tabName) => {
+            if (!deps.tabs.hasTab(tabName)) {return false;}
+            deps.tabs.setActiveTab(tabName);
+            return true;
+        },
         productLibrary: () => workspaceLibrary.list(),
         productSaveAutomation: programSaver,
         continuationRestorer: async (request, image) => {

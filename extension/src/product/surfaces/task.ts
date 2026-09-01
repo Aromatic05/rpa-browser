@@ -73,6 +73,16 @@ const timelineMeta = (event: ActivityEvent): TimelineMeta => {
             return { glyph: '●', text: uiText(`Now ${phaseLabel(event.phase)}`), toneClass: '' };
         case 'activity':
             return { glyph: '~', text: event.summary, toneClass: '' };
+        case 'assistant_output':
+            return { glyph: '✦', text: event.text, toneClass: 'rpa-timeline-item--assistant' };
+        case 'tool_started':
+            return { glyph: '↳', text: event.toolName, toneClass: 'rpa-timeline-item--tool' };
+        case 'tool_finished':
+            return {
+                glyph: event.status === 'succeeded' ? '✓' : '×',
+                text: event.toolName,
+                toneClass: event.status === 'succeeded' ? 'rpa-timeline-item--tool' : 'rpa-timeline-item--tool-error',
+            };
         case 'interaction_requested':
             return { glyph: '❓', text: event.summary, toneClass: '' };
         case 'interaction_resolved':
@@ -96,20 +106,74 @@ const timelineMeta = (event: ActivityEvent): TimelineMeta => {
     }
 };
 
-const renderTimeline = (ctx: SurfaceContext, task: AgentTaskView): HTMLElement => {
+const renderTimeline = (ctx: SurfaceContext, task: AgentTaskView, includeAssistantOutput = true): HTMLElement => {
     const list = el('ul', 'rpa-timeline');
     list.setAttribute('role', 'list');
-    list.setAttribute('aria-live', 'off');
-    for (const event of task.timeline) {
+    list.setAttribute('aria-live', 'polite');
+    const toolRows = new Map<number, HTMLElement>();
+    let assistantText: HTMLElement | null = null;
+
+    const appendGeneric = (event: ActivityEvent): void => {
         const meta = timelineMeta(event);
         const item = el('li', 'rpa-timeline-item');
-        if (meta.toneClass) {
-            item.classList.add(meta.toneClass);
-        }
+        if (meta.toneClass) {item.classList.add(meta.toneClass);}
         item.append(icon(meta.glyph));
-        item.append(el('span', undefined, [meta.text]));
+        item.append(el('span', 'rpa-timeline-main', [meta.text]));
         item.append(el('span', 'rpa-timeline-time', [uiText(relativeTimeLabel(event.at, ctx.now()))]));
         list.append(item);
+    };
+
+    for (const event of task.timeline) {
+        if (event.kind === 'assistant_output') {
+            if (!includeAssistantOutput) {continue;}
+            if (!assistantText) {
+                const item = el('li', 'rpa-timeline-item rpa-timeline-item--assistant');
+                item.append(icon('✦'));
+                const body = el('div', 'rpa-agent-output');
+                body.append(el('div', 'rpa-agent-output-label', [uiText('Assistant')]));
+                assistantText = el('div', 'rpa-agent-output-text');
+                body.append(assistantText);
+                item.append(body);
+                list.append(item);
+            }
+            assistantText.append(document.createTextNode(event.text));
+            continue;
+        }
+        assistantText = null;
+
+        if (event.kind === 'tool_started') {
+            const item = el('li', 'rpa-timeline-item rpa-timeline-item--tool');
+            item.dataset.rpaToolCall = String(event.callIndex);
+            item.append(icon('↳'));
+            const body = el('div', 'rpa-tool-call');
+            const heading = el('div', 'rpa-tool-call-heading');
+            heading.append(el('span', 'rpa-tool-call-name', [event.toolName]));
+            heading.append(el('span', 'rpa-tool-call-status rpa-tool-call-status--running', [uiText('Running…')]));
+            body.append(heading);
+            if (event.argsSummary) {body.append(el('code', 'rpa-tool-call-args', [event.argsSummary]));}
+            item.append(body);
+            item.append(el('span', 'rpa-timeline-time', [uiText(relativeTimeLabel(event.at, ctx.now()))]));
+            list.append(item);
+            toolRows.set(event.callIndex, item);
+            continue;
+        }
+
+        if (event.kind === 'tool_finished') {
+            const existing = toolRows.get(event.callIndex);
+            if (existing) {
+                const status = existing.querySelector('.rpa-tool-call-status');
+                if (status instanceof HTMLElement) {
+                    status.className = `rpa-tool-call-status rpa-tool-call-status--${event.status === 'succeeded' ? 'ok' : 'failed'}`;
+                    status.textContent = event.status === 'succeeded'
+                        ? uiText(`Done · ${String(event.durationMs)} ms`)
+                        : uiText(`Failed · ${String(event.durationMs)} ms`);
+                }
+                if (event.status === 'failed') {existing.classList.add('rpa-timeline-item--tool-error');}
+                continue;
+            }
+        }
+
+        appendGeneric(event);
     }
     return list;
 };
@@ -128,6 +192,9 @@ export const renderTaskSurface = (root: HTMLElement, ctx: SurfaceContext): void 
     }
     if (isTerminalStatus(task.status)) {
         renderResultView(root, ctx, task);
+        if (task.timeline.length > 0) {
+            root.append(card([sectionTitle('Timeline'), renderTimeline(ctx, task, false)]));
+        }
         return;
     }
 

@@ -14,7 +14,7 @@ export type ProductCommand =
     | {verb: 'modelStatus'}
     | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string}
     | {verb: 'listTasks'}
-    | {verb: 'startTask'; prompt: string}
+    | {verb: 'startTask'; prompt: string; tabName?: string}
     | {verb: 'taskView'; taskId: string}
     | {verb: 'events'; taskId: string; afterSeq: number}
     | {verb: 'pauseTask'; taskId: string}
@@ -44,7 +44,7 @@ const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>
     modelStatus: new Set(['verb']),
     configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey']),
     listTasks: new Set(['verb']),
-    startTask: new Set(['verb', 'prompt']),
+    startTask: new Set(['verb', 'prompt', 'tabName']),
     taskView: new Set(['verb', 'taskId']),
     events: new Set(['verb', 'taskId', 'afterSeq']),
     pauseTask: new Set(['verb', 'taskId']),
@@ -134,7 +134,13 @@ export const parseProductCommand = (value: unknown): ProductCommand => {
             if ('provider' in record || 'model' in record) {
                 reject('startTask must not carry provider/model; the product surface resolves them from workspace defaults');
             }
-            return {verb: 'startTask', prompt: requireText(record, 'prompt')};
+            const tabName = optionalText(record, 'tabName')?.trim();
+            if (tabName !== undefined && tabName.length === 0) {reject('tabName must be a non-empty string when provided');}
+            return {
+                verb: 'startTask',
+                prompt: requireText(record, 'prompt'),
+                ...(tabName === undefined ? {} : {tabName}),
+            };
         }
         case 'taskView':
             return {verb: 'taskView', taskId: requireText(record, 'taskId')};
@@ -247,7 +253,10 @@ export const dispatchProductCommand = async (
         case 'listTasks':
             return product.listTasks();
         case 'startTask':
-            return requireTaskView(product.startTask({prompt: parsed.prompt}), 'new task');
+            return requireTaskView(product.startTask({
+                prompt: parsed.prompt,
+                ...(parsed.tabName === undefined ? {} : {tabName: parsed.tabName}),
+            }), 'new task');
         case 'taskView':
             return requireTaskView(product.taskView(parsed.taskId), parsed.taskId);
         case 'events':

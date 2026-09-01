@@ -344,12 +344,29 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     sendResponse({ ok: false, error: { code: 'bad_args', message: 'invalid product request' } });
                     return;
                 }
+                let productRequest = request;
+                if (request.verb === 'startTask' && typeof sender.tab?.id === 'number') {
+                    const chromeTabNo = sender.tab.id;
+                    const windowId = sender.tab.windowId;
+                    let bound = await life.ensureBoundTabRef(chromeTabNo, windowId);
+                    if (!bound && typeof windowId === 'number') {
+                        bound = await life.ensureOpenedAndBound(chromeTabNo, windowId);
+                    }
+                    if (!bound) {
+                        sendResponse({
+                            ok: false,
+                            error: { code: 'bad_args', message: 'current page is not bound to the workspace' },
+                        });
+                        return;
+                    }
+                    productRequest = {...request, tabName: bound.tabName};
+                }
                 const reply = await options.wsClient.sendAction({
                     v: 1,
                     id: crypto.randomUUID(),
                     type: ACTION_TYPES.AGENT_PRODUCT,
                     workspaceName: options.sessionWorkspaceName,
-                    payload: request,
+                    payload: productRequest,
                     at: Date.now(),
                 });
                 sendResponse(productReplyFromAction(reply));

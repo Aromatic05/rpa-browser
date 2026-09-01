@@ -129,7 +129,7 @@ const toHistoryEntry = (view: BackendTaskView): Record<string, unknown> => ({
 export const createProductController = (options: ProductControllerOptions): ProductControllerHandle => {
     const client = options.client;
     const now = options.now ?? (() => Date.now());
-    const pollIntervalMs = options.pollIntervalMs ?? 1500;
+    const pollIntervalMs = options.pollIntervalMs ?? 400;
     const idlePollIntervalMs = options.idlePollIntervalMs ?? 8000;
     const offlineRetryMs = options.offlineRetryMs ?? 5000;
     const maxAutoReconnects = options.maxAutoReconnects ?? 3;

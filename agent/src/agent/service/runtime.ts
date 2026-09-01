@@ -69,6 +69,7 @@ export type WorkspaceAgentServiceDeps = {
     productDefaults?: Readonly<{provider: string; model: string; executionMode?: AgentExecutionMode}>;
     /** Process-level dynamic model setup shared by all workspace services. */
     productModelSettings?: AgentModelSettings;
+    productActivateTaskTab?: (tabName: string) => boolean;
     continuationRestorer?: ContinuationRestorer;
 };
 
@@ -97,6 +98,7 @@ export const createWorkspaceAgentService = (deps: WorkspaceAgentServiceDeps): Wo
         workspace: deps.workspaceName,
         ...(deps.productDefaults === undefined ? {} : {defaults: deps.productDefaults}),
         ...(deps.productModelSettings === undefined ? {} : {modelSettings: deps.productModelSettings}),
+        ...(deps.productActivateTaskTab === undefined ? {} : {activateTaskTab: deps.productActivateTaskTab}),
         ...(deps.productLibrary === undefined ? {} : {library: deps.productLibrary}),
         ...(deps.productSaveAutomation === undefined ? {} : {saveAutomation: deps.productSaveAutomation}),
     });
