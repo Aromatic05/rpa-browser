@@ -18,6 +18,10 @@ const modelApiKeyEl = document.getElementById('modelApiKey') as HTMLInputElement
 const modelSetupStatusEl = document.getElementById('modelSetupStatus');
 const saveModelSetupBtn = document.getElementById('saveModelSetup') as HTMLButtonElement | null;
 const modelSettingsBtn = document.getElementById('modelSettingsBtn') as HTMLButtonElement | null;
+const startUrlEl = document.getElementById('startUrl') as HTMLInputElement | null;
+const openWebsiteBtn = document.getElementById('openWebsite') as HTMLButtonElement | null;
+const startGuideStatusEl = document.getElementById('startGuideStatus');
+const modelStepEl = document.getElementById('modelStep');
 const log = (...args: unknown[]) => { console.warn('[RPA:newtab]', ...args); };
 
 declare global {
@@ -327,7 +331,7 @@ const sendAction = async <TData = unknown>(
 
 const applyModelStatus = (status: ModelSetupStatus, showConfigured = false): boolean => {
     const configured = status.configured === true;
-    if (modelProviderEl && status.provider) {modelProviderEl.value = status.provider;}
+    if (modelProviderEl) {modelProviderEl.value = status.provider ?? modelProviderEl.value;}
     if (modelNameEl && status.model) {modelNameEl.value = status.model;}
     if (modelBaseUrlEl && status.baseUrl) {modelBaseUrlEl.value = status.baseUrl;}
     if (modelApiKeyEl) {
@@ -337,10 +341,15 @@ const applyModelStatus = (status: ModelSetupStatus, showConfigured = false): boo
             : 'Required for first setup';
     }
     if (modelSetupEl) {modelSetupEl.hidden = configured && !showConfigured;}
+    if (modelStepEl) {
+        modelStepEl.textContent = configured
+            ? 'Model settings saved. Use Model settings below if you need to change them.'
+            : 'Connect your model above.';
+    }
     if (modelSetupStatusEl) {
         modelSetupStatusEl.textContent = configured
-            ? 'Model is ready. Save only if you want to change these settings.'
-            : 'Model setup is required before starting agent tasks.';
+            ? 'Model settings are saved. The provider connection is checked when you start a task.'
+            : 'Connect a model first. Your API key stays in a local private file.';
     }
     return configured;
 };
@@ -368,7 +377,7 @@ const saveModelSetup = async (): Promise<void> => {
     const model = modelNameEl.value.trim();
     const baseUrl = modelBaseUrlEl.value.trim();
     if (!provider || !model || !baseUrl) {
-        if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Provider, model, and base URL are required.';}
+        if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Model ID and base URL are required.';}
         return;
     }
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
@@ -389,10 +398,40 @@ const saveModelSetup = async (): Promise<void> => {
             if (modelSetupStatusEl) {modelSetupStatusEl.textContent = `Setup failed: ${result.error?.message ?? 'unknown error'}`;}
             return;
         }
-        applyModelStatus(result.data, false);
+        applyModelStatus(result.data, true);
+        if (modelSetupStatusEl) {
+            modelSetupStatusEl.textContent = 'Saved. Next: open a website and start a task. The connection will be checked then.';
+        }
+        if (saveModelSetupBtn) {saveModelSetupBtn.textContent = 'Save changes';}
     } finally {
         if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
     }
+};
+
+const normalizeWebsiteUrl = (value: string): string | null => {
+    const candidate = value.trim();
+    if (!candidate) {return null;}
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//iu.test(candidate) ? candidate : `https://${candidate}`;
+    try {
+        const parsed = new URL(withScheme);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {return null;}
+        return parsed.toString();
+    } catch {
+        return null;
+    }
+};
+
+const openWebsite = async (): Promise<void> => {
+    if (!startUrlEl) {return;}
+    const url = normalizeWebsiteUrl(startUrlEl.value);
+    if (!url) {
+        if (startGuideStatusEl) {startGuideStatusEl.textContent = 'Enter a valid website address, for example example.com.';}
+        startUrlEl.focus();
+        return;
+    }
+    if (startGuideStatusEl) {startGuideStatusEl.textContent = 'Opening website…';}
+    await chrome.tabs.create({url, active: true});
+    if (startGuideStatusEl) {startGuideStatusEl.textContent = 'Website opened. Click Agent on the right side of that page.';}
 };
 
 const runAutomation = async (automationName: string) => {
@@ -494,8 +533,12 @@ const connectAndRefresh = async (): Promise<BoundScope | null> => {
         const bound = await ensureBoundToken();
         boundScope = bound;
         applyConnectedState();
-        await refreshModelStatus(bound);
+        const showModelSettings = new URLSearchParams(location.search).get('rpaModelSettings') === '1';
+        await refreshModelStatus(bound, showModelSettings);
         await refreshAutomationList();
+        if (showModelSettings) {
+            modelSetupEl?.scrollIntoView({block: 'start'});
+        }
         return bound;
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -535,3 +578,9 @@ modelSettingsBtn?.addEventListener('click', () => {
     })();
 });
 saveModelSetupBtn?.addEventListener('click', () => {void saveModelSetup();});
+openWebsiteBtn?.addEventListener('click', () => {void openWebsite();});
+startUrlEl?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') {return;}
+    event.preventDefault();
+    void openWebsite();
+});

@@ -90,6 +90,7 @@ export type ProductControllerOptions = {
     /** Bounded automatic reconnects before a manual Retry is required. */
     maxAutoReconnects?: number;
     authoring?: ProductAuthoringBridge;
+    openModelSettings?: () => void;
 };
 
 export type ProductControllerHandle = {
@@ -1277,6 +1278,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         editPageKnowledge: (ref) => {
             void beginStandalone({ activity: 'annotate' }, undefined, ref.profileName);
         },
+        openModelSettings: () => {options.openModelSettings?.();},
         navigate: () => undefined,
         collapse: () => undefined,
         openDeveloper: () => undefined,

@@ -130,6 +130,10 @@ test('model request failures are identified as model-service problems in the ord
         const text = bodyText(fixture);
         assert.match(text, /model service could not complete this request/i);
         assert.match(text, /Model settings/);
+        const settings = fixture.body.querySelector('[data-rpa-product-action="model-settings"]') as HTMLButtonElement;
+        assert.ok(settings, 'model failures expose a direct recovery action');
+        settings.click();
+        assert.equal(fixture.calls.some((call) => call.name === 'openModelSettings'), true);
         assert.equal(text.includes('ECONNREFUSED'), false, 'transport internals stay out of the ordinary product surface');
     } finally {
         fixture.cleanup();

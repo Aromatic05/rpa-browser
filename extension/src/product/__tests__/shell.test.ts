@@ -7,6 +7,7 @@ test('launcher toggles the right-docked panel and an explicit collapse button re
     try {
         assert.equal(fixture.panel.hidden, true, 'panel starts collapsed');
         assert.equal(fixture.launcher.hidden, false, 'launcher starts visible');
+        assert.equal(fixture.launcher.textContent.includes('Agent'), true, 'launcher explains what opens');
 
         openPanel(fixture);
         assert.equal(fixture.panel.hidden, false, 'panel opens on launcher click');
@@ -52,6 +53,10 @@ test('Task owns Pause and Stop; the shell header only reports global task state'
         assert.equal(header.querySelector('[data-rpa-product-action="pause-task"]'), null);
         assert.equal(header.querySelector('[data-rpa-product-action="stop"]'), null);
         assert.match(header.textContent, /Running/);
+        const settings = header.querySelector('[data-rpa-product-action="model-settings"]') as HTMLButtonElement;
+        assert.ok(settings, 'model settings stay reachable from ordinary surfaces');
+        settings.click();
+        assert.equal(fixture.calls.some((call) => call.name === 'openModelSettings'), true);
         pause.click();
         assert.equal(fixture.calls.some((call) => call.name === 'pauseTask'), true);
     } finally {

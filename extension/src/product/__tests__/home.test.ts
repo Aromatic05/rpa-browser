@@ -49,9 +49,15 @@ test('an unconfigured model is a first-run setup state, not a fake service outag
         openPanel(fixture);
         const textarea = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
         const start = fixture.shadow.querySelector('[data-rpa-product-action="start"]') as HTMLButtonElement;
-        assert.equal(textarea.disabled, true);
+        const settings = fixture.shadow.querySelector('[data-rpa-product-action="model-settings"]') as HTMLButtonElement;
+        assert.equal(textarea.disabled, false, 'prompt remains writable before setup');
+        typeComposer(fixture, 'Summarize this page');
+        assert.equal(textarea.value, 'Summarize this page');
         assert.equal(start.disabled, true);
-        assert.match(bodyText(fixture), /Model setup is required/);
+        assert.match(bodyText(fixture), /Connect a model once/);
+        assert.ok(settings, 'model setup is reachable from the composer');
+        settings.click();
+        assert.equal(fixture.calls.some((call) => call.name === 'openModelSettings'), true);
         assert.equal(bodyText(fixture).includes('Agent service is not reachable'), false);
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="teach"]'));
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="annotate"]'));

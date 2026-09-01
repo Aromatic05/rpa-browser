@@ -10,6 +10,7 @@
  * real action outcomes and forwards them to the product controller; it never
  * re-implements an editor or fakes authoring state.
  */
+import { MSG } from '../shared/protocol.js';
 import type { Action } from '../shared/types.js';
 import { button, muted, sectionTitle } from '../product/components/common.js';
 import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
@@ -343,6 +344,9 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         workspace: options.workspaceName,
         now: options.now,
         authoring: bridge,
+        openModelSettings: () => {
+            void chrome.runtime.sendMessage({type: MSG.OPEN_MODEL_SETTINGS});
+        },
     });
     controllerRef = controller;
     const uiHandle: ProductUIHandle = mountProductUIImpl({

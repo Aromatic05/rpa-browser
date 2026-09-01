@@ -44,6 +44,7 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
         beginHumanGuidance: record('beginHumanGuidance'),
         returnControl: record('returnControl'),
         reconnect: record('reconnect'),
+        openModelSettings: record('openModelSettings'),
         navigate: record('navigate'),
         collapse: record('collapse'),
         openDeveloper: record('openDeveloper'),

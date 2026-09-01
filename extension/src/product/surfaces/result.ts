@@ -47,8 +47,12 @@ const primaryCopy = (task: AgentTaskView, outcome: TaskOutcome): Node => {
     return muted('The agent service restarted. This task is not resumable.');
 };
 
-const retryButton = (ctx: SurfaceContext, taskId: string): HTMLButtonElement =>
-    button('Retry', () => {ctx.commands.retryTask(taskId);}, 'primary', {
+const retryButton = (
+    ctx: SurfaceContext,
+    taskId: string,
+    tone: 'primary' | 'ghost' = 'primary',
+): HTMLButtonElement =>
+    button('Retry', () => {ctx.commands.retryTask(taskId);}, tone, {
         disabled: ctx.view.connection !== 'connected' || isActiveActivity(ctx.view),
         dataAction: 'retry-task',
     });
@@ -73,7 +77,13 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
     body.append(muted(`Effects applied: ${String(result?.effectsCount ?? 0)}${reportCopy}`));
     const row = el('div', 'rpa-row');
     if (outcome === 'failed' || outcome === 'cancelled' || outcome === 'interrupted') {
-        row.append(retryButton(ctx, task.taskId));
+        const modelFailure = task.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED';
+        if (modelFailure) {
+            row.append(button('Model settings', () => {ctx.commands.openModelSettings();}, 'primary', {
+                dataAction: 'model-settings',
+            }));
+        }
+        row.append(retryButton(ctx, task.taskId, modelFailure ? 'ghost' : 'primary'));
         row.append(button('New Task', () => { ctx.commands.newTask(); }, 'ghost', { dataAction: 'new-task' }));
     } else {
         row.append(button('New Task', () => { ctx.commands.newTask(); }, 'primary', { dataAction: 'new-task' }));

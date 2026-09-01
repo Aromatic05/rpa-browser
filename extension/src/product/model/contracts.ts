@@ -304,6 +304,7 @@ export type CommandPort = {
     beginHumanGuidance(mode: GuidanceMode): void;
     returnControl(): void;
     reconnect(): void;
+    openModelSettings(): void;
     navigate(surface: ProductSurface): void;
     collapse(): void;
     openDeveloper(): void;

@@ -121,7 +121,6 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
     textarea.placeholder = 'Describe what the agent should do…';
     textarea.dataset.rpaProductComposer = 'true';
     textarea.value = ctx.ui.composer;
-    textarea.disabled = !modelReady;
 
     const startRow = el('div', 'rpa-row');
     const startButton = button(
@@ -135,6 +134,13 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
         'primary',
         { disabled: startDisabled, dataAction: 'start', ariaLabel: 'Start task' },
     );
+    if (!modelReady) {
+        startRow.append(
+            button('Model settings', () => {ctx.commands.openModelSettings();}, 'primary', {
+                dataAction: 'model-settings',
+            }),
+        );
+    }
     startRow.append(startButton);
 
     const canStart = (): boolean =>
@@ -175,7 +181,7 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
     }
 
     const helper = !modelReady
-        ? muted('Model setup is required before starting tasks. Open a new tab to finish RPA Browser setup.')
+        ? muted('Write the task now if you want. Connect a model once, then Start Task becomes available.')
         : prompt.length === 0
             ? muted('Describe the task first.')
             : null;

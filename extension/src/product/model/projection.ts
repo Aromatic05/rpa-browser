@@ -148,6 +148,7 @@ export const noopCommandPort = (): CommandPort => {
         beginHumanGuidance: noop,
         returnControl: noop,
         reconnect: noop,
+        openModelSettings: noop,
         navigate: noop,
         collapse: noop,
         openDeveloper: noop,

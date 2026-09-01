@@ -292,7 +292,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const renderLauncher = (): void => {
         launcher.innerHTML = '';
-        launcher.textContent = 'A';
+        launcher.textContent = 'Agent';
         const dot = el('span', 'rpa-launcher-dot');
         const waiting = interactionWaitingKind(state.view);
         const teaching = state.view.authoring?.teach?.phase === 'recording';
@@ -372,6 +372,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                                 : 'Running';
             tools.append(el('span', 'rpa-header-state', [taskStatus]));
         }
+        tools.append(
+            button('Settings', () => {commands.openModelSettings();}, 'ghost', {
+                className: 'rpa-header-action',
+                dataAction: 'model-settings',
+                ariaLabel: 'Model settings',
+            }),
+        );
         const devBtn = document.createElement('button');
         devBtn.type = 'button';
         devBtn.className = 'rpa-icon-btn';

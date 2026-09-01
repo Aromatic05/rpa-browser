@@ -44,14 +44,15 @@ export const productStyles = `
     top: 50%;
     right: 12px;
     transform: translateY(-50%);
-    width: 44px;
+    min-width: 68px;
     height: 44px;
+    padding: 0 16px;
     border-radius: 999px;
     border: none;
     background: var(--rpa-text);
     color: var(--rpa-surface);
-    font-size: 17px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 650;
     cursor: pointer;
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
     display: flex;

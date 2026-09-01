@@ -96,6 +96,7 @@
       background: var(--surface);
       box-shadow: var(--shadow);
     }
+    .panel + .panel { margin-top: 18px; }
     .panel-header {
       display: flex;
       align-items: center;
@@ -179,6 +180,12 @@
       border-color: #84ad9f;
       box-shadow: 0 0 0 3px rgba(23, 107, 95, 0.10);
     }
+    .setup-help {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
     .setup-actions {
       display: flex;
       align-items: center;
@@ -186,6 +193,64 @@
       gap: 12px;
     }
     #modelSetupStatus {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .start-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: start-step;
+    }
+    .start-steps li {
+      min-height: 70px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+      counter-increment: start-step;
+    }
+    .start-steps li::before {
+      content: counter(start-step);
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      margin-bottom: 7px;
+      border-radius: 999px;
+      background: var(--text);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .start-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .start-row input {
+      min-width: 0;
+      flex: 1 1 auto;
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 9px 11px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      outline: none;
+    }
+    .start-row input:focus {
+      border-color: #84ad9f;
+      box-shadow: 0 0 0 3px rgba(23, 107, 95, 0.10);
+    }
+    #startGuideStatus {
       color: var(--muted);
       font-size: 12px;
     }
@@ -230,6 +295,8 @@
       .panel-tools { width: 100%; justify-content: space-between; }
       .restore-item { align-items: flex-start; }
       .setup-grid { grid-template-columns: 1fr; }
+      .start-steps { grid-template-columns: 1fr; }
+      .start-row { align-items: stretch; flex-direction: column; }
     }
   </style>
 </head>
@@ -241,7 +308,7 @@
           <div class="mark" aria-hidden="true">R</div>
           <h1>RPA Browser</h1>
         </div>
-        <p>Run saved automations here. Open any website to create tasks, teach procedures, or annotate page knowledge from the Agent sidebar.</p>
+        <p>Start here: connect a model once, open a website, then tell the Agent what you want done on that page.</p>
       </div>
       <div id="connectionPill" class="connection"><strong id="wsStatus">Connecting…</strong></div>
     </header>
@@ -250,32 +317,51 @@
       <div class="panel-header">
         <div class="panel-title">
           <h2 id="modelSetupTitle">Finish setup</h2>
-          <p>Connect an OpenAI-compatible model once. The API key is stored locally in a private file, never in the runner config.</p>
+          <p>Connect any OpenAI-compatible endpoint. The API key is stored locally in a private file, never in the runner config.</p>
         </div>
       </div>
       <div class="setup-body">
         <div class="setup-grid">
-          <label class="setup-field">
-            Provider
-            <input id="modelProvider" autocomplete="off" placeholder="openai-compatible" />
-          </label>
-          <label class="setup-field">
-            Model
-            <input id="modelName" autocomplete="off" placeholder="model-name" />
+          <input id="modelProvider" type="hidden" value="openai-compatible" />
+          <label class="setup-field wide">
+            Model ID
+            <input id="modelName" autocomplete="off" placeholder="Exact model ID from your provider" />
           </label>
           <label class="setup-field wide">
-            Base URL
-            <input id="modelBaseUrl" autocomplete="off" inputmode="url" placeholder="https://api.example.com/v1" />
+            OpenAI-compatible Base URL
+            <input id="modelBaseUrl" autocomplete="off" inputmode="url" placeholder="https://provider.example/v1" />
           </label>
           <label class="setup-field wide">
             API key
             <input id="modelApiKey" type="password" autocomplete="new-password" placeholder="Required for first setup" />
           </label>
         </div>
+        <p class="setup-help">Use the exact model ID and API base URL from your model provider. You only need to do this once.</p>
         <div class="setup-actions">
           <span id="modelSetupStatus" aria-live="polite">Model setup is required before running tasks.</span>
           <button id="saveModelSetup" class="primary" type="button">Save setup</button>
         </div>
+      </div>
+    </section>
+
+    <section id="taskStarter" class="panel" aria-labelledby="taskStarterTitle">
+      <div class="panel-header">
+        <div class="panel-title">
+          <h2 id="taskStarterTitle">Start a task</h2>
+          <p>You do not run normal Agent tasks on this start page. Open the website you want to work on, then use the Agent button there.</p>
+        </div>
+      </div>
+      <div class="setup-body">
+        <ol class="start-steps" aria-label="How to use RPA Browser">
+          <li id="modelStep">Connect your model above.</li>
+          <li>Open the website you want the Agent to work on.</li>
+          <li>Click <strong>Agent</strong> on the right and describe the task.</li>
+        </ol>
+        <div class="start-row">
+          <input id="startUrl" aria-label="Website URL" inputmode="url" autocomplete="url" placeholder="https://example.com" />
+          <button id="openWebsite" class="primary" type="button">Open website</button>
+        </div>
+        <span id="startGuideStatus" aria-live="polite">The Agent button appears on ordinary web pages.</span>
       </div>
     </section>
 

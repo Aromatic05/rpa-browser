@@ -161,6 +161,17 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
         if (!isRecord(message) || typeof message.type !== 'string') {return;}
         const typedMessage = message as TypedRuntimeMessage;
 
+        if (typedMessage.type === MSG.OPEN_MODEL_SETTINGS) {
+            (async () => {
+                const url = chrome.runtime.getURL('newtab.html?rpaModelSettings=1');
+                await chrome.tabs.create({url, active: true});
+                sendResponse({ok: true});
+            })().catch((error: unknown) => {
+                sendResponse({ok: false, error: error instanceof Error ? error.message : String(error)});
+            });
+            return true;
+        }
+
         if (typedMessage.type === MSG.ANNOTATOR_SESSION_STORAGE) {
             const key = typeof typedMessage.key === 'string' ? typedMessage.key : '';
             const operation = typedMessage.operation;
