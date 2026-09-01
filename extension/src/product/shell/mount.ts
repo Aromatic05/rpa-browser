@@ -20,6 +20,12 @@ import { renderAnnotateSurface, renderHomeSurface, renderTeachSurface } from '..
 import { renderLibrarySurface } from '../surfaces/library.js';
 import { renderTaskSurface } from '../surfaces/task.js';
 import { productStyles } from './styles.js';
+import {
+    DEFAULT_UI_LOCALE,
+    setUiLocale,
+    uiText,
+    type UiLocale,
+} from '../../shared/ui_locale.js';
 
 const ROOT_ID = 'rpa-product-panel';
 const DEFAULT_WIDTH = 400;
@@ -34,11 +40,13 @@ export type ProductUIOptions = {
     initialWidth?: number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
     now?: () => number;
+    initialLocale?: UiLocale;
 };
 
 export type ProductUIHandle = {
     setView(view: WorkspaceProductView): void;
     setDeveloperEnabled(enabled: boolean): void;
+    setLocale(locale: UiLocale): void;
     unmount(): void;
     open(): void;
     close(): void;
@@ -47,6 +55,7 @@ export type ProductUIHandle = {
 const noopHandle = (): ProductUIHandle => ({
     setView: () => undefined,
     setDeveloperEnabled: () => undefined,
+    setLocale: () => undefined,
     unmount: () => undefined,
     open: () => undefined,
     close: () => undefined,
@@ -56,6 +65,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     if (document.getElementById(ROOT_ID)) {
         return noopHandle();
     }
+
+    setUiLocale(opts.initialLocale ?? DEFAULT_UI_LOCALE);
 
     const state: {
         view: WorkspaceProductView;
@@ -99,8 +110,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     launcher.className = 'rpa-launcher';
     launcher.dataset.rpaProductLauncher = 'true';
     launcher.setAttribute('data-rpa-snapshot-ignore', 'true');
-    launcher.setAttribute('aria-label', 'Open Agent');
-    launcher.setAttribute('title', 'Open Agent');
+    launcher.setAttribute('aria-label', uiText('Open Agent'));
+    launcher.setAttribute('title', uiText('Open Agent'));
 
     const panel = document.createElement('div');
     panel.className = 'rpa-panel';
@@ -239,7 +250,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         connectionBanner.hidden = false;
         connectionBanner.append(statusLine('●', 'Disconnected', 'muted'));
-        const copy = el('span', undefined, ['Showing last known state. Nothing changed while offline.']);
+        const copy = el('span', undefined, [uiText('Showing last known state. Nothing changed while offline.')]);
         connectionBanner.append(copy);
         connectionBanner.append(
             button('Retry', () => { commands.reconnect(); }, 'ghost', { dataAction: 'reconnect' }),
@@ -251,7 +262,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const dev = el('div', 'rpa-dev-surface');
         dev.append(
             sectionTitle('Developer mode'),
-            muted('Provider, model, execution mode, session ids, raw reports and internal actions live here.'),
+            muted(uiText('Provider, model, execution mode, session ids, raw reports and internal actions live here.')),
         );
         surfaceRoot.append(dev);
         opts.renderDeveloperSurface?.(surfaceRoot);
@@ -292,7 +303,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const renderLauncher = (): void => {
         launcher.innerHTML = '';
-        launcher.textContent = 'Agent';
+        launcher.textContent = uiText('Agent');
         const dot = el('span', 'rpa-launcher-dot');
         const waiting = interactionWaitingKind(state.view);
         const teaching = state.view.authoring?.teach?.phase === 'recording';
@@ -322,19 +333,19 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             launcher.append(badge);
         }
         launcher.classList.toggle('rpa-launcher--dev', state.ui.devEnabled);
-        launcher.setAttribute('aria-label', ariaLabel);
-        launcher.setAttribute('title', ariaLabel);
+        launcher.setAttribute('aria-label', uiText(ariaLabel));
+        launcher.setAttribute('title', uiText(ariaLabel));
     };
 
     const surfaceLabel = (): string => {
         switch (state.surface) {
-            case 'home': return 'Agent';
-            case 'task': return 'Task';
-            case 'library': return 'Library';
-            case 'history': return 'History';
-            case 'teach': return 'Teach the agent';
-            case 'annotate': return 'Annotate this page';
-            case 'developer': return 'Developer mode';
+            case 'home': return uiText('Agent');
+            case 'task': return uiText('Task');
+            case 'library': return uiText('Library');
+            case 'history': return uiText('History');
+            case 'teach': return uiText('Teach the agent');
+            case 'annotate': return uiText('Annotate this page');
+            case 'developer': return uiText('Developer mode');
         }
     };
 
@@ -342,7 +353,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         header.innerHTML = '';
         const authoringLocked = state.view.reservation === 'teach' || state.view.reservation === 'annotate';
         if (authoringLocked) {
-            const title = state.view.reservation === 'teach' ? 'Teach the agent' : 'Annotate this page';
+            const title = uiText(state.view.reservation === 'teach' ? 'Teach the agent' : 'Annotate this page');
             header.append(el('div', 'rpa-brand', [title]));
             const tools = el('div', 'rpa-header-tools');
             tools.append(
@@ -370,22 +381,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                             : activeTask.status === 'waiting_for_user'
                                 ? 'Needs input'
                                 : 'Running';
-            tools.append(el('span', 'rpa-header-state', [taskStatus]));
+            tools.append(el('span', 'rpa-header-state', [uiText(taskStatus)]));
         }
-        tools.append(
-            button('Settings', () => {commands.openModelSettings();}, 'ghost', {
-                className: 'rpa-header-action',
-                dataAction: 'model-settings',
-                ariaLabel: 'Model settings',
-            }),
-        );
+        const homeShowsModelSetup = state.surface === 'home' && state.view.modelConfigured === false;
+        if (!homeShowsModelSetup) {
+            tools.append(
+                button('Model settings', () => {commands.openModelSettings();}, 'ghost', {
+                    className: 'rpa-header-action',
+                    dataAction: 'model-settings',
+                    ariaLabel: 'Model settings',
+                }),
+            );
+        }
         const devBtn = document.createElement('button');
         devBtn.type = 'button';
-        devBtn.className = 'rpa-icon-btn';
-        devBtn.textContent = '⚙';
+        devBtn.className = 'rpa-btn rpa-btn--ghost rpa-header-action rpa-dev-btn';
+        devBtn.textContent = uiText('Dev');
         devBtn.dataset.rpaProductDev = 'true';
-        devBtn.setAttribute('aria-label', 'Developer mode');
-        devBtn.setAttribute('title', 'Developer mode');
+        devBtn.setAttribute('aria-label', uiText('Developer mode'));
+        devBtn.setAttribute('title', uiText('Developer mode'));
         devBtn.addEventListener('click', () => {
             if (state.ui.devEnabled) {
                 navigateTo('developer');
@@ -410,7 +424,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const renderPrimaryNav = (): HTMLElement => {
         const nav = el('nav', 'rpa-nav');
-        nav.setAttribute('aria-label', 'Product navigation');
+        nav.setAttribute('aria-label', uiText('Product navigation'));
         const navItems: Array<{ key: ProductSurface; label: string; enabled: boolean }> = [
             { key: 'home', label: 'Home', enabled: true },
             { key: 'task', label: 'Task', enabled: state.view.activeTask !== undefined },
@@ -421,7 +435,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const navBtn = document.createElement('button');
             navBtn.type = 'button';
             navBtn.className = 'rpa-nav-btn';
-            navBtn.textContent = item.label;
+            navBtn.textContent = uiText(item.label);
             navBtn.dataset.rpaProductNav = item.key;
             if (state.surface === item.key) {
                 navBtn.classList.add('active');
@@ -446,7 +460,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const disclosure = el('div', 'rpa-dev-disclosure');
             disclosure.dataset.rpaProductDevDisclosure = 'true';
             disclosure.append(
-                el('span', undefined, [state.ui.devEnabled ? 'Developer mode: on' : 'Developer mode: off']),
+                el('span', undefined, [uiText(state.ui.devEnabled ? 'Developer mode: on' : 'Developer mode: off')]),
             );
             const action = state.ui.devEnabled
                 ? button('Disable', () => { disableDev(); }, 'ghost', { dataAction: 'disable-dev' })
@@ -486,6 +500,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             composer?.focus();
         }
     };
+
+    const composerHasFocus = (): boolean =>
+        shadow.activeElement?.getAttribute('data-rpa-product-composer') === 'true';
 
     launcher.addEventListener('click', () => {
         openPanel();
@@ -558,6 +575,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     document.addEventListener('keydown', onKeyDown, true);
 
     const setView = (view: WorkspaceProductView): void => {
+        const restoreComposerFocus = composerHasFocus();
         const previousReservation = state.view.reservation;
         const enteringAnnotate = previousReservation !== 'annotate' && view.reservation === 'annotate';
         const leavingAnnotate = previousReservation === 'annotate' && view.reservation !== 'annotate';
@@ -590,6 +608,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.surface = defaultSurfaceFor(view);
         }
         renderAll();
+        if (restoreComposerFocus) {focusComposerIfHome();}
     };
 
     const setDeveloperEnabled = (enabled: boolean): void => {
@@ -601,6 +620,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.surface = defaultSurfaceFor(state.view);
         }
         renderAll();
+    };
+
+    const setLocale = (locale: UiLocale): void => {
+        const restoreComposerFocus = composerHasFocus();
+        setUiLocale(locale);
+        renderAll();
+        if (restoreComposerFocus) {focusComposerIfHome();}
     };
 
     const unmount = (): void => {
@@ -619,6 +645,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     return {
         setView,
         setDeveloperEnabled,
+        setLocale,
         unmount,
         open: openPanel,
         close: collapsePanel,

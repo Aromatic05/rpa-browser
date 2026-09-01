@@ -4,6 +4,7 @@
  * Never renders raw DSL/YAML/step JSON; never presents Step as an asset.
  */
 import { isActiveActivity } from '../model/projection.js';
+import {uiText} from '../../shared/ui_locale.js';
 import {
     button,
     card,
@@ -17,7 +18,7 @@ import {
 const section = (key: string, title: string): HTMLElement => {
     const wrap = el('div', 'rpa-library-section');
     wrap.dataset.rpaProductLib = key;
-    wrap.append(el('div', 'rpa-library-heading', [title]));
+    wrap.append(el('div', 'rpa-library-heading', [uiText(title)]));
     return wrap;
 };
 
@@ -39,21 +40,21 @@ const libraryItem = (name: string, meta: string, actions?: HTMLElement | null, d
 };
 
 const healthMarker = (health?: string): string => {
-    if (health === 'needs_review') {return ' · needs review';}
-    if (health === 'broken') {return ' · broken reference';}
-    if (health === 'unknown') {return ' · health unknown';}
+    if (health === 'needs_review') {return uiText(' · needs review');}
+    if (health === 'broken') {return uiText(' · broken reference');}
+    if (health === 'unknown') {return uiText(' · health unknown');}
     return '';
 };
 
 const healthDetail = (health?: string): string => {
-    if (health === 'ready') {return 'Dependencies are currently resolved.';}
+    if (health === 'ready') {return uiText('Dependencies are currently resolved.');}
     if (health === 'needs_review') {
-        return 'A dependency changed or needs review. Review the related knowledge before relying on this asset.';
+        return uiText('A dependency changed or needs review. Review the related knowledge before relying on this asset.');
     }
     if (health === 'broken') {
-        return 'A required dependency is missing or invalid. Repair the related Page Knowledge or teach this flow again before running it.';
+        return uiText('A required dependency is missing or invalid. Repair the related Page Knowledge or teach this flow again before running it.');
     }
-    return 'Dependency health has not been verified yet.';
+    return uiText('Dependency health has not been verified yet.');
 };
 
 const assetKey = (kind: string, name: string): string => `${kind}:${name}`;
@@ -69,9 +70,9 @@ const actionRow = (...actions: HTMLButtonElement[]): HTMLElement => el('div', 'r
 const actionStatus = (ctx: SurfaceContext, kind: 'automation' | 'demonstration', name: string): string | undefined => {
     const state = ctx.view.libraryAction;
     if (state?.kind !== kind || state.name !== name) {return undefined;}
-    if (state.status === 'starting') {return 'Starting…';}
-    if (state.status === 'started') {return kind === 'automation' ? 'Automation started.' : 'Replay started.';}
-    return state.message ?? 'The action could not be started.';
+    if (state.status === 'starting') {return uiText('Starting…');}
+    if (state.status === 'started') {return uiText(kind === 'automation' ? 'Automation started.' : 'Replay started.');}
+    return state.message ?? uiText('The action could not be started.');
 };
 
 export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): void => {
@@ -80,7 +81,7 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
     const workspaceBusy = isActiveActivity(ctx.view);
     if (ctx.view.libraryUnavailable) {
         root.append(
-            card([hint('This workspace service does not expose a Library projection yet; the lists below may be incomplete.')]),
+            card([hint(uiText('This workspace service does not expose a Library projection yet; the lists below may be incomplete.'))]),
         );
     }
 
@@ -92,13 +93,17 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
         const key = assetKey('automation', automation.name);
         const runDisabled = mutationsDisabled || workspaceBusy || automation.health === 'broken';
         const status = actionStatus(ctx, 'automation', automation.name);
+        const description = automation.description?.trim();
+        const summary = description && description !== automation.name
+            ? description
+            : uiText('Saved automation');
         const detail = ctx.ui.selectedLibraryAsset === key
             ? [healthDetail(automation.health), status].filter((part): part is string => part !== undefined).join(' ')
             : status;
         automations.append(
             libraryItem(
                 automation.name,
-                `${automation.description ?? automation.status ?? 'Saved automation'}${healthMarker(automation.health)}`,
+                `${summary}${healthMarker(automation.health)}`,
                 actionRow(
                     button('Run', () => {ctx.commands.runAutomation(automation.name);}, 'primary', {
                         disabled: runDisabled,
@@ -117,7 +122,7 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
         const key = assetKey('procedure', procedure.name);
         return libraryItem(
             procedure.name,
-            `Procedure · callable from workflows${healthMarker(procedure.health)}`,
+            uiText(`Procedure · callable from workflows${healthMarker(procedure.health)}`),
             actionRow(detailButton(ctx, key)),
             ctx.ui.selectedLibraryAsset === key ? healthDetail(procedure.health) : undefined,
         );
@@ -126,7 +131,7 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
         const key = assetKey('recovery', recovery.name);
         return libraryItem(
             recovery.name,
-            `Recovery · used by the runner on failure${healthMarker(recovery.health)}`,
+            uiText(`Recovery · used by the runner on failure${healthMarker(recovery.health)}`),
             actionRow(detailButton(ctx, key)),
             ctx.ui.selectedLibraryAsset === key ? healthDetail(recovery.health) : undefined,
         );
@@ -156,7 +161,7 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
         demonstrations.append(
             libraryItem(
                 demonstration.name,
-                `${String(demonstration.stepCount)} recorded actions${healthMarker(demonstration.health)}`,
+                uiText(`${String(demonstration.stepCount)} recorded actions${healthMarker(demonstration.health)}`),
                 actionRow(
                     button('Replay', () => {ctx.commands.replayDemonstration(demonstration.name);}, 'primary', {
                         disabled: replayDisabled,
@@ -177,13 +182,12 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
     for (const knowledge of library.pageKnowledge) {
         const key = assetKey('page-knowledge', knowledge.profileName);
         const parts = [
-        knowledge.pageKind,
+        knowledge.pageKind ? uiText(knowledge.pageKind) : undefined,
         knowledge.entityCount === 1
-            ? '1 entity'
+            ? uiText('1 entity')
             : knowledge.entityCount > 1
-              ? `${String(knowledge.entityCount)} entities`
+              ? uiText(`${String(knowledge.entityCount)} entities`)
               : '',
-        knowledge.urlPattern,
         ].filter((part): part is string => part !== undefined && part.length > 0);
         const marker = healthMarker(knowledge.health);
         pageKnowledge.append(
@@ -208,6 +212,6 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
     root.append(pageKnowledge);
 
     if (workspaceBusy) {
-        root.append(card([hint('The workspace is in use. Editing is paused.')]));
+        root.append(card([hint(uiText('The workspace is in use. Editing is paused.'))]));
     }
 };

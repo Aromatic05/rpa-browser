@@ -5,6 +5,7 @@
  */
 import type { GuidanceMode, InteractionRequest } from '../model/contracts.js';
 import { validateClarificationValue } from '../model/projection.js';
+import {uiText} from '../../shared/ui_locale.js';
 import {
     button,
     card,
@@ -25,11 +26,11 @@ const renderApprovalCard = (ctx: SurfaceContext, interaction: Extract<Interactio
     const disabled = isMutationDisabled(ctx);
     const cardBody: Array<Node | string> = [
         statusLine('⚠', 'Approval needed', 'waiting'),
-        cardTitle(`The agent will: ${interaction.effectName}`),
+        cardTitle(uiText(`The agent will: ${interaction.effectName}`)),
         muted(interaction.risk),
     ];
     if (interaction.evidence) {
-        cardBody.push(muted(`Evidence: ${interaction.evidence}`));
+        cardBody.push(muted(uiText(`Evidence: ${interaction.evidence}`)));
     }
     if (interaction.details && interaction.details.length > 0) {
         cardBody.push(detailsBlock('Details', interaction.details));
@@ -51,7 +52,7 @@ const renderApprovalCard = (ctx: SurfaceContext, interaction: Extract<Interactio
     cardBody.push(row);
     if (ctx.ui.denyOpen) {
         const denyFields = el('div', 'rpa-block');
-        denyFields.append(fieldLabel('Reason (required)'));
+        denyFields.append(fieldLabel(uiText('Reason (required)')));
         const reasonInput = document.createElement('input');
         reasonInput.className = 'rpa-input';
         reasonInput.value = ctx.ui.denyReason;
@@ -61,7 +62,7 @@ const renderApprovalCard = (ctx: SurfaceContext, interaction: Extract<Interactio
             ctx.ui.denyError = false;
         });
         denyFields.append(reasonInput);
-        denyFields.append(fieldLabel('Requested alternative (optional)'));
+        denyFields.append(fieldLabel(uiText('Requested alternative (optional)')));
         const alternativeInput = document.createElement('input');
         alternativeInput.className = 'rpa-input';
         alternativeInput.value = ctx.ui.requestedAlternative;
@@ -71,7 +72,7 @@ const renderApprovalCard = (ctx: SurfaceContext, interaction: Extract<Interactio
         });
         denyFields.append(alternativeInput);
         if (ctx.ui.denyError) {
-            denyFields.append(elAttrs('div', 'rpa-error-strip', { 'data-rpa-product-error': 'deny' }, ['Reason is required.']));
+            denyFields.append(elAttrs('div', 'rpa-error-strip', { 'data-rpa-product-error': 'deny' }, [uiText('Reason is required.')]));
         }
         denyFields.append(
             button(
@@ -145,7 +146,7 @@ const renderClarificationCard = (ctx: SurfaceContext, interaction: Extract<Inter
     ];
     if (ctx.ui.clarificationError) {
         cardBody.push(
-            elAttrs('div', 'rpa-error-strip', { 'data-rpa-product-error': 'clarification' }, [ctx.ui.clarificationError]),
+            elAttrs('div', 'rpa-error-strip', { 'data-rpa-product-error': 'clarification' }, [uiText(ctx.ui.clarificationError)]),
         );
     }
     cardBody.push(
@@ -195,10 +196,10 @@ const renderRecoveryOptions = (ctx: SurfaceContext, interaction: Extract<Interac
                 ctx.ui.selectedRecovery = option.id;
             }
         });
-        const text = option.kind === 'terminate' ? 'End task as failed' : option.label;
+        const text = option.kind === 'terminate' ? uiText('End task as failed') : option.label;
         const body = el('span', undefined, [text]);
         if (!option.eligible && option.block) {
-            body.append(hint(`Blocked: ${option.block}`));
+            body.append(hint(uiText(`Blocked: ${option.block}`)));
         }
         optionRow.append(radio, body);
         options.append(optionRow);
@@ -210,11 +211,11 @@ const renderRecoveryCard = (ctx: SurfaceContext, interaction: Extract<Interactio
     const disabled = isMutationDisabled(ctx);
     const cardBody: Array<Node | string> = [
         statusLine('↻', 'Recovery decision', 'waiting'),
-        muted('A step failed.'),
+        muted(uiText('A step failed.')),
         muted(interaction.failureSummary),
     ];
     if (interaction.evidence) {
-        cardBody.push(muted(`Evidence: ${interaction.evidence}`));
+        cardBody.push(muted(uiText(`Evidence: ${interaction.evidence}`)));
     }
     if (interaction.details && interaction.details.length > 0) {
         cardBody.push(detailsBlock('Details', interaction.details));
@@ -248,8 +249,8 @@ const renderTakeoverCard = (ctx: SurfaceContext, interaction: Extract<Interactio
     const scopeCopy = interaction.scope === 'tab' ? 'this tab' : 'this workspace';
     const cardBody: Array<Node | string> = [
         statusLine('✋', 'Manual control needed', 'waiting'),
-        cardTitle('You can operate the page yourself'),
-        muted(`${interaction.reason} Scope: ${scopeCopy}.`),
+        cardTitle(uiText('You can operate the page yourself')),
+        muted(uiText(`${interaction.reason} Scope: ${scopeCopy}.`)),
     ];
     const modesRow = el('div', 'rpa-row');
     for (const mode of interaction.guidanceModes) {
@@ -280,7 +281,7 @@ const renderTakeoverActive = (ctx: SurfaceContext, mode: GuidanceMode): HTMLElem
     const banner = el('div', 'rpa-human-control-banner');
     banner.append(
         statusLine('⚑', 'You are in control', 'waiting'),
-        muted(`The agent has paused its actions. ${modeCopy} is active.`),
+        muted(uiText(`The agent has paused its actions. ${modeCopy} is active.`)),
     );
     const row = el('div', 'rpa-row');
     row.append(

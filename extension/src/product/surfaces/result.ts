@@ -5,6 +5,7 @@
  */
 import type { AgentTaskView, TaskHistoryEntry, TaskOutcome } from '../model/contracts.js';
 import { isActiveActivity, isTerminalStatus, relativeTimeLabel } from '../model/projection.js';
+import {uiText} from '../../shared/ui_locale.js';
 import {
     button,
     card,
@@ -27,24 +28,24 @@ const OUTCOME_META: Record<TaskOutcome, { glyph: string; label: string; tone: st
 
 const failedTaskCopy = (task: AgentTaskView): string => {
     if (task.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED') {
-        return 'The model service could not complete this request. Check Model settings or service availability, then try again.';
+        return uiText('The model service could not complete this request. Check Model settings or service availability, then try again.');
     }
-    return task.error?.message ?? task.result?.errorMessage ?? 'The task failed.';
+    return task.error?.message ?? task.result?.errorMessage ?? uiText('The task failed.');
 };
 
 const primaryCopy = (task: AgentTaskView, outcome: TaskOutcome): Node => {
     if (outcome === 'completed') {
-        return task.result?.output ? muted(`Output: ${task.result.output}`) : muted('The task finished successfully.');
+        return task.result?.output ? muted(uiText(`Output: ${task.result.output}`)) : muted(uiText('The task finished successfully.'));
     }
     if (outcome === 'failed') {
         const wrapper = el('div', undefined, [muted(failedTaskCopy(task))]);
-        wrapper.append(hint('See Developer mode for the full report.'));
+        wrapper.append(hint(uiText('See Developer mode for the full report.')));
         return wrapper;
     }
     if (outcome === 'cancelled') {
-        return muted('You stopped this task.');
+        return muted(uiText('You stopped this task.'));
     }
-    return muted('The agent service restarted. This task is not resumable.');
+    return muted(uiText('The agent service restarted. This task is not resumable.'));
 };
 
 const retryButton = (
@@ -74,7 +75,7 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
     const body = card([primaryCopy(task, outcome)]);
     const result = task.result;
     const reportCopy = result?.reportAvailable ? ' · Report available' : '';
-    body.append(muted(`Effects applied: ${String(result?.effectsCount ?? 0)}${reportCopy}`));
+    body.append(muted(uiText(`Effects applied: ${String(result?.effectsCount ?? 0)}${reportCopy}`)));
     const row = el('div', 'rpa-row');
     if (outcome === 'failed' || outcome === 'cancelled' || outcome === 'interrupted') {
         const modelFailure = task.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED';
@@ -111,12 +112,12 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
         input.className = 'rpa-input';
         input.maxLength = 80;
         input.value = ctx.ui.automationName;
-        input.placeholder = 'Automation name';
+        input.placeholder = uiText('Automation name');
         input.dataset.rpaProductField = 'automation-name';
         input.addEventListener('input', () => {ctx.ui.automationName = input.value;});
         const saveState = ctx.view.automationSave;
         if (saveState?.status === 'saved') {
-            saveCard.append(statusLine('✓', `Saved as ${saveState.name}`, 'success'));
+            saveCard.append(statusLine('✓', uiText(`Saved as ${saveState.name}`), 'success'));
             const savedActions = el('div', 'rpa-row');
             savedActions.append(
                 button('Open in Library', () => {ctx.commands.navigate('library');}, 'ghost', {
@@ -134,12 +135,12 @@ export const renderResultView = (root: HTMLElement, ctx: SurfaceContext, task: A
         } else {
             saveCard.append(input);
             if (saveState?.status === 'conflict' || saveState?.status === 'failed') {
-                saveCard.append(muted(saveState.message ?? 'Saving failed.'));
+                saveCard.append(muted(saveState.message ?? uiText('Saving failed.')));
             } else if (saveState?.status === 'saving') {
-                saveCard.append(muted('Saving…'));
+                saveCard.append(muted(uiText('Saving…')));
             }
             const saveRow = el('div', 'rpa-row');
-            const validation = muted('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.');
+            const validation = muted(uiText('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.'));
             validation.hidden = isValidAutomationName(ctx.ui.automationName);
             const saveButton = button('Save', () => {ctx.commands.saveAutomation(ctx.ui.automationName);}, 'primary', {
                 disabled: ctx.view.connection !== 'connected'
@@ -173,7 +174,7 @@ const renderHistoryEntry = (ctx: SurfaceContext, entry: TaskHistoryEntry): HTMLE
     const entryCard = card([
         statusLine(meta.glyph, meta.label, meta.tone),
         el('div', 'rpa-library-name', [entry.title]),
-        muted(relativeTimeLabel(entry.endedAt, ctx.now())),
+        muted(uiText(relativeTimeLabel(entry.endedAt, ctx.now()))),
     ]);
     entryCard.dataset.rpaProductHistoryEntry = 'true';
     entryCard.classList.add('rpa-history-card');
@@ -197,7 +198,7 @@ const renderHistoryDetail = (root: HTMLElement, ctx: SurfaceContext, task: Agent
         statusLine(meta.glyph, meta.label, meta.tone),
         cardTitle(task.title),
         primaryCopy(task, outcome),
-        muted(`Effects applied: ${String(task.result?.effectsCount ?? 0)}${task.reportAvailable ? ' · Report available' : ''}`),
+        muted(uiText(`Effects applied: ${String(task.result?.effectsCount ?? 0)}${task.reportAvailable ? ' · Report available' : ''}`)),
     ]);
     const row = el('div', 'rpa-row');
     row.append(retryButton(ctx, task.taskId));
@@ -226,7 +227,7 @@ export const renderHistorySurface = (root: HTMLElement, ctx: SurfaceContext): vo
                             ? 'Waiting for you'
                             : 'Running';
         const pinned = card([
-            muted('Active (pinned)'),
+            muted(uiText('Active (pinned)')),
             el('div', 'rpa-row', [
                 el('div', 'rpa-library-name', [active.title]),
                 statusLine('●', activeLabel, active.status === 'waiting_for_user' ? 'warning' : 'running', active.status === 'running'),

@@ -5,6 +5,7 @@
  */
 import type { ActivityEvent, AgentTaskView } from '../model/contracts.js';
 import { isTerminalStatus, phaseLabel, relativeTimeLabel } from '../model/projection.js';
+import {uiText} from '../../shared/ui_locale.js';
 import {
     button,
     card,
@@ -67,15 +68,15 @@ type TimelineMeta = { glyph: string; text: string; toneClass: string };
 const timelineMeta = (event: ActivityEvent): TimelineMeta => {
     switch (event.kind) {
         case 'task_created':
-            return { glyph: '✓', text: 'Task started', toneClass: '' };
+            return { glyph: '✓', text: uiText('Task started'), toneClass: '' };
         case 'phase_changed':
-            return { glyph: '●', text: `Now ${phaseLabel(event.phase)}`, toneClass: '' };
+            return { glyph: '●', text: uiText(`Now ${phaseLabel(event.phase)}`), toneClass: '' };
         case 'activity':
             return { glyph: '~', text: event.summary, toneClass: '' };
         case 'interaction_requested':
             return { glyph: '❓', text: event.summary, toneClass: '' };
         case 'interaction_resolved':
-            return { glyph: '✓', text: `Resolved: ${event.summary}`, toneClass: 'rpa-timeline-item--resolved' };
+            return { glyph: '✓', text: uiText(`Resolved: ${event.summary}`), toneClass: 'rpa-timeline-item--resolved' };
         case 'human_guidance_started':
             return { glyph: '⚑', text: event.summary, toneClass: '' };
         case 'human_guidance_completed':
@@ -83,15 +84,15 @@ const timelineMeta = (event: ActivityEvent): TimelineMeta => {
         case 'effect_applied':
             return {
                 glyph: '~',
-                text: `${event.status === 'ok' ? 'Applied' : 'Failed'}: ${event.summary}`,
+                text: uiText(`${event.status === 'ok' ? 'Applied' : 'Failed'}: ${event.summary}`),
                 toneClass: 'rpa-timeline-item--effect',
             };
         case 'world_conflict':
-            return { glyph: '⚠', text: `Conflict: ${event.summary}`, toneClass: 'rpa-timeline-item--conflict' };
+            return { glyph: '⚠', text: uiText(`Conflict: ${event.summary}`), toneClass: 'rpa-timeline-item--conflict' };
         case 'task_terminated':
-            return { glyph: '⊘', text: `Task ${event.outcome}`, toneClass: '' };
+            return { glyph: '⊘', text: uiText(`Task ${event.outcome}`), toneClass: '' };
         case 'report_ready':
-            return { glyph: '✓', text: 'Report ready', toneClass: 'rpa-timeline-item--resolved' };
+            return { glyph: '✓', text: uiText('Report ready'), toneClass: 'rpa-timeline-item--resolved' };
     }
 };
 
@@ -107,7 +108,7 @@ const renderTimeline = (ctx: SurfaceContext, task: AgentTaskView): HTMLElement =
         }
         item.append(icon(meta.glyph));
         item.append(el('span', undefined, [meta.text]));
-        item.append(el('span', 'rpa-timeline-time', [relativeTimeLabel(event.at, ctx.now())]));
+        item.append(el('span', 'rpa-timeline-time', [uiText(relativeTimeLabel(event.at, ctx.now()))]));
         list.append(item);
     }
     return list;
@@ -116,7 +117,7 @@ const renderTimeline = (ctx: SurfaceContext, task: AgentTaskView): HTMLElement =
 /** Indeterminate progress: never a fabricated percentage (spec §6). */
 const renderIndeterminate = (): HTMLElement => {
     const wrap = el('div', 'rpa-indeterminate-wrap');
-    wrap.append(muted('Working…'), el('div', 'rpa-indeterminate'));
+    wrap.append(muted(uiText('Working…')), el('div', 'rpa-indeterminate'));
     return wrap;
 };
 

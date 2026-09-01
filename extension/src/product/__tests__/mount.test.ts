@@ -500,7 +500,7 @@ test('Annotate acquires the reservation and opens the existing canvas without du
             assert.deepEqual(live.find((entry) => entry.name === 'beginAuthoring')?.args, [{ activity: 'annotate' }]);
             assert.equal(opened, undefined, 'the existing annotator session controller received the open');
             const body = shadow.querySelector('.rpa-body') as HTMLElement;
-            assert.equal(body.textContent.includes('Annotating on the page'), true);
+            assert.equal(body.textContent.includes('正在页面上标注'), true);
         } finally {
             handle.unmount();
         }

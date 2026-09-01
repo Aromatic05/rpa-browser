@@ -25,6 +25,28 @@ test('launcher toggles the right-docked panel and an explicit collapse button re
     }
 });
 
+test('Simplified Chinese is available and can switch live without remounting', () => {
+    const fixture = mount(idleView(), {locale: 'zh-CN'});
+    try {
+        assert.match(fixture.launcher.textContent, /智能体/);
+        openPanel(fixture);
+        assert.match(fixture.shadow.querySelector('.rpa-header')?.textContent ?? '', /智能体/);
+        assert.match(footerText(fixture), /首页.*任务.*资源库.*历史/);
+        const composer = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
+        assert.equal(composer.placeholder, '描述你希望智能体完成的任务…');
+
+        fixture.handle.setLocale('en');
+        assert.match(fixture.shadow.querySelector('.rpa-header')?.textContent ?? '', /Agent/);
+        assert.match(footerText(fixture), /Home.*Task.*Library.*History/);
+        assert.equal(
+            (fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement).placeholder,
+            'Describe what the agent should do…',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('top-level surfaces use one compact primary nav instead of Back plus tabs', () => {
     const fixture = mount(idleView());
     try {
@@ -158,6 +180,20 @@ test('setView auto-routes from idle to the current task surface and back', () =>
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-block="task-header"]') !== null, true);
         fixture.handle.setView(idleView());
         assert.equal(fixture.body.dataset.rpaProductSurface, 'home');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('authoritative idle refreshes preserve focus in the task composer', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        const before = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
+        assert.equal(fixture.shadow.activeElement, before, 'opening Home focuses the composer');
+        fixture.handle.setView(idleView());
+        const after = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
+        assert.equal(fixture.shadow.activeElement, after, 'an authoritative refresh does not steal keyboard focus');
     } finally {
         fixture.cleanup();
     }

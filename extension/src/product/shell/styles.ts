@@ -214,6 +214,10 @@ export const productStyles = `
 .rpa-icon-btn.active {
     color: var(--rpa-accent);
 }
+.rpa-dev-btn.active {
+    color: var(--rpa-accent);
+    font-weight: 700;
+}
 
 .rpa-body {
     flex: 1 1 auto;

@@ -56,6 +56,11 @@ test('an unconfigured model is a first-run setup state, not a fake service outag
         assert.equal(start.disabled, true);
         assert.match(bodyText(fixture), /Connect a model once/);
         assert.ok(settings, 'model setup is reachable from the composer');
+        assert.equal(
+            fixture.shadow.querySelectorAll('[data-rpa-product-action="model-settings"]').length,
+            1,
+            'first-run Home exposes one model-settings action, not duplicate header/body controls',
+        );
         settings.click();
         assert.equal(fixture.calls.some((call) => call.name === 'openModelSettings'), true);
         assert.equal(bodyText(fixture).includes('Agent service is not reachable'), false);

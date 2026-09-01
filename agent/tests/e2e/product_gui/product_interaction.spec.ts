@@ -68,17 +68,17 @@ test.describe('product GUI hardening', () => {
 
             await fillUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'keep working until I pause you');
             await pressUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'Enter');
-            await pollText(session, /Running/);
+            await pollText(session, /运行中/);
 
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="pause-task"]');
-            await pollText(session, /Pausing at the next safe point/);
+            await pollText(session, /将在下一个安全点暂停/);
             expect(await uiCount(session, '#rpa-product-panel [data-rpa-product-action="pause-task"]')).toBe(0);
 
             releaseFirst();
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="resume-task"]', 'visible', 30_000);
             const pausedText = await uiText(session, BODY);
-            expect(pausedText).toContain('Paused');
-            expect(pausedText).not.toContain('Working…');
+            expect(pausedText).toContain('已暂停');
+            expect(pausedText).not.toContain('正在处理…');
             expect(await uiCount(session, '#rpa-product-panel [data-rpa-product-action="stop"]')).toBe(1);
             expect(await screenshotUi(session)).toMatchSnapshot('task-paused.png');
 
@@ -87,11 +87,11 @@ test.describe('product GUI hardening', () => {
             expect(pausedAxe, JSON.stringify(pausedAxe, null, 2)).toEqual([]);
 
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="resume-task"]');
-            await pollText(session, /Running/, 30_000);
+            await pollText(session, /运行中/, 30_000);
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="stop"]');
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="confirm-stop"]');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="confirm-stop"]');
-            await pollText(session, /Task stopped/, 30_000);
+            await pollText(session, /任务已停止/, 30_000);
             releaseSecond();
 
             await pressUi(session, PRODUCT_PANEL, 'Escape');
@@ -126,18 +126,18 @@ test.describe('product GUI hardening', () => {
             await openProductWithKeyboard(session);
             await fillUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'run a reusable zero-input check');
             await pressUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'Enter');
-            await pollText(session, /Task completed/, 60_000);
+            await pollText(session, /任务已完成/, 60_000);
 
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="save-automation"]');
             await fillUi(session, '#rpa-product-panel [data-rpa-product-field="automation-name"]', 'gui-reusable-check');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="confirm-save-automation"]');
-            await pollText(session, /Saved as gui-reusable-check/, 30_000);
+            await pollText(session, /已保存为 gui-reusable-check/, 30_000);
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="open-saved-automation"]');
             await pollText(session, /gui-reusable-check/, 30_000);
 
             expect(await screenshotUi(session)).toMatchSnapshot('library-saved-automation.png');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="run-automation"]');
-            await pollText(session, /Automation started\./, 30_000);
+            await pollText(session, /自动化已启动。/, 30_000);
 
             const libraryAxe = (await axeProductUi(session)).filter((violation) =>
                 violation.impact === 'serious' || violation.impact === 'critical');
@@ -159,13 +159,13 @@ test.describe('product GUI hardening', () => {
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="teach"]');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-field="teach-kind"][value="demonstration"]');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="start-teach"]');
-            await pollText(session, /Teaching|Preparing teaching activity/, 30_000);
+            await pollText(session, /教学|正在准备教学/, 30_000);
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="stop-teach"]', 'visible', 30_000);
 
             await fillUi(session, '#customerName', 'Recorded Customer');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="stop-teach"]');
-            await pollText(session, /Ready to save/, 30_000);
-            expect(await uiText(session, BODY)).not.toContain('What are you teaching?');
+            await pollText(session, /可以保存/, 30_000);
+            expect(await uiText(session, BODY)).not.toContain('你要教学什么？');
             await fillUi(session, '#rpa-product-panel [data-rpa-product-field="demonstration-name"]', 'gui-customer-demo');
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="save-teach"]');
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-nav="library"]', 'visible', 30_000);

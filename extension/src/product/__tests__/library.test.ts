@@ -25,6 +25,7 @@ test('Library never renders Step as an asset and shows dependency metadata only'
         assert.match(text, /12 recorded actions/);
         assert.match(text, /form · 1 entity/);
         assert.match(text, /needs review/, 'real library health evidence is shown, never a fabricated ready');
+        assert.equal(text.includes('/orders'), false, 'raw page-match patterns stay out of the ordinary Library surface');
 
         assert.equal(/\bstep\b/i.test(text), false, 'Step must never render as an asset in the Library');
         assert.equal(text.includes('dsl'), false);

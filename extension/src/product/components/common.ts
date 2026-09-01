@@ -10,6 +10,7 @@ import type {
     TeachKind,
     WorkspaceProductView,
 } from '../model/contracts.js';
+import {uiText} from '../../shared/ui_locale.js';
 
 export type UiState = {
     composer: string;
@@ -106,13 +107,13 @@ export const button = (
 ): HTMLButtonElement => {
     const node = document.createElement('button');
     node.type = 'button';
-    node.textContent = label;
+    node.textContent = uiText(label);
     node.className = `rpa-btn rpa-btn--${variant}${opts.className ? ` ${opts.className}` : ''}`;
     if (opts.disabled) {
         node.disabled = true;
     }
     if (opts.ariaLabel) {
-        node.setAttribute('aria-label', opts.ariaLabel);
+        node.setAttribute('aria-label', uiText(opts.ariaLabel));
     }
     if (opts.dataAction) {
         node.dataset.rpaProductAction = opts.dataAction;
@@ -146,7 +147,7 @@ export const statusLine = (glyph: string, text: string, tone: string, pulse = fa
     if (pulse) {
         node.classList.add('rpa-pulse');
     }
-    node.append(icon(glyph), h('span', 'rpa-status-text', [text]));
+    node.append(icon(glyph), h('span', 'rpa-status-text', [uiText(text)]));
     return node;
 };
 
@@ -164,7 +165,7 @@ export const cardTitle = (text: string): HTMLElement => {
 
 export const sectionTitle = (text: string): HTMLElement => {
     const node = h('h2', 'rpa-section-title');
-    node.textContent = text;
+    node.textContent = uiText(text);
     return node;
 };
 
@@ -182,7 +183,7 @@ export const hint = (text: string): HTMLElement => {
 
 export const emptyState = (text: string): HTMLElement => {
     const node = h('div', 'rpa-empty');
-    node.textContent = text;
+    node.textContent = uiText(text);
     return node;
 };
 
@@ -194,7 +195,7 @@ export const fieldLabel = (text: string): HTMLElement => {
 
 export const detailsBlock = (summary: string, lines: string[]): HTMLElement => {
     const details = h('details', 'rpa-details');
-    const summaryNode = h('summary', undefined, [summary]);
+    const summaryNode = h('summary', undefined, [uiText(summary)]);
     details.append(summaryNode);
     if (lines.length > 0) {
         const list = h('ul', 'rpa-details-list');

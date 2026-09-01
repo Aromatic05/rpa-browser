@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { mountProductUI } from '../shell/mount.js';
 import type { ProductUIHandle } from '../shell/mount.js';
+import type {UiLocale} from '../../shared/ui_locale.js';
 import type {
     AgentTaskView,
     CommandPort,
@@ -58,6 +59,7 @@ export type MountOptions = {
     initialWidth?: number;
     now?: () => number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
+    locale?: UiLocale;
 };
 
 export type MountResult = {
@@ -110,6 +112,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         commands,
         initialWidth: opts.initialWidth,
         now: opts.now,
+        initialLocale: opts.locale ?? 'en',
         renderDeveloperSurface: opts.renderDeveloperSurface,
     });
     const host = document.getElementById('rpa-product-panel') as HTMLElement;

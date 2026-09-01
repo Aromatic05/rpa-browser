@@ -6,6 +6,7 @@
  */
 import type { TeachKind } from '../model/contracts.js';
 import { isActiveActivity } from '../model/projection.js';
+import {uiText} from '../../shared/ui_locale.js';
 import {
     button,
     card,
@@ -71,8 +72,8 @@ const activeActivitySummary = (ctx: SurfaceContext): { title: string; statusText
 const renderActivityGuard = (root: HTMLElement, ctx: SurfaceContext): void => {
     const summary = activeActivitySummary(ctx);
     const guard = card([
-        cardTitle('This workspace is already in use.'),
-        muted(summary.title),
+        cardTitle(uiText('This workspace is already in use.')),
+        muted(uiText(summary.title)),
         statusLine('●', summary.statusText, 'running', true),
     ]);
     guard.dataset.rpaProductGuard = 'true';
@@ -105,7 +106,7 @@ const renderErrorStrip = (root: HTMLElement, ctx: SurfaceContext): void => {
             : startError.kind === 'auth'
               ? 'Could not authenticate the agent session. See Developer mode for details.'
               : 'No active workspace for this tab.';
-    const strip = elAttrs('div', 'rpa-error-strip', { 'data-rpa-product-error': startError.kind }, [copy]);
+    const strip = elAttrs('div', 'rpa-error-strip', { 'data-rpa-product-error': startError.kind }, [uiText(copy)]);
     root.append(strip);
 };
 
@@ -118,7 +119,7 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
 
     const textarea = document.createElement('textarea');
     textarea.className = 'rpa-textarea';
-    textarea.placeholder = 'Describe what the agent should do…';
+    textarea.placeholder = uiText('Describe what the agent should do…');
     textarea.dataset.rpaProductComposer = 'true';
     textarea.value = ctx.ui.composer;
 
@@ -163,7 +164,7 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
         }
     });
 
-    const example = hint('e.g. "Fill the order form on this page and submit the delivery address I entered."');
+    const example = hint(uiText('e.g. "Fill the order form on this page and submit the delivery address I entered."'));
 
     const chips = el('div', 'rpa-row');
     for (const suggestion of SUGGESTIONS) {
@@ -171,7 +172,7 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
             button(
                 suggestion,
                 () => {
-                    ctx.ui.composer = suggestion;
+                    ctx.ui.composer = uiText(suggestion);
                     ctx.rerender();
                 },
                 'ghost',
@@ -181,9 +182,9 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
     }
 
     const helper = !modelReady
-        ? muted('Write the task now if you want. Connect a model once, then Start Task becomes available.')
+        ? muted(uiText('Write the task now if you want. Connect a model once, then Start Task becomes available.'))
         : prompt.length === 0
-            ? muted('Describe the task first.')
+            ? muted(uiText('Describe the task first.'))
             : null;
 
     const composerChildren: Array<Node | string> = [textarea, example, chips];
@@ -214,7 +215,7 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
             'ghost',
             { dataAction: 'annotate', ariaLabel: 'Annotate this page' },
         ),
-        muted('Teach structured procedures or record a demonstration; annotate business objects for Page Knowledge.'),
+        muted(uiText('Teach structured procedures or record a demonstration; annotate business objects for Page Knowledge.')),
     ]);
     learnCard.dataset.rpaProductSurfaceBlock = 'learn';
     root.append(learnCard);
@@ -239,8 +240,8 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
             : `Teaching · ${String(teach.stepCount)} actions`;
         const pill = statusLine('●', copy, teach.interrupted ? 'waiting' : 'running', !teach.interrupted);
         const activityCopy = teach.interrupted
-            ? hint('The workspace is still reserved for this teaching activity. Discard it, or restart teaching from a new session.')
-            : muted('The on-page recorder owns this teaching activity. Finish the workflow there, then stop to review it here.');
+            ? hint(uiText('The workspace is still reserved for this teaching activity. Discard it, or restart teaching from a new session.'))
+            : muted(uiText('The on-page recorder owns this teaching activity. Finish the workflow there, then stop to review it here.'));
         const row = el('div', 'rpa-row');
         row.append(
             button(
@@ -265,13 +266,13 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
         const saveLabel = teach.teachKind === 'procedure' ? 'Save Procedure' : teach.teachKind === 'recovery' ? 'Save Recovery' : 'Save Demonstration';
         const summary = review
             ? [hint(review.summary), ...review.stepSummaries.map((line) => muted(line))]
-            : [hint('Review the recorded teaching before saving.')];
+            : [hint(uiText('Review the recorded teaching before saving.'))];
         if (teach.teachKind === 'demonstration') {
             const name = document.createElement('input');
             name.type = 'text';
             name.className = 'rpa-input';
             name.maxLength = 80;
-            name.placeholder = 'Demonstration name';
+            name.placeholder = uiText('Demonstration name');
             name.value = ctx.ui.demonstrationName;
             name.dataset.rpaProductField = 'demonstration-name';
             name.addEventListener('input', () => {
@@ -280,7 +281,7 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
             });
             summary.push(name);
             if (!isValidArtifactName(ctx.ui.demonstrationName)) {
-                summary.push(hint('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.'));
+                summary.push(hint(uiText('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.')));
             }
         }
         const row = el('div', 'rpa-row');
@@ -297,7 +298,7 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
         return;
     }
     if (teach.phase === 'saving') {
-        root.append(card([muted('Saving…')]));
+        root.append(card([muted(uiText('Saving…'))]));
     }
     if (teach.phase === 'setup' && ctx.view.reservation === 'teach') {
         const row = el('div', 'rpa-row');
@@ -306,7 +307,7 @@ const renderTeachStatus = (root: HTMLElement, ctx: SurfaceContext): void => {
         );
         root.append(card([
             statusLine('…', 'Preparing teaching activity', 'info', true),
-            muted('The workspace is reserved while the on-page recorder starts.'),
+            muted(uiText('The workspace is reserved while the on-page recorder starts.')),
             row,
         ]));
     }
@@ -320,7 +321,7 @@ export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void
         } else {
             root.append(card([
                 statusLine('…', 'Restoring teaching activity', 'info', true),
-                muted('This workspace is reserved for teaching. The activity state is being restored.'),
+                muted(uiText('This workspace is reserved for teaching. The activity state is being restored.')),
                 button('End Teaching', () => {ctx.commands.discardTeach();}, 'ghost', {dataAction: 'end-teach'}),
             ]));
         }
@@ -330,7 +331,7 @@ export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void
     const isStructured = ctx.ui.teachKind === 'procedure' || ctx.ui.teachKind === 'recovery';
 
     const kindField = el('div', 'rpa-block');
-    kindField.append(fieldLabel('What are you teaching?'));
+    kindField.append(fieldLabel(uiText('What are you teaching?')));
     for (const option of TEACH_KIND_OPTIONS) {
         const row = el('label', 'rpa-teach-option');
         const radio = document.createElement('input');
@@ -346,16 +347,16 @@ export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void
                 ctx.rerender();
             }
         });
-        row.append(radio, el('span', undefined, [option.label]), hint(option.hint));
+        row.append(radio, el('span', undefined, [uiText(option.label)]), hint(uiText(option.hint)));
         kindField.append(row);
     }
     root.append(card([kindField]));
 
     root.append(
         hint(
-            isStructured
+            uiText(isStructured
                 ? 'Structured teaching saves a reusable Procedure or Recovery the agent can call on.'
-                : 'Basic demonstration is the secondary path: a raw recorded example for replay.',
+                : 'Basic demonstration is the secondary path: a raw recorded example for replay.'),
         ),
     );
 
@@ -363,15 +364,15 @@ export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void
     if (isStructured) {
         const areas = ctx.view.authoring?.teach?.businessAreas ?? [];
         const areaField = el('div', 'rpa-block');
-        areaField.append(fieldLabel('Business area'));
+        areaField.append(fieldLabel(uiText('Business area')));
         const select = document.createElement('select');
         select.className = 'rpa-select';
         select.dataset.rpaProductField = 'business-area';
-        const placeholder = el('option', undefined, ['Choose a business area']);
+        const placeholder = el('option', undefined, [uiText('Choose a business area')]);
         placeholder.setAttribute('value', '');
         select.append(placeholder);
         for (const area of areas) {
-            const option = el('option', undefined, [`${area.label} · ${String(area.entityCount)} entities`]);
+            const option = el('option', undefined, [uiText(`${area.label} · ${String(area.entityCount)} entities`)]);
             option.setAttribute('value', area.selector ?? area.profileName);
             select.append(option);
         }
@@ -383,7 +384,7 @@ export const renderTeachSurface = (root: HTMLElement, ctx: SurfaceContext): void
         selectedArea = select.value;
         areaField.append(select);
         if (areas.length === 0) {
-            areaField.append(hint('No business area yet — annotate this page first.'));
+            areaField.append(hint(uiText('No business area yet — annotate this page first.')));
             areaField.append(
                 button(
                     'Annotate this page',
@@ -424,22 +425,22 @@ export const renderAnnotateSurface = (root: HTMLElement, ctx: SurfaceContext): v
         if (!annotate) {
             cardBody.push(
                 statusLine('…', 'Restoring annotation activity', 'info', true),
-                muted('This workspace is reserved for annotation. The canvas state is being restored.'),
+                muted(uiText('This workspace is reserved for annotation. The canvas state is being restored.')),
             );
         } else if (!annotate.canvasOpen) {
             cardBody.push(
                 statusLine('⚠', 'Annotation is active, but the canvas is closed', 'waiting'),
-                muted('Reopen the canvas to continue editing this page.'),
+                muted(uiText('Reopen the canvas to continue editing this page.')),
             );
         } else {
             cardBody.push(statusLine('✎', 'Annotating on the page', 'info'));
             if (annotate.stage) {
-                cardBody.push(muted(`Stage: ${annotate.stage}`));
+                cardBody.push(muted(uiText(`Stage: ${annotate.stage}`)));
             }
             if (annotate.dirty) {
                 cardBody.push(statusLine('●', 'Unsaved changes', 'warning'));
             } else {
-                cardBody.push(muted('No unsaved changes reported by the canvas.'));
+                cardBody.push(muted(uiText('No unsaved changes reported by the canvas.')));
             }
         }
         if (annotate?.savedSummary) {
@@ -448,7 +449,7 @@ export const renderAnnotateSurface = (root: HTMLElement, ctx: SurfaceContext): v
                 statusLine('✓', 'Page Knowledge saved', 'success'),
                 muted(summary.entityCount === undefined
                     ? summary.profileName
-                    : `${summary.profileName} · ${String(summary.entityCount)} objects`),
+                    : uiText(`${summary.profileName} · ${String(summary.entityCount)} objects`)),
             );
         }
         const row = el('div', 'rpa-row');
@@ -465,7 +466,7 @@ export const renderAnnotateSurface = (root: HTMLElement, ctx: SurfaceContext): v
             }),
         );
         if (annotate?.dirty) {
-            cardBody.push(hint('Closing now discards changes that have not been saved in the canvas.'));
+            cardBody.push(hint(uiText('Closing now discards changes that have not been saved in the canvas.')));
         }
         cardBody.push(row);
         root.append(card(cardBody));
@@ -473,7 +474,7 @@ export const renderAnnotateSurface = (root: HTMLElement, ctx: SurfaceContext): v
     }
 
     const cardBody: Array<Node | string> = [
-        muted('Open the annotator canvas to label this page’s business objects into Page Knowledge.'),
+        muted(uiText('Open the annotator canvas to label this page’s business objects into Page Knowledge.')),
     ];
     if (annotate?.active && !annotate.canvasOpen) {
         cardBody.push(
@@ -483,18 +484,18 @@ export const renderAnnotateSurface = (root: HTMLElement, ctx: SurfaceContext): v
     if (annotate?.canvasOpen) {
         cardBody.push(statusLine('✎', 'Annotating on the page', 'info'));
         if (annotate.stage) {
-            cardBody.push(muted(`Stage: ${annotate.stage}`));
+            cardBody.push(muted(uiText(`Stage: ${annotate.stage}`)));
         }
         if (annotate.dirty) {
-            cardBody.push(muted('Unsaved changes in the canvas.'));
+            cardBody.push(muted(uiText('Unsaved changes in the canvas.')));
         }
     }
     if (annotate?.savedSummary) {
         const summary = annotate.savedSummary;
         cardBody.push(
             muted(summary.entityCount === undefined
-                ? `Saved Page Knowledge: ${summary.profileName}`
-                : `Saved Page Knowledge: ${summary.profileName} · ${String(summary.entityCount)} objects`),
+                ? uiText(`Saved Page Knowledge: ${summary.profileName}`)
+                : uiText(`Saved Page Knowledge: ${summary.profileName} · ${String(summary.entityCount)} objects`)),
         );
     }
     const row = el('div', 'rpa-row');

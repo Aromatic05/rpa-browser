@@ -1,4 +1,12 @@
-export {};
+import {
+    DEFAULT_UI_LOCALE,
+    normalizeUiLocale,
+    setUiLocale,
+    translateUiText,
+    UI_LOCALE_STORAGE_KEY,
+    uiText,
+    type UiLocale,
+} from '../shared/ui_locale.js';
 
 const TAB_TOKEN_KEY = '__rpa_tab_token';
 const TAB_NAME_KEY = '__rpa_tab_name';
@@ -22,7 +30,48 @@ const startUrlEl = document.getElementById('startUrl') as HTMLInputElement | nul
 const openWebsiteBtn = document.getElementById('openWebsite') as HTMLButtonElement | null;
 const startGuideStatusEl = document.getElementById('startGuideStatus');
 const modelStepEl = document.getElementById('modelStep');
+const uiLocaleEl = document.getElementById('uiLocale') as HTMLSelectElement | null;
 const log = (...args: unknown[]) => { console.warn('[RPA:newtab]', ...args); };
+
+const staticCopy: ReadonlyArray<readonly [string, string]> = [
+    ['heroSubtitle', 'Start here: connect a model once, open a website, then tell the Agent what you want done on that page.'],
+    ['languageLabel', 'Language'],
+    ['modelSetupTitle', 'Finish setup'],
+    ['modelSetupDescription', 'Connect any OpenAI-compatible endpoint. The API key is stored locally in a private file, never in the runner config.'],
+    ['modelNameLabel', 'Model ID'],
+    ['modelBaseUrlLabel', 'OpenAI-compatible Base URL'],
+    ['modelApiKeyLabel', 'API key'],
+    ['modelSetupHelp', 'Use the exact model ID and API base URL from your model provider. You only need to do this once.'],
+    ['taskStarterTitle', 'Start a task'],
+    ['taskStarterDescription', 'You do not run normal Agent tasks on this start page. Open the website you want to work on, then use the Agent button there.'],
+    ['websiteStep', 'Open the website you want the Agent to work on.'],
+    ['agentStep', 'Click Agent on the right and describe the task.'],
+    ['automationTitle', 'Automations'],
+    ['automationDescription', 'Only complete, runnable automations are shown here.'],
+];
+
+const applyStaticLocale = (locale: UiLocale): void => {
+    setUiLocale(locale);
+    document.documentElement.lang = locale;
+    if (uiLocaleEl) {uiLocaleEl.value = locale;}
+    for (const [id, source] of staticCopy) {
+        const node = document.getElementById(id);
+        if (node) {node.textContent = translateUiText(source, locale);}
+    }
+    if (uiLocaleEl) {uiLocaleEl.setAttribute('aria-label', locale === 'zh-CN' ? '界面语言' : 'Interface language');}
+    if (modelNameEl) {modelNameEl.placeholder = translateUiText('Exact model ID from your provider', locale);}
+    if (startUrlEl) {startUrlEl.setAttribute('aria-label', translateUiText('Website URL', locale));}
+    if (openWebsiteBtn) {openWebsiteBtn.textContent = translateUiText('Open website', locale);}
+    if (startGuideStatusEl) {
+        startGuideStatusEl.textContent = translateUiText('The Agent button appears on ordinary web pages.', locale);
+    }
+    if (modelSettingsBtn) {modelSettingsBtn.textContent = translateUiText('Model settings', locale);}
+    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = translateUiText('Refresh', locale);}
+    const steps = document.getElementById('startSteps');
+    steps?.setAttribute('aria-label', translateUiText('How to use RPA Browser', locale));
+};
+
+setUiLocale(DEFAULT_UI_LOCALE);
 
 declare global {
     interface Window {
@@ -158,7 +207,7 @@ const parseWsReply = <TData = unknown>(value: unknown): ActionResult<TData> => {
 
 const setStatus = (text: string, ok = false) => {
     if (wsStatusEl) {
-        wsStatusEl.textContent = text;
+        wsStatusEl.textContent = uiText(text);
         wsStatusEl.classList.toggle('ok', ok);
     }
     connectionPillEl?.classList.toggle('ok', ok);
@@ -171,10 +220,10 @@ const applyOfflineState = (message: string): void => {
     window.__rpa_start_error = message;
     setStatus('Offline');
     if (modelSetupEl) {modelSetupEl.hidden = true;}
-    if (modelSetupStatusEl) {modelSetupStatusEl.textContent = offlineCopy;}
-    if (restoreStatusEl) {restoreStatusEl.textContent = offlineCopy;}
+    if (modelSetupStatusEl) {modelSetupStatusEl.textContent = uiText(offlineCopy);}
+    if (restoreStatusEl) {restoreStatusEl.textContent = uiText(offlineCopy);}
     renderAutomationList([]);
-    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = 'Retry';}
+    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = uiText('Retry');}
     if (modelSettingsBtn) {modelSettingsBtn.disabled = true;}
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
 };
@@ -182,7 +231,7 @@ const applyOfflineState = (message: string): void => {
 const applyConnectedState = (): void => {
     window.__rpa_start_error = undefined;
     setStatus('Connected', true);
-    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = 'Refresh';}
+    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = uiText('Refresh');}
     if (modelSettingsBtn) {modelSettingsBtn.disabled = false;}
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
 };
@@ -337,19 +386,22 @@ const applyModelStatus = (status: ModelSetupStatus, showConfigured = false): boo
     if (modelApiKeyEl) {
         modelApiKeyEl.value = '';
         modelApiKeyEl.placeholder = status.credentialConfigured === true
-            ? 'Leave blank to keep the current key'
-            : 'Required for first setup';
+            ? uiText('Leave blank to keep the current key')
+            : uiText('Required for first setup');
     }
     if (modelSetupEl) {modelSetupEl.hidden = configured && !showConfigured;}
+    if (saveModelSetupBtn) {
+        saveModelSetupBtn.textContent = uiText(configured ? 'Save changes' : 'Save setup');
+    }
     if (modelStepEl) {
         modelStepEl.textContent = configured
-            ? 'Model settings saved. Use Model settings below if you need to change them.'
-            : 'Connect your model above.';
+            ? uiText('Model settings saved. Use Model settings below if you need to change them.')
+            : uiText('Connect your model above.');
     }
     if (modelSetupStatusEl) {
         modelSetupStatusEl.textContent = configured
-            ? 'Model settings are saved. The provider connection is checked when you start a task.'
-            : 'Connect a model first. Your API key stays in a local private file.';
+            ? uiText('Model settings are saved. The provider connection is checked when you start a task.')
+            : uiText('Connect a model first. Your API key stays in a local private file.');
     }
     return configured;
 };
@@ -363,7 +415,7 @@ const refreshModelStatus = async (scope: BoundScope, showConfigured = false): Pr
     if (!result.ok || !result.data) {
         if (modelSetupEl) {modelSetupEl.hidden = false;}
         if (modelSetupStatusEl) {
-            modelSetupStatusEl.textContent = `Could not read model setup: ${result.error?.message ?? 'unknown error'}`;
+            modelSetupStatusEl.textContent = uiText(`Could not read model setup: ${result.error?.message ?? 'unknown error'}`);
         }
         return false;
     }
@@ -377,11 +429,11 @@ const saveModelSetup = async (): Promise<void> => {
     const model = modelNameEl.value.trim();
     const baseUrl = modelBaseUrlEl.value.trim();
     if (!provider || !model || !baseUrl) {
-        if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Model ID and base URL are required.';}
+        if (modelSetupStatusEl) {modelSetupStatusEl.textContent = uiText('Model ID and base URL are required.');}
         return;
     }
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
-    if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Saving setup…';}
+    if (modelSetupStatusEl) {modelSetupStatusEl.textContent = uiText('Saving setup…');}
     try {
         const result = await sendAction<ModelSetupStatus>(
             'agent.product',
@@ -395,14 +447,14 @@ const saveModelSetup = async (): Promise<void> => {
             {workspaceName: scope.workspaceName},
         );
         if (!result.ok || !result.data) {
-            if (modelSetupStatusEl) {modelSetupStatusEl.textContent = `Setup failed: ${result.error?.message ?? 'unknown error'}`;}
+            if (modelSetupStatusEl) {modelSetupStatusEl.textContent = uiText(`Setup failed: ${result.error?.message ?? 'unknown error'}`);}
             return;
         }
         applyModelStatus(result.data, true);
         if (modelSetupStatusEl) {
-            modelSetupStatusEl.textContent = 'Saved. Next: open a website and start a task. The connection will be checked then.';
+            modelSetupStatusEl.textContent = uiText('Saved. Next: open a website and start a task. The connection will be checked then.');
         }
-        if (saveModelSetupBtn) {saveModelSetupBtn.textContent = 'Save changes';}
+        if (saveModelSetupBtn) {saveModelSetupBtn.textContent = uiText('Save changes');}
     } finally {
         if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
     }
@@ -425,18 +477,18 @@ const openWebsite = async (): Promise<void> => {
     if (!startUrlEl) {return;}
     const url = normalizeWebsiteUrl(startUrlEl.value);
     if (!url) {
-        if (startGuideStatusEl) {startGuideStatusEl.textContent = 'Enter a valid website address, for example example.com.';}
+        if (startGuideStatusEl) {startGuideStatusEl.textContent = uiText('Enter a valid website address, for example example.com.');}
         startUrlEl.focus();
         return;
     }
-    if (startGuideStatusEl) {startGuideStatusEl.textContent = 'Opening website…';}
+    if (startGuideStatusEl) {startGuideStatusEl.textContent = uiText('Opening website…');}
     await chrome.tabs.create({url, active: true});
-    if (startGuideStatusEl) {startGuideStatusEl.textContent = 'Website opened. Click Agent on the right side of that page.';}
+    if (startGuideStatusEl) {startGuideStatusEl.textContent = uiText('Website opened. Click Agent on the right side of that page.');}
 };
 
 const runAutomation = async (automationName: string) => {
     if (restoreStatusEl) {
-        restoreStatusEl.textContent = `Running ${automationName}…`;
+        restoreStatusEl.textContent = uiText(`Running ${automationName}…`);
     }
     const result = await sendAction<AutomationRunData>(
         'dsl.run',
@@ -445,20 +497,20 @@ const runAutomation = async (automationName: string) => {
     );
     if (!result.ok) {
         if (restoreStatusEl) {
-            restoreStatusEl.textContent = `Run failed: ${result.error?.message ?? 'unknown error'}`;
+            restoreStatusEl.textContent = uiText(`Run failed: ${result.error?.message ?? 'unknown error'}`);
         }
         return;
     }
     if (restoreStatusEl) {
-        restoreStatusEl.textContent = `${automationName} completed`;
+        restoreStatusEl.textContent = uiText(`${automationName} completed`);
     }
 };
 
 const statusLabel = (status: AutomationItem['status']): string => {
-    if (status === 'ready') {return 'Ready to run';}
-    if (status === 'needs_review') {return 'Needs review';}
-    if (status === 'broken') {return 'Broken dependency';}
-    return 'Not checked yet';
+    if (status === 'ready') {return uiText('Ready to run');}
+    if (status === 'needs_review') {return uiText('Needs review');}
+    if (status === 'broken') {return uiText('Broken dependency');}
+    return uiText('Not checked yet');
 };
 
 const renderAutomationList = (items: AutomationItem[]) => {
@@ -468,7 +520,7 @@ const renderAutomationList = (items: AutomationItem[]) => {
     if (!automations.length) {
         const empty = document.createElement('div');
         empty.className = 'empty';
-        empty.textContent = 'No saved automations yet.';
+        empty.textContent = uiText('No saved automations yet.');
         restoreListEl.appendChild(empty);
         return;
     }
@@ -496,7 +548,7 @@ const renderAutomationList = (items: AutomationItem[]) => {
 
         const runBtn = document.createElement('button');
         runBtn.className = 'primary';
-        runBtn.textContent = 'Run';
+        runBtn.textContent = uiText('Run');
         runBtn.disabled = item.status === 'broken';
         runBtn.addEventListener('click', () => {
             void runAutomation(item.name);
@@ -508,7 +560,7 @@ const renderAutomationList = (items: AutomationItem[]) => {
 };
 
 const refreshAutomationList = async () => {
-    if (restoreStatusEl) {restoreStatusEl.textContent = 'Loading…';}
+    if (restoreStatusEl) {restoreStatusEl.textContent = uiText('Loading…');}
     const result = await sendAction<ProductLibrarySummary>(
         'agent.product',
         {verb: 'librarySummary'},
@@ -517,14 +569,14 @@ const refreshAutomationList = async () => {
     if (!result.ok) {
         if (restoreStatusEl) {
             const errorMessage = result.error?.message ?? 'unknown';
-            restoreStatusEl.textContent = `Load failed: ${errorMessage}`;
+            restoreStatusEl.textContent = uiText(`Load failed: ${errorMessage}`);
         }
         renderAutomationList([]);
         return;
     }
     const automations = result.data && Array.isArray(result.data.automations) ? result.data.automations : [];
     renderAutomationList(automations);
-    if (restoreStatusEl) {restoreStatusEl.textContent = `${String(automations.length)} saved`;}
+    if (restoreStatusEl) {restoreStatusEl.textContent = uiText(`${String(automations.length)} saved`);}
 };
 
 const connectAndRefresh = async (): Promise<BoundScope | null> => {
@@ -549,6 +601,12 @@ const connectAndRefresh = async (): Promise<BoundScope | null> => {
 };
 
 void (async () => {
+    try {
+        const stored = await chrome.storage.local.get([UI_LOCALE_STORAGE_KEY]);
+        applyStaticLocale(normalizeUiLocale(stored[UI_LOCALE_STORAGE_KEY]));
+    } catch {
+        applyStaticLocale(DEFAULT_UI_LOCALE);
+    }
     await connectAndRefresh();
     setInterval(() => {
         void (async () => {
@@ -566,6 +624,21 @@ void (async () => {
         })();
     }, 15_000);
 })();
+uiLocaleEl?.addEventListener('change', () => {
+    void (async () => {
+        const locale = normalizeUiLocale(uiLocaleEl.value);
+        applyStaticLocale(locale);
+        await chrome.storage.local.set({[UI_LOCALE_STORAGE_KEY]: locale});
+        if (boundScope) {
+            applyConnectedState();
+            const showModelSettings = !modelSetupEl?.hidden;
+            await refreshModelStatus(boundScope, showModelSettings);
+            await refreshAutomationList();
+        } else {
+            await connectAndRefresh();
+        }
+    })();
+});
 refreshRestoreBtn?.addEventListener('click', () => {
     void connectAndRefresh();
 });
