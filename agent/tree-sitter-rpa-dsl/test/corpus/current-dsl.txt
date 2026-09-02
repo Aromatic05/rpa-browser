@@ -1,0 +1,268 @@
+==================
+imports, queries, compute, refs, actions, and checkpoint calls
+==================
+use entity_rules "orders-page" as orders
+use resolves "main" as recorded
+let rows = query orders.ordersTable.currentRows
+let buyer = query entity.target "order.form" {
+  kind: "form.field"
+  fieldKey: "buyer"
+}
+let count = compute len(rows)
+let ok = compute eq(count, 2)
+output total = count
+fill orders.ordersTable.row(input.orderNo).status with input.status
+click recorded.dismissBanner
+wait 500
+snapshot
+use checkpoint "ensure-login" with {
+  username: input.username
+}
+---
+
+(source_file
+  (import_declaration
+    (string)
+    (identifier))
+  (import_declaration
+    (string)
+    (identifier))
+  (let_statement
+    (identifier)
+    (query_expression
+      (action_reference
+        (reference))))
+  (let_statement
+    (identifier)
+    (query_expression
+      (string)
+      (object
+        (object_entry
+          (identifier)
+          (string))
+        (object_entry
+          (identifier)
+          (string)))))
+  (let_statement
+    (identifier)
+    (compute_expression
+      (compute_call
+        (identifier)
+        (compute_value
+          (reference)))))
+  (let_statement
+    (identifier)
+    (compute_expression
+      (compute_call
+        (identifier)
+        (compute_value
+          (reference))
+        (compute_value
+          (number)))))
+  (output_statement
+    (identifier)
+    (dsl_expression
+      (reference)))
+  (action_statement
+    (value_action
+      (action_reference
+        (entity_row_reference))
+      (reference)))
+  (action_statement
+    (click_action
+      (action_reference
+        (reference))))
+  (action_statement
+    (wait_action
+      (integer)))
+  (action_statement
+    (snapshot_action))
+  (checkpoint_statement
+    (string)
+    (object
+      (object_entry
+        (identifier)
+        (reference)))))
+
+==================
+control flow and form/table sugar
+==================
+if compute eq(input.enabled, true):
+  fill form "order.form" field "buyer" with input.buyer
+  click form "order.form" action "submit"
+else:
+  fill table "orders" filter "status" with input.status
+for row in rows:
+  click orders.ordersTable.row(row.orderNo).approve
+ensure ok
+---
+
+(source_file
+  (if_statement
+    (dsl_expression
+      (compute_expression
+        (compute_call
+          (identifier)
+          (compute_value
+            (reference))
+          (compute_value
+            (boolean)))))
+    (block
+      (action_statement
+        (business_action
+          (string)
+          (string)
+          (reference)))
+      (action_statement
+        (business_action
+          (string)
+          (string))))
+    (block
+      (action_statement
+        (business_action
+          (string)
+          (string)
+          (reference)))))
+  (for_statement
+    (identifier)
+    (dsl_expression
+      (reference))
+    (block
+      (action_statement
+        (click_action
+          (action_reference
+            (entity_row_reference))))))
+  (ensure_statement
+    (dsl_expression
+      (reference))))
+
+==================
+checkpoint binding and compute literals
+==================
+let auth = use checkpoint "ensure-login" with {
+  username: input.username
+}
+let text = compute eq("ready\\n", "ready\\n")
+let amount = compute get(input.values, 0)
+output ref = input.user.name
+---
+
+(source_file
+  (let_statement
+    (identifier)
+    (checkpoint_expression
+      (string)
+      (object
+        (object_entry
+          (identifier)
+          (reference)))))
+  (let_statement
+    (identifier)
+    (compute_expression
+      (compute_call
+        (identifier)
+        (compute_value
+          (string))
+        (compute_value
+          (string)))))
+  (let_statement
+    (identifier)
+    (compute_expression
+      (compute_call
+        (identifier)
+        (compute_value
+          (reference))
+        (compute_value
+          (number)))))
+  (output_statement
+    (identifier)
+    (dsl_expression
+      (reference))))
+
+==================
+page metadata queries
+==================
+let page = query page info
+let title = query page title
+let url = query page url
+let tab = query page tab_id
+let tabs = query page tabs
+---
+
+(source_file
+  (let_statement
+    (identifier)
+    (query_expression
+      (page_query_expression
+        (page_field))))
+  (let_statement
+    (identifier)
+    (query_expression
+      (page_query_expression
+        (page_field))))
+  (let_statement
+    (identifier)
+    (query_expression
+      (page_query_expression
+        (page_field))))
+  (let_statement
+    (identifier)
+    (query_expression
+      (page_query_expression
+        (page_field))))
+  (let_statement
+    (identifier)
+    (query_expression
+      (page_query_expression
+        (page_field)))))
+
+==================
+bare let expression is compiler-invalid
+==================
+let bare = input.value
+---
+
+(source_file
+  (ERROR
+    (identifier)
+    (identifier)
+    (UNEXPECTED '.')
+    (identifier)))
+
+==================
+checkpoint object requires with
+==================
+use checkpoint "missing-with" {
+  value: input.value
+}
+---
+
+(source_file
+  (checkpoint_statement
+    (string)
+    (ERROR))
+  (ERROR
+    (identifier)
+    (identifier)
+    (UNEXPECTED '.')
+    (identifier))
+  (ERROR))
+
+==================
+comments are not part of the current compiler DSL
+==================
+# comments are not part of the current compiler DSL
+---
+
+(source_file
+  (ERROR
+    (UNEXPECTED '#')
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)))

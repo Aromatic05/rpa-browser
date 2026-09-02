@@ -12,7 +12,8 @@
             "DOM"
         ],
         "types": [
-            "chrome"
+            "chrome",
+            "emscripten"
         ]
     },
     "include": [

@@ -1,0 +1,22 @@
+{
+  "name": "tree-sitter-rpa-dsl",
+  "version": "0.1.0",
+  "description": "Tree-sitter grammar for the Automation DSL",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "tree-sitter": {
+    "scope": "source.rpa-dsl",
+    "file-types": [
+      "dsl"
+    ]
+  },
+  "scripts": {
+    "generate": "tree-sitter generate",
+    "build:wasm": "tree-sitter build --wasm -o tree-sitter-rpa-dsl.wasm",
+    "test": "tree-sitter test"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "^0.27.0"
+  }
+}
