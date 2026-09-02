@@ -24,10 +24,14 @@ import {
 import {createWorkspaceProgramExecutor} from './program_executor';
 import {createWorkspaceProgramSaver} from './program_persistence';
 import {createWorkspaceProgramLibrary} from './program_library';
-import {createDslEntityRulesResolver} from '../../automation/dsl/link';
+import {createDslEntityRulesResolver, createDslResolveResolver} from '../../automation/dsl/link';
+import {validateDslSource} from '../../automation/dsl/runtime';
+import {validateDslCheckpointGraph} from '../../automation/dsl/validate';
 import {createWorkbenchFacade} from '../workbench/facade';
 import {createSavedAutomationRunService} from '../workbench/run/runtime';
 import {createWorkbenchEntityService} from '../workbench/entity';
+import {createWorkbenchResourceService} from '../workbench/resource';
+import {projectBrowserEffectPresentation} from '../execution/program/browser_action_activity';
 
 export type WorkspaceAgentFactoryOptions = {
     modelRuntime?: AgentModelRuntime;
@@ -116,15 +120,96 @@ export const createWorkspaceAgentFactory = (
         governancePolicy: options.governancePolicy,
         governanceController: options.governanceController,
     });
-    const savedAutomationRuns = createSavedAutomationRunService({
-        loader: programLibrary,
-        executor: programExecutor,
-    });
     const workbenchEntities = createWorkbenchEntityService({
         workspaceName: deps.workspaceName,
         tabs: deps.tabs,
         runStepsDeps: deps.runStepsDeps,
     });
+    const savedAutomationRuns = createSavedAutomationRunService({
+        loader: programLibrary,
+        executor: programExecutor,
+        semanticAction: (effect) => {
+            const presentation = projectBrowserEffectPresentation(effect);
+            if (!presentation.entityBinding) {
+                return {
+                    verb: presentation.verb,
+                    ...(presentation.entity ? {
+                        entity: {
+                            id: effect.stepId,
+                            label: presentation.entity,
+                            resolvable: false,
+                        },
+                    } : {}),
+                };
+            }
+            const activeTabName = deps.tabs.getActiveTab()?.name;
+            const ref = workbenchEntities.register({
+                ...presentation.entityBinding,
+                ...(activeTabName ? {tabName: activeTabName} : {}),
+            });
+            return {
+                verb: presentation.verb,
+                entity: {
+                    id: ref.entityId,
+                    kind: ref.kind,
+                    label: ref.label,
+                    ...(ref.pageOrTab ? {pageOrTab: ref.pageOrTab} : {}),
+                    ...(ref.revealTarget ? {revealTarget: ref.revealTarget} : {}),
+                    resolvable: ref.resolvable,
+                },
+            };
+        },
+    });
+    const resolveWorkbenchResources = () => {
+        const workspace = deps.runStepsDeps.resolveWorkspace(deps.workspaceName);
+        const entityRulesResolver = createDslEntityRulesResolver(
+            workspace.entityRules.getProvider(workspace.workflow),
+        );
+        const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
+        return createWorkbenchResourceService({
+            workflow: workspace.workflow,
+            validateCheckpointSource: (kind, name, source, stepResolves) => {
+                try {
+                    const resolveResolver = createDslResolveResolver(
+                        workspace.workflow,
+                        new Map([[name, {...stepResolves}]]),
+                    );
+                    const validation = validateDslSource(
+                        source,
+                        entityRulesResolver,
+                        resolveResolver,
+                        {allowFailureRoot: kind === 'recovery'},
+                    );
+                    const graphDiagnostics = validateDslCheckpointGraph(source, checkpointProvider, {
+                        validateBody: ({checkpoint, source: bodySource, stepResolves: bodyResolves}) => validateDslSource(
+                            bodySource,
+                            entityRulesResolver,
+                            createDslResolveResolver(
+                                workspace.workflow,
+                                new Map([[checkpoint.id, bodyResolves]]),
+                            ),
+                        ).diagnostics,
+                    });
+                    return {
+                        valid: validation.diagnostics.length === 0 && graphDiagnostics.length === 0,
+                        diagnostics: [...validation.diagnostics, ...graphDiagnostics].map((diagnostic) => ({
+                            code: diagnostic.code,
+                            message: diagnostic.message,
+                        })),
+                    };
+                } catch (error) {
+                    const typed = error as Error & {code?: unknown};
+                    return {
+                        valid: false,
+                        diagnostics: [{
+                            code: typeof typed.code === 'string' ? typed.code : 'ERR_DSL_PARSE',
+                            message: error instanceof Error ? error.message : String(error),
+                        }],
+                    };
+                }
+            },
+        });
+    };
     const runner = createAgentExecutionRouter({
         baseline: baselineRunner,
         program: programRunner,
@@ -166,6 +251,7 @@ export const createWorkspaceAgentFactory = (
             modelConfigured: () => options.productModelSettings?.status().configured
                 ?? Boolean(options.productDefaults?.provider && options.productDefaults.model),
             runService: savedAutomationRuns,
+            resolveResourceService: resolveWorkbenchResources,
             entityService: workbenchEntities,
             currentTabName: () => deps.tabs.getActiveTab()?.name,
             activateTaskTab: (tabName) => {

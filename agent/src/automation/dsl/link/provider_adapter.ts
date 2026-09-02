@@ -29,6 +29,7 @@ const toDslProfile = (
     entities: index.entities.map((entity) => ({
         entityKey: entity.entityKey,
         businessTag: entity.businessTag,
+        ...(entity.label ? {label: entity.label} : {}),
         kind: entity.kind,
         fields: entity.fields,
         actions: entity.actions,

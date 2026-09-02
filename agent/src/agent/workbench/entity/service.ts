@@ -123,7 +123,11 @@ export const createWorkbenchEntityService = (
             return {status: 'stale', entity: publicRef(stored, false), message: 'entity page is not currently available'};
         }
         const entry = await ensurePageSessionForPage(options.runStepsDeps, options.workspaceName, pageTarget.page, {
-            explicit: true,
+            // Reveal is presentation-only. Never force a new capture merely
+            // because the user hovered/clicked an Entity chip: that would
+            // advance the World revision and invalidate a paused transaction.
+            // ensureFresh still refreshes when the actual page session is
+            // stale, but a stable page keeps the exact pinned revision.
             entityRules: {selection: 'explicit', profiles: [stored.input.profileName]},
             entityRulesProvider: options.runStepsDeps.resolveEntityRulesProvider?.(options.workspaceName) ?? undefined,
         });

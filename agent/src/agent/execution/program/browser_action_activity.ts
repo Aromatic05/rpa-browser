@@ -2,6 +2,7 @@ import type {
     DslAfterEffectEvent,
     DslBeforeEffectEvent,
     DslDebugPort,
+    DslEffectDescriptor,
 } from '../../../automation/dsl/debug/contracts';
 import type {AgentRunActivityEvent} from '../types';
 
@@ -32,26 +33,25 @@ const words = (value: string): string => value
     .replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
     .trim();
 
-const safeVerb = (event: DslBeforeEffectEvent | DslAfterEffectEvent): string => {
-    const semantic = event.effect.semantics.source;
+const safeVerb = (effect: DslEffectDescriptor): string => {
+    const semantic = effect.semantics.source;
     if (semantic && (semantic.memberKind === 'action' || semantic.memberKind === 'rowAction')) {
         const meaning = words(semantic.member);
         if (meaning) {return meaning;}
     }
-    return PHYSICAL_VERBS[event.effect.stepName] ?? 'update';
+    return PHYSICAL_VERBS[effect.stepName] ?? 'update';
 };
 
-const semanticEntity = (event: DslBeforeEffectEvent | DslAfterEffectEvent): string | undefined => {
-    const semantic = event.effect.semantics.source;
+const semanticEntity = (effect: DslEffectDescriptor): string | undefined => {
+    const semantic = effect.semantics.source;
     if (!semantic) {return undefined;}
-    return words(semantic.entityKey) || undefined;
+    return semantic.entityLabel?.trim() || words(semantic.entityKey) || undefined;
 };
 
-
-const entityBinding = (event: DslBeforeEffectEvent | DslAfterEffectEvent) => {
-    const semantic = event.effect.semantics.source;
-    const logical = event.effect.logicalTarget?.query;
-    const label = semanticEntity(event);
+const entityBinding = (effect: DslEffectDescriptor) => {
+    const semantic = effect.semantics.source;
+    const logical = effect.logicalTarget?.query;
+    const label = semanticEntity(effect);
     if (!semantic || logical?.op !== 'entity.target' || !label) {return undefined;}
     return {
         label,
@@ -59,6 +59,29 @@ const entityBinding = (event: DslBeforeEffectEvent | DslAfterEffectEvent) => {
         entityKey: semantic.entityKey,
         businessTag: logical.businessTag,
     } as const;
+};
+
+export type BrowserEffectPresentation = Readonly<{
+    verb: string;
+    entity?: string;
+    entityBinding?: Readonly<{
+        label: string;
+        profileName: string;
+        entityKey: string;
+        businessTag: string;
+    }>;
+}>;
+
+/** Shared semantic projection for Agent Chat and formal Run. It deliberately
+ * excludes raw effect args/selectors/node ids. */
+export const projectBrowserEffectPresentation = (effect: DslEffectDescriptor): BrowserEffectPresentation => {
+    const entity = semanticEntity(effect);
+    const binding = entityBinding(effect);
+    return {
+        verb: safeVerb(effect),
+        ...(entity === undefined ? {} : {entity}),
+        ...(binding === undefined ? {} : {entityBinding: binding}),
+    };
 };
 
 const sourceLocation = (event: DslBeforeEffectEvent | DslAfterEffectEvent) => ({
@@ -70,19 +93,22 @@ const actionFrom = (
     event: DslBeforeEffectEvent | DslAfterEffectEvent,
     state: 'started' | 'finished',
     status?: 'succeeded' | 'failed',
-): Extract<AgentRunActivityEvent, {kind: 'browser_action'}> => ({
-    kind: 'browser_action',
-    action: {
-        presentationActionId: event.effect.stepId,
-        verb: safeVerb(event),
-        ...(semanticEntity(event) === undefined ? {} : {entity: semanticEntity(event)}),
-        ...(entityBinding(event) === undefined ? {} : {entityBinding: entityBinding(event)}),
-        effectSemantics: event.effect.semantics.reversibility,
-        state,
-        ...(status === undefined ? {} : {status}),
-        sourceLocation: sourceLocation(event),
-    },
-});
+): Extract<AgentRunActivityEvent, {kind: 'browser_action'}> => {
+    const presentation = projectBrowserEffectPresentation(event.effect);
+    return {
+        kind: 'browser_action',
+        action: {
+            presentationActionId: event.effect.stepId,
+            verb: presentation.verb,
+            ...(presentation.entity === undefined ? {} : {entity: presentation.entity}),
+            ...(presentation.entityBinding === undefined ? {} : {entityBinding: presentation.entityBinding}),
+            effectSemantics: event.effect.semantics.reversibility,
+            state,
+            ...(status === undefined ? {} : {status}),
+            sourceLocation: sourceLocation(event),
+        },
+    };
+};
 
 /**
  * Read-only DSL observer that emits only sanitized semantic browser actions.

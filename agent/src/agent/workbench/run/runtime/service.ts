@@ -97,6 +97,7 @@ export const createSavedAutomationRunService = (
             const projection = createDslRunDebugPort({
                 runId: execution.runId,
                 now,
+                ...(options.semanticAction ? {semanticAction: options.semanticAction} : {}),
                 emit: (event) => coordinator.append({
                     ...event,
                     automationRevision: execution.automationRevision,
@@ -166,6 +167,7 @@ export const createSavedAutomationRunService = (
         const projection = createDslRunDebugPort({
             runId: execution.runId,
             now,
+            ...(options.semanticAction ? {semanticAction: options.semanticAction} : {}),
             // Final pause state is emitted from the authoritative retained
             // execution result below; ignore the projection's provisional
             // failure pause to avoid duplicate/synthetic continuation ids.
@@ -234,7 +236,15 @@ export const createSavedAutomationRunService = (
         // continuation cannot become terminal before that state transition.
         execution.phase = 'running';
         setImmediate(() => {
-            const task = retained.session.advance(retained.pause.continuationId, 'continue')
+            // A commit barrier is intentionally not crossable with ordinary
+            // debug.continue. The Run document's Continue action is the
+            // user's explicit authorization for exactly this pending effect,
+            // so resume through crossBarrier here. Statement/failure pauses
+            // keep the ordinary retained continuation semantics.
+            const advance = retained.pause.reason === 'barrier'
+                ? retained.session.crossBarrier(retained.pause.continuationId)
+                : retained.session.advance(retained.pause.continuationId, 'continue');
+            const task = advance
                 .then(async (result) => {await applyAdvanceResult(execution, result, retained);})
                 .catch((error: unknown) => {
                     const message = error instanceof Error ? error.message : String(error);

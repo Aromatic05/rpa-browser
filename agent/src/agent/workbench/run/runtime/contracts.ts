@@ -1,7 +1,7 @@
 import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '../../../execution/program/contracts';
 import type {DslDebugPort} from '../../../../automation/dsl/debug/contracts';
 import type {AgentProgramLibrary} from '../../../execution/program/library';
-import type {AutomationRun, RunEvent, RunExecutionPort} from '../contracts';
+import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';
 import type {
     AutomationRunCoordinator,
     RunControlResult,
@@ -46,6 +46,7 @@ export type SavedAutomationRunService = Readonly<{
 export type CreateSavedAutomationRunServiceOptions = Readonly<{
     loader: SavedAutomationLoaderPort;
     executor: SavedAutomationExecutorPort;
+    semanticAction?: DslRunProjectionOptions['semanticAction'];
     coordinatorFactory?: SavedAutomationRunCoordinatorFactory;
     createRunId?: () => string;
     now?: () => number;

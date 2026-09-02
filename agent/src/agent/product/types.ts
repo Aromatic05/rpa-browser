@@ -113,8 +113,8 @@ export type WorkspaceLibraryHealth = 'ready' | 'needs_review' | 'broken' | 'unkn
 
 export type WorkspaceLibrarySummary = Readonly<{
     automations: ReadonlyArray<Readonly<{name: string; description?: string; status?: WorkspaceLibraryHealth}>>;
-    procedures: ReadonlyArray<Readonly<{name: string; health?: WorkspaceLibraryHealth}>>;
-    recoveries: ReadonlyArray<Readonly<{name: string; health?: WorkspaceLibraryHealth}>>;
+    procedures: ReadonlyArray<Readonly<{name: string; label?: string; health?: WorkspaceLibraryHealth}>>;
+    recoveries: ReadonlyArray<Readonly<{name: string; label?: string; health?: WorkspaceLibraryHealth}>>;
     demonstrations: ReadonlyArray<Readonly<{name: string; stepCount: number; health?: WorkspaceLibraryHealth}>>;
     pageKnowledge: ReadonlyArray<Readonly<{
         profileName: string;

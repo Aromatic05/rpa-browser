@@ -4,6 +4,7 @@ import type {SessionState} from '../../service/session/types';
 import type {AutomationRun, RunEvent, RunControlResult} from '../run';
 import type {StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
 import type {EntityRevealMode, EntityRevealResult} from '../entity';
+import type {ResourceCloseResult, ResourceDocument, ResourceKind, ResourceSaveResult} from '../resource';
 
 export type ChatTurnControlState = Readonly<{
     sessionId: string;
@@ -73,5 +74,13 @@ export type WorkbenchFacade = Readonly<{
     programSave: (documentId: string, expectedRevision?: string | null) => ProgramSaveResult;
     programReload: (documentId: string) => ProgramDocument;
     programClose: (documentId: string, discardChanges?: boolean) => ProgramCloseResult;
+    resourceList: () => readonly Readonly<{kind: ResourceKind; name: string; revision: string}>[];
+    resourceOpen: (kind: ResourceKind, name: string) => ResourceDocument;
+    resourceRead: (documentId: string) => ResourceDocument;
+    resourceUpdateDraft: (documentId: string, source: string) => ResourceDocument;
+    resourceValidate: (documentId: string) => Promise<ResourceDocument>;
+    resourceSave: (documentId: string) => Promise<ResourceSaveResult>;
+    resourceReload: (documentId: string) => ResourceDocument;
+    resourceClose: (documentId: string, discardChanges?: boolean) => ResourceCloseResult;
     entityReveal: (revealTarget: string, mode: EntityRevealMode, highlightMs?: number) => Promise<EntityRevealResult>;
 }>;

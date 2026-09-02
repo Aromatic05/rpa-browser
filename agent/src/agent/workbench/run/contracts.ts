@@ -7,6 +7,7 @@ import type {
     DslStatementLocation,
     DslProgramEvent,
 } from '../../../automation/dsl/debug/contracts';
+import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules';
 import type {EffectReversibility} from '../../../program/effects/contracts';
 
 export type AutomationRunStatus =
@@ -81,9 +82,12 @@ export type RunProgramProjection = Readonly<{
 
 export type RunEntityRef = Readonly<{
     id: string;
-    kind?: string;
+    kind?: EntityRulePageKind | 'unknown';
     businessTag?: string;
     label?: string;
+    pageOrTab?: string;
+    revealTarget?: string;
+    resolvable?: boolean;
 }>;
 
 export type RunAction = Readonly<{

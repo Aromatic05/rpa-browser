@@ -11,6 +11,7 @@ import {createProgramDocumentService, type ProgramDocumentService} from '../prog
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchEntityService} from '../entity';
+import type {WorkbenchResourceService} from '../resource';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
 import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
 
@@ -29,6 +30,8 @@ export type WorkbenchFacadeOptions = Readonly<{
     entityService?: WorkbenchEntityService;
     runService?: SavedAutomationRunService;
     programDocuments?: ProgramDocumentService;
+    resourceService?: WorkbenchResourceService;
+    resolveResourceService?: () => WorkbenchResourceService;
     buildAuthoringService?: BuildAuthoringService;
     resolveProgramServices?: () => Readonly<{
         workflow: Parameters<typeof createProgramDocumentService>[0]['workflow'];
@@ -55,6 +58,13 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         return programs;
     };
     const programsAvailable = (): boolean => Boolean(options.programDocuments || options.resolveProgramServices);
+    let resources: WorkbenchResourceService | undefined = options.resourceService;
+    const resourceService = (): WorkbenchResourceService => {
+        if (resources) {return resources;}
+        if (!options.resolveResourceService) {throw new Error('resource document service is unavailable');}
+        resources = options.resolveResourceService();
+        return resources;
+    };
     let buildAuthoring: BuildAuthoringService | undefined = options.buildAuthoringService;
     const buildService = (): BuildAuthoringService => {
         if (buildAuthoring) {return buildAuthoring;}
@@ -322,6 +332,14 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         programSave: (id, expectedRevision) => programService().save(id, expectedRevision === undefined ? {} : {expectedRevision}),
         programReload: (id) => programService().reload(id),
         programClose: (id, discardChanges) => {const result = programService().close(id, {discardChanges}); if (result.ok) {openProgramIds.delete(id);} return result;},
+        resourceList: () => resourceService().list(),
+        resourceOpen: (kind, name) => resourceService().open(kind, name),
+        resourceRead: (documentId) => resourceService().read(documentId),
+        resourceUpdateDraft: (documentId, source) => resourceService().updateDraft(documentId, source),
+        resourceValidate: async (documentId) => await resourceService().validate(documentId),
+        resourceSave: async (documentId) => await resourceService().save(documentId),
+        resourceReload: (documentId) => resourceService().reload(documentId),
+        resourceClose: (documentId, discardChanges) => resourceService().close(documentId, {discardChanges}),
         entityReveal: async (revealTarget, mode, highlightMs) => {
             if (!options.entityService) {throw new Error('entity reveal service is unavailable');}
             return await options.entityService.reveal(revealTarget, mode, highlightMs);

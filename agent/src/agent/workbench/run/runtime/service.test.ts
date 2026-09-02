@@ -260,6 +260,17 @@ test('projects only the observable start of an effect pause', async () => {
             summary: {source: program.source, input: program.input, status: 'paused', effects: []},
             debug: {session, pause},
         }),
+        semanticAction: () => ({
+            verb: 'submit invoice',
+            entity: {
+                id: 'entity-invoice',
+                kind: 'form',
+                label: 'Invoice',
+                pageOrTab: 'tab-invoice',
+                revealTarget: 'reveal-invoice',
+                resolvable: true,
+            },
+        }),
         createRunId: () => 'run-effect',
     });
 
@@ -272,8 +283,53 @@ test('projects only the observable start of an effect pause', async () => {
         'run_paused',
     ]);
     assert.equal(service.get('run-effect')?.action?.id, 'effect-7');
+    assert.equal(service.get('run-effect')?.action?.verb, 'submit invoice');
     assert.equal(service.get('run-effect')?.action?.risk, 'irreversible');
+    assert.equal(service.get('run-effect')?.action?.entity?.revealTarget, 'reveal-invoice');
+    assert.equal(service.get('run-effect')?.entity?.resolvable, true);
     assert.equal('args' in (service.get('run-effect')?.action ?? {}), false);
+});
+
+test('resume explicitly crosses a retained commit barrier instead of looping on debug.continue', async () => {
+    const pause: PausedDslDebugExecution = {
+        ...statementPause(),
+        reason: 'barrier',
+        effect: {
+            stepId: 'effect-commit',
+            stepName: 'browser.click',
+            args: {selector: '#private-selector'},
+            semantics: {reversibility: 'unknown'},
+        },
+    };
+    const calls: string[] = [];
+    const session = {
+        advance: async () => {
+            calls.push('advance');
+            return {status: 'barrier' as const, pause};
+        },
+        crossBarrier: async () => {
+            calls.push('crossBarrier');
+            return {status: 'completed' as const, output: {clicked: true}};
+        },
+    } as unknown as DslDebugExecutionSession;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => ({
+            summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+            debug: {session, pause},
+        }),
+        createRunId: () => 'run-barrier',
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    await afterCallbacks();
+    assert.equal(service.get('run-barrier')?.status, 'paused');
+    const resumed = await service.resume('run-barrier');
+    assert.equal(resumed.ok, true);
+    await afterCallbacks();
+    assert.deepEqual(calls, ['crossBarrier']);
+    assert.equal(service.get('run-barrier')?.status, 'completed');
+    assert.deepEqual(service.get('run-barrier')?.output, {clicked: true});
 });
 
 test('streams truthful loop cardinality from an observed Program executor before completion', async () => {

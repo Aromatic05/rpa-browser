@@ -55,6 +55,14 @@ export type WorkbenchDocumentCommand =
     | {verb: 'programSave'; documentId: string; expectedRevision?: string | null}
     | {verb: 'programReload'; documentId: string}
     | {verb: 'programClose'; documentId: string; discardChanges?: boolean}
+    | {verb: 'resourceList'}
+    | {verb: 'resourceOpen'; kind: 'procedure' | 'recovery' | 'page_knowledge'; name: string}
+    | {verb: 'resourceRead'; documentId: string}
+    | {verb: 'resourceUpdateDraft'; documentId: string; source: string}
+    | {verb: 'resourceValidate'; documentId: string}
+    | {verb: 'resourceSave'; documentId: string}
+    | {verb: 'resourceReload'; documentId: string}
+    | {verb: 'resourceClose'; documentId: string; discardChanges?: boolean}
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number};
 export type WorkbenchRunCommand =
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>}
@@ -118,6 +126,14 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     programSave: new Set(['verb', 'documentId', 'expectedRevision']),
     programReload: new Set(['verb', 'documentId']),
     programClose: new Set(['verb', 'documentId', 'discardChanges']),
+    resourceList: new Set(['verb']),
+    resourceOpen: new Set(['verb', 'kind', 'name']),
+    resourceRead: new Set(['verb', 'documentId']),
+    resourceUpdateDraft: new Set(['verb', 'documentId', 'source']),
+    resourceValidate: new Set(['verb', 'documentId']),
+    resourceSave: new Set(['verb', 'documentId']),
+    resourceReload: new Set(['verb', 'documentId']),
+    resourceClose: new Set(['verb', 'documentId', 'discardChanges']),
     entityReveal: new Set(['verb', 'revealTarget', 'mode', 'highlightMs']),
     runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input']),
     runGet: new Set(['verb', 'runId']),
@@ -214,6 +230,21 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
             if (record.discardChanges !== undefined && typeof record.discardChanges !== 'boolean') {
                 reject('discardChanges must be a boolean when provided');
             }
+            return {verb, documentId: text('documentId'), ...(record.discardChanges === undefined ? {} : {discardChanges: record.discardChanges})};
+        }
+        case 'resourceList': return {verb};
+        case 'resourceOpen': {
+            const kind = text('kind');
+            if (kind !== 'procedure' && kind !== 'recovery' && kind !== 'page_knowledge') {reject('invalid resource kind');}
+            return {verb, kind, name: text('name')};
+        }
+        case 'resourceRead': return {verb, documentId: text('documentId')};
+        case 'resourceUpdateDraft': return {verb, documentId: text('documentId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string')};
+        case 'resourceValidate': return {verb, documentId: text('documentId')};
+        case 'resourceSave': return {verb, documentId: text('documentId')};
+        case 'resourceReload': return {verb, documentId: text('documentId')};
+        case 'resourceClose': {
+            if (record.discardChanges !== undefined && typeof record.discardChanges !== 'boolean') {reject('discardChanges must be a boolean when provided');}
             return {verb, documentId: text('documentId'), ...(record.discardChanges === undefined ? {} : {discardChanges: record.discardChanges})};
         }
         case 'entityReveal': {
@@ -415,6 +446,14 @@ export const dispatchProductCommand = async (
             case 'programSave': return workbench.programSave(parsed.documentId, parsed.expectedRevision);
             case 'programReload': return workbench.programReload(parsed.documentId);
             case 'programClose': return workbench.programClose(parsed.documentId, parsed.discardChanges);
+            case 'resourceList': return workbench.resourceList();
+            case 'resourceOpen': return workbench.resourceOpen(parsed.kind, parsed.name);
+            case 'resourceRead': return workbench.resourceRead(parsed.documentId);
+            case 'resourceUpdateDraft': return workbench.resourceUpdateDraft(parsed.documentId, parsed.source);
+            case 'resourceValidate': return await workbench.resourceValidate(parsed.documentId);
+            case 'resourceSave': return await workbench.resourceSave(parsed.documentId);
+            case 'resourceReload': return workbench.resourceReload(parsed.documentId);
+            case 'resourceClose': return workbench.resourceClose(parsed.documentId, parsed.discardChanges);
             case 'entityReveal': return await workbench.entityReveal(parsed.revealTarget, parsed.mode, parsed.highlightMs);
             case 'runStart': return await workbench.runStart(parsed);
             case 'runGet': return workbench.runGet(parsed.runId);

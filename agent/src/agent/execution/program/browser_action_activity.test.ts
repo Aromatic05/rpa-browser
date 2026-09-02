@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {DslAfterEffectEvent, DslBeforeEffectEvent} from '../../../automation/dsl/debug/contracts';
 import type {AgentRunActivityEvent} from '../types';
-import {createAgentBrowserActionObserver} from './browser_action_activity';
+import {createAgentBrowserActionObserver, projectBrowserEffectPresentation} from './browser_action_activity';
 
 const beforeEvent = (): DslBeforeEffectEvent => ({
     location: {
@@ -92,4 +92,33 @@ test('falls back to a safe physical verb and neutral mutation label', async () =
     });
     assert.equal(events[0]?.kind === 'browser_action' ? events[0].action.verb : '', 'fill');
     assert.equal(events[1]?.kind === 'browser_action' ? events[1].action.verb : '', 'update');
+});
+
+test('projects the Entity root binding without exposing the member target or physical args', () => {
+    const base = beforeEvent().effect;
+    const presentation = projectBrowserEffectPresentation({
+        ...base,
+        semantics: {
+            ...base.semantics,
+            source: base.semantics.source ? {...base.semantics.source, entityLabel: 'Order form'} : undefined,
+        },
+        logicalTarget: {
+            kind: 'query',
+            query: {
+                op: 'entity.target',
+                businessTag: 'order.form',
+                target: {kind: 'form.action', actionIntent: 'submit'},
+            },
+        },
+    });
+    assert.equal(presentation.verb, 'submit order');
+    assert.deepEqual(presentation.entityBinding, {
+        label: 'Order form',
+        profileName: 'checkout',
+        entityKey: 'OrderForm',
+        businessTag: 'order.form',
+    });
+    assert.equal(JSON.stringify(presentation.entityBinding).includes('form.action'), false);
+    assert.equal(JSON.stringify(presentation.entityBinding).includes('submit'), false);
+    assert.equal(JSON.stringify(presentation).includes('#must-never-leak'), false);
 });
