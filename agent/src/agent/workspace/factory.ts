@@ -27,6 +27,7 @@ import {createWorkspaceProgramLibrary} from './program_library';
 import {createDslEntityRulesResolver} from '../../automation/dsl/link';
 import {createWorkbenchFacade} from '../workbench/facade';
 import {createSavedAutomationRunService} from '../workbench/run/runtime';
+import {createWorkbenchEntityService} from '../workbench/entity';
 
 export type WorkspaceAgentFactoryOptions = {
     modelRuntime?: AgentModelRuntime;
@@ -119,6 +120,11 @@ export const createWorkspaceAgentFactory = (
         loader: programLibrary,
         executor: programExecutor,
     });
+    const workbenchEntities = createWorkbenchEntityService({
+        workspaceName: deps.workspaceName,
+        tabs: deps.tabs,
+        runStepsDeps: deps.runStepsDeps,
+    });
     const runner = createAgentExecutionRouter({
         baseline: baselineRunner,
         program: programRunner,
@@ -149,9 +155,14 @@ export const createWorkspaceAgentFactory = (
             dataDir: options.dataDir,
             defaults: options.productDefaults,
             modelSettings: options.productModelSettings,
+            ...((options.productModelSettings?.runtime ?? options.modelRuntime)
+                ? {modelRuntime: options.productModelSettings?.runtime ?? options.modelRuntime}
+                : {}),
             modelConfigured: () => options.productModelSettings?.status().configured
                 ?? Boolean(options.productDefaults?.provider && options.productDefaults.model),
             runService: savedAutomationRuns,
+            entityService: workbenchEntities,
+            currentTabName: () => deps.tabs.getActiveTab()?.name,
             activateTaskTab: (tabName) => {
                 if (!deps.tabs.hasTab(tabName)) {return false;}
                 deps.tabs.setActiveTab(tabName);

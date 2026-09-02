@@ -5,6 +5,7 @@ import type {
     DslFailureDescriptor,
     DslScopeSnapshot,
     DslStatementLocation,
+    DslProgramEvent,
 } from '../../../automation/dsl/debug/contracts';
 import type {EffectReversibility} from '../../../program/effects/contracts';
 
@@ -53,6 +54,29 @@ export type RunLoopFrame = Readonly<{
 export type RunProgress = Readonly<{
     completed: number;
     total?: number;
+}>;
+
+export type RunProgramNodeLifecycle = 'pending' | 'running' | 'completed' | 'failed';
+
+export type RunProgramNodeKind =
+    | 'sequence' | 'statement' | 'loop' | 'branch' | 'procedure' | 'output';
+
+export type RunProgramNode = Readonly<{
+    id: string;
+    programId: string;
+    path: string;
+    kind: RunProgramNodeKind;
+    label: string;
+    source?: DslStatementLocation['source'];
+    parentId?: string;
+    children: readonly string[];
+    lifecycle: RunProgramNodeLifecycle;
+}>;
+
+export type RunProgramProjection = Readonly<{
+    programId: string;
+    source: string;
+    nodes: readonly RunProgramNode[];
 }>;
 
 export type RunEntityRef = Readonly<{
@@ -126,6 +150,8 @@ export type AutomationRun = Readonly<{
     callStack: readonly string[];
     loops: readonly RunLoopFrame[];
     progress?: RunProgress;
+    program?: RunProgramProjection;
+    currentNode?: RunProgramNode;
     entity?: RunEntityRef;
     action?: RunAction;
     output?: Readonly<Record<string, unknown>>;
@@ -148,6 +174,7 @@ export type RunEvent =
     | (RunEventBase & Readonly<{kind: 'run_started'; automation: RunAutomationIdentity; input: Readonly<Record<string, unknown>>; provenance?: FrozenRunProvenance; controls?: AutomationRunControls}>)
     | (RunEventBase & Readonly<{kind: 'statement_started'; location: DslStatementLocation; frames: readonly DslExecutionFrameSnapshot[]; scope?: DslScopeSnapshot}>)
     | (RunEventBase & Readonly<{kind: 'statement_finished'; location: DslStatementLocation}>)
+    | (RunEventBase & Readonly<{kind: 'program_observed'; program: DslProgramEvent}>)
     | (RunEventBase & Readonly<{kind: 'browser_action_started'; action: Readonly<{id: string; verb?: string; risk: EffectReversibility; entity?: RunEntityRef}>; location: DslStatementLocation}>)
     | (RunEventBase & Readonly<{kind: 'browser_action_finished'; actionId: string; status: 'succeeded' | 'failed'; location: DslStatementLocation}>)
     | (RunEventBase & Readonly<{kind: 'iteration_changed'; location: DslStatementLocation; frames: readonly DslExecutionFrameSnapshot[]}>)

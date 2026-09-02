@@ -3,6 +3,7 @@ import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramLis
 import type {SessionState} from '../../service/session/types';
 import type {AutomationRun, RunEvent, RunControlResult} from '../run';
 import type {StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
+import type {EntityRevealMode, EntityRevealResult} from '../entity';
 
 export type ChatTurnControlState = Readonly<{
     sessionId: string;
@@ -24,6 +25,23 @@ export type WorkbenchSnapshot = Readonly<{
     connection: 'connected';
 }>;
 
+
+export type BuildApplyInput = Readonly<{
+    chatId: ChatId;
+    source: string;
+    instruction: string;
+    programName?: string;
+}>;
+
+export type BuildApplyResult = Readonly<{
+    chat: ChatDocumentView;
+    turn: ChatTurn;
+    assistantMessageId: MessageId;
+    source: string;
+    semanticChangeSummary: string;
+    changed: boolean;
+}>;
+
 export type ChatAppendInput = Readonly<{chatId: ChatId; text: string; tabName?: string}>;
 export type ChatAppendResult = Readonly<{chat: ChatDocumentView; turn: ChatTurn; assistantMessageId: MessageId; sessionId: string}>;
 
@@ -33,6 +51,7 @@ export type WorkbenchFacade = Readonly<{
     chatCreate: (title?: string) => ChatDocumentView;
     chatGet: (chatId: ChatId) => ChatDocumentView;
     chatAppendUser: (input: ChatAppendInput) => ChatAppendResult;
+    buildApply: (input: BuildApplyInput) => Promise<BuildApplyResult>;
     pauseTurn: (sessionId: string) => ChatTurnControlState | null;
     resumeTurn: (sessionId: string) => Promise<ChatTurnControlState | null>;
     stopTurn: (sessionId: string) => ChatTurnControlState | null;
@@ -51,4 +70,5 @@ export type WorkbenchFacade = Readonly<{
     programSave: (documentId: string, expectedRevision?: string | null) => ProgramSaveResult;
     programReload: (documentId: string) => ProgramDocument;
     programClose: (documentId: string, discardChanges?: boolean) => ProgramCloseResult;
+    entityReveal: (revealTarget: string, mode: EntityRevealMode, highlightMs?: number) => Promise<EntityRevealResult>;
 }>;

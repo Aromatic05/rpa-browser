@@ -28,6 +28,14 @@ const beforeEvent = (): DslBeforeEffectEvent => ({
                 member: 'submit_order',
             },
         },
+        logicalTarget: {
+            kind: 'query',
+            query: {
+                op: 'entity.target',
+                businessTag: 'order.form',
+                target: {kind: 'form.action', actionIntent: 'submit_order'},
+            },
+        },
     },
 });
 
@@ -50,11 +58,19 @@ test('projects Entity Rules effect semantics without leaking raw args', async ()
         presentationActionId: 'step-submit',
         verb: 'submit order',
         entity: 'Order Form',
+        entityBinding: {
+            label: 'Order Form',
+            profileName: 'checkout',
+            entityKey: 'OrderForm',
+            businessTag: 'order.form',
+        },
         effectSemantics: 'irreversible',
         state: 'started',
         sourceLocation: {source: 'invoice', line: 7},
     });
     assert.equal(JSON.stringify(started).includes('#must-never-leak'), false);
+    assert.equal(JSON.stringify(started.action.entityBinding).includes('form.action'), false);
+    assert.equal(JSON.stringify(started.action.entityBinding).includes('submit_order'), false);
 
     const finished = events[1];
     assert.equal(finished.kind, 'browser_action');

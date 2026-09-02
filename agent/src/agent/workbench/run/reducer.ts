@@ -4,8 +4,11 @@ import type {
     RunEvent,
     RunLocation,
     RunLoopFrame,
+    RunProgramNode,
+    RunProgramProjection,
 } from './contracts';
-import type {DslStatementLocation, DslExecutionFrameSnapshot} from '../../../automation/dsl/debug/contracts';
+import type {DslStatementLocation, DslExecutionFrameSnapshot, DslProgramEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslStmt} from '../../../program/dsl/ast/types';
 
 const unsupportedControls: AutomationRunControls = Object.freeze({
     pause: Object.freeze({supported: false, reason: 'no execution control port configured'}),
@@ -46,6 +49,103 @@ const progressOf = (loops: readonly RunLoopFrame[]) => {
         ? {completed: current.iteration + 1, ...(current.total === undefined ? {} : {total: current.total})}
         : undefined;
 };
+
+const nodeId = (programId: string, path: string): string => `${programId}:${path || 'root'}`;
+
+const nodeKind = (statement: DslStmt): RunProgramNode['kind'] => {
+    switch (statement.kind) {
+        case 'for': return 'loop';
+        case 'if': return 'branch';
+        case 'checkpoint': return 'procedure';
+        case 'output': return 'output';
+        case 'let':
+        case 'ensure':
+        case 'act':
+        case 'resolve_act':
+        case 'entity_act':
+        case 'linked_entity_act':
+        case 'form_act':
+        case 'table_act':
+            return 'statement';
+    }
+};
+
+const nodeLabel = (statement: DslStmt): string => {
+    switch (statement.kind) {
+        case 'for': return `For each ${statement.item}`;
+        case 'if': return 'Condition';
+        case 'checkpoint': return `Procedure ${statement.id}`;
+        case 'output': return `Output ${statement.name}`;
+        case 'let': return `Set ${statement.name}`;
+        case 'ensure': return 'Verify';
+        case 'act':
+        case 'resolve_act':
+        case 'entity_act':
+        case 'linked_entity_act':
+        case 'form_act':
+        case 'table_act':
+            return statement.action;
+    }
+};
+
+type MutableRunProgramNode = Omit<RunProgramNode, 'children'> & {children: string[]};
+
+const programNodes = (event: DslProgramEvent): readonly RunProgramNode[] => {
+    const root: MutableRunProgramNode = {
+        id: nodeId(event.programId, ''),
+        programId: event.programId,
+        path: '',
+        kind: 'sequence',
+        label: event.programId === 'main' ? 'Program' : event.programId,
+        children: [],
+        lifecycle: 'pending',
+    };
+    const nodes: MutableRunProgramNode[] = [root];
+    const visit = (statements: readonly DslStmt[], blockPath: string, parent: MutableRunProgramNode): void => {
+        statements.forEach((statement, index) => {
+            const path = `${blockPath}.${index}`;
+            const id = nodeId(event.programId, path);
+            const node: MutableRunProgramNode = {
+                id,
+                programId: event.programId,
+                path,
+                kind: nodeKind(statement),
+                label: nodeLabel(statement),
+                source: event.sourceMap[path],
+                parentId: parent.id,
+                children: [],
+                lifecycle: 'pending',
+            };
+            nodes.push(node);
+            parent.children.push(id);
+            if (statement.kind === 'for') {
+                visit(statement.body, `${path}.body`, node);
+            }
+            if (statement.kind === 'if') {
+                visit(statement.then, `${path}.then`, node);
+                visit(statement.else ?? [], `${path}.else`, node);
+            }
+        });
+    };
+    visit(event.program.body, 'body', root);
+    return nodes.map((node) => Object.freeze({...node, children: Object.freeze([...node.children])}));
+};
+
+const observeProgram = (current: RunProgramProjection | undefined, event: DslProgramEvent): RunProgramProjection => {
+    const incoming = programNodes(event);
+    const existing = current?.nodes.filter((node) => node.programId !== event.programId) ?? [];
+    return clone({programId: current?.programId ?? event.programId, source: current?.source ?? event.source, nodes: [...existing, ...incoming]});
+};
+
+const updateNode = (program: RunProgramProjection | undefined, location: Pick<DslStatementLocation, 'programId' | 'path'>, lifecycle: RunProgramNode['lifecycle']): RunProgramProjection | undefined => {
+    if (!program) {return program;}
+    const id = nodeId(location.programId, location.path);
+    if (!program.nodes.some((node) => node.id === id)) {return program;}
+    return clone({...program, nodes: program.nodes.map((node) => node.id === id ? {...node, lifecycle} : node)});
+};
+
+const currentNodeOf = (program: RunProgramProjection | undefined, location: Pick<DslStatementLocation, 'programId' | 'path'>): RunProgramNode | undefined =>
+    program?.nodes.find((node) => node.id === nodeId(location.programId, location.path));
 
 const controlsForStatus = (controls: AutomationRunControls, status: AutomationRun['status']): AutomationRunControls => {
     const gate = (capability: AutomationRunControls[keyof AutomationRunControls], enabled: boolean) => {
@@ -92,15 +192,20 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
     }
     const base = {...run, eventSequence: event.sequence};
     switch (event.kind) {
+        case 'program_observed':
+            return freeze({...base, program: observeProgram(run.program, event.program)});
         case 'statement_started': {
             const loops = loopFrames(event.frames);
-            return freeze({...base, status: 'running', controls: controlsForStatus(run.controls, 'running'), location: locationOf(event.location), callStack: [...event.location.callStack], loops, progress: progressOf(loops)});
+            const program = updateNode(run.program, event.location, 'running');
+            return freeze({...base, status: 'running', controls: controlsForStatus(run.controls, 'running'), location: locationOf(event.location), callStack: [...event.location.callStack], loops, progress: progressOf(loops), program, currentNode: currentNodeOf(program, event.location)});
         }
-        case 'statement_finished':
-            return freeze({...base, location: locationOf(event.location), callStack: [...event.location.callStack]});
+        case 'statement_finished': {
+            const program = updateNode(run.program, event.location, 'completed');
+            return freeze({...base, location: locationOf(event.location), callStack: [...event.location.callStack], program, currentNode: currentNodeOf(program, event.location)});
+        }
         case 'iteration_changed': {
             const loops = loopFrames(event.frames);
-            return freeze({...base, location: locationOf(event.location), callStack: [...event.location.callStack], loops, progress: progressOf(loops)});
+            return freeze({...base, location: locationOf(event.location), callStack: [...event.location.callStack], loops, progress: progressOf(loops), currentNode: currentNodeOf(run.program, event.location)});
         }
         case 'browser_action_started': {
             const location = locationOf(event.location);
@@ -144,7 +249,11 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
             return freeze({...base, status: 'completed', controls: controlsForStatus(run.controls, 'completed'), output: clone(event.output), endedAt: event.occurredAt});
         case 'run_failed':
             requireStatus(run, ['running', 'paused', 'waiting_for_user', 'stopping'], event.kind);
-            return freeze({...base, status: 'failed', controls: controlsForStatus(run.controls, 'failed'), failure: clone(event.failure), endedAt: event.occurredAt});
+            {
+                const program = event.failure.location ? updateNode(run.program, event.failure.location, 'failed') : run.program;
+                return freeze({...base, status: 'failed', controls: controlsForStatus(run.controls, 'failed'), failure: clone(event.failure), endedAt: event.occurredAt,
+                    program, currentNode: event.failure.location ? currentNodeOf(program, event.failure.location) : run.currentNode});
+            }
         case 'run_stopped':
             requireStatus(run, ['running', 'paused', 'waiting_for_user', 'stopping'], event.kind);
             return freeze({...base, status: 'stopped', controls: controlsForStatus(run.controls, 'stopped'), endedAt: event.occurredAt, ...(event.reason ? {failure: {kind: 'control' as const, code: 'RUN_STOPPED', message: event.reason}} : {})});

@@ -1,3 +1,5 @@
+import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules';
+
 /**
  * Persistent Chat Document domain contracts.
  *
@@ -17,6 +19,15 @@ export type ChatId = string;
 export type TurnId = string;
 export type MessageId = string;
 export type SessionId = string;
+
+export type ChatEntityRef = Readonly<{
+    entityId: string;
+    label: string;
+    kind?: EntityRulePageKind | 'unknown';
+    pageOrTab?: string;
+    revealTarget?: string;
+    resolvable: boolean;
+}>;
 
 /** Reversibility vocabulary shared with the product effect semantics. */
 export type EffectReversibility = 'unknown' | 'reversible' | 'compensatable' | 'irreversible';
@@ -46,6 +57,7 @@ export type BrowserAction = Readonly<{
     presentationActionId: string;
     verb: string;
     entity?: string;
+    entityRef?: ChatEntityRef;
     valuePresentation?: string;
     effectSemantics?: EffectReversibility;
     state: 'started' | 'finished';

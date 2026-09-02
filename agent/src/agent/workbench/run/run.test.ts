@@ -3,6 +3,7 @@ import test from 'node:test';
 import {createAutomationRunCoordinator} from './service';
 import {createDslRunDebugPort} from './projection';
 import type {DslExecutionFrameSnapshot, DslStatementLocation} from '../../../automation/dsl/debug/contracts';
+import type {DslProgramEvent} from '../../../automation/dsl/debug/contracts';
 
 const location = (path: string, callStack: readonly string[] = []): DslStatementLocation => ({
     programId: callStack.length ? 'checkpoint:fulfil' : 'main',
@@ -45,6 +46,52 @@ test('projects nested loop frames, current node and truthful cardinality', () =>
     ]);
     assert.deepEqual(run.progress, {completed: 3, total: 3});
     assert.equal(run.provenance.dependencies[0].revision, 'sha256:p1');
+});
+
+test('projects compiled Program hierarchy and runtime node lifecycle without synthetic progress', () => {
+    const coordinator = createAutomationRunCoordinator();
+    coordinator.append({runId: 'run-program', kind: 'run_started', occurredAt: 1, automation: start, input: {}});
+    const program: DslProgramEvent = {
+        programId: 'main',
+        source: 'let orders = input.orders\nfor order in orders {\n  output current = order\n}',
+        program: {
+            body: [
+                {kind: 'let', name: 'orders', expr: {kind: 'ref', ref: 'input.orders'}},
+                {kind: 'for', item: 'order', iterable: {kind: 'ref', ref: 'orders'}, body: [
+                    {kind: 'output', name: 'current', expr: {kind: 'ref', ref: 'order'}},
+                ]},
+            ],
+        },
+        sourceMap: {
+            'body.0': {line: 1, column: 1, endLine: 1, endColumn: 27},
+            'body.1': {line: 2, column: 1, endLine: 4, endColumn: 2},
+            'body.1.body.0': {line: 3, column: 3, endLine: 3, endColumn: 25},
+        },
+    };
+    coordinator.append({runId: 'run-program', kind: 'program_observed', occurredAt: 2, program});
+    const initial = coordinator.read('run-program');
+    assert.ok(initial?.program);
+    assert.deepEqual(initial.program.nodes.map((node) => [node.path, node.kind, node.parentId]), [
+        ['', 'sequence', undefined],
+        ['body.0', 'statement', 'main:root'],
+        ['body.1', 'loop', 'main:root'],
+        ['body.1.body.0', 'output', 'main:body.1'],
+    ]);
+    assert.equal(initial.program.nodes.every((node) => node.lifecycle === 'pending'), true);
+    assert.equal(initial.progress, undefined);
+
+    const frames = [forFrame('body.1', 1, ['first', 'second', 'third'])];
+    const running = coordinator.append({runId: 'run-program', kind: 'statement_started', occurredAt: 3,
+        location: {...location('body.1.body.0'), source: program.sourceMap['body.1.body.0']}, frames});
+    assert.equal(running.currentNode?.id, 'main:body.1.body.0');
+    assert.equal(running.currentNode.lifecycle, 'running');
+    assert.deepEqual(running.progress, {completed: 2, total: 3});
+    assert.equal(running.program?.nodes.find((node) => node.path === 'body.1')?.lifecycle, 'pending');
+
+    const finished = coordinator.append({runId: 'run-program', kind: 'statement_finished', occurredAt: 4,
+        location: {...location('body.1.body.0'), source: program.sourceMap['body.1.body.0']}});
+    assert.equal(finished.currentNode?.lifecycle, 'completed');
+    assert.equal(finished.program?.nodes.find((node) => node.path === 'body.1.body.0')?.source?.line, 3);
 });
 
 test('projection emits sanitized semantic actions and HITL/recovery state', async () => {

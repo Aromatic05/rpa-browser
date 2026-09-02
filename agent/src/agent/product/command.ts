@@ -43,6 +43,7 @@ export type WorkbenchDocumentCommand =
     | {verb: 'chatPause'; sessionId: string}
     | {verb: 'chatResume'; sessionId: string}
     | {verb: 'chatStop'; sessionId: string}
+    | {verb: 'buildApply'; chatId: string; source: string; instruction: string; programName?: string}
     | {verb: 'programList'}
     | {verb: 'programOpen'; name: string}
     | {verb: 'programCreate'; name: string; source?: string}
@@ -51,7 +52,8 @@ export type WorkbenchDocumentCommand =
     | {verb: 'programValidateSource'; source: string; programName?: string}
     | {verb: 'programSave'; documentId: string; expectedRevision?: string | null}
     | {verb: 'programReload'; documentId: string}
-    | {verb: 'programClose'; documentId: string; discardChanges?: boolean};
+    | {verb: 'programClose'; documentId: string; discardChanges?: boolean}
+    | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number};
 export type WorkbenchRunCommand =
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>}
     | {verb: 'runGet'; runId: string}
@@ -102,6 +104,7 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     chatPause: new Set(['verb', 'sessionId']),
     chatResume: new Set(['verb', 'sessionId']),
     chatStop: new Set(['verb', 'sessionId']),
+    buildApply: new Set(['verb', 'chatId', 'source', 'instruction', 'programName']),
     programList: new Set(['verb']),
     programOpen: new Set(['verb', 'name']),
     programCreate: new Set(['verb', 'name', 'source']),
@@ -111,6 +114,7 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     programSave: new Set(['verb', 'documentId', 'expectedRevision']),
     programReload: new Set(['verb', 'documentId']),
     programClose: new Set(['verb', 'documentId', 'discardChanges']),
+    entityReveal: new Set(['verb', 'revealTarget', 'mode', 'highlightMs']),
     runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input']),
     runGet: new Set(['verb', 'runId']),
     runEvents: new Set(['verb', 'runId']),
@@ -181,6 +185,7 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'chatPause': return {verb, sessionId: text('sessionId')};
         case 'chatResume': return {verb, sessionId: text('sessionId')};
         case 'chatStop': return {verb, sessionId: text('sessionId')};
+        case 'buildApply': return {verb, chatId: text('chatId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string'), instruction: text('instruction'), ...(record.programName === undefined ? {} : {programName: text('programName')})};
         case 'programList': return {verb};
         case 'programOpen': return {verb, name: text('name')};
         case 'programCreate':
@@ -204,6 +209,20 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
                 reject('discardChanges must be a boolean when provided');
             }
             return {verb, documentId: text('documentId'), ...(record.discardChanges === undefined ? {} : {discardChanges: record.discardChanges})};
+        }
+        case 'entityReveal': {
+            const mode = text('mode');
+            if (mode !== 'hover' && mode !== 'reveal') {reject("mode must be 'hover' or 'reveal'");}
+            const highlightMs = record.highlightMs;
+            if (highlightMs !== undefined && (typeof highlightMs !== 'number' || !Number.isFinite(highlightMs))) {
+                reject('highlightMs must be a finite number when provided');
+            }
+            return {
+                verb,
+                revealTarget: text('revealTarget'),
+                mode,
+                ...(highlightMs === undefined ? {} : {highlightMs}),
+            };
         }
         case 'runStart': {
             const expectedRevision = optionalText(record, 'expectedRevision')?.trim();
@@ -378,6 +397,7 @@ export const dispatchProductCommand = async (
             case 'chatPause': return workbench.pauseTurn(parsed.sessionId);
             case 'chatResume': return workbench.resumeTurn(parsed.sessionId);
             case 'chatStop': return workbench.stopTurn(parsed.sessionId);
+            case 'buildApply': return await workbench.buildApply(parsed);
             case 'programList': return workbench.programList();
             case 'programOpen': return workbench.programOpen(parsed.name);
             case 'programCreate': return workbench.programCreate(parsed);
@@ -387,6 +407,7 @@ export const dispatchProductCommand = async (
             case 'programSave': return workbench.programSave(parsed.documentId, parsed.expectedRevision);
             case 'programReload': return workbench.programReload(parsed.documentId);
             case 'programClose': return workbench.programClose(parsed.documentId, parsed.discardChanges);
+            case 'entityReveal': return await workbench.entityReveal(parsed.revealTarget, parsed.mode, parsed.highlightMs);
             case 'runStart': return await workbench.runStart(parsed);
             case 'runGet': return workbench.runGet(parsed.runId);
             case 'runEvents': return workbench.runEvents(parsed.runId);
@@ -402,7 +423,7 @@ export const dispatchProductCommand = async (
             if (code === 'ERR_NOT_FOUND' || /not found/u.test(message)) {
                 throw new ProductCommandError('ERR_NOT_FOUND', message);
             }
-            if (code === 'ERR_CONFLICT') {throw new ProductCommandError('ERR_CONFLICT', message);}
+            if (code === 'ERR_CONFLICT' || code === 'ERR_BUILD_CONFLICT') {throw new ProductCommandError('ERR_CONFLICT', message);}
             if (code === 'ERR_ACTIVITY_CONFLICT' || code === 'ERR_BAD_STATE') {
                 throw new ProductCommandError('ERR_BAD_STATE', message);
             }

@@ -47,6 +47,20 @@ const semanticEntity = (event: DslBeforeEffectEvent | DslAfterEffectEvent): stri
     return words(semantic.entityKey) || undefined;
 };
 
+
+const entityBinding = (event: DslBeforeEffectEvent | DslAfterEffectEvent) => {
+    const semantic = event.effect.semantics.source;
+    const logical = event.effect.logicalTarget?.query;
+    const label = semanticEntity(event);
+    if (!semantic || logical?.op !== 'entity.target' || !label) {return undefined;}
+    return {
+        label,
+        profileName: semantic.profileName,
+        entityKey: semantic.entityKey,
+        businessTag: logical.businessTag,
+    } as const;
+};
+
 const sourceLocation = (event: DslBeforeEffectEvent | DslAfterEffectEvent) => ({
     source: event.location.programId,
     ...(event.location.source?.line === undefined ? {} : {line: event.location.source.line}),
@@ -62,6 +76,7 @@ const actionFrom = (
         presentationActionId: event.effect.stepId,
         verb: safeVerb(event),
         ...(semanticEntity(event) === undefined ? {} : {entity: semanticEntity(event)}),
+        ...(entityBinding(event) === undefined ? {} : {entityBinding: entityBinding(event)}),
         effectSemantics: event.effect.semantics.reversibility,
         state,
         ...(status === undefined ? {} : {status}),

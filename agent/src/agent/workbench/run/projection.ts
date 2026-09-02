@@ -102,6 +102,9 @@ export const createDslRunDebugPort = (options: DslRunProjectionOptions): DslRunD
                 failure: event.failure,
             })}));
         },
+        onProgram: async (event) => {
+            options.emit(base(options, 'program_observed', {program: event}));
+        },
     };
     return port;
 };

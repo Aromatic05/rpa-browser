@@ -12,6 +12,7 @@ import {
     type ChatId,
     type ChatTurn,
     type MessageId,
+    type ProgramChange,
 } from './contracts';
 import {createChatRepository, type ChatRepository, type UserMessageInput} from './repository';
 import type {ChatStorage} from './storage';
@@ -46,6 +47,7 @@ export type ChatService = Readonly<{
     streamAssistant: (chatId: ChatId, messageId: MessageId, delta: string) => void;
     /** Add or update ONE semantic BrowserAction block by presentation identity. */
     upsertBrowserAction: (chatId: ChatId, action: BrowserAction, at?: number) => void;
+    addProgramChange: (chatId: ChatId, change: Omit<ProgramChange, 'changeId'>) => ProgramChange;
     endAssistant: (chatId: ChatId, messageId: MessageId, finishedAt?: number) => void;
     failAssistant: (
         chatId: ChatId,
@@ -145,6 +147,12 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
                 return;
             }
             repository.addBrowserAction(chatId, `action:${crypto.randomUUID()}`, action, at);
+        },
+        addProgramChange: (chatId, change) => {
+            requireGet(chatId);
+            const value: ProgramChange = Object.freeze({changeId: crypto.randomUUID(), ...change});
+            repository.addProgramChange(chatId, `change:${crypto.randomUUID()}`, value);
+            return structuredClone(value);
         },
         endAssistant: (chatId, messageId, finishedAt) => {
             requireGet(chatId);

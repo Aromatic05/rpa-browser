@@ -59,6 +59,12 @@ export type AgentRunActivityEvent =
             presentationActionId: string;
             verb: string;
             entity?: string;
+            entityBinding?: Readonly<{
+                label: string;
+                profileName: string;
+                entityKey: string;
+                businessTag: string;
+            }>;
             effectSemantics: 'unknown' | 'reversible' | 'compensatable' | 'irreversible';
             state: 'started' | 'finished';
             status?: 'succeeded' | 'failed';

@@ -2,11 +2,14 @@ import path from 'node:path';
 import type {SessionManager} from '../../service/session/manager';
 import type {AgentExecutionMode} from '../../execution/types';
 import type {AgentModelSettings} from '../../model/settings';
+import type {AgentModelRuntime} from '../../model/runtime';
 import {createChatService, createFileSystemChatStorage, type ChatService} from '../chat';
 import {createProgramDocumentService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
-import type {WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
+import type {WorkbenchEntityService} from '../entity';
+import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
+import type {BuildApplyInput, BuildApplyResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
     workspace: string;
@@ -15,8 +18,13 @@ export type WorkbenchFacadeOptions = Readonly<{
     defaults?: Readonly<{provider: string; model: string; executionMode?: AgentExecutionMode}>;
     modelConfigured?: () => boolean;
     modelSettings?: AgentModelSettings;
+    modelRuntime?: AgentModelRuntime;
     activateTaskTab?: (tabName: string) => boolean;
+    currentTabName?: () => string | undefined;
+    entityService?: WorkbenchEntityService;
     runService?: SavedAutomationRunService;
+    programDocuments?: ProgramDocumentService;
+    buildAuthoringService?: BuildAuthoringService;
     resolveProgramServices?: () => Readonly<{
         workflow: Parameters<typeof createProgramDocumentService>[0]['workflow'];
         checkpointProvider: Parameters<typeof createProgramDocumentService>[0]['checkpointProvider'];
@@ -32,7 +40,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         now,
         defaultTitle: 'Chat',
     });
-    let programs: ProgramDocumentService | undefined;
+    let programs: ProgramDocumentService | undefined = options.programDocuments;
     const openProgramIds = new Set<string>();
     const programService = (): ProgramDocumentService => {
         if (programs) {return programs;}
@@ -40,6 +48,27 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         programs = createProgramDocumentService(options.resolveProgramServices());
         return programs;
     };
+    const programsAvailable = (): boolean => Boolean(options.programDocuments || options.resolveProgramServices);
+    let buildAuthoring: BuildAuthoringService | undefined = options.buildAuthoringService;
+    const buildService = (): BuildAuthoringService => {
+        if (buildAuthoring) {return buildAuthoring;}
+        const modelRuntime = options.modelSettings?.runtime ?? options.modelRuntime;
+        buildAuthoring = createBuildAuthoringService({
+            ...(modelRuntime ? {modelRuntime} : {}),
+            validateSource: (source, programName) => {
+                const validation = programService().validateSource(source, programName);
+                return {
+                    valid: validation.valid,
+                    diagnostics: validation.diagnostics.map((diagnostic) => ({
+                        code: diagnostic.code,
+                        message: diagnostic.message,
+                    })),
+                };
+            },
+        });
+        return buildAuthoring;
+    };
+    const activeBuildChats = new Set<string>();
     const fallbackRuns: AutomationRunCoordinator = createAutomationRunCoordinator({now});
     const runIds = new Set<string>();
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
@@ -58,8 +87,25 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             return;
         }
         if (event.kind === 'browser_action') {
+            const entityRef = event.action.entityBinding && options.entityService
+                ? options.entityService.register({
+                    ...event.action.entityBinding,
+                    ...(options.currentTabName?.() ? {tabName: options.currentTabName()} : {}),
+                })
+                : undefined;
+            const {entityBinding: _entityBinding, ...publicAction} = event.action;
             chat.upsertBrowserAction(linked.chatId, {
-                ...event.action,
+                ...publicAction,
+                ...(entityRef ? {
+                    entityRef: {
+                        entityId: entityRef.entityId,
+                        label: entityRef.label,
+                        kind: entityRef.kind,
+                        ...(entityRef.pageOrTab ? {pageOrTab: entityRef.pageOrTab} : {}),
+                        ...(entityRef.revealTarget ? {revealTarget: entityRef.revealTarget} : {}),
+                        resolvable: entityRef.resolvable,
+                    },
+                } : {}),
                 // Step ids are stable only inside one Agent session. Prefix the
                 // session so separate turns never coalesce into one Chat block.
                 presentationActionId: `${sessionId}:${event.action.presentationActionId}`,
@@ -120,6 +166,63 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             throw error;
         }
     };
+    const applyBuild = async (input: BuildApplyInput): Promise<BuildApplyResult> => {
+        reconcileSessions();
+        const instruction = input.instruction.trim();
+        if (!instruction) {throw new Error('build instruction must not be empty');}
+        requireChat(input.chatId);
+        if (activeBuildChats.has(input.chatId)) {
+            const error = new Error('this Chat already has an active Build authoring turn') as Error & {code: string};
+            error.code = 'ERR_BUILD_CONFLICT';
+            throw error;
+        }
+        const configured = options.modelSettings?.defaults();
+        const defaults = configured ?? options.defaults;
+        if (!defaults?.provider || !defaults.model) {throw new Error('provider/model defaults are not configured');}
+
+        const turn = chat.appendUserMessage(input.chatId, {text: instruction});
+        const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId);
+        activeBuildChats.add(input.chatId);
+        try {
+            const authored = await buildService().author({
+                currentSource: input.source,
+                instruction,
+                provider: defaults.provider,
+                model: defaults.model,
+                ...(input.programName ? {programName: input.programName} : {}),
+            });
+            const changed = authored.source !== input.source;
+            if (changed) {
+                chat.addProgramChange(input.chatId, {
+                    assetKind: 'automation',
+                    ...(input.programName ? {assetName: input.programName} : {}),
+                    summary: authored.semanticChangeSummary,
+                    at: now(),
+                });
+            }
+            chat.streamAssistant(input.chatId, assistantMessageId, authored.semanticChangeSummary);
+            chat.endAssistant(input.chatId, assistantMessageId, now());
+            return {
+                chat: requireChat(input.chatId),
+                turn,
+                assistantMessageId,
+                source: authored.source,
+                semanticChangeSummary: authored.semanticChangeSummary,
+                changed,
+            };
+        } catch (error) {
+            chat.failAssistant(input.chatId, assistantMessageId, {
+                code: error instanceof Error && typeof (error as Error & {code?: unknown}).code === 'string'
+                    ? (error as Error & {code: string}).code
+                    : 'ERR_BUILD_FAILED',
+                message: error instanceof Error ? error.message : String(error),
+            }, now());
+            throw error;
+        } finally {
+            activeBuildChats.delete(input.chatId);
+        }
+    };
+
     return {
         snapshot: (): WorkbenchSnapshot => {
             reconcileSessions();
@@ -129,7 +232,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 modelConfigured: options.modelConfigured?.() ?? Boolean(options.defaults?.provider && options.defaults.model),
                 ...(chats[0] ? {defaultChatId: chats[0]} : {}),
                 chats,
-                programs: options.resolveProgramServices ? programService().list() : [],
+                programs: programsAvailable() ? programService().list() : [],
                 openPrograms: [...openProgramIds].flatMap((id) => {
                     try {return [programService().read(id)];} catch {return [];}
                 }),
@@ -148,6 +251,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         chatCreate: (title) => chat.create({title}),
         chatGet: (chatId) => {reconcileSessions(); return requireChat(chatId);},
         chatAppendUser: appendUser,
+        buildApply: applyBuild,
         pauseTurn: (sessionId) => {options.manager.pause(sessionId); reconcileSessions(); return controlState(sessionId);},
         resumeTurn: async (sessionId) => {await options.manager.resume(sessionId); reconcileSessions(); return controlState(sessionId);},
         stopTurn: (sessionId) => {options.manager.cancel(sessionId); reconcileSessions(); return controlState(sessionId);},
@@ -180,5 +284,9 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         programSave: (id, expectedRevision) => programService().save(id, expectedRevision === undefined ? {} : {expectedRevision}),
         programReload: (id) => programService().reload(id),
         programClose: (id, discardChanges) => {const result = programService().close(id, {discardChanges}); if (result.ok) {openProgramIds.delete(id);} return result;},
+        entityReveal: async (revealTarget, mode, highlightMs) => {
+            if (!options.entityService) {throw new Error('entity reveal service is unavailable');}
+            return await options.entityService.reveal(revealTarget, mode, highlightMs);
+        },
     };
 };

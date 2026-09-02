@@ -118,6 +118,12 @@ test('semantic BrowserAction activity coalesces into one persistent Chat block',
         presentationActionId: 'step-1',
         verb: 'submit order',
         entity: 'Order Form',
+        entityBinding: {
+            label: 'Order Form',
+            profileName: 'orders',
+            entityKey: 'orderForm',
+            businessTag: 'order.form',
+        },
         effectSemantics: 'irreversible' as const,
         sourceLocation: {source: 'main', line: 4},
     };
@@ -131,4 +137,76 @@ test('semantic BrowserAction activity coalesces into one persistent Chat block',
     assert.equal(action.action.state, 'finished');
     assert.equal(action.action.status, 'succeeded');
     assert.match(action.action.presentationActionId, /^session-1:/u);
+});
+
+import type {BuildAuthoringService} from '../authoring';
+
+test('Build authors the current Script source, records a semantic ProgramChange, and returns a patchable candidate', async () => {
+    const fake = createFakeManager();
+    const build: BuildAuthoringService = {
+        author: async ({currentSource, instruction, programName}) => {
+            assert.equal(currentSource, 'output value = input.value');
+            assert.equal(instruction, 'Add a second output.');
+            assert.equal(programName, 'invoice');
+            return {
+                source: 'output value = input.value\noutput copied = input.value',
+                semanticChangeSummary: 'Adds a copied output.',
+            };
+        },
+    };
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-build',
+        manager: fake.manager,
+        defaults: {provider: 'test', model: 'test'},
+        buildAuthoringService: build,
+    });
+
+    const result = await facade.buildApply({
+        chatId: 'default',
+        source: 'output value = input.value',
+        programName: 'invoice',
+        instruction: 'Add a second output.',
+    });
+
+    assert.equal(result.changed, true);
+    assert.match(result.source, /output copied/u);
+    const kinds = result.chat.blocks.map((block) => block.kind);
+    assert.deepEqual(kinds, ['user_message', 'assistant_message', 'program_change']);
+    const assistant = result.chat.blocks.find((block) => block.kind === 'assistant_message');
+    assert.equal(assistant?.kind === 'assistant_message' ? assistant.text : '', 'Adds a copied output.');
+    assert.equal(assistant?.kind === 'assistant_message' ? assistant.status : '', 'complete');
+    const change = result.chat.blocks.find((block) => block.kind === 'program_change');
+    assert.equal(change?.kind === 'program_change' ? change.change.assetName : '', 'invoice');
+    assert.equal(change?.kind === 'program_change' ? change.change.summary : '', 'Adds a copied output.');
+});
+
+test('Build supports an unnamed unsaved Script and serializes authoring turns per Chat', async () => {
+    const fake = createFakeManager();
+    let release: ((value: {source: string; semanticChangeSummary: string}) => void) | undefined;
+    const build: BuildAuthoringService = {
+        author: async ({programName}) => {
+            assert.equal(programName, undefined);
+            return await new Promise((resolve) => {release = resolve;});
+        },
+    };
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-build-draft',
+        manager: fake.manager,
+        defaults: {provider: 'test', model: 'test'},
+        buildAuthoringService: build,
+    });
+
+    const pending = facade.buildApply({chatId: 'default', source: '', instruction: 'Create an output.'});
+    await Promise.resolve();
+    await assert.rejects(
+        () => facade.buildApply({chatId: 'default', source: '', instruction: 'Another edit.'}),
+        (error: unknown) => error instanceof Error
+            && (error as Error & {code?: string}).code === 'ERR_BUILD_CONFLICT',
+    );
+    assert.ok(release);
+    release({source: 'output created = input.value', semanticChangeSummary: 'Creates the output.'});
+    const result = await pending;
+    assert.equal(result.source, 'output created = input.value');
+    const change = result.chat.blocks.find((block) => block.kind === 'program_change');
+    assert.equal(change?.kind === 'program_change' ? change.change.assetName : undefined, undefined);
 });

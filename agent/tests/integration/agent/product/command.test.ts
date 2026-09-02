@@ -241,6 +241,31 @@ test('Workbench commands are bounded and programClose fails closed on non-boolea
     assert.throws(() => parseProductCommand({verb: 'workbenchSnapshot', raw: true}), /unexpected field/);
 });
 
+
+test('buildApply is a bounded authoring command over the current DSL source buffer', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'buildApply', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'}),
+        {verb: 'buildApply', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'},
+    );
+    assert.deepEqual(
+        parseProductCommand({verb: 'buildApply', chatId: 'default', source: '', instruction: 'Create an automation.'}),
+        {verb: 'buildApply', chatId: 'default', source: '', instruction: 'Create an automation.'},
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'buildApply', chatId: 'default', source: '', instruction: 'Create it.', documentId: 'hidden'}),
+        /unexpected field 'documentId'/,
+    );
+});
+
+test('entityReveal accepts only opaque target + hover/reveal presentation intent', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'hover', highlightMs: 750}),
+        {verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'hover', highlightMs: 750},
+    );
+    assert.throws(() => parseProductCommand({verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'click'}), /mode must be 'hover' or 'reveal'/);
+    assert.throws(() => parseProductCommand({verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'reveal', selector: '#secret'}), /unexpected field 'selector'/);
+});
+
 test('programValidateSource accepts DSL source without requiring a persisted document', () => {
     assert.deepEqual(
         parseProductCommand({verb: 'programValidateSource', source: 'output ok = input.ok', programName: 'draft'}),
