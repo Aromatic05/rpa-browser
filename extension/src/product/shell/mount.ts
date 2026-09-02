@@ -63,6 +63,7 @@ import {
     type WorkbenchSnapshot,
 } from '../model/workbenchDocuments.js';
 import { productStyles } from './styles.js';
+import type { RpaLanguageService } from '../language/contracts.js';
 import {
     setUiLocale,
     uiText,
@@ -96,6 +97,8 @@ export type ProductUIOptions = {
      * active-task/history projections.
      */
     workbenchDocuments?: WorkbenchDocumentService;
+    /** Tree-sitter language service shared by Script/Procedure/Recovery. */
+    languageService?: Promise<RpaLanguageService>;
     modelSettings?: Readonly<{
         read: () => Promise<Readonly<{
             configured: boolean;
@@ -755,6 +758,22 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return dialog;
     };
 
+    const dispatchEditorShortcut = (key: string, modifiers: KeyboardEventInit = {}): void => {
+        state.paletteOpen = false;
+        renderGlobalOverlay();
+        queueMicrotask(() => {
+            const editor = body.querySelector('.rpa-editor-input');
+            if (!(editor instanceof HTMLTextAreaElement)) {return;}
+            editor.focus({preventScroll: true});
+            editor.dispatchEvent(new KeyboardEvent('keydown', {
+                key,
+                bubbles: true,
+                cancelable: true,
+                ...modifiers,
+            }));
+        });
+    };
+
     const renderGlobalOverlay = (): void => {
         globalOverlayHost.innerHTML = '';
         if (!state.paletteOpen && !state.menuOpen && !state.resourceClosePrompt) {return;}
@@ -779,6 +798,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
         } else if (state.paletteOpen) {
             const paletteHost = el('div', 'rpa-global-overlay-layer');
+            const activeDocument = findDocument(state.documents, state.documents.activeId);
+            const hasLanguageEditor = activeDocument?.kind === 'script'
+                || (activeDocument?.kind === 'resource'
+                    && (activeDocument.resourceKind === 'procedure' || activeDocument.resourceKind === 'recovery'));
             renderPalette(paletteHost, {
                 view: state.view,
                 ui: state.ui,
@@ -802,6 +825,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                               workbenchActions.createDraft();
                           }
                         : undefined,
+                    ...(hasLanguageEditor ? {
+                        goToDefinition: () => {dispatchEditorShortcut('F12');},
+                        findReferences: () => {dispatchEditorShortcut('F12', {shiftKey: true});},
+                        renameSymbol: () => {dispatchEditorShortcut('F2');},
+                        expandSelection: () => {dispatchEditorShortcut('ArrowRight', {altKey: true, shiftKey: true});},
+                    } : {}),
                     close: () => {
                         state.paletteOpen = false;
                         renderGlobalOverlay();
@@ -834,6 +863,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         documents: state.documents,
         script: state.script,
         programDocuments,
+        ...(opts.languageService ? {languageService: opts.languageService} : {}),
         scriptBusy: state.scriptBusy,
         scriptError: state.scriptError,
         workbenchChat: state.workbenchChat,

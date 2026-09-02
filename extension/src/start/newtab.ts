@@ -9,6 +9,7 @@ import { createProductController } from '../content/product_controller.js';
 import { createWorkbenchProgramDocuments } from '../content/workbench_program_documents.js';
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
 import { mountProductUI } from '../product/shell/mount.js';
+import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
 
 type SessionConfig = {workspaceName: string; wsPort: number};
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;
@@ -239,6 +240,7 @@ const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
         initialLocale: 'en',
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
+        languageService: getBrowserRpaLanguageService(),
         ...(client.modelStatus && client.configureModel ? {
             modelSettings: {
                 read: async () => await client.modelStatus!(),

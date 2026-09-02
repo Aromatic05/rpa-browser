@@ -14,6 +14,8 @@ import { MSG } from '../shared/protocol.js';
 import type { Action } from '../shared/types.js';
 import { button, muted, sectionTitle } from '../product/components/common.js';
 import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
+import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
+import type {RpaLanguageService} from '../product/language/contracts.js';
 import type { BusinessArea } from '../product/model/contracts.js';
 import { createProductMessageClient, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
 import {createWorkbenchProgramDocuments} from './workbench_program_documents.js';
@@ -46,6 +48,7 @@ export type ProductMountOptions = {
     /** Injectable for tests; defaults to the real shell mount + message client. */
     mountProductUIImpl?: typeof mountProductUI;
     client?: ProductBackendClient;
+    languageService?: Promise<RpaLanguageService>;
 };
 
 export type ProductMountHandle = {
@@ -354,11 +357,16 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
     });
     controllerRef = controller;
     const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
+    const languageService = options.languageService
+        ?? (typeof chrome !== 'undefined'
+            ? getBrowserRpaLanguageService()
+            : undefined);
     const uiHandle: ProductUIHandle = mountProductUIImpl({
         view: controller.getView(),
         commands: controller.commands,
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
+        ...(languageService ? {languageService} : {}),
         ...(client.modelStatus && client.configureModel ? {
             modelSettings: {
                 read: async () => await client.modelStatus!(),

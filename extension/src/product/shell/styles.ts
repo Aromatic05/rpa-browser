@@ -1434,6 +1434,33 @@ const ideWorkbenchStyles = `
 .rpa-editor-global-diagnostics--info { border-left: 2px solid #3794ff; }
 .rpa-editor-global-diagnostic-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rpa-editor-global-diagnostic-count { color: #858585; }
+.rpa-editor-rename {
+    position: absolute;
+    top: 38px;
+    right: 18px;
+    z-index: 7;
+    display: grid;
+    grid-template-columns: auto minmax(160px, 240px);
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border: 1px solid #555;
+    border-radius: 3px;
+    background: #252526;
+    box-shadow: 0 6px 20px rgba(0,0,0,.4);
+}
+.rpa-editor-rename[hidden] { display: none; }
+.rpa-editor-rename-label { color: #9d9d9d; font-size: 12px; }
+.rpa-editor-rename-input {
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid #3c3c3c;
+    outline: none;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    font: inherit;
+}
+.rpa-editor-rename-input:focus { border-color: #007acc; }
 .rpa-token--keyword { color: #c586c0; }
 .rpa-token--string { color: #ce9178; }
 .rpa-token--number { color: #b5cea8; }
@@ -1827,6 +1854,12 @@ const ideWorkbenchStyles = `
 .rpa-palette-item-title { font-weight: 400; }
 .rpa-palette-item-meta { color: #858585; }
 .rpa-palette-empty { padding: 18px 10px; color: #858585; }
+.rpa-palette-hint {
+    padding: 6px 8px 2px;
+    border-top: 1px solid #333;
+    color: #858585;
+    font-size: 11px;
+}
 
 /* Settings/menu temporary surface */
 .rpa-menu {

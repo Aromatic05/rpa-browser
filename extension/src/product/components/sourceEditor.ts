@@ -1,4 +1,5 @@
 import {el, productIcon} from './common.js';
+import type {LanguageDiagnostic, LanguageSnapshot, RpaLanguageService} from '../language/contracts.js';
 
 export type SourceEditorDiagnostic = Readonly<{
     severity: 'error' | 'warning';
@@ -13,6 +14,7 @@ export type SourceEditorOptions = Readonly<{
     field: string;
     ariaLabel: string;
     actions?: readonly HTMLElement[];
+    languageService?: Promise<RpaLanguageService>;
     validate?: (source: string) => Promise<readonly SourceEditorDiagnostic[]>;
     onInput: (source: string) => void;
     onSave?: (source: string) => void | Promise<void>;
@@ -26,9 +28,10 @@ export type SourceEditorHandle = Readonly<{
 }>;
 
 const KEYWORDS = new Set([
-    'let', 'query', 'page', 'info', 'title', 'url', 'tab', 'tabs', 'output',
-    'for', 'in', 'if', 'else', 'use', 'recover', 'with', 'input', 'true', 'false',
-    'fill', 'click', 'select', 'check', 'uncheck', 'assert', 'wait', 'call', 'return',
+    'let', 'query', 'page', 'info', 'title', 'url', 'tab_id', 'tabs', 'output',
+    'for', 'in', 'if', 'else', 'use', 'entity_rules', 'resolves', 'as', 'checkpoint',
+    'compute', 'ensure', 'with', 'input', 'true', 'false', 'null',
+    'fill', 'type', 'select', 'click', 'wait', 'snapshot', 'form', 'table', 'field', 'action', 'filter',
 ]);
 
 const diagnosticsAt = (diagnostics: readonly SourceEditorDiagnostic[], line: number): readonly SourceEditorDiagnostic[] =>
@@ -40,6 +43,28 @@ const diagnosticTone = (diagnostics: readonly SourceEditorDiagnostic[]): 'error'
         : diagnostics.some((diagnostic) => diagnostic.severity === 'warning')
             ? 'warning'
             : null;
+
+const languageDiagnostic = (diagnostic: LanguageDiagnostic): SourceEditorDiagnostic => ({
+    severity: diagnostic.severity,
+    message: diagnostic.message,
+    ...(diagnostic.range === undefined ? {} : {
+        line: diagnostic.range.start.row + 1,
+        column: diagnostic.range.start.column + 1,
+    }),
+});
+
+const mergeDiagnostics = (
+    syntax: readonly SourceEditorDiagnostic[],
+    authoritative: readonly SourceEditorDiagnostic[],
+): readonly SourceEditorDiagnostic[] => {
+    const seen = new Set<string>();
+    return [...syntax, ...authoritative].filter((diagnostic) => {
+        const key = `${diagnostic.severity}:${diagnostic.line ?? 0}:${diagnostic.column ?? 0}:${diagnostic.message}`;
+        if (seen.has(key)) {return false;}
+        seen.add(key);
+        return true;
+    });
+};
 
 const renderHighlightedLine = (
     line: string,
@@ -53,11 +78,8 @@ const renderHighlightedLine = (
         row.title = lineDiagnostics.map((diagnostic) => diagnostic.message).join('\n');
         row.dataset.rpaEditorDiagnostic = tone ?? 'warning';
     }
-    const commentIndex = line.indexOf('//');
-    const code = commentIndex >= 0 ? line.slice(0, commentIndex) : line;
-    const comment = commentIndex >= 0 ? line.slice(commentIndex) : '';
     const tokenRe = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b[A-Za-z_][A-Za-z0-9_.-]*\b|\d+(?:\.\d+)?|\s+|.)/gu;
-    for (const match of code.matchAll(tokenRe)) {
+    for (const match of line.matchAll(tokenRe)) {
         const token = match[0] ?? '';
         let className = 'rpa-token';
         if (/^\s+$/u.test(token)) {className += ' rpa-token--space';}
@@ -68,7 +90,6 @@ const renderHighlightedLine = (
         else {className += ' rpa-token--operator';}
         row.append(el('span', className, [token]));
     }
-    if (comment) {row.append(el('span', 'rpa-token rpa-token--comment', [comment]));}
     if (line.length === 0) {row.append('\u200b');}
     return row;
 };
@@ -128,9 +149,25 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
     input.spellcheck = false;
     input.wrap = 'off';
     input.value = options.source;
-    let currentDiagnostics: readonly SourceEditorDiagnostic[] = options.diagnostics ?? [];
+    let authoritativeDiagnostics: readonly SourceEditorDiagnostic[] = options.diagnostics ?? [];
+    let syntaxDiagnostics: readonly SourceEditorDiagnostic[] = [];
+    let currentDiagnostics: readonly SourceEditorDiagnostic[] = authoritativeDiagnostics;
+    let languageSnapshot: LanguageSnapshot | null = null;
+    let languageRevision = 0;
     let explicitNotice: Readonly<{message: string; tone: 'error' | 'warning' | 'info'}> | null = null;
     let validationTimer: ReturnType<typeof setTimeout> | null = null;
+    let languageTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const renameBox = el('div', 'rpa-editor-rename');
+    renameBox.hidden = true;
+    const renameLabel = el('span', 'rpa-editor-rename-label', ['Rename']);
+    const renameInput = document.createElement('input');
+    renameInput.type = 'text';
+    renameInput.className = 'rpa-editor-rename-input';
+    renameInput.dataset.rpaProductField = 'language-rename';
+    renameInput.setAttribute('aria-label', 'Rename symbol');
+    renameBox.append(renameLabel, renameInput);
+    let renameOffset: number | null = null;
 
     const syncNotice = (): void => {
         const unanchored = currentDiagnostics.filter((diagnostic) => diagnostic.line === undefined);
@@ -158,10 +195,14 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         projection.scrollLeft = input.scrollLeft;
         gutter.scrollTop = input.scrollTop;
     };
-    const setDiagnostics = (diagnostics: readonly SourceEditorDiagnostic[]): void => {
-        currentDiagnostics = diagnostics;
-        explicitNotice = null;
+    const syncDiagnostics = (): void => {
+        currentDiagnostics = mergeDiagnostics(syntaxDiagnostics, authoritativeDiagnostics);
         sync();
+    };
+    const setDiagnostics = (diagnostics: readonly SourceEditorDiagnostic[]): void => {
+        authoritativeDiagnostics = diagnostics;
+        explicitNotice = null;
+        syncDiagnostics();
     };
     const setNotice = (message: string | null, tone: 'error' | 'warning' | 'info' = 'info'): void => {
         explicitNotice = message ? {message, tone} : null;
@@ -171,30 +212,144 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
     sync();
     viewport.append(projection, input, notice);
     plane.append(gutter, viewport);
-    shell.append(plane);
+    shell.append(plane, renameBox);
 
-    input.addEventListener('scroll', sync);
-    input.addEventListener('input', () => {
-        currentDiagnostics = [];
-        explicitNotice = null;
-        sync();
-        options.onInput(input.value);
+    const analyzeLanguage = (source: string): void => {
+        const service = options.languageService;
+        if (!service) {return;}
+        const revision = ++languageRevision;
+        void service.then((language) => language.analyze(source)).then((snapshot) => {
+            if (revision !== languageRevision || input.value !== source) {return;}
+            languageSnapshot = snapshot;
+            syntaxDiagnostics = snapshot.diagnostics.map(languageDiagnostic);
+            syncDiagnostics();
+        }).catch(() => undefined);
+    };
+
+    const scheduleLanguage = (source: string, delay = 90): void => {
+        if (!options.languageService) {return;}
+        if (languageTimer !== null) {clearTimeout(languageTimer);}
+        languageTimer = setTimeout(() => {analyzeLanguage(source);}, delay);
+    };
+
+    const scheduleValidation = (source: string): void => {
         if (!options.validate) {return;}
         if (validationTimer !== null) {clearTimeout(validationTimer);}
-        const source = input.value;
         validationTimer = setTimeout(() => {
             void options.validate?.(source).then((diagnostics) => {
                 if (input.value !== source) {return;}
                 setDiagnostics(diagnostics);
             }).catch(() => undefined);
         }, 320);
+    };
+
+    const selectRange = (range: Readonly<{startOffset: number; endOffset: number}>): void => {
+        input.focus({preventScroll: true});
+        input.setSelectionRange(range.startOffset, range.endOffset);
+    };
+
+    const startRename = (): void => {
+        const snapshot = languageSnapshot;
+        if (!snapshot) {return;}
+        const offset = input.selectionStart;
+        const definition = snapshot.definitionAt(offset);
+        if (!definition) {return;}
+        renameOffset = offset;
+        renameInput.value = input.value.slice(definition.startOffset, definition.endOffset);
+        renameBox.hidden = false;
+        renameInput.focus({preventScroll: true});
+        renameInput.select();
+    };
+
+    const finishRename = (): void => {
+        if (renameOffset === null || !languageSnapshot) {return;}
+        const edits = languageSnapshot.renameAt(renameOffset, renameInput.value.trim());
+        if (edits.length === 0) {
+            setNotice('Rename requires a valid local symbol name.', 'warning');
+            return;
+        }
+        let source = input.value;
+        for (const edit of [...edits].sort((a, b) => b.range.startOffset - a.range.startOffset)) {
+            source = `${source.slice(0, edit.range.startOffset)}${edit.text}${source.slice(edit.range.endOffset)}`;
+        }
+        const target = edits[0]?.range.startOffset ?? 0;
+        const name = renameInput.value.trim();
+        input.value = source;
+        renameBox.hidden = true;
+        renameOffset = null;
+        authoritativeDiagnostics = [];
+        syntaxDiagnostics = [];
+        explicitNotice = null;
+        syncDiagnostics();
+        options.onInput(source);
+        scheduleLanguage(source, 0);
+        scheduleValidation(source);
+        input.focus({preventScroll: true});
+        input.setSelectionRange(target, target + name.length);
+    };
+
+    renameInput.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            finishRename();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            renameBox.hidden = true;
+            renameOffset = null;
+            input.focus({preventScroll: true});
+        }
+    });
+
+    input.addEventListener('scroll', sync);
+    input.addEventListener('input', () => {
+        authoritativeDiagnostics = [];
+        syntaxDiagnostics = [];
+        currentDiagnostics = [];
+        languageSnapshot = null;
+        explicitNotice = null;
+        sync();
+        options.onInput(input.value);
+        const source = input.value;
+        scheduleLanguage(source);
+        scheduleValidation(source);
     });
     input.addEventListener('keydown', (event: KeyboardEvent) => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && options.onSave) {
             event.preventDefault();
             void options.onSave(input.value);
+            return;
+        }
+        if (event.key === 'F2') {
+            event.preventDefault();
+            startRename();
+            return;
+        }
+        if (event.key === 'F12' && languageSnapshot) {
+            event.preventDefault();
+            if (event.shiftKey) {
+                const references = languageSnapshot.referencesAt(input.selectionStart);
+                const next = references.find((range) => range.startOffset > input.selectionStart) ?? references[0];
+                if (next) {selectRange(next);}
+            } else {
+                const definition = languageSnapshot.definitionAt(input.selectionStart);
+                if (definition) {selectRange(definition);}
+            }
+            return;
+        }
+        if (event.altKey && event.shiftKey && event.key === 'ArrowRight' && languageSnapshot) {
+            const start = input.selectionStart;
+            const end = input.selectionEnd;
+            const next = languageSnapshot.selectionRangesAt(start).find((range) =>
+                range.startOffset <= start && range.endOffset >= end
+                && (range.startOffset < start || range.endOffset > end));
+            if (next) {
+                event.preventDefault();
+                selectRange(next);
+            }
         }
     });
+
+    scheduleLanguage(input.value, 0);
 
     return {root: shell, input, setDiagnostics, setNotice};
 };

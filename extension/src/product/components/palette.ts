@@ -16,6 +16,10 @@ export type PaletteActions = {
     openAnnotate(): void;
     openSettings(): void;
     newDraft?(): void;
+    goToDefinition?(): void;
+    findReferences?(): void;
+    renameSymbol?(): void;
+    expandSelection?(): void;
     close(): void;
 };
 
@@ -119,6 +123,38 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
             disabled: busy || disconnected,
             action: () => {ctx.actions.newDraft?.();},
         });
+    }
+    if (ctx.actions.goToDefinition) {
+        items.push(
+            {
+                key: 'command:go-to-definition',
+                title: 'Go to Definition',
+                meta: 'F12',
+                icon: 'search',
+                action: ctx.actions.goToDefinition,
+            },
+            {
+                key: 'command:find-references',
+                title: 'Find References',
+                meta: 'Shift+F12',
+                icon: 'search',
+                action: ctx.actions.findReferences ?? (() => undefined),
+            },
+            {
+                key: 'command:rename-symbol',
+                title: 'Rename Symbol',
+                meta: 'F2',
+                icon: 'script',
+                action: ctx.actions.renameSymbol ?? (() => undefined),
+            },
+            {
+                key: 'command:expand-selection',
+                title: 'Expand Selection',
+                meta: 'Alt+Shift+Right',
+                icon: 'script',
+                action: ctx.actions.expandSelection ?? (() => undefined),
+            },
+        );
     }
     items.push(
         {
@@ -258,6 +294,13 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
     });
 
     rebuild();
+    const paletteHint = el('div', 'rpa-palette-hint', [
+        filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command',
+    ]);
+    filter.addEventListener('input', () => {
+        paletteHint.textContent = filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command';
+    });
+    overlay.append(paletteHint);
     root.append(overlay);
     queueMicrotask(() => {
         filter.focus({preventScroll: true});

@@ -11,6 +11,7 @@ import type {
 } from '../model/contracts.js';
 import type { ProgramDocumentService } from '../model/programDocument.js';
 import type { WorkbenchDocumentService } from '../model/workbenchDocuments.js';
+import type {RpaLanguageService} from '../language/contracts.js';
 
 export type CommandCall = { name: string; args: unknown[] };
 
@@ -64,6 +65,7 @@ export type MountOptions = {
     locale?: UiLocale;
     programDocuments?: ProgramDocumentService;
     workbenchDocuments?: WorkbenchDocumentService;
+    languageService?: Promise<RpaLanguageService>;
 };
 
 export type MountResult = {
@@ -121,6 +123,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         renderDeveloperSurface: opts.renderDeveloperSurface,
         programDocuments: opts.programDocuments,
         workbenchDocuments: opts.workbenchDocuments,
+        languageService: opts.languageService,
     });
     const host = document.getElementById('rpa-product-panel') as HTMLElement;
     const shadow = host.shadowRoot as ShadowRoot;

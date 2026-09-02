@@ -166,7 +166,7 @@ test('a failing Ctrl/Cmd+S reports the conflict and keeps the source buffer dirt
         pressSave(fixture, editor);
         await flush();
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
-        assert.match(fixture.shadow.querySelector('.rpa-editor-error')?.textContent ?? '', /revision conflict/);
+        assert.match(fixture.shadow.querySelector('.rpa-editor-global-diagnostics')?.textContent ?? '', /revision conflict/);
     } finally {
         fixture.cleanup();
     }

@@ -99,6 +99,7 @@ const renderEditorResource = (
         field: 'resource-source',
         ariaLabel: `${KIND_LABELS[resource.kind]} source`,
         actions: [reteach],
+        ...(ctx.languageService ? {languageService: ctx.languageService} : {}),
         onInput: (source) => {ctx.actions.editResourceSource(id, source);},
         validate: async (source) => {
             const document = await ctx.actions.validateResourceDraft(id, source);

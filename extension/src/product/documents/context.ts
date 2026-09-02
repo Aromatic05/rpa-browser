@@ -11,6 +11,7 @@ import type { ProgramDocumentService, ProgramDocumentState } from '../model/prog
 import type { WorkbenchChatDocument } from '../model/workbenchDocuments.js';
 import type { WorkbenchResourceDocument } from '../model/workbenchDocuments.js';
 import type { UiState } from '../components/common.js';
+import type { RpaLanguageService } from '../language/contracts.js';
 
 /**
  * Persistent Chat document state. `disabled` means no Workbench document
@@ -71,6 +72,7 @@ export type DocumentContext = {
     /** The open Script editor buffer, if any. */
     script: ProgramDocumentState | null;
     programDocuments: ProgramDocumentService;
+    languageService?: Promise<RpaLanguageService>;
     scriptBusy: 'saving' | 'validating' | 'reloading' | null;
     scriptError: string | null;
     /** Persistent Chat document state (disabled → legacy projection). */
