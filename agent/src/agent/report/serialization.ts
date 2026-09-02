@@ -131,6 +131,17 @@ const contextMetricsSchema = z.object({
     turns: z.array(contextTurnSchema),
 }).strict();
 
+const modelUsageSchema = z.object({
+    requests: z.number().int().nonnegative(),
+    inputTokens: z.number().int().nonnegative(),
+    outputTokens: z.number().int().nonnegative(),
+    cacheReadTokens: z.number().int().nonnegative(),
+    cacheWriteTokens: z.number().int().nonnegative(),
+    totalTokens: z.number().int().nonnegative(),
+    promptCacheReadRatio: z.number().min(0).max(1),
+    costUsd: z.number().nonnegative(),
+}).strict();
+
 const agentRunReportSchema = z.object({
     schema: z.literal(AGENT_RUN_REPORT_SCHEMA),
     schemaVersion: z.literal(AGENT_RUN_REPORT_SCHEMA_VERSION),
@@ -147,6 +158,7 @@ const agentRunReportSchema = z.object({
     programs: z.array(programSchema),
     savedArtifacts: z.array(savedArtifactSchema),
     context: contextMetricsSchema.optional(),
+    modelUsage: modelUsageSchema.optional(),
     generatedAt: z.string().optional(),
 }).strict();
 

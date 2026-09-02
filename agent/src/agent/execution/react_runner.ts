@@ -1,4 +1,5 @@
 import {contentText, type ToolResultMessage} from '@earendil-works/pi-ai';
+import {randomUUID} from 'node:crypto';
 import type {
     Agent,
     AgentEvent,
@@ -96,6 +97,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
         const controller = deps.governance?.controller
             ?? createGovernanceController(deps.governance?.policy ?? SAFE_UNATTENDED_POLICY, Date.now());
         const accountant = createAgentContextAccountant(deps.contextBudget);
+        const modelSessionId = randomUUID();
         const trace = createAgentTraceCollector({
             classifyToolCall: deps.classifyToolCall ?? classifyAgentToolCall,
             readWorldRevision: deps.readWorldRevision,
@@ -234,6 +236,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
 
         const session = createReactAgentSession({
             ...modelBinding,
+            sessionId: modelSessionId,
             tools: deps.tools,
             systemPrompt: request.systemPrompt,
             onEvent,

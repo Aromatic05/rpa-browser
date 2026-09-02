@@ -1,4 +1,5 @@
 import type {AgentTool} from '@earendil-works/pi-agent-core';
+import {randomUUID} from 'node:crypto';
 import type {
     AgentEvent,
     AgentMessage,
@@ -430,6 +431,7 @@ type RetainedControlLoopDeps = {
 export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): RetainedControlLoop => {
     let session: ReactAgentSession | null = null;
     let activeRequest: AgentRunRequest | null = null;
+    const modelSessionId = randomUUID();
     const controller: GovernanceController = deps.governance?.controller
         ?? createGovernanceController(deps.governance?.policy ?? SAFE_UNATTENDED_POLICY, Date.now());
     const accountant = createAgentContextAccountant(deps.contextBudget);
@@ -599,6 +601,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         }
         session = createReactAgentSession({
             ...modelBinding,
+            sessionId: modelSessionId,
             tools: deps.tools,
             systemPrompt: request.systemPrompt,
             onEvent,

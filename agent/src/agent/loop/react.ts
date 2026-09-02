@@ -36,6 +36,8 @@ export const resumeReactAgentAfterUserPause = async (agent: Agent): Promise<void
 export type ReactAgentSessionOptions = {
     model: Model<Api>;
     streamFn: StreamFn;
+    /** Stable for the lifetime of one Agent task; forwarded to cache-aware providers. */
+    sessionId?: string;
     getApiKey?: (provider: string) => string | undefined | Promise<string | undefined>;
     tools: AgentTool[];
     systemPrompt?: string;
@@ -64,6 +66,7 @@ export const createReactAgentSession = (options: ReactAgentSessionOptions): Reac
             systemPrompt: options.systemPrompt ?? REACT_BASELINE_SYSTEM_PROMPT,
         },
         streamFn: options.streamFn,
+        sessionId: options.sessionId,
         getApiKey: options.getApiKey,
         toolExecution: 'sequential',
         prepareNextTurnWithContext: options.prepareNextTurnWithContext,

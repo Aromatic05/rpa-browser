@@ -14,6 +14,28 @@ const end = (toolCallId: string, toolName: string, isError: boolean): AgentEvent
     result: {content: [], details: {}},
 });
 
+const turnEnd = (input: number, cacheRead: number, cacheWrite: number, output: number): AgentEvent => ({
+    type: 'turn_end',
+    message: {
+        role: 'assistant',
+        content: [],
+        api: 'faux',
+        provider: 'faux',
+        model: 'faux-1',
+        usage: {
+            input,
+            output,
+            cacheRead,
+            cacheWrite,
+            totalTokens: input + output + cacheRead + cacheWrite,
+            cost: {input: 0.01, output: 0.02, cacheRead: 0.003, cacheWrite: 0.004, total: 0.037},
+        },
+        stopReason: 'toolUse',
+        timestamp: 1,
+    },
+    toolResults: [],
+});
+
 test('trace distinguishes pure reads, execution controls, effects and post-error effects', async () => {
     let revision = 0;
     const trace = createAgentTraceCollector({
@@ -36,4 +58,23 @@ test('trace distinguishes pure reads, execution controls, effects and post-error
     assert.equal(snapshot.metrics.postErrorEffectCalls, 1);
     assert.equal(snapshot.tools[0]?.worldBefore?.captureRevision, 0);
     assert.equal(snapshot.tools[0]?.worldAfter?.captureRevision, 1);
+});
+
+test('trace aggregates provider-reported model usage and prompt cache accounting per run', async () => {
+    const trace = createAgentTraceCollector({classifyToolCall: () => 'read'});
+    await trace.handle(turnEnd(100, 0, 80, 20));
+    await trace.handle(turnEnd(25, 75, 20, 10));
+    await trace.handle(turnEnd(10, 90, 0, 5));
+
+    const snapshot = trace.snapshot();
+    assert.equal(snapshot.metrics.turns, 3);
+    assert.deepEqual(snapshot.modelUsage, {
+        requests: 3,
+        inputTokens: 135,
+        outputTokens: 35,
+        cacheReadTokens: 165,
+        cacheWriteTokens: 100,
+        totalTokens: 435,
+        costUsd: 0.11099999999999999,
+    });
 });

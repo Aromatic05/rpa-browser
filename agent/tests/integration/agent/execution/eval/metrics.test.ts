@@ -59,3 +59,36 @@ test('context metrics stay unknown, never zero, when the runner exposes no accou
     assert.equal(metrics.context.lastBytes, null);
     assert.equal(metrics.context.lastBytes === 0, false);
 });
+
+test('model metrics expose request count and normalized prompt cache-read ratio', () => {
+    const result = baseResult();
+    result.trace.modelUsage = {
+        requests: 6,
+        inputTokens: 300,
+        outputTokens: 90,
+        cacheReadTokens: 900,
+        cacheWriteTokens: 200,
+        totalTokens: 1490,
+        costUsd: 0.42,
+    };
+    const metrics = collectAgentEvalMetrics(result, 'program', true, 100);
+    assert.deepEqual(metrics.model, {
+        availability: 'provider-reported',
+        requests: 6,
+        inputTokens: 300,
+        outputTokens: 90,
+        cacheReadTokens: 900,
+        cacheWriteTokens: 200,
+        totalTokens: 1490,
+        promptCacheReadRatio: 0.75,
+        costUsd: 0.42,
+    });
+});
+
+test('model metrics stay not-exposed instead of inventing zero cache usage', () => {
+    const metrics = collectAgentEvalMetrics(baseResult(), 'program', true, 100);
+    assert.equal(metrics.model?.availability, 'not-exposed');
+    assert.equal(metrics.model?.requests, null);
+    assert.equal(metrics.model?.cacheReadTokens, null);
+    assert.equal(metrics.model?.promptCacheReadRatio, null);
+});

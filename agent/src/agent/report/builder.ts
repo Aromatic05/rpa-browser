@@ -234,6 +234,8 @@ export const buildAgentRunReport = (
     const journalRevisions = effects.records.flatMap((effect) => [effect.worldBefore, effect.worldAfter]);
     const terminal = terminalOf(result, programs);
     const context = contextOf(result.trace.context);
+    const modelUsage = result.trace.modelUsage;
+    const promptTokens = modelUsage ? modelUsage.inputTokens + modelUsage.cacheReadTokens : 0;
     const toolMetrics: AgentReportToolMetrics = Object.freeze({
         turns: result.trace.metrics.turns,
         toolCalls: result.trace.metrics.toolCalls,
@@ -262,6 +264,12 @@ export const buildAgentRunReport = (
         programs: Object.freeze(programs.map(programOf)),
         savedArtifacts: savedArtifactsOf(result),
         ...(context === undefined ? {} : {context}),
+        ...(modelUsage === undefined ? {} : {
+            modelUsage: Object.freeze({
+                ...modelUsage,
+                promptCacheReadRatio: promptTokens > 0 ? modelUsage.cacheReadTokens / promptTokens : 0,
+            }),
+        }),
         ...(options?.generatedAt === undefined ? {} : {generatedAt: options.generatedAt}),
     });
 };

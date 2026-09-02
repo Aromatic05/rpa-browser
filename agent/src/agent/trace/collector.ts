@@ -1,4 +1,5 @@
 import type {AgentEvent} from '@earendil-works/pi-agent-core';
+import type {Usage} from '@earendil-works/pi-ai';
 import type {AgentToolClassification} from '../tools/policy';
 import {REDACTED_SECRET_PLACEHOLDER} from '../report/privacy';
 import {createRedactionPolicy, type RedactionPolicy} from '../../security/redaction';
@@ -25,6 +26,17 @@ export type AgentToolTrace = {
 
 export type AgentTraceContextMetrics = AgentContextAccount;
 
+/** Provider-reported model accounting aggregated across one Agent run. */
+export type AgentTraceModelUsage = Readonly<{
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    totalTokens: number;
+    costUsd: number;
+}>;
+
 export type AgentTraceSnapshot = {
     metrics: {
         turns: number;
@@ -37,6 +49,7 @@ export type AgentTraceSnapshot = {
     };
     tools: AgentToolTrace[];
     context?: AgentTraceContextMetrics;
+    modelUsage?: AgentTraceModelUsage;
 };
 
 export type AgentTraceCollector = {
@@ -75,6 +88,12 @@ const redactToolCallArgs = (toolName: string, args: unknown, policy: RedactionPo
     return policy.redact(args).value;
 };
 
+const assistantUsage = (event: AgentEvent): Usage | null => {
+    if (event.type !== 'turn_end') {return null;}
+    const message = event.message as {role?: unknown; usage?: Usage};
+    return message.role === 'assistant' && message.usage ? message.usage : null;
+};
+
 export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): AgentTraceCollector => {
     const policy = options.redact ?? createRedactionPolicy();
     let turns = 0;
@@ -84,6 +103,13 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
     let effectCalls = 0;
     let failedToolCalls = 0;
     let postErrorEffectCalls = 0;
+    let modelRequests = 0;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let cacheReadTokens = 0;
+    let cacheWriteTokens = 0;
+    let totalTokens = 0;
+    let costUsd = 0;
     let sawToolError = false;
     const tools: AgentToolTrace[] = [];
     const active = new Map<string, AgentToolTrace>();
@@ -96,6 +122,16 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
         handle: async (event) => {
             if (event.type === 'turn_end') {
                 turns += 1;
+                const usage = assistantUsage(event);
+                if (usage) {
+                    modelRequests += 1;
+                    inputTokens += usage.input;
+                    outputTokens += usage.output;
+                    cacheReadTokens += usage.cacheRead;
+                    cacheWriteTokens += usage.cacheWrite;
+                    totalTokens += usage.totalTokens;
+                    costUsd += usage.cost.total;
+                }
                 return;
             }
             if (event.type === 'tool_execution_start') {
@@ -164,6 +200,17 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
                 },
                 tools,
                 ...(context ? {context} : {}),
+                ...(modelRequests > 0 ? {
+                    modelUsage: {
+                        requests: modelRequests,
+                        inputTokens,
+                        outputTokens,
+                        cacheReadTokens,
+                        cacheWriteTokens,
+                        totalTokens,
+                        costUsd,
+                    },
+                } : {}),
             });
         },
     };

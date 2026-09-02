@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
+import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
+import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
 import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
 
@@ -47,6 +48,59 @@ test('program-first runner makes program execution the only mutation control', a
     }]);
     assert.equal(result.trace.metrics.controlCalls, 1);
     assert.equal(result.trace.metrics.effectCalls, 0);
+});
+
+test('one long-horizon Program-first run keeps one cache session across reads, execution and verification', async () => {
+    const faux = createFauxCore({api: 'faux', provider: 'faux', models: [{id: 'planner'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 1})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 2})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 3})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 4})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 5})),
+        fauxAssistantMessage(fauxToolCall('agent.execute_program', {
+            source: 'output verified = input.verified',
+            input: {verified: true},
+        })),
+        fauxAssistantMessage('All five observations and the Program result are verified.'),
+    ]);
+    const queryTool: AgentTool = {
+        name: 'browser.query',
+        label: 'browser.query',
+        description: 'Inspect one dependent stage before constructing the final Program.',
+        parameters: Type.Object({stage: Type.Number()}),
+        execute: async (_toolCallId, args) => ({
+            content: [{type: 'text', text: `stage ${String((args as {stage: number}).stage)} observed`}],
+            details: {ok: true},
+        }),
+    };
+    const runner = createProgramFirstAgentRunner({
+        readTools: [queryTool],
+        executeProgram: async (program) => ({summary: {...program, status: 'completed', text: 'verified'}}),
+        modelRuntime: runtime(faux),
+    });
+
+    const result = await runner.run({
+        prompt: 'Inspect five dependent stages, synthesize one Program, execute it once, verify its result, then finish.',
+        systemPrompt: 'Long-horizon Program-first acceptance. Preserve all earlier observations while converging on one transaction.'.padEnd(8_000, ' context'),
+        provider: 'faux',
+        model: 'planner',
+    });
+
+    assert.equal(result.executionMode, 'program');
+    assert.equal(result.programs?.length, 1);
+    assert.equal(result.programs?.[0]?.status, 'completed');
+    assert.equal(result.trace.metrics.turns, 7);
+    assert.equal(result.trace.metrics.readCalls, 5);
+    assert.equal(result.trace.metrics.controlCalls, 1);
+    const usage = result.trace.modelUsage;
+    assert.ok(usage);
+    assert.equal(usage.requests, 7);
+    assert.ok(usage.cacheReadTokens > 0, 'later Program-first turns must read the shared prompt prefix cache');
+    const promptTokens = usage.inputTokens + usage.cacheReadTokens;
+    assert.ok(promptTokens > 0);
+    assert.ok(usage.cacheReadTokens / promptTokens > 0.5, 'one retained Program-first run should reuse most prompt-prefix tokens after warmup');
+    assert.equal(usage.costUsd, 0, 'faux long-horizon acceptance must never spend a real provider budget');
 });
 
 test('user pause before a pending tool leaves a resumable toolResult transcript', async () => {

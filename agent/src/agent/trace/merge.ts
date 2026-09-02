@@ -1,4 +1,4 @@
-import type {AgentTraceSnapshot, AgentTraceContextMetrics} from './collector';
+import type {AgentTraceSnapshot, AgentTraceContextMetrics, AgentTraceModelUsage} from './collector';
 import {createRedactionPolicy, type RedactionPolicy} from '../../security/redaction';
 import {mergeAgentContextAccounts} from '../tools/context/budget';
 
@@ -10,6 +10,26 @@ export const mergeAgentTraceSnapshots = (
     const contexts = snapshots
         .map((snapshot) => snapshot.context)
         .filter((context): context is AgentTraceContextMetrics => Boolean(context));
+    const modelUsages = snapshots
+        .map((snapshot) => snapshot.modelUsage)
+        .filter((usage): usage is AgentTraceModelUsage => Boolean(usage));
+    const modelUsage = modelUsages.length === 0 ? undefined : modelUsages.reduce<AgentTraceModelUsage>((total, usage) => ({
+        requests: total.requests + usage.requests,
+        inputTokens: total.inputTokens + usage.inputTokens,
+        outputTokens: total.outputTokens + usage.outputTokens,
+        cacheReadTokens: total.cacheReadTokens + usage.cacheReadTokens,
+        cacheWriteTokens: total.cacheWriteTokens + usage.cacheWriteTokens,
+        totalTokens: total.totalTokens + usage.totalTokens,
+        costUsd: total.costUsd + usage.costUsd,
+    }), {
+        requests: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        totalTokens: 0,
+        costUsd: 0,
+    });
     return {
         metrics: snapshots.reduce((total, snapshot) => ({
             turns: total.turns + snapshot.metrics.turns,
@@ -33,5 +53,6 @@ export const mergeAgentTraceSnapshots = (
                 .map((tool) => ({...tool, args: policy.redact(tool.args).value})))
             .sort((left, right) => left.startedAt - right.startedAt),
         ...(contexts.length > 0 ? {context: mergeAgentContextAccounts(contexts)} : {}),
+        ...(modelUsage ? {modelUsage} : {}),
     };
 };

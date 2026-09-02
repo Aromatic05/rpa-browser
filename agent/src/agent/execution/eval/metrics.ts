@@ -3,6 +3,7 @@ import type {
     AgentEvalContextMetrics,
     AgentEvalEffectMetrics,
     AgentEvalMetrics,
+    AgentEvalModelMetrics,
     AgentEvalMode,
     AgentEvalRepairMetrics,
 } from './contracts';
@@ -79,6 +80,35 @@ const contextMetrics = (result: AgentRunResult): AgentEvalContextMetrics => {
     });
 };
 
+const modelMetrics = (result: AgentRunResult): AgentEvalModelMetrics => {
+    const usage = result.trace.modelUsage;
+    if (!usage) {
+        return Object.freeze({
+            availability: 'not-exposed' as const,
+            requests: null,
+            inputTokens: null,
+            outputTokens: null,
+            cacheReadTokens: null,
+            cacheWriteTokens: null,
+            totalTokens: null,
+            promptCacheReadRatio: null,
+            costUsd: null,
+        });
+    }
+    const promptTokens = usage.inputTokens + usage.cacheReadTokens;
+    return Object.freeze({
+        availability: 'provider-reported' as const,
+        requests: usage.requests,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        cacheReadTokens: usage.cacheReadTokens,
+        cacheWriteTokens: usage.cacheWriteTokens,
+        totalTokens: usage.totalTokens,
+        promptCacheReadRatio: promptTokens > 0 ? usage.cacheReadTokens / promptTokens : 0,
+        costUsd: usage.costUsd,
+    });
+};
+
 export const collectAgentEvalMetrics = (
     result: AgentRunResult,
     mode: AgentEvalMode,
@@ -124,6 +154,7 @@ export const collectAgentEvalMetrics = (
         durationMs,
         effects,
         context: contextMetrics(result),
+        model: modelMetrics(result),
         repair: repairMetrics(result),
     };
 };

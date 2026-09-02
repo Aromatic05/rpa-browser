@@ -39,6 +39,56 @@ test('react runner composes model, tools and trace without depending on MCP runt
     assert.equal(result.trace.metrics.effectCalls, 0);
 });
 
+test('one long-horizon run reuses its growing prompt prefix instead of issuing isolated micro-runs', async () => {
+    const faux = createFauxCore({api: 'faux', provider: 'faux', models: [{id: 'baseline'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 1})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 2})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 3})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 4})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 5})),
+        fauxAssistantMessage(fauxToolCall('browser.query', {stage: 6})),
+        fauxAssistantMessage('verified and complete'),
+    ]);
+    const queryTool: AgentTool = {
+        name: 'browser.query',
+        label: 'browser.query',
+        description: 'Inspect one stage of a multi-stage browser task.',
+        parameters: Type.Object({stage: Type.Number()}),
+        execute: async (_toolCallId, args) => ({
+            content: [{type: 'text', text: `stage ${String((args as {stage: number}).stage)} verified`}],
+            details: {ok: true},
+        }),
+    };
+    const runner = createReactAgentRunner({
+        tools: [queryTool],
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'baseline'
+                ? {model: faux.getModel(), streamFn: faux.streamSimple}
+                : null,
+        },
+    });
+
+    const result = await runner.run({
+        prompt: 'Inspect six dependent stages of the current browser task, verify each result, then finish once.',
+        systemPrompt: 'Long-horizon browser acceptance. Preserve all prior observations and decisions across turns.'.padEnd(8_000, ' context'),
+        provider: 'faux',
+        model: 'baseline',
+    });
+
+    assert.equal(result.text, 'verified and complete');
+    assert.equal(result.trace.metrics.turns, 7);
+    assert.equal(result.trace.metrics.toolCalls, 6);
+    assert.equal(result.trace.modelUsage?.requests, 7);
+    assert.ok((result.trace.modelUsage?.cacheReadTokens ?? 0) > 0, 'later turns must read the shared prefix cache');
+    const usage = result.trace.modelUsage;
+    assert.ok(usage);
+    const promptTokens = usage.inputTokens + usage.cacheReadTokens;
+    assert.ok(promptTokens > 0);
+    assert.ok(usage.cacheReadTokens / promptTokens > 0.5, 'a long-lived run should be dominated by cached prompt prefix after warmup');
+    assert.equal(usage.costUsd, 0, 'faux acceptance must never spend a real provider budget');
+});
+
 test('react runner rejects unknown model', async () => {
     const runner = createReactAgentRunner({
         tools: [],
