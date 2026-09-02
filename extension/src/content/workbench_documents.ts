@@ -4,6 +4,7 @@ import type {
     BackendRunProgramNode,
     BackendChatBlock,
     BackendChatDocument,
+    BackendResourceDocument,
     BackendWorkbenchSnapshot,
     WorkbenchBackendClient,
 } from '../shared/product_transport.js';
@@ -14,6 +15,7 @@ import type {
     WorkbenchChatBlock,
     WorkbenchChatDocument,
     WorkbenchDocumentService,
+    WorkbenchResourceDocument,
     WorkbenchSnapshot,
 } from '../product/model/workbenchDocuments.js';
 
@@ -77,6 +79,7 @@ const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
                 status: block.status,
                 startedAt: block.startedAt,
                 ...(block.finishedAt === undefined ? {} : {finishedAt: block.finishedAt}),
+                ...(block.error === undefined ? {} : {error: {code: block.error.code, message: block.error.message}}),
             };
         case 'browser_action':
             return {
@@ -125,6 +128,25 @@ const chatFrom = (chat: BackendChatDocument): WorkbenchChatDocument => ({
     blocks: chat.blocks.map(chatBlockFrom),
 });
 
+const resourceFrom = (resource: BackendResourceDocument): WorkbenchResourceDocument => ({
+    documentId: resource.documentId,
+    kind: resource.kind,
+    name: resource.name,
+    ...(resource.title === undefined ? {} : {title: resource.title}),
+    persistedRevision: resource.persistedRevision,
+    edit: resource.edit,
+    ...(resource.draftSource === undefined ? {} : {draftSource: resource.draftSource}),
+    inputs: [...(resource.inputs ?? [])],
+    outputs: [...(resource.outputs ?? [])],
+    ...(resource.pageKind === undefined ? {} : {pageKind: resource.pageKind}),
+    ...(resource.urlPattern === undefined ? {} : {urlPattern: resource.urlPattern}),
+    ...(resource.ruleCount === undefined ? {} : {ruleCount: resource.ruleCount}),
+    ...(resource.bindingCount === undefined ? {} : {bindingCount: resource.bindingCount}),
+    dirty: resource.dirty,
+    diagnostics: resource.diagnostics.map((diagnostic) => ({...diagnostic})),
+    saveConflict: resource.saveConflict === null ? null : {...resource.saveConflict},
+});
+
 const locationLabel = (run: BackendAutomationRun): string | undefined => {
     const location = run.location;
     if (!location) {return undefined;}
@@ -140,6 +162,13 @@ const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
     const output = presentOutput(run.output);
     const actionEntity = run.action?.entity;
     const entityLabel = actionEntity?.label ?? actionEntity?.businessTag;
+    const entityRef = actionEntity && entityLabel ? {
+        label: entityLabel,
+        ...(actionEntity.kind === undefined ? {} : {kind: actionEntity.kind}),
+        ...(actionEntity.pageOrTab === undefined ? {} : {pageOrTab: actionEntity.pageOrTab}),
+        ...(actionEntity.revealTarget === undefined ? {} : {revealTarget: actionEntity.revealTarget}),
+        resolvable: actionEntity.resolvable === true && actionEntity.revealTarget !== undefined,
+    } : undefined;
     return {
         runId: run.runId,
         automation: run.automation,
@@ -154,6 +183,7 @@ const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
             action: {
                 verb: run.action.verb,
                 ...(entityLabel === undefined ? {} : {entity: entityLabel}),
+                ...(entityRef === undefined ? {} : {entityRef}),
                 state: run.action.state,
             },
         }),
@@ -194,6 +224,15 @@ export const createWorkbenchDocuments = (
     },
     buildCommit: async (proposalId) => chatFrom(await workbench.buildCommit(proposalId)),
     buildDiscard: async (proposalId, reason) => chatFrom(await workbench.buildDiscard(proposalId, reason)),
+    openResource: async (kind, name) => resourceFrom(await workbench.resourceOpen(kind, name)),
+    updateResourceDraft: async (documentId, source) => resourceFrom(await workbench.resourceUpdateDraft(documentId, source)),
+    validateResource: async (documentId) => resourceFrom(await workbench.resourceValidate(documentId)),
+    saveResource: async (documentId) => {
+        const result = await workbench.resourceSave(documentId);
+        return {...result, document: resourceFrom(result.document)};
+    },
+    reloadResource: async (documentId) => resourceFrom(await workbench.resourceReload(documentId)),
+    closeResource: async (documentId, discardChanges) => await workbench.resourceClose(documentId, discardChanges),
     revealEntity: async (revealTarget, mode) => {
         const result = await workbench.entityReveal(revealTarget, mode);
         return {

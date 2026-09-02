@@ -9,6 +9,7 @@ import type { CommandPort, WorkspaceProductView } from '../model/contracts.js';
 import type { ResourceKind, WorkbenchDocumentsState } from '../model/documents.js';
 import type { ProgramDocumentService, ProgramDocumentState } from '../model/programDocument.js';
 import type { WorkbenchChatDocument } from '../model/workbenchDocuments.js';
+import type { WorkbenchResourceDocument } from '../model/workbenchDocuments.js';
 import type { UiState } from '../components/common.js';
 
 /**
@@ -22,6 +23,11 @@ export type WorkbenchChatState =
     | Readonly<{ status: 'ready'; chat: WorkbenchChatDocument }>
     | Readonly<{ status: 'error'; message: string }>;
 
+export type WorkbenchResourceState =
+    | Readonly<{status: 'loading'}>
+    | Readonly<{status: 'ready'; document: WorkbenchResourceDocument; savedSource?: string; busy: 'validating' | 'saving' | 'reloading' | null; error?: string}>
+    | Readonly<{status: 'error'; message: string}>;
+
 export type WorkbenchActions = {
     activateDocument(id: string): void;
     closeDocument(id: string): void;
@@ -30,6 +36,12 @@ export type WorkbenchActions = {
     closePalette(): void;
     openAutomation(name: string): void;
     openResource(kind: ResourceKind, name: string): void;
+    editResourceSource(id: string, source: string): void;
+    validateResource(id: string): void;
+    saveResource(id: string): void;
+    validateResourceDraft(id: string, source: string): Promise<WorkbenchResourceDocument | null>;
+    saveResourceDraft(id: string, source: string): Promise<WorkbenchResourceDocument | null>;
+    reloadResource(id: string): void;
     openRecentRun(taskId: string): void;
     editScriptSource(source: string): void;
     validateScript(): void;
@@ -63,6 +75,7 @@ export type DocumentContext = {
     scriptError: string | null;
     /** Persistent Chat document state (disabled → legacy projection). */
     workbenchChat: WorkbenchChatState;
+    resourceDocuments: ReadonlyMap<string, WorkbenchResourceState>;
     entityNotice: string | null;
     actions: WorkbenchActions;
 };

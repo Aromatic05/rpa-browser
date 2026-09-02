@@ -31,6 +31,7 @@ export type WorkbenchChatBlock =
           status: 'streaming' | 'complete' | 'failed';
           startedAt: number;
           finishedAt?: number;
+          error?: Readonly<{code: string; message: string}>;
       }>
     | Readonly<{
           kind: 'browser_action';
@@ -98,6 +99,37 @@ export type WorkbenchEntityRevealResult = Readonly<{
     message?: string;
 }>;
 
+export type WorkbenchResourceKind = 'procedure' | 'recovery' | 'page_knowledge';
+export type WorkbenchResourceDiagnostic = Readonly<{code: string; message: string; line?: number; column?: number}>;
+export type WorkbenchResourceEditCapability =
+    | Readonly<{kind: 'dsl_source'}>
+    | Readonly<{kind: 'teach_required'; reason: string}>
+    | Readonly<{kind: 'annotate_required'; reason: string}>;
+export type WorkbenchResourceDocument = Readonly<{
+    documentId: string;
+    kind: WorkbenchResourceKind;
+    name: string;
+    title?: string;
+    persistedRevision: string;
+    edit: WorkbenchResourceEditCapability;
+    draftSource?: string;
+    inputs: readonly string[];
+    outputs: readonly string[];
+    pageKind?: string;
+    urlPattern?: string;
+    ruleCount?: number;
+    bindingCount?: number;
+    dirty: boolean;
+    diagnostics: readonly WorkbenchResourceDiagnostic[];
+    saveConflict: Readonly<{expectedRevision: string; actualRevision: string}> | null;
+}>;
+export type WorkbenchResourceSaveResult =
+    | Readonly<{ok: true; document: WorkbenchResourceDocument}>
+    | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: WorkbenchResourceDocument}>;
+export type WorkbenchResourceCloseResult =
+    | Readonly<{ok: true}>
+    | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY'}>;
+
 export type WorkbenchRunStatus =
     | 'queued'
     | 'running'
@@ -147,7 +179,12 @@ export type WorkbenchAutomationRun = Readonly<{
     program?: WorkbenchRunProgramProjection;
     currentNode?: WorkbenchRunProgramNode;
     /** Semantic presentation of the current or last browser action. */
-    action?: Readonly<{ verb: string; entity?: string; state: 'started' | 'succeeded' | 'failed' }>;
+    action?: Readonly<{
+        verb: string;
+        entity?: string;
+        entityRef?: WorkbenchEntityRef;
+        state: 'started' | 'succeeded' | 'failed';
+    }>;
     /** Terminal output as display text. */
     output?: string;
     failure?: Readonly<{ code: string; message: string }>;
@@ -200,6 +237,12 @@ export type WorkbenchDocumentService = Readonly<{
     buildPropose(chatId: string, source: string, instruction: string, programName?: string): Promise<WorkbenchBuildProposal>;
     buildCommit(proposalId: string): Promise<WorkbenchChatDocument>;
     buildDiscard(proposalId: string, reason?: string): Promise<WorkbenchChatDocument>;
+    openResource(kind: WorkbenchResourceKind, name: string): Promise<WorkbenchResourceDocument>;
+    updateResourceDraft(documentId: string, source: string): Promise<WorkbenchResourceDocument>;
+    validateResource(documentId: string): Promise<WorkbenchResourceDocument>;
+    saveResource(documentId: string): Promise<WorkbenchResourceSaveResult>;
+    reloadResource(documentId: string): Promise<WorkbenchResourceDocument>;
+    closeResource(documentId: string, discardChanges?: boolean): Promise<WorkbenchResourceCloseResult>;
     revealEntity(revealTarget: string, mode: 'hover' | 'reveal'): Promise<WorkbenchEntityRevealResult>;
     startRun(automationName: string, expectedRevision?: string): Promise<WorkbenchRunStartResult>;
     getRun(runId: string): Promise<WorkbenchAutomationRun | null>;

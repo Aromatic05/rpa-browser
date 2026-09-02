@@ -59,14 +59,11 @@ test('Agent and Build are composer interaction modes, never top-level pages', ()
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const mode = fixture.shadow.querySelector('[data-rpa-product-field="composer-mode"]') as HTMLSelectElement;
-        assert.ok(mode, 'the mode selector lives in the composer');
-        assert.deepEqual(
-            Array.from(mode.options).map((option) => option.value),
-            ['agent', 'build'],
-        );
-        mode.value = 'build';
-        mode.dispatchEvent(new fixture.dom.window.Event('change', { bubbles: true }));
+        const modes = Array.from(fixture.shadow.querySelectorAll('[data-rpa-product-mode]')) as HTMLButtonElement[];
+        assert.deepEqual(modes.map((button) => button.dataset.rpaProductMode), ['agent', 'build', 'run']);
+        const build = fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement;
+        assert.ok(build, 'the mode selector lives in the composer');
+        build.click();
         const root = fixture.shadow.querySelector('[data-rpa-product-composer-root]') as HTMLElement;
         assert.equal(root.dataset.rpaProductComposerRoot, 'build');
         // Mode switching never changes the document tabs.
@@ -99,7 +96,8 @@ test('an unconfigured model is a first-run setup state, not a fake outage', () =
         const settings = fixture.shadow.querySelector('[data-rpa-product-action="model-settings"]');
         assert.ok(settings, 'the model settings path is offered');
         (settings as HTMLButtonElement).click();
-        assert.deepEqual(fixture.calls.at(-1), { name: 'openModelSettings', args: [] });
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-menu]'), 'Settings opens in the global Workbench overlay');
+        assert.equal(fixture.calls.some((call) => call.name === 'openModelSettings'), false);
     } finally {
         fixture.cleanup();
     }
@@ -112,11 +110,7 @@ test('the mutation guard disables Send while an activity owns the workspace, but
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-composer]'), 'composer remains visible');
         typeIntoComposer(fixture, 'Also do this');
         assert.equal(sendButton(fixture).disabled, true, 'no unordered injection into the active transaction');
-        assert.match(
-            fixture.shadow.querySelector('.rpa-composer-host')?.textContent ?? '',
-            /busy/i,
-            'the guard explains itself',
-        );
+        assert.match(sendButton(fixture).title, /busy/i, 'the symbol control explains the guard on hover');
     } finally {
         fixture.cleanup();
     }

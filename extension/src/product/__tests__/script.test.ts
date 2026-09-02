@@ -9,7 +9,6 @@ import {
     mount,
     openPanel,
     tabLabels,
-    typeInto,
 } from './harness.js';
 import type { ProgramDocumentService, ProgramDocumentState } from '../model/programDocument.js';
 
@@ -48,28 +47,44 @@ const memoryProgramService = (overrides: Partial<ProgramDocumentService> = {}): 
     };
 };
 
-test('without a program document service the Script tab shows a minimal empty state, never a welcome page', () => {
+const openAutomationFromQuickOpen = (fixture: ReturnType<typeof mount>): void => {
+    clickAction(fixture, 'open-palette');
+    const item = fixture.shadow.querySelector('[data-rpa-product-palette-item="automation:Submit weekly report"]') as HTMLButtonElement;
+    assert.ok(item, 'Quick Open lists the automation');
+    item.click();
+};
+
+const pressSave = (fixture: ReturnType<typeof mount>, editor: HTMLTextAreaElement): void => {
+    editor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+        key: 's',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+    }));
+};
+
+test('without a program document service Script is still an editor plane, never a chooser or welcome page', () => {
     const fixture = mount(libraryView());
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
         assert.equal(fixture.body.dataset.rpaProductDocument, 'script');
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        const text = fixture.body.textContent ?? '';
-        assert.match(text, /No automation open\./);
-        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="open-automation"]'), 'automations can be opened from the empty state');
-        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-draft"]'), null, 'no fake draft without a service');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.ok(editor, 'Script opens directly into the source plane');
+        assert.equal(editor.value, '');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="open-automation"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-draft"]'), null);
     } finally {
         fixture.cleanup();
     }
 });
 
-test('without a program document service, opening an automation falls back to its resource document', () => {
+test('without a program document service Quick Open falls back to the automation reference document', () => {
     const fixture = mount(libraryView());
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
-        clickAction(fixture, 'open-automation');
+        openAutomationFromQuickOpen(fixture);
         assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Automation: Submit weekly report']);
         assert.equal(fixture.body.dataset.rpaProductDocument, 'resource');
     } finally {
@@ -77,94 +92,65 @@ test('without a program document service, opening an automation falls back to it
     }
 });
 
-test('with a program document service the Script tab is a real editor host', async () => {
+test('with a program document service Script is a continuous-validation editor with Ctrl/Cmd+S', async () => {
     const service = memoryProgramService();
     const fixture = mount(libraryView(), { programDocuments: service });
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
-        clickAction(fixture, 'open-automation');
+        openAutomationFromQuickOpen(fixture);
         await flush();
 
         assert.equal(fixture.body.dataset.rpaProductDocument, 'script');
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
-        assert.ok(editor, 'the source editor renders');
+        assert.ok(editor);
         assert.equal(editor.value, 'prepare\nreport\n');
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        assert.match(fixture.body.textContent ?? '', /Submit weekly report/);
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        assert.match(fixture.body.textContent ?? '', /Saved/);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="save-script"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="validate-script"]'), null);
 
-        // Editing marks the buffer dirty and the tab shows the unsaved marker.
         editor.value = 'prepare\nfor page in pages\nreport\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
-        assert.ok(
-            fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'),
-            'dirty marker on the Script tab',
-        );
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
 
-        // Validate surfaces real diagnostics at source positions.
         editor.value = 'prepare\nerror here\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
-        clickAction(fixture, 'validate-script');
+        await new Promise((resolve) => setTimeout(resolve, 360));
         await flush();
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        assert.match(fixture.body.textContent ?? '', /2:4 · Unexpected token/);
+        const diagnosticLine = fixture.shadow.querySelector('[data-rpa-editor-line="2"]') as HTMLElement;
+        assert.match(diagnosticLine.title, /Unexpected token/);
 
-        // Save goes through the service and clears the dirty state.
-        clickAction(fixture, 'save-script');
+        pressSave(fixture, editor);
         await flush();
         assert.equal(service.saved.length, 1);
         assert.equal(service.saved[0]?.source, 'prepare\nerror here\n');
-        assert.equal(
-            fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'),
-            null,
-            'saved buffer is clean',
-        );
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), null);
     } finally {
         fixture.cleanup();
     }
 });
 
-test('a new draft requires an explicit name and save', async () => {
+test('a new Script starts as an immediately editable draft without a second-level chooser or action row', () => {
     const service = memoryProgramService();
     const fixture = mount(idleView(), { programDocuments: service });
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
-        clickAction(fixture, 'new-draft');
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
         assert.ok(editor);
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        assert.match(fixture.body.textContent ?? '', /Untitled draft/);
+        assert.equal(editor.value, '');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-draft"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="save-script"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="validate-script"]'), null);
 
         editor.value = 'prepare\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
-
-        const save = fixture.shadow.querySelector('[data-rpa-product-action="save-script"]') as HTMLButtonElement;
-        assert.equal(save.disabled, true, 'a draft without a name cannot be saved');
-
-        typeInto(fixture, 'draft-name', 'monthly invoices');
-        assert.equal(save.disabled, true, 'names with spaces are rejected');
-        typeInto(fixture, 'draft-name', 'monthly-invoices');
-        clickAction(fixture, 'save-script');
-        await flush();
-        assert.deepEqual(service.saved[0], { name: 'monthly-invoices', source: 'prepare\n' });
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-        assert.match(fixture.body.textContent ?? '', /monthly-invoices/);
-
-        // Test Run becomes available for a clean, named automation.
-        const testRun = fixture.shadow.querySelector('[data-rpa-product-action="test-run"]') as HTMLButtonElement;
-        assert.ok(testRun);
-        assert.equal(testRun.disabled, false);
-        testRun.click();
-        assert.deepEqual(fixture.calls.at(-1), { name: 'runAutomation', args: ['monthly-invoices'] });
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
     } finally {
         fixture.cleanup();
     }
 });
 
-test('a failing save reports the truth and keeps the buffer dirty', async () => {
+test('a failing Ctrl/Cmd+S reports the conflict and keeps the source buffer dirty', async () => {
     const service = memoryProgramService({
         saveProgram: () => Promise.reject(new Error('revision conflict')),
     });
@@ -172,17 +158,15 @@ test('a failing save reports the truth and keeps the buffer dirty', async () => 
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
-        clickAction(fixture, 'open-automation');
+        openAutomationFromQuickOpen(fixture);
         await flush();
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
         editor.value = 'changed\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
-        clickAction(fixture, 'save-script');
+        pressSave(fixture, editor);
         await flush();
-        assert.ok(
-            fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'),
-            'buffer stays dirty after a conflict',
-        );
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+        assert.match(fixture.shadow.querySelector('.rpa-editor-error')?.textContent ?? '', /revision conflict/);
     } finally {
         fixture.cleanup();
     }

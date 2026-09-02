@@ -702,8 +702,10 @@ await log('source guard: content and newtab avoid legacy lifecycle publication',
     assert.equal(contentEntrySrc.includes("type: 'RPA_RUNTIME_BOOTSTRAP_WAKE'"), true);
     assert.equal(startSrc.includes("'tab.init'"), false);
     assert.equal(startSrc.includes("sendAction<BoundTokenData>('tab.opened'"), false);
-    assert.equal(startSrc.includes("sendAction<RuntimeTabListData>('tab.list'"), true);
-    assert.equal(startSrc.includes('chrome.runtime.sendMessage'), false);
+    assert.equal(startSrc.includes("sendRuntimeAction<RuntimeTabList>(session, 'tab.list'"), true);
+    const runtimeMessages = startSrc.match(/chrome\.runtime\.sendMessage/gu) ?? [];
+    assert.equal(runtimeMessages.length, 1, 'newtab may message the SW only for the private bind handshake');
+    assert.equal(startSrc.includes('MSG.ENSURE_BOUND_TOKEN'), true);
     assert.equal(mainManifest.chrome_url_overrides.newtab, 'newtab.html');
     assert.equal(newtabHtml.includes('src="./start/newtab.js"'), true);
     assert.equal(mainManifest.content_security_policy.extension_pages.includes('ws://127.0.0.1:*'), true);

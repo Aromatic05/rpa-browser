@@ -18,6 +18,13 @@ export type BackendEvent = Record<string, unknown>;
 export type BackendTaskList = Readonly<{ active: readonly BackendTaskView[]; history: readonly BackendTaskView[] }>;
 export type BackendEventsResponse = Readonly<{ events: readonly BackendEvent[]; nextSeq: number; gap: boolean }>;
 export type BackendLibrarySummary = Record<string, unknown>;
+export type BackendModelSetupStatus = Readonly<{
+    configured: boolean;
+    credentialConfigured: boolean;
+    provider?: string;
+    model?: string;
+    baseUrl?: string;
+}>;
 
 export type BackendDslDiagnostic = Readonly<{code: string; message: string; path?: string}>;
 export type BackendProgramDocument = Readonly<{
@@ -53,6 +60,37 @@ export type BackendProgramCloseResult =
     | Readonly<{ok: false; reason: 'dirty'; document: BackendProgramDocument}>;
 
 export type BackendEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv' | 'unknown';
+export type BackendResourceKind = 'procedure' | 'recovery' | 'page_knowledge';
+export type BackendResourceDiagnostic = Readonly<{code: string; message: string; line?: number; column?: number}>;
+export type BackendResourceEditCapability =
+    | Readonly<{kind: 'dsl_source'}>
+    | Readonly<{kind: 'teach_required'; reason: string}>
+    | Readonly<{kind: 'annotate_required'; reason: string}>;
+export type BackendResourceDocument = Readonly<{
+    documentId: string;
+    workflowName: string;
+    kind: BackendResourceKind;
+    name: string;
+    persistedRevision: string;
+    edit: BackendResourceEditCapability;
+    dirty: boolean;
+    diagnostics: readonly BackendResourceDiagnostic[];
+    saveConflict: Readonly<{expectedRevision: string; actualRevision: string}> | null;
+    title?: string;
+    draftSource?: string;
+    inputs?: readonly string[];
+    outputs?: readonly string[];
+    pageKind?: string;
+    urlPattern?: string;
+    ruleCount?: number;
+    bindingCount?: number;
+}>;
+export type BackendResourceSaveResult =
+    | Readonly<{ok: true; document: BackendResourceDocument}>
+    | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: BackendResourceDocument}>;
+export type BackendResourceCloseResult =
+    | Readonly<{ok: true}>
+    | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY'}>;
 
 export type BackendChatEntityRef = Readonly<{
     entityId: string;
@@ -110,7 +148,15 @@ export type BackendRunLocation = Readonly<{
     source?: Readonly<{line: number; column: number; endLine: number; endColumn: number}>;
     callStack: readonly string[];
 }>;
-export type BackendRunEntityRef = Readonly<{id: string; businessTag?: string; label?: string}>;
+export type BackendRunEntityRef = Readonly<{
+    id: string;
+    businessTag?: string;
+    label?: string;
+    kind?: BackendEntityKind;
+    pageOrTab?: string;
+    revealTarget?: string;
+    resolvable?: boolean;
+}>;
 export type BackendRunProgramNode = Readonly<{
     id: string;
     programId: string;
@@ -207,6 +253,14 @@ export type WorkbenchBackendClient = Readonly<{
     programSave(documentId: string, expectedRevision?: string | null): Promise<BackendProgramSaveResult>;
     programReload(documentId: string): Promise<BackendProgramDocument>;
     programClose(documentId: string, discardChanges?: boolean): Promise<BackendProgramCloseResult>;
+    resourceList(): Promise<readonly Readonly<{kind: BackendResourceKind; name: string; revision: string}>[]>;
+    resourceOpen(kind: BackendResourceKind, name: string): Promise<BackendResourceDocument>;
+    resourceRead(documentId: string): Promise<BackendResourceDocument>;
+    resourceUpdateDraft(documentId: string, source: string): Promise<BackendResourceDocument>;
+    resourceValidate(documentId: string): Promise<BackendResourceDocument>;
+    resourceSave(documentId: string): Promise<BackendResourceSaveResult>;
+    resourceReload(documentId: string): Promise<BackendResourceDocument>;
+    resourceClose(documentId: string, discardChanges?: boolean): Promise<BackendResourceCloseResult>;
     entityReveal(revealTarget: string, mode: 'hover' | 'reveal', highlightMs?: number): Promise<BackendEntityRevealResult>;
     runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>): Promise<BackendRunStartResult>;
     runGet(runId: string): Promise<BackendAutomationRun | null>;
@@ -257,6 +311,8 @@ export const isProductTransportError = (error: unknown): error is ProductTranspo
 /** Typed product command surface resolved for one agent product request. */
 export interface ProductBackendClient {
     workspaceView(): Promise<BackendWorkspaceView>;
+    modelStatus?(): Promise<BackendModelSetupStatus>;
+    configureModel?(input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string}>): Promise<BackendModelSetupStatus>;
     listTasks(): Promise<BackendTaskList>;
     startTask(prompt: string): Promise<BackendTaskView>;
     taskView(taskId: string): Promise<BackendTaskView>;
@@ -390,6 +446,8 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
 
 export type ProductRequest =
     | { verb: 'workspaceView' }
+    | { verb: 'modelStatus' }
+    | { verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string }
     | { verb: 'listTasks' }
     | { verb: 'startTask'; prompt: string; tabName?: string }
     | { verb: 'taskView'; taskId: string }
@@ -421,6 +479,10 @@ export type WorkbenchProductRequest =
     | {verb: 'programValidateSource'; source: string; programName?: string}
     | {verb: 'programSave'; documentId: string; expectedRevision?: string | null} | {verb: 'programReload'; documentId: string}
     | {verb: 'programClose'; documentId: string; discardChanges?: boolean}
+    | {verb: 'resourceList'} | {verb: 'resourceOpen'; kind: BackendResourceKind; name: string}
+    | {verb: 'resourceRead'; documentId: string} | {verb: 'resourceUpdateDraft'; documentId: string; source: string}
+    | {verb: 'resourceValidate'; documentId: string} | {verb: 'resourceSave'; documentId: string}
+    | {verb: 'resourceReload'; documentId: string} | {verb: 'resourceClose'; documentId: string; discardChanges?: boolean}
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number}
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>}
     | {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string}
@@ -431,7 +493,7 @@ export type ProductRequestEnvelope = ProductRequest | WorkbenchProductRequest;
 /** Pure dispatcher: maps a typed product request onto the backend client. */
 export const dispatchProductRequest = async (client: ProductBackendClient, request: ProductRequestEnvelope): Promise<unknown> => {
     const body = request as unknown as Record<string, unknown>;
-    if (client.workbench && typeof body.verb === 'string' && (body.verb === 'workbenchSnapshot' || body.verb.startsWith('chat') || body.verb.startsWith('program') || body.verb.startsWith('run') || body.verb === 'buildPropose' || body.verb === 'buildCommit' || body.verb === 'buildDiscard' || body.verb === 'entityReveal')) {
+    if (client.workbench && typeof body.verb === 'string' && (body.verb === 'workbenchSnapshot' || body.verb.startsWith('chat') || body.verb.startsWith('program') || body.verb.startsWith('resource') || body.verb.startsWith('run') || body.verb === 'buildPropose' || body.verb === 'buildCommit' || body.verb === 'buildDiscard' || body.verb === 'entityReveal')) {
         const wb = client.workbench;
         switch (body.verb) {
             case 'workbenchSnapshot': return await wb.snapshot();
@@ -454,6 +516,14 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'programSave': return await wb.programSave(String(body.documentId), body.expectedRevision === undefined ? undefined : body.expectedRevision as string | null);
             case 'programReload': return await wb.programReload(String(body.documentId));
             case 'programClose': return await wb.programClose(String(body.documentId), body.discardChanges === true);
+            case 'resourceList': return await wb.resourceList();
+            case 'resourceOpen': return await wb.resourceOpen(body.kind as BackendResourceKind, String(body.name));
+            case 'resourceRead': return await wb.resourceRead(String(body.documentId));
+            case 'resourceUpdateDraft': return await wb.resourceUpdateDraft(String(body.documentId), String(body.source));
+            case 'resourceValidate': return await wb.resourceValidate(String(body.documentId));
+            case 'resourceSave': return await wb.resourceSave(String(body.documentId));
+            case 'resourceReload': return await wb.resourceReload(String(body.documentId));
+            case 'resourceClose': return await wb.resourceClose(String(body.documentId), body.discardChanges === true);
             case 'entityReveal': return await wb.entityReveal(String(body.revealTarget), body.mode === 'hover' ? 'hover' : 'reveal', typeof body.highlightMs === 'number' ? body.highlightMs : undefined);
             case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined);
             case 'runGet': return await wb.runGet(String(body.runId));
@@ -466,6 +536,17 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
     switch (body.verb) {
         case 'workspaceView':
             return await client.workspaceView();
+        case 'modelStatus':
+            if (!client.modelStatus) {throw new ProductTransportError('bad_args', 'model settings are unavailable');}
+            return await client.modelStatus();
+        case 'configureModel':
+            if (!client.configureModel) {throw new ProductTransportError('bad_args', 'model settings are unavailable');}
+            return await client.configureModel({
+                provider: typeof body.provider === 'string' ? body.provider : '',
+                model: typeof body.model === 'string' ? body.model : '',
+                baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : '',
+                ...(typeof body.apiKey === 'string' ? {apiKey: body.apiKey} : {}),
+            });
         case 'listTasks':
             return await client.listTasks();
         case 'startTask':
@@ -596,6 +677,14 @@ export const createProductMessageClient = (): ProductBackendClient => {
         programSave: (documentId, expectedRevision) => call({verb: 'programSave', documentId, ...(expectedRevision === undefined ? {} : {expectedRevision})}) as Promise<BackendProgramSaveResult>,
         programReload: (documentId) => call({verb: 'programReload', documentId}) as Promise<BackendProgramDocument>,
         programClose: (documentId, discardChanges) => call({verb: 'programClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendProgramCloseResult>,
+        resourceList: () => call({verb: 'resourceList'}) as Promise<readonly Readonly<{kind: BackendResourceKind; name: string; revision: string}>[]>,
+        resourceOpen: (kind, name) => call({verb: 'resourceOpen', kind, name}) as Promise<BackendResourceDocument>,
+        resourceRead: (documentId) => call({verb: 'resourceRead', documentId}) as Promise<BackendResourceDocument>,
+        resourceUpdateDraft: (documentId, source) => call({verb: 'resourceUpdateDraft', documentId, source}) as Promise<BackendResourceDocument>,
+        resourceValidate: (documentId) => call({verb: 'resourceValidate', documentId}) as Promise<BackendResourceDocument>,
+        resourceSave: (documentId) => call({verb: 'resourceSave', documentId}) as Promise<BackendResourceSaveResult>,
+        resourceReload: (documentId) => call({verb: 'resourceReload', documentId}) as Promise<BackendResourceDocument>,
+        resourceClose: (documentId, discardChanges) => call({verb: 'resourceClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendResourceCloseResult>,
         entityReveal: (revealTarget, mode, highlightMs) => call({verb: 'entityReveal', revealTarget, mode, ...(highlightMs === undefined ? {} : {highlightMs})}) as Promise<BackendEntityRevealResult>,
         runStart: (automationName, expectedRevision, input) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input})}) as Promise<BackendRunStartResult>,
         runGet: (runId) => call({verb: 'runGet', runId}) as Promise<BackendAutomationRun | null>,
@@ -606,6 +695,14 @@ export const createProductMessageClient = (): ProductBackendClient => {
     };
     return {
         workspaceView: () => call({ verb: 'workspaceView' }) as Promise<BackendWorkspaceView>,
+        modelStatus: () => call({verb: 'modelStatus'}) as Promise<BackendModelSetupStatus>,
+        configureModel: (input) => call({
+            verb: 'configureModel',
+            provider: input.provider,
+            model: input.model,
+            baseUrl: input.baseUrl,
+            ...(input.apiKey === undefined ? {} : {apiKey: input.apiKey}),
+        }) as Promise<BackendModelSetupStatus>,
         listTasks: () => call({ verb: 'listTasks' }) as Promise<BackendTaskList>,
         startTask: (prompt) => call({ verb: 'startTask', prompt }) as Promise<BackendTaskView>,
         taskView: (taskId) => call({ verb: 'taskView', taskId }) as Promise<BackendTaskView>,

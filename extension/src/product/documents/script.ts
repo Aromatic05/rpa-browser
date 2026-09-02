@@ -1,213 +1,194 @@
 /**
- * Script document (AgentProductUI §5-§6): the editor host for the canonical
- * Automation DSL Source. It renders the `ProgramDocumentState` buffer from the
- * `ProgramDocumentService` contract — editing, dirty/saved state, diagnostics
- * and explicit Save / Test Run. Backend loading is wired later by the
- * hypervisor; until then the tab shows the minimal empty editor state (never
- * a welcome page, spec §19.1).
+ * Script is the editor itself. No chooser, no card shell, no Save/Validate/
+ * Reload/Test Run action row. The source plane owns the available space and
+ * validation is continuous.
  */
-import { uiText } from '../../shared/ui_locale.js';
-import {
-    button,
-    el,
-    emptyState,
-    fieldLabel,
-    hint,
-    isMutationDisabled,
-    muted,
-    statusLine,
-} from '../components/common.js';
-import { isActiveActivity } from '../model/projection.js';
+import { el, productIcon } from '../components/common.js';
+import { isProgramDirty, type ProgramDiagnostic } from '../model/programDocument.js';
 import type { DocumentContext } from './context.js';
 
-const isValidAutomationName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
+const KEYWORDS = new Set([
+    'let', 'query', 'page', 'info', 'title', 'url', 'tab', 'tabs', 'output',
+    'for', 'in', 'if', 'else', 'use', 'recover', 'with', 'input', 'true', 'false',
+]);
 
-const renderEmpty = (root: HTMLElement, ctx: DocumentContext): void => {
-    const empty = el('div', 'rpa-script-empty');
-    empty.dataset.rpaProductBlock = 'script-empty';
-    empty.append(emptyState('No automation open.'));
-    const automations = ctx.view.librarySummary.automations;
-    if (automations.length > 0) {
-        empty.append(fieldLabel(uiText('Open an automation')));
-        const list = el('div', 'rpa-script-open-list');
-        for (const automation of automations) {
-            const open = button(automation.name, () => { ctx.actions.openAutomation(automation.name); }, 'ghost', {
-                dataAction: 'open-automation',
-                ariaLabel: `Open ${automation.name}`,
-            });
-            open.classList.add('rpa-script-open-item');
-            list.append(open);
-        }
-        empty.append(list);
+const diagnosticsAt = (diagnostics: readonly ProgramDiagnostic[], line: number): readonly ProgramDiagnostic[] =>
+    diagnostics.filter((diagnostic) => diagnostic.line === line);
+
+const diagnosticTone = (diagnostics: readonly ProgramDiagnostic[]): 'error' | 'warning' | null =>
+    diagnostics.some((diagnostic) => diagnostic.severity === 'error')
+        ? 'error'
+        : diagnostics.some((diagnostic) => diagnostic.severity === 'warning')
+            ? 'warning'
+            : null;
+
+const renderHighlightedLine = (
+    line: string,
+    lineNumber: number,
+    diagnostics: readonly ProgramDiagnostic[],
+): HTMLElement => {
+    const lineDiagnostics = diagnosticsAt(diagnostics, lineNumber);
+    const tone = diagnosticTone(lineDiagnostics);
+    const row = el('span', `rpa-editor-code-line${tone ? ` rpa-editor-code-line--${tone}` : ''}`);
+    if (lineDiagnostics.length > 0) {
+        row.title = lineDiagnostics.map((diagnostic) => diagnostic.message).join('\n');
+        row.dataset.rpaEditorDiagnostic = tone ?? 'warning';
     }
-    if (ctx.programDocuments.available) {
-        empty.append(
-            button('New automation draft', () => { ctx.actions.createDraft(); }, 'ghost', {
-                dataAction: 'new-draft',
-                ariaLabel: 'New automation draft',
-            }),
-        );
+    const commentIndex = line.indexOf('//');
+    const code = commentIndex >= 0 ? line.slice(0, commentIndex) : line;
+    const comment = commentIndex >= 0 ? line.slice(commentIndex) : '';
+    const tokenRe = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b[A-Za-z_][A-Za-z0-9_.-]*\b|\d+(?:\.\d+)?|\s+|.)/gu;
+    for (const match of code.matchAll(tokenRe)) {
+        const token = match[0] ?? '';
+        let className = 'rpa-token';
+        if (/^\s+$/u.test(token)) {className += ' rpa-token--space';}
+        else if (/^["']/u.test(token)) {className += ' rpa-token--string';}
+        else if (/^\d/u.test(token)) {className += ' rpa-token--number';}
+        else if (KEYWORDS.has(token)) {className += ' rpa-token--keyword';}
+        else if (/^[A-Za-z_]/u.test(token)) {className += ' rpa-token--identifier';}
+        else {className += ' rpa-token--operator';}
+        row.append(el('span', className, [token]));
     }
-    root.append(empty);
+    if (comment) {row.append(el('span', 'rpa-token rpa-token--comment', [comment]));}
+    if (line.length === 0) {row.append('\u200b');}
+    return row;
 };
 
-const renderDiagnostics = (ctx: DocumentContext): HTMLElement | null => {
-    const script = ctx.script;
-    if (!script || script.diagnostics.length === 0) {
-        return null;
-    }
-    const list = el('ul', 'rpa-diagnostics');
-    list.setAttribute('role', 'list');
-    for (const diagnostic of script.diagnostics) {
-        const position = diagnostic.line !== undefined
-            ? `${String(diagnostic.line)}${diagnostic.column !== undefined ? `:${String(diagnostic.column)}` : ''} · `
-            : '';
-        const item = el('li', `rpa-diagnostic rpa-diagnostic--${diagnostic.severity}`, [
-            `${position}${diagnostic.message}`,
-        ]);
-        list.append(item);
-    }
-    return list;
+const fillProjection = (
+    pre: HTMLElement,
+    source: string,
+    diagnostics: readonly ProgramDiagnostic[],
+): void => {
+    pre.innerHTML = '';
+    const lines = source.split('\n');
+    lines.forEach((line, index) => {
+        pre.append(renderHighlightedLine(line, index + 1, diagnostics));
+    });
 };
 
-const renderEditor = (root: HTMLElement, ctx: DocumentContext): void => {
-    const script = ctx.script;
-    if (!script) {
-        return;
-    }
-    // Local mirrors of the buffer state so Save/Test Run enablement tracks
-    // keystrokes without re-rendering (and de-focusing) the editor. The
-    // document context object is a render-time snapshot, so the current source
-    // is tracked locally and mirrored into the shell via `editScriptSource`.
-    const savedSource = script.savedSource;
-    let currentSource = script.source;
-    let currentName = script.automationName ?? ctx.ui.automationName;
-    const dirty = (): boolean => currentSource !== savedSource;
-    const wrap = el('div', 'rpa-script-editor');
-    wrap.dataset.rpaProductBlock = 'script-editor';
-
-    const headerRow = el('div', 'rpa-script-header');
-    headerRow.append(el('span', 'rpa-script-name', [script.automationName ?? uiText('Untitled draft')]));
-    if (script.revision !== undefined) {
-        headerRow.append(muted(uiText(`Revision: ${script.revision}`)));
-    }
-    if (dirty()) {
-        headerRow.append(statusLine('●', 'Unsaved changes', 'warning'));
-    } else if (script.automationName) {
-        headerRow.append(statusLine('✓', 'Saved', 'muted'));
-    }
-    wrap.append(headerRow);
-
-    const editor = window.document.createElement('textarea');
-    editor.className = 'rpa-script-source';
-    editor.dataset.rpaProductField = 'script-source';
-    editor.setAttribute('aria-label', uiText('Automation source'));
-    editor.spellcheck = false;
-    editor.value = script.source;
-    wrap.append(editor);
-
-    const diagnostics = renderDiagnostics(ctx);
-    if (diagnostics) {
-        wrap.append(diagnostics);
-    } else if (script.compileState === 'valid') {
-        wrap.append(statusLine('✓', 'Validation passed', 'success'));
-    }
-    if (ctx.scriptError) {
-        const errorStrip = el('div', 'rpa-error-strip', [uiText(ctx.scriptError)]);
-        errorStrip.dataset.rpaProductError = 'script';
-        wrap.append(errorStrip);
-    }
-
-    let nameValidation: HTMLElement | null = null;
-    if (script.automationName === undefined) {
-        const nameField = el('div', 'rpa-block');
-        nameField.append(fieldLabel(uiText('Automation name')));
-        const nameInput = window.document.createElement('input');
-        nameInput.type = 'text';
-        nameInput.className = 'rpa-input';
-        nameInput.maxLength = 80;
-        nameInput.value = ctx.ui.automationName;
-        nameInput.dataset.rpaProductField = 'draft-name';
-        nameInput.addEventListener('input', () => {
-            ctx.ui.automationName = nameInput.value;
-            currentName = nameInput.value;
-            refreshActions();
-            if (nameValidation) {
-                nameValidation.hidden = isValidAutomationName(nameInput.value) || nameInput.value.length === 0;
-            }
-        });
-        nameField.append(nameInput);
-        nameValidation = hint(uiText('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.'));
-        nameValidation.hidden = true;
-        nameField.append(nameValidation);
-        wrap.append(nameField);
-    }
-
-    const actions = el('div', 'rpa-row');
-    const saveButton = button(ctx.scriptBusy === 'saving' ? 'Saving…' : 'Save', () => { ctx.actions.saveScript(); }, 'primary', {
-        dataAction: 'save-script',
-        ariaLabel: 'Save automation',
-    });
-    const validateButton = button(
-        ctx.scriptBusy === 'validating' ? 'Validating…' : 'Validate',
-        () => { ctx.actions.validateScript(); },
-        'ghost',
-        { dataAction: 'validate-script', ariaLabel: 'Validate automation' },
-    );
-    actions.append(saveButton, validateButton);
-    let reloadButton: HTMLButtonElement | null = null;
-    let testRunButton: HTMLButtonElement | null = null;
-    if (script.automationName) {
-        // Reload discards unsaved edits by re-fetching the persisted source.
-        reloadButton = button(
-            ctx.scriptBusy === 'reloading' ? 'Reloading…' : 'Reload',
-            () => { ctx.actions.reloadScript(); },
-            'ghost',
-            { dataAction: 'reload-script', ariaLabel: 'Reload automation' },
-        );
-        testRunButton = button('Test Run', () => { ctx.actions.runAutomation(script.automationName ?? ''); }, 'ghost', {
-            dataAction: 'test-run',
-            ariaLabel: 'Test run this automation',
-        });
-        actions.append(reloadButton, testRunButton);
-    } else {
-        actions.append(
-            button('Discard draft', () => { ctx.actions.discardScriptDraft(); }, 'danger', {
-                dataAction: 'discard-draft',
-                ariaLabel: 'Discard draft',
-            }),
-        );
-    }
-    wrap.append(actions);
-
-    const refreshActions = (): void => {
-        const busy = ctx.scriptBusy !== null || isMutationDisabled(ctx);
-        // A persisted automation already has a valid name; only drafts need a
-        // fresh, validated one.
-        const nameValid = script.automationName !== undefined || isValidAutomationName(currentName);
-        saveButton.disabled = busy || !dirty() || !nameValid;
-        validateButton.disabled = busy;
-        if (reloadButton) {
-            reloadButton.disabled = busy;
+const fillGutter = (
+    gutter: HTMLElement,
+    source: string,
+    diagnostics: readonly ProgramDiagnostic[],
+): void => {
+    gutter.innerHTML = '';
+    const count = Math.max(1, source.split('\n').length);
+    for (let line = 1; line <= count; line += 1) {
+        const lineDiagnostics = diagnosticsAt(diagnostics, line);
+        const tone = diagnosticTone(lineDiagnostics);
+        const row = el('div', `rpa-editor-gutter-line${tone ? ` rpa-editor-gutter-line--${tone}` : ''}`);
+        row.dataset.rpaEditorLine = String(line);
+        if (lineDiagnostics.length > 0) {
+            row.title = lineDiagnostics.map((diagnostic) => diagnostic.message).join('\n');
         }
-        if (testRunButton) {
-            testRunButton.disabled = busy || dirty() || isActiveActivity(ctx.view);
+        const breakpointSlot = el('span', 'rpa-editor-breakpoint-slot');
+        if (tone) {
+            breakpointSlot.classList.add(`rpa-editor-diagnostic-glyph--${tone}`);
+            breakpointSlot.dataset.rpaEditorDiagnostic = tone;
         }
-    };
-    editor.addEventListener('input', () => {
-        currentSource = editor.value;
-        ctx.actions.editScriptSource(editor.value);
-        refreshActions();
-    });
-    refreshActions();
-    root.append(wrap);
+        const number = el('span', 'rpa-editor-line-number', [String(line)]);
+        row.append(breakpointSlot, number);
+        gutter.append(row);
+    }
 };
 
 export const renderScriptDocument = (root: HTMLElement, ctx: DocumentContext): void => {
     root.dataset.rpaProductDocument = 'script';
-    if (!ctx.script) {
-        renderEmpty(root, ctx);
-        return;
+    root.classList.add('rpa-editor-document');
+
+    const script = ctx.script;
+    const source = script?.source ?? '';
+    const dirty = script ? isProgramDirty(script) : false;
+    const shell = el('div', 'rpa-editor-shell');
+
+    const codeLens = el('div', 'rpa-editor-codelens');
+    if (script?.automationName) {
+        const run = window.document.createElement('button');
+        run.type = 'button';
+        run.className = 'rpa-editor-action';
+        run.append(productIcon('run'));
+        run.setAttribute('aria-label', 'Run current automation');
+        run.setAttribute('title', dirty ? 'Current draft has not been snapshotted for Run yet' : 'Run');
+        run.dataset.rpaProductAction = 'test-run';
+        run.disabled = dirty;
+        run.addEventListener('click', () => {ctx.actions.runAutomation(script.automationName ?? '');});
+        codeLens.append(run);
     }
-    renderEditor(root, ctx);
+    shell.append(codeLens);
+
+    const plane = el('div', 'rpa-editor-plane');
+    const gutter = el('div', 'rpa-editor-gutter');
+    const viewport = el('div', 'rpa-editor-viewport');
+    const projection = el('pre', 'rpa-editor-projection');
+    const globalDiagnostics = el('div', 'rpa-editor-global-diagnostics');
+    globalDiagnostics.hidden = true;
+    const textarea = window.document.createElement('textarea');
+    textarea.className = 'rpa-editor-input';
+    textarea.dataset.rpaProductField = 'script-source';
+    textarea.setAttribute('aria-label', 'Automation source');
+    textarea.spellcheck = false;
+    textarea.wrap = 'off';
+    textarea.value = source;
+    let currentDiagnostics: readonly ProgramDiagnostic[] = script?.diagnostics ?? [];
+    fillGutter(gutter, source, currentDiagnostics);
+    fillProjection(projection, source, currentDiagnostics);
+    viewport.append(projection, textarea, globalDiagnostics);
+    plane.append(gutter, viewport);
+    shell.append(plane);
+
+    let validationTimer: ReturnType<typeof setTimeout> | null = null;
+    const syncGlobalDiagnostics = (): void => {
+        const unanchored = currentDiagnostics.filter((diagnostic) => diagnostic.line === undefined);
+        globalDiagnostics.innerHTML = '';
+        globalDiagnostics.hidden = unanchored.length === 0;
+        if (unanchored.length === 0) {return;}
+        const first = unanchored[0];
+        globalDiagnostics.className = `rpa-editor-global-diagnostics rpa-editor-global-diagnostics--${first?.severity ?? 'error'}`;
+        globalDiagnostics.append(
+            productIcon(first?.severity === 'warning' ? 'check' : 'error'),
+            el('span', 'rpa-editor-global-diagnostic-message', [first?.message ?? 'Validation failed']),
+        );
+        if (unanchored.length > 1) {
+            globalDiagnostics.append(el('span', 'rpa-editor-global-diagnostic-count', [`+${String(unanchored.length - 1)}`]));
+        }
+        globalDiagnostics.title = unanchored.map((diagnostic) => diagnostic.message).join('\n');
+    };
+    const sync = (): void => {
+        fillGutter(gutter, textarea.value, currentDiagnostics);
+        fillProjection(projection, textarea.value, currentDiagnostics);
+        syncGlobalDiagnostics();
+        projection.scrollTop = textarea.scrollTop;
+        projection.scrollLeft = textarea.scrollLeft;
+        gutter.scrollTop = textarea.scrollTop;
+    };
+    textarea.addEventListener('scroll', sync);
+    textarea.addEventListener('input', () => {
+        currentDiagnostics = [];
+        sync();
+        ctx.actions.editScriptSource(textarea.value);
+        if (validationTimer !== null) {clearTimeout(validationTimer);}
+        const validationSource = textarea.value;
+        validationTimer = setTimeout(() => {
+            void ctx.programDocuments.validateProgram(validationSource).then((diagnostics) => {
+                if (textarea.value !== validationSource) {return;}
+                currentDiagnostics = diagnostics;
+                sync();
+            }).catch(() => undefined);
+        }, 320);
+    });
+    textarea.addEventListener('keydown', (event: KeyboardEvent) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            // The editor stays mounted while local source edits update the
+            // shell state, so the render-time `dirty` snapshot is stale by
+            // design. Delegate the save decision to the authoritative shell
+            // state instead of silently ignoring Ctrl/Cmd+S after editing.
+            if (script?.automationName) {ctx.actions.saveScript();}
+        }
+    });
+
+    root.append(shell);
+    if (ctx.scriptError) {
+        root.append(el('div', 'rpa-editor-error', [ctx.scriptError]));
+    }
 };

@@ -1,20 +1,13 @@
 /**
- * Shared Agent Composer (AgentProductUI §4): fixed to the bottom of the
- * Workbench shell, visible across Script/Chat/Run/Resource documents — it is
- * NOT part of the Chat tab. Agent and Build are Composer interaction modes
- * (W6), never top-level pages.
- *
- * Mutation guard (spec §4.4): while a browser-mutating activity owns the
- * workspace reservation, Send stays disabled but the Composer remains visible
- * and editable. Until Task Amendment exists, new instructions wait for the
- * current activity instead of being queued.
+ * Persistent composer shared by every Workbench document. The layout is kept
+ * stable across Agent / Build / Run so switching semantics never shifts focus
+ * or moves the primary action.
  */
-import { uiText } from '../../shared/ui_locale.js';
 import type { CommandPort, WorkspaceProductView } from '../model/contracts.js';
 import { isActiveActivity } from '../model/projection.js';
-import { button, el, hint, muted, type UiState } from './common.js';
+import { el, productIcon, type UiState } from './common.js';
 
-export type ComposerMode = 'agent' | 'build';
+export type ComposerMode = 'agent' | 'build' | 'run';
 
 export type ComposerContext = {
     view: WorkspaceProductView;
@@ -23,74 +16,50 @@ export type ComposerContext = {
     mode: ComposerMode;
     busy?: boolean;
     sendInstruction(text: string): void;
-    /**
-     * Build context identity: the name of the open Script document (or the
-     * unsaved-draft label). Undefined means no Script buffer is open; Build
-     * then shows it truthfully instead of promising an auto-created draft.
-     */
     buildContextName?: string;
     setMode(mode: ComposerMode): void;
+    openSettings(): void;
     rerender: () => void;
 };
 
 export const COMPOSER_FIELD = 'rpa-product-composer';
 
-type SendGuard =
-    | { ok: true }
-    | { ok: false; reason: 'empty' | 'disconnected' | 'model' | 'busy' | 'error' };
+type SendGuard = {ok: true} | {ok: false; reason: string};
 
 const sendGuard = (ctx: ComposerContext): SendGuard => {
-    if (ctx.busy === true) {
-        return { ok: false, reason: 'busy' };
-    }
-    if (ctx.view.connection !== 'connected') {
-        return { ok: false, reason: 'disconnected' };
-    }
-    if (ctx.view.modelConfigured === false) {
-        return { ok: false, reason: 'model' };
-    }
-    if (ctx.view.startError !== undefined) {
-        return { ok: false, reason: 'error' };
-    }
-    if (isActiveActivity(ctx.view)) {
-        return { ok: false, reason: 'busy' };
-    }
-    if (ctx.ui.composer.trim().length === 0) {
-        return { ok: false, reason: 'empty' };
-    }
-    return { ok: true };
+    if (ctx.busy === true) {return {ok: false, reason: 'Busy'};}
+    if (ctx.view.connection !== 'connected') {return {ok: false, reason: 'Disconnected'};}
+    if (ctx.mode !== 'run' && ctx.view.modelConfigured === false) {return {ok: false, reason: 'Model not configured'};}
+    if (ctx.view.startError !== undefined) {return {ok: false, reason: 'Unavailable'};}
+    if (isActiveActivity(ctx.view)) {return {ok: false, reason: 'Workspace busy'};}
+    if (ctx.mode !== 'run' && ctx.ui.composer.trim().length === 0) {return {ok: false, reason: 'Empty'};}
+    return {ok: true};
 };
 
-const guardHint = (ctx: ComposerContext, guard: SendGuard): string | null => {
-    if (guard.ok) {
-        return null;
-    }
-    switch (guard.reason) {
-        case 'disconnected':
-            return uiText('Disconnected — showing last known state.');
-        case 'model':
-            return uiText('Connect a model once, then send your instruction.');
-        case 'error':
-            return ctx.view.startError?.kind === 'workspace'
-                ? uiText('No active workspace for this tab.')
-                : uiText('The agent could not start. See the notice above.');
-        case 'busy':
-            return ctx.mode === 'build' && ctx.busy === true
-                ? uiText('Authoring automation…')
-                : uiText('The workspace is busy. Wait for the current activity or stop it.');
-        case 'empty':
-            return ctx.mode === 'build'
-                ? uiText('Describe the automation to build or change.')
-                : uiText('Ask or tell the agent what to do on this page.');
-    }
+const placeholderFor = (mode: ComposerMode): string => {
+    if (mode === 'build') {return 'Describe the change to make…';}
+    if (mode === 'run') {return 'Run inputs or context…';}
+    return 'Ask or tell the agent what to do…';
 };
 
 const send = (ctx: ComposerContext): void => {
-    const text = ctx.ui.composer.trim();
-    if (text.length === 0) {
-        return;
-    }
-    ctx.sendInstruction(text);
+    if (!sendGuard(ctx).ok) {return;}
+    ctx.sendInstruction(ctx.ui.composer.trim());
+};
+
+const modeButton = (ctx: ComposerContext, mode: ComposerMode, label: string): HTMLButtonElement => {
+    const node = window.document.createElement('button');
+    node.type = 'button';
+    node.className = `rpa-composer-mode${ctx.mode === mode ? ' rpa-composer-mode--active' : ''}`;
+    node.textContent = label;
+    node.dataset.rpaProductMode = mode;
+    node.setAttribute('aria-pressed', ctx.mode === mode ? 'true' : 'false');
+    node.addEventListener('mousedown', (event) => {
+        // Keep the editor/composer focus stable while mode changes.
+        event.preventDefault();
+    });
+    node.addEventListener('click', () => {ctx.setMode(mode);});
+    return node;
 };
 
 export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void => {
@@ -98,86 +67,69 @@ export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void =>
     wrap.dataset.rpaProductComposerRoot = ctx.mode;
 
     const textarea = window.document.createElement('textarea');
-    textarea.className = 'rpa-textarea rpa-composer-input';
-    textarea.placeholder = uiText(
-        ctx.mode === 'build' ? 'Describe the automation to build or change…' : 'Give the agent an instruction…',
-    );
+    textarea.className = 'rpa-composer-input';
+    textarea.placeholder = placeholderFor(ctx.mode);
     textarea.setAttribute('data-rpa-product-composer', 'true');
-    textarea.setAttribute('aria-label', uiText('Agent composer'));
+    textarea.setAttribute('aria-label', 'Workbench composer');
     textarea.value = ctx.ui.composer;
-    textarea.rows = 2;
+    textarea.rows = 1;
+    textarea.spellcheck = false;
 
     const controls = el('div', 'rpa-composer-controls');
-    const modeSelect = window.document.createElement('select');
-    modeSelect.className = 'rpa-select rpa-composer-mode';
-    modeSelect.dataset.rpaProductField = 'composer-mode';
-    modeSelect.setAttribute('aria-label', uiText('Interaction mode'));
-    for (const mode of ['agent', 'build'] as const) {
-        const option = window.document.createElement('option');
-        option.value = mode;
-        option.textContent = uiText(mode === 'agent' ? 'Agent' : 'Build');
-        modeSelect.append(option);
-    }
-    modeSelect.value = ctx.mode;
-    modeSelect.addEventListener('change', () => {
-        ctx.setMode(modeSelect.value === 'build' ? 'build' : 'agent');
-    });
-
-    const guard = sendGuard(ctx);
-    const sendButton = button(
-        '↑',
-        () => { send(ctx); },
-        'primary',
-        {
-            disabled: !guard.ok,
-            className: 'rpa-composer-send',
-            dataAction: 'send',
-            ariaLabel: ctx.mode === 'build' ? 'Send build instruction' : 'Send to agent',
-        },
+    const modes = el('div', 'rpa-composer-modes');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', 'Interaction mode');
+    modes.append(
+        modeButton(ctx, 'agent', 'Agent'),
+        modeButton(ctx, 'build', 'Build'),
+        modeButton(ctx, 'run', 'Run'),
     );
 
+    const sendButton = window.document.createElement('button');
+    sendButton.type = 'button';
+    sendButton.className = 'rpa-symbol-button rpa-composer-send';
+    sendButton.append(productIcon('send'));
+    sendButton.dataset.rpaProductAction = 'send';
+    sendButton.setAttribute('aria-label', ctx.mode === 'run' ? 'Run current script' : 'Send');
+    sendButton.setAttribute('title', ctx.mode === 'run' ? 'Run current script' : 'Send');
+
+    const refresh = (): void => {
+        const guard = sendGuard(ctx);
+        sendButton.disabled = !guard.ok;
+        sendButton.title = guard.ok
+            ? (ctx.mode === 'run' ? 'Run current script' : 'Send')
+            : guard.reason;
+        textarea.style.height = 'auto';
+        textarea.style.height = `${String(Math.min(128, Math.max(34, textarea.scrollHeight)))}px`;
+    };
+    sendButton.addEventListener('click', () => {send(ctx);});
     textarea.addEventListener('input', () => {
         ctx.ui.composer = textarea.value;
-        sendButton.disabled = !sendGuard(ctx).ok;
+        refresh();
     });
     textarea.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.isComposing) {return;}
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            if (sendGuard(ctx).ok) {
-                send(ctx);
-            }
+            send(ctx);
         }
     });
 
-    controls.append(modeSelect, sendButton);
+    controls.append(modes, sendButton);
     wrap.append(textarea, controls);
 
-    // Build's primary context is the current Script document/draft; when none
-    // is open the messaging stays truthful instead of promising an
-    // auto-created draft.
-    if (ctx.mode === 'build') {
+    if (ctx.mode === 'build' && ctx.buildContextName !== undefined) {
         const context = el('div', 'rpa-composer-context');
-        context.dataset.rpaProductBlock = 'build-context';
-        context.append(
-            muted(
-                ctx.buildContextName !== undefined
-                    ? uiText(`Build context: ${ctx.buildContextName}`)
-                    : uiText('Build context: new unsaved draft'),
-            ),
-        );
-        wrap.append(context);
+        context.textContent = `@${ctx.buildContextName}`;
+        wrap.prepend(context);
+    }
+    if (ctx.view.modelConfigured === false && ctx.mode !== 'run') {
+        const notice = el('button', 'rpa-composer-notice', ['Model not configured · Open Settings']);
+        notice.dataset.rpaProductAction = 'model-settings';
+        notice.addEventListener('click', () => {ctx.openSettings();});
+        wrap.append(notice);
     }
 
-    if (ctx.view.modelConfigured === false) {
-        wrap.append(
-            button('Model settings', () => { ctx.commands.openModelSettings(); }, 'ghost', {
-                dataAction: 'model-settings',
-            }),
-        );
-    }
-    const note = guardHint(ctx, guard);
-    if (note) {
-        wrap.append(hint(note));
-    }
+    refresh();
     root.append(wrap);
 };

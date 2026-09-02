@@ -12,22 +12,20 @@ import {
     tabLabels,
 } from './harness.js';
 
-test('launcher toggles the right-docked workbench and collapse returns to the launcher', () => {
+test('the right-docked workbench starts open and collapse returns to the launcher', () => {
     const fixture = mount(idleView());
     try {
-        assert.equal(fixture.panel.hidden, true, 'panel starts collapsed');
-        assert.equal(fixture.launcher.hidden, false, 'launcher starts visible');
-
-        openPanel(fixture);
-        assert.equal(fixture.panel.hidden, false, 'panel opens on launcher click');
-        assert.equal(fixture.launcher.hidden, true, 'launcher hides while the panel is open');
-        assert.equal(fixture.panel.style.width, '420px', 'default width is 420px');
+        assert.equal(fixture.panel.hidden, false, 'the product opens directly into the Workbench');
+        assert.equal(fixture.launcher.hidden, true, 'launcher is only a collapsed-state affordance');
+        assert.equal(fixture.panel.style.width, '520px', 'default width leaves useful IDE space');
 
         const collapse = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]') as HTMLButtonElement;
         assert.ok(collapse, 'collapse is a visible chrome control');
         collapse.click();
         assert.equal(fixture.panel.hidden, true, 'collapse hides the panel');
         assert.equal(fixture.launcher.hidden, false, 'collapse restores the launcher');
+        fixture.launcher.click();
+        assert.equal(fixture.panel.hidden, false, 'launcher restores the same Workbench context');
     } finally {
         fixture.cleanup();
     }
@@ -53,7 +51,7 @@ test('the shell is a document workbench: pinned Script and Chat tabs, no page-ro
     }
 });
 
-test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P toggles the palette', () => {
+test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P opens Quick Open over the active document', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
@@ -62,9 +60,13 @@ test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P toggles the
         keydown(fixture, '2', { ctrl: true });
         assert.equal(activeDocumentKind(fixture), 'chat');
         keydown(fixture, 'p', { meta: true });
-        assert.equal(activeDocumentKind(fixture), 'palette');
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'));
+        assert.equal(activeDocumentKind(fixture), 'chat', 'Quick Open overlays the active document instead of replacing it');
         keydown(fixture, 'p', { meta: true });
-        assert.equal(activeDocumentKind(fixture), 'chat', 'palette closes back to the active document');
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'), 'repeating Quick Open keeps the focused command surface open');
+        keydown(fixture, 'Escape');
+        assert.equal(fixture.shadow.querySelector('.rpa-palette'), null);
+        assert.equal(activeDocumentKind(fixture), 'chat');
     } finally {
         fixture.cleanup();
     }
@@ -86,22 +88,25 @@ test('Escape closes overlays first and only then collapses the workbench', () =>
     try {
         openPanel(fixture);
         clickAction(fixture, 'open-palette');
-        assert.equal(activeDocumentKind(fixture), 'palette');
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'));
+        assert.equal(activeDocumentKind(fixture), 'chat');
         keydown(fixture, 'Escape');
-        assert.equal(activeDocumentKind(fixture), 'chat', 'Escape closes the palette');
+        assert.equal(fixture.shadow.querySelector('.rpa-palette'), null, 'Escape closes the top overlay');
         assert.equal(fixture.panel.hidden, false, 'panel is still open');
         keydown(fixture, 'Escape');
-        assert.equal(fixture.panel.hidden, true, 'a second Escape collapses the workbench');
+        assert.equal(fixture.panel.hidden, false, 'focus restored to the composer is cleared before collapsing the Workbench');
+        keydown(fixture, 'Escape');
+        assert.equal(fixture.panel.hidden, true, 'the next Escape collapses the Workbench');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('resize clamp keeps the panel within 340-720 and emits a resize intent', () => {
+test('resize clamp keeps the panel within 360-820 and emits a resize intent', () => {
     const fixture = mount(idleView(), { initialWidth: 4000 });
     try {
         openPanel(fixture);
-        assert.equal(fixture.panel.style.width, '720px', 'initial width is clamped to the maximum');
+        assert.equal(fixture.panel.style.width, '820px', 'initial width is clamped to the maximum');
 
         const handle = fixture.shadow.querySelector('[data-rpa-product-resize]') as HTMLElement;
         handle.dispatchEvent(
@@ -109,10 +114,10 @@ test('resize clamp keeps the panel within 340-720 and emits a resize intent', ()
         );
         // Dragging the left edge further left widens the panel.
         fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointermove', { clientX: 10, bubbles: true }));
-        assert.equal(fixture.panel.style.width, '720px', 'max clamp holds during drag');
+        assert.equal(fixture.panel.style.width, '820px', 'max clamp holds during drag');
         // Dragging it right narrows the panel.
         fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointermove', { clientX: 3000, bubbles: true }));
-        assert.equal(fixture.panel.style.width, '340px', 'min clamp holds during drag');
+        assert.equal(fixture.panel.style.width, '360px', 'min clamp holds during drag');
         fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointerup', { bubbles: true }));
         assert.equal(fixture.calls.some((call) => call.name === 'resize'), true, 'resize intent fires on drag end');
     } finally {
@@ -144,15 +149,15 @@ test('on-demand tabs can be pinned and pinned tabs refuse to close', () => {
     }
 });
 
-test('Simplified Chinese is available and can switch live without remounting', () => {
+test('symbol-first chrome stays text-free when locale changes', () => {
     const fixture = mount(idleView(), { locale: 'zh-CN' });
     try {
         openPanel(fixture);
         const collapse = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]');
-        assert.equal(collapse?.textContent, '收起');
+        assert.equal(collapse?.textContent, '');
         fixture.handle.setLocale('en');
         const collapseEn = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]');
-        assert.equal(collapseEn?.textContent, 'Collapse');
+        assert.equal(collapseEn?.textContent, '');
     } finally {
         fixture.cleanup();
     }

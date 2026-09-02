@@ -135,6 +135,12 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
             };
             return Promise.resolve(chat);
         },
+        openResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
+        updateResourceDraft: async () => {throw new Error('resource service is unused in this Workbench fixture');},
+        validateResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
+        saveResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
+        reloadResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
+        closeResource: async () => ({ok: true}),
         revealEntity: (revealTarget, mode) => {
             record('revealEntity')(revealTarget, mode);
             return Promise.resolve({status: 'highlighted' as const, entity: {label: 'Delivery address', revealTarget, resolvable: true}});
@@ -243,7 +249,11 @@ test('the persistent Chat document renders real backend blocks on open', async (
         const text = bodyText(fixture);
         assert.match(text, /Fill the order form/);
         assert.match(text, /On it — filling the form\./);
-        assert.match(text, /Fill Delivery address/);
+        const tool = fixture.shadow.querySelector('[data-rpa-product-browser-action]') as HTMLDetailsElement;
+        assert.ok(tool, 'browser activity is a foldable Tool Call row');
+        assert.match(tool.querySelector('.rpa-chat-tool-kind')?.textContent ?? '', /Fill/);
+        assert.match(tool.querySelector('.rpa-entity-label')?.textContent ?? '', /Delivery address/);
+        assert.equal(tool.open, false, 'Tool Call details are collapsed by default');
         assert.match(text, /Saved automation weekly-report/);
         assert.match(text, /Approve publishing the order\?/);
         assert.match(text, /The page reloaded\./);
@@ -291,14 +301,15 @@ test('starting a saved automation through the service opens a Run tab bound to t
         assert.equal(fixture.calls.some((call) => call.name === 'runAutomation'), false, 'no legacy runAutomation');
         assert.deepEqual(
             tabLabels(fixture),
-            ['Script', 'Chat', 'Automation: Submit weekly report', 'Run: Submit weekly report'],
+            ['Script', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
         );
         assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
         const text = bodyText(fixture);
         assert.match(text, /Running/);
         assert.match(text, /Current location: main\.step-2/);
         assert.match(text, /Progress: 2 of 5/);
-        assert.match(text, /Action: Fill Delivery address/);
+        assert.match(fixture.shadow.querySelector('.rpa-run-action-verb')?.textContent ?? '', /Fill/);
+        assert.match(fixture.shadow.querySelector('.rpa-entity-label')?.textContent ?? '', /Delivery address/);
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-1"]'), 'tab is bound to the real runId');
     } finally {
         fixture.cleanup();
@@ -436,7 +447,7 @@ test('setWorkbenchSnapshot refreshes bound runs and the chat without remounting'
         assert.match(bodyText(fixture), /Paused/, 'bound run reflects the pushed snapshot');
         assert.deepEqual(
             tabLabels(fixture),
-            ['Script', 'Chat', 'Automation: Submit weekly report', 'Run: Submit weekly report'],
+            ['Script', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
             'no remount: tabs survive the refresh',
         );
     } finally {
@@ -496,9 +507,7 @@ test('Build authors an unnamed local Script draft without saving or falling back
     try {
         await flush();
         openPanel(fixture);
-        const mode = fixture.shadow.querySelector('[data-rpa-product-field="composer-mode"]') as HTMLSelectElement;
-        mode.value = 'build';
-        mode.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
         typeIntoComposer(fixture, 'Create an automation output.');
         clickAction(fixture, 'send');
         await flush();
@@ -541,9 +550,7 @@ test('Build source CAS preserves a newer user edit and discards the stale propos
     try {
         await flush();
         openPanel(fixture);
-        const mode = fixture.shadow.querySelector('[data-rpa-product-field="composer-mode"]') as HTMLSelectElement;
-        mode.value = 'build';
-        mode.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
         typeIntoComposer(fixture, 'Create it.');
         clickAction(fixture, 'send');
         await flush();

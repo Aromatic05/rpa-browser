@@ -1,418 +1,68 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RPA Browser</title>
   <style>
-    :root {
-      color-scheme: light;
-      --page: #f5f7fb;
-      --surface: #ffffff;
-      --surface-soft: #f8fafc;
-      --text: #172033;
-      --muted: #667085;
-      --line: #e4e7ec;
-      --accent: #176b5f;
-      --accent-hover: #12574e;
-      --ok: #16805d;
-      --shadow: 0 18px 50px rgba(16, 24, 40, 0.08);
-    }
+    :root { color-scheme: dark; }
     * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: Inter, "Segoe UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-      color: var(--text);
-      background: var(--page);
+      overflow: hidden;
+      background: #121212;
+      color: #cccccc;
+      font-family: "JetBrainsMono Nerd Font Mono", "CaskaydiaCove Nerd Font Mono", "FiraCode Nerd Font Mono", "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
     }
-    .shell {
-      width: min(920px, calc(100vw - 40px));
-      margin: 0 auto;
-      padding: 56px 0 72px;
-    }
-    .hero {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 24px;
-      margin-bottom: 36px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 12px;
-    }
-    .mark {
-      width: 38px;
-      height: 38px;
+    .newtab-world {
+      position: fixed;
+      inset: 0 520px 0 0;
       display: grid;
       place-items: center;
-      border-radius: 11px;
-      background: var(--text);
-      color: #fff;
-      font-weight: 700;
-      letter-spacing: -0.04em;
-    }
-    h1 {
-      margin: 0;
-      font-size: 30px;
-      line-height: 1.15;
-      letter-spacing: -0.025em;
-    }
-    .hero p {
-      max-width: 650px;
-      margin: 0;
-      color: var(--muted);
-      font-size: 15px;
-      line-height: 1.7;
-    }
-    .hero-tools {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: 0 0 auto;
-    }
-    .language-control {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      color: var(--muted);
-      font-size: 13px;
-      white-space: nowrap;
-    }
-    .language-control select {
-      min-height: 36px;
-      padding: 7px 28px 7px 10px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
-    }
-    .connection {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      flex: 0 0 auto;
-      min-height: 36px;
-      padding: 8px 12px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--surface);
-      color: var(--muted);
-      font-size: 13px;
-    }
-    .connection::before {
-      content: "";
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #98a2b3;
-    }
-    .connection.ok::before { background: var(--ok); }
-    .panel {
-      overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      background: var(--surface);
-      box-shadow: var(--shadow);
-    }
-    .panel + .panel { margin-top: 18px; }
-    .panel-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 20px 22px;
-      border-bottom: 1px solid var(--line);
-    }
-    .panel-title h2 {
-      margin: 0 0 4px;
-      font-size: 18px;
-      letter-spacing: -0.01em;
-    }
-    .panel-title p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.5;
-    }
-    .panel-tools {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: 0 0 auto;
-    }
-    #restoreStatus {
-      color: var(--muted);
-      font-size: 12px;
-    }
-    button {
-      appearance: none;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--surface);
-      color: var(--text);
-      padding: 8px 12px;
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
-    }
-    button:hover:not(:disabled) { background: var(--surface-soft); }
-    button:active:not(:disabled) { transform: translateY(1px); }
-    button.primary {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #fff;
-    }
-    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-    .setup-body {
-      display: grid;
-      gap: 16px;
-      padding: 22px;
-    }
-    .setup-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-    }
-    .setup-field {
-      display: grid;
-      gap: 6px;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .setup-field.wide { grid-column: 1 / -1; }
-    .setup-field input {
-      width: 100%;
-      min-height: 40px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      padding: 9px 11px;
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
-      outline: none;
-    }
-    .setup-field input:focus {
-      border-color: #84ad9f;
-      box-shadow: 0 0 0 3px rgba(23, 107, 95, 0.10);
-    }
-    .setup-help {
-      margin: 0;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.6;
-    }
-    .setup-actions {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    #modelSetupStatus {
-      color: var(--muted);
-      font-size: 12px;
-    }
-    .start-steps {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin: 0;
       padding: 0;
-      list-style: none;
-      counter-reset: start-step;
+      background:
+        radial-gradient(circle at 42% 42%, rgba(255,255,255,.018), transparent 36%),
+        #121212;
     }
-    .start-steps li {
-      min-height: 70px;
-      padding: 12px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: var(--surface-soft);
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
-      counter-increment: start-step;
-    }
-    .start-steps li::before {
-      content: counter(start-step);
-      display: grid;
-      place-items: center;
-      width: 20px;
-      height: 20px;
-      margin-bottom: 7px;
-      border-radius: 999px;
-      background: var(--text);
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .start-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .start-row input {
+    .newtab-search-wrap {
+      width: min(560px, calc(100% - 32px));
       min-width: 0;
-      flex: 1 1 auto;
-      min-height: 40px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      padding: 9px 11px;
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
+    }
+    .newtab-search {
+      width: 100%;
+      height: 44px;
+      padding: 0 14px;
+      border: 1px solid #3c3c3c;
+      border-radius: 5px;
       outline: none;
+      background: #1e1e1e;
+      color: #e8e8e8;
+      font: 13px/1.4 inherit;
+      box-shadow: 0 9px 30px rgba(0,0,0,.22);
     }
-    .start-row input:focus {
-      border-color: #84ad9f;
-      box-shadow: 0 0 0 3px rgba(23, 107, 95, 0.10);
-    }
-    #startGuideStatus {
-      color: var(--muted);
-      font-size: 12px;
-    }
-    .restore-list { display: grid; }
-    .restore-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 18px;
-      min-height: 74px;
-      padding: 16px 22px;
-      border-bottom: 1px solid var(--line);
-    }
-    .restore-item:last-child { border-bottom: 0; }
-    .restore-meta {
-      min-width: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.55;
-    }
-    .restore-meta strong {
-      display: block;
-      overflow: hidden;
-      margin-bottom: 3px;
-      color: var(--text);
-      font-size: 14px;
-      font-weight: 650;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .state-ready { color: var(--ok); }
-    .empty {
-      padding: 44px 22px;
-      color: var(--muted);
+    .newtab-search:hover { border-color: #555; }
+    .newtab-search:focus { border-color: #007fd4; box-shadow: 0 0 0 1px #007fd4, 0 12px 34px rgba(0,0,0,.30); }
+    .newtab-search::placeholder { color: #777; }
+    .newtab-hint {
+      margin-top: 9px;
+      color: #606060;
+      font-size: 11px;
       text-align: center;
-      font-size: 14px;
+      opacity: 1;
     }
-    @media (max-width: 680px) {
-      .shell { width: min(100% - 24px, 920px); padding-top: 32px; }
-      .hero { flex-direction: column; }
-      .hero-tools { width: 100%; justify-content: space-between; }
-      .panel-header { align-items: flex-start; flex-direction: column; }
-      .panel-tools { width: 100%; justify-content: space-between; }
-      .restore-item { align-items: flex-start; }
-      .setup-grid { grid-template-columns: 1fr; }
-      .start-steps { grid-template-columns: 1fr; }
-      .start-row { align-items: stretch; flex-direction: column; }
+    .newtab-hint:empty { display: none; }
+    @media (max-width: 720px) {
+      .newtab-world { right: 360px; }
+      .newtab-search-wrap { width: calc(100% - 20px); }
     }
   </style>
 </head>
 <body>
-  <main class="shell">
-    <header class="hero">
-      <div>
-        <div class="brand">
-          <div class="mark" aria-hidden="true">R</div>
-          <h1>RPA Browser</h1>
-        </div>
-        <p id="heroSubtitle">从这里开始：首次配置模型，打开目标网站，然后告诉智能体要在页面上完成什么。</p>
-      </div>
-      <div class="hero-tools">
-        <label class="language-control" for="uiLocale">
-          <span id="languageLabel">语言</span>
-          <select id="uiLocale" aria-label="界面语言">
-            <option value="zh-CN">简体中文</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-        <div id="connectionPill" class="connection"><strong id="wsStatus">正在连接…</strong></div>
-      </div>
-    </header>
-
-    <section id="modelSetup" class="panel" aria-labelledby="modelSetupTitle" hidden>
-      <div class="panel-header">
-        <div class="panel-title">
-          <h2 id="modelSetupTitle">完成首次设置</h2>
-          <p id="modelSetupDescription">连接任意 OpenAI 兼容接口。API Key 只保存在本机私有文件中，不会写入运行配置。</p>
-        </div>
-      </div>
-      <div class="setup-body">
-        <div class="setup-grid">
-          <input id="modelProvider" type="hidden" value="openai-compatible" />
-          <label class="setup-field wide">
-            <span id="modelNameLabel">模型 ID</span>
-            <input id="modelName" autocomplete="off" placeholder="填写服务商提供的准确模型 ID" />
-          </label>
-          <label class="setup-field wide">
-            <span id="modelBaseUrlLabel">OpenAI 兼容 Base URL</span>
-            <input id="modelBaseUrl" autocomplete="off" inputmode="url" placeholder="https://provider.example/v1" />
-          </label>
-          <label class="setup-field wide">
-            <span id="modelApiKeyLabel">API Key</span>
-            <input id="modelApiKey" type="password" autocomplete="new-password" placeholder="首次设置时必填" />
-          </label>
-        </div>
-        <p id="modelSetupHelp" class="setup-help">填写模型服务商提供的准确模型 ID 和 API 地址。首次配置一次即可。</p>
-        <div class="setup-actions">
-          <span id="modelSetupStatus" aria-live="polite">运行任务前需要先配置模型。</span>
-          <button id="saveModelSetup" class="primary" type="button">保存设置</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="taskStarter" class="panel" aria-labelledby="taskStarterTitle">
-      <div class="panel-header">
-        <div class="panel-title">
-          <h2 id="taskStarterTitle">开始使用</h2>
-          <p id="taskStarterDescription">普通任务不在这个起始页执行。先打开目标网站，再使用页面右侧的“智能体”按钮。</p>
-        </div>
-      </div>
-      <div class="setup-body">
-        <ol id="startSteps" class="start-steps" aria-label="如何使用 RPA Browser">
-          <li id="modelStep">先在上方连接模型。</li>
-          <li id="websiteStep">打开希望智能体操作的网站。</li>
-          <li id="agentStep">点击页面右侧的“智能体”，然后描述任务。</li>
-        </ol>
-        <div class="start-row">
-          <input id="startUrl" aria-label="网站地址" inputmode="url" autocomplete="url" placeholder="https://example.com" />
-          <button id="openWebsite" class="primary" type="button">打开网站</button>
-        </div>
-        <span id="startGuideStatus" aria-live="polite">打开普通网页后，右侧会出现“智能体”按钮。</span>
-      </div>
-    </section>
-
-    <section id="automationPanel" class="panel" aria-labelledby="automationTitle">
-      <div class="panel-header">
-        <div class="panel-title">
-          <h2 id="automationTitle">自动化</h2>
-          <p id="automationDescription">这里只显示已经完成且可以直接运行的自动化。</p>
-        </div>
-        <div class="panel-tools">
-          <span id="restoreStatus" aria-live="polite">正在加载…</span>
-          <button id="modelSettingsBtn" type="button">模型设置</button>
-          <button id="refreshRestore" type="button">刷新</button>
-        </div>
-      </div>
-      <div id="restoreList" class="restore-list"></div>
-    </section>
-
+  <main class="newtab-world" aria-label="Browser start page">
+    <div class="newtab-search-wrap">
+      <input id="startUrl" class="newtab-search" autocomplete="off" autofocus spellcheck="false" placeholder="Search or enter address" aria-label="Search or enter address" />
+      <div id="startHint" class="newtab-hint"></div>
+    </div>
   </main>
   <script type="module" src="./start/newtab.js"></script>
 </body>

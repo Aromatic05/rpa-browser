@@ -20,7 +20,7 @@ Workbench 内：
 
 - **Agent**：Composer interaction mode，Ask + Act；
 - **Build**：Composer interaction mode，创建/修改 Automation DSL Source；
-- **Run**：执行固定 Automation revision 的 runtime document。
+- **Run**：Composer interaction mode + runtime document。mode 决定“如何启动/控制运行”，Run document 决定“如何观察运行”。
 
 这三者不再被做成三个互斥产品页面。
 
@@ -55,7 +55,7 @@ Build 的默认纪律是 **Program before Act**。
 
 ### 1.3 Run
 
-Run 不是第三种聊天人格。
+Run 不是第三种聊天人格，但它是第三种明确的 Composer mode。
 
 它是：
 
@@ -75,6 +75,14 @@ Run 关注：
 - transaction/recovery；
 - HITL；
 - outputs/outcome。
+
+Run mode 的输入只用于：
+
+- 绑定 Automation inputs；
+- 指定本次运行上下文；
+- start / pause / resume / stop / rerun；
+
+它不重新让 Agent 规划一次任务。Run 启动时自动冻结**当前 editor buffer**为不可变 run revision，不要求用户先点击 Save。
 
 ---
 
@@ -203,16 +211,17 @@ continue / HITL / finish
 
 - User Message；
 - Assistant Message；
+- Tool Call（默认折叠、语义化、脱敏）；
 - semantic Browser Action；
 - Interaction；
 - Artifact；
 - System Notice。
 
-不投影 chain-of-thought、raw tool、Step、selector/ref、JSON args/result。
+不投影 chain-of-thought、raw selector/ref、credential、opaque transport id。Tool Call 本身允许展示；raw args/result 只在 Developer Mode 中出现。
 
-### 3.2 Observation 静默
+### 3.2 Observation projection
 
-下列行为默认完全不可见：
+下列低层 observation 默认合并为折叠的 Tool Call group，而不是刷满 transcript：
 
 - snapshot；
 - internal query/inspection；
@@ -222,6 +231,14 @@ continue / HITL / finish
 - target resolve；
 - candidate retry；
 - automatic verification read。
+
+Collapsed 示例：
+
+```text
+▸ Inspected current page · 4 tools
+```
+
+展开后可以看到经过脱敏的 tool 名称、semantic target、状态和有限结果摘要；不展示 selector/node id/credential。
 
 ### 3.3 Browser Action
 

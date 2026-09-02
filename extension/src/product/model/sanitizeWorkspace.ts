@@ -184,7 +184,7 @@ const sanitizeAutomations = (raw: unknown): AutomationSummary[] => {
     });
 };
 
-const sanitizeNames = (raw: unknown): Array<{ name: string; health?: LibraryHealth }> => {
+const sanitizeNames = (raw: unknown): Array<{ name: string; label?: string; health?: LibraryHealth }> => {
     if (!Array.isArray(raw)) {
         return [];
     }
@@ -197,7 +197,8 @@ const sanitizeNames = (raw: unknown): Array<{ name: string; health?: LibraryHeal
             return [];
         }
         const health = sanitizeHealth(item.health);
-        return [{ name, ...(health ? { health } : {}) }];
+        const label = asNonEmptyString(item.label);
+        return [{ name, ...(label ? {label} : {}), ...(health ? { health } : {}) }];
     });
 };
 

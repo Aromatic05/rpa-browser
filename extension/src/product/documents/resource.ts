@@ -1,42 +1,22 @@
 /**
- * Resource document (AgentProductUI §9): Procedure / Recovery / Page Knowledge
- * / Demonstration / Automation opened as reference/symbol documents, not
- * Library cards. The layout renders only the real backend-projected fields of
- * the resource — symbol identity, dependency health, and projected details —
- * and exposes the existing authoring/execution capabilities as resource
- * actions (W8/W9) — Teach, Annotate, Replay, Run.
+ * Resource documents use the same IDE language as Script: editable
+ * Procedure/Recovery resources are source editors, Page Knowledge is a typed
+ * inspector, and recorded/non-text resources are compact reference documents.
  */
-import { uiText } from '../../shared/ui_locale.js';
+import {uiText} from '../../shared/ui_locale.js';
 import {
-    button,
     el,
-    hint,
     isMutationDisabled,
     muted,
-    statusLine,
+    productIcon,
+    type ProductIconName,
 } from '../components/common.js';
-import type { LibraryHealth, WorkspaceProductView } from '../model/contracts.js';
-import type { ResourceKind } from '../model/documents.js';
-import { isActiveActivity } from '../model/projection.js';
-import type { DocumentContext } from './context.js';
-
-const healthDetail = (health?: LibraryHealth): string => {
-    if (health === 'ready') { return uiText('Dependencies are currently resolved.'); }
-    if (health === 'needs_review') {
-        return uiText('A dependency changed or needs review. Review the related knowledge before relying on this asset.');
-    }
-    if (health === 'broken') {
-        return uiText('A required dependency is missing or invalid. Repair the related Page Knowledge or teach this flow again before running it.');
-    }
-    return uiText('Dependency health has not been verified yet.');
-};
-
-const healthStatus = (health?: LibraryHealth): HTMLElement => {
-    if (health === 'ready') { return statusLine('✓', 'Ready', 'success'); }
-    if (health === 'needs_review') { return statusLine('●', 'Needs review', 'warning'); }
-    if (health === 'broken') { return statusLine('×', 'Broken reference', 'error'); }
-    return statusLine('●', 'Health unknown', 'muted');
-};
+import {createSourceEditor, type SourceEditorDiagnostic} from '../components/sourceEditor.js';
+import type {LibraryHealth, WorkspaceProductView} from '../model/contracts.js';
+import type {ResourceKind} from '../model/documents.js';
+import {isActiveActivity} from '../model/projection.js';
+import type {WorkbenchResourceDocument} from '../model/workbenchDocuments.js';
+import type {DocumentContext} from './context.js';
 
 const KIND_LABELS: Record<ResourceKind, string> = {
     procedure: 'Procedure',
@@ -46,79 +26,271 @@ const KIND_LABELS: Record<ResourceKind, string> = {
     automation: 'Automation',
 };
 
-/** One real projected field rendered in the symbol document. */
-type ResourceField = { label: string; value: string };
+const kindIcon = (kind: ResourceKind): ProductIconName => {
+    if (kind === 'page_knowledge') {return 'page';}
+    if (kind === 'demonstration' || kind === 'automation') {return 'run';}
+    return 'procedure';
+};
 
-type ResourceInfo = {
-    name: string;
+const symbolButton = (
+    icon: ProductIconName,
+    label: string,
+    action: string,
+    onClick: () => void,
+    disabled = false,
+): HTMLButtonElement => {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'rpa-editor-action';
+    node.append(productIcon(icon));
+    node.dataset.rpaProductAction = action;
+    node.setAttribute('aria-label', uiText(label));
+    node.setAttribute('title', uiText(label));
+    node.disabled = disabled;
+    node.addEventListener('click', onClick);
+    return node;
+};
+
+const shortRevision = (revision: string): string => {
+    const digest = revision.includes(':') ? revision.slice(revision.indexOf(':') + 1) : revision;
+    return digest.length > 9 ? digest.slice(0, 9) : digest;
+};
+
+const editorDiagnostics = (document: WorkbenchResourceDocument): readonly SourceEditorDiagnostic[] =>
+    document.diagnostics.map((diagnostic) => ({
+        severity: 'error' as const,
+        message: diagnostic.message,
+        ...(diagnostic.line === undefined ? {} : {line: diagnostic.line}),
+        ...(diagnostic.column === undefined ? {} : {column: diagnostic.column}),
+    }));
+
+const renderChip = (label: string, values: readonly string[]): HTMLElement => {
+    const chip = el('span', 'rpa-resource-chip');
+    chip.append(el('span', 'rpa-resource-chip-key', [label]), el('span', 'rpa-resource-chip-value', [values.join(', ')]));
+    return chip;
+};
+
+const renderEditorResource = (
+    root: HTMLElement,
+    ctx: DocumentContext,
+    id: string,
+    resource: WorkbenchResourceDocument,
+): void => {
+    root.classList.add('rpa-editor-document', 'rpa-resource-editor-document');
+    const state = ctx.resourceDocuments.get(id);
+    const disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view);
+
+    const meta = el('div', 'rpa-resource-editor-meta');
+    if (resource.inputs.length > 0) {meta.append(renderChip('in', resource.inputs));}
+    if (resource.outputs.length > 0) {meta.append(renderChip('out', resource.outputs));}
+    const revision = el('span', 'rpa-resource-revision', [`rev ${shortRevision(resource.persistedRevision)}`]);
+    revision.title = resource.persistedRevision;
+    meta.append(revision);
+    root.append(meta);
+
+    const reteach = symbolButton('procedure', 'Teach again', 'teach', () => {
+        ctx.commands.openTeach();
+    }, disabled);
+
+    let editorHandle: ReturnType<typeof createSourceEditor> | null = null;
+    editorHandle = createSourceEditor({
+        source: resource.draftSource ?? '',
+        diagnostics: editorDiagnostics(resource),
+        field: 'resource-source',
+        ariaLabel: `${KIND_LABELS[resource.kind]} source`,
+        actions: [reteach],
+        onInput: (source) => {ctx.actions.editResourceSource(id, source);},
+        validate: async (source) => {
+            const document = await ctx.actions.validateResourceDraft(id, source);
+            return document ? editorDiagnostics(document) : [];
+        },
+        onSave: async (source) => {
+            editorHandle?.setNotice('Saving…', 'info');
+            const document = await ctx.actions.saveResourceDraft(id, source);
+            if (!document) {
+                editorHandle?.setNotice('Saving failed.', 'error');
+                return;
+            }
+            editorHandle?.setDiagnostics(editorDiagnostics(document));
+            if (document.saveConflict) {
+                editorHandle?.setNotice('This resource changed on disk. Reload before saving.', 'error');
+                return;
+            }
+            if (document.diagnostics.length > 0 || document.dirty) {
+                editorHandle?.setNotice('Fix validation errors before saving.', 'error');
+                return;
+            }
+            revision.textContent = `rev ${shortRevision(document.persistedRevision)}`;
+            revision.title = document.persistedRevision;
+            editorHandle?.setNotice('Saved', 'info');
+            window.setTimeout(() => {editorHandle?.setNotice(null);}, 1100);
+        },
+    });
+    if (resource.saveConflict) {
+        editorHandle.setNotice('This resource changed on disk. Reload before saving.', 'error');
+    } else if (state?.status === 'ready' && state.error) {
+        editorHandle.setNotice(state.error, 'error');
+    }
+    root.append(editorHandle.root);
+};
+
+const renderAuthoringEmptyState = (
+    root: HTMLElement,
+    ctx: DocumentContext,
+    resource: WorkbenchResourceDocument,
+): void => {
+    const body = el('div', 'rpa-resource-empty');
+    body.append(
+        productIcon(resource.kind === 'page_knowledge' ? 'page' : 'procedure'),
+        el('h2', 'rpa-resource-empty-title', [resource.title ?? resource.name]),
+        el('p', 'rpa-resource-empty-copy', [resource.edit.kind === 'dsl_source' ? '' : resource.edit.reason]),
+    );
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'rpa-resource-primary-action';
+    const pageKnowledge = resource.kind === 'page_knowledge';
+    action.append(productIcon(pageKnowledge ? 'page' : 'procedure'), document.createTextNode(pageKnowledge ? ' Annotate' : ' Teach again'));
+    action.disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view);
+    action.dataset.rpaProductAction = pageKnowledge ? 'edit-page-knowledge' : 'teach';
+    action.addEventListener('click', () => {
+        if (pageKnowledge) {ctx.commands.editPageKnowledge({profileName: resource.name});}
+        else {ctx.commands.openTeach();}
+    });
+    body.append(action);
+    root.append(body);
+};
+
+const inspectorItem = (label: string, value: string, wide = false): HTMLElement => {
+    const item = el('div', `rpa-resource-inspector-item${wide ? ' rpa-resource-inspector-item--wide' : ''}`);
+    item.append(el('span', 'rpa-resource-inspector-label', [label]), el('span', 'rpa-resource-inspector-value', [value]));
+    return item;
+};
+
+const renderPageKnowledge = (
+    root: HTMLElement,
+    ctx: DocumentContext,
+    resource: WorkbenchResourceDocument,
+): void => {
+    root.classList.add('rpa-resource-inspector-document');
+    const heading = el('div', 'rpa-resource-inspector-heading');
+    heading.append(
+        productIcon('page'),
+        el('div', 'rpa-resource-inspector-identity', [
+            el('span', 'rpa-resource-inspector-kind', ['Page Knowledge']),
+            el('h2', 'rpa-resource-inspector-title', [resource.title ?? resource.name]),
+        ]),
+    );
+    const annotate = symbolButton('page', 'Annotate this Page Knowledge', 'edit-page-knowledge', () => {
+        ctx.commands.editPageKnowledge({profileName: resource.name});
+    }, isMutationDisabled(ctx) || isActiveActivity(ctx.view));
+    heading.append(annotate);
+    root.append(heading);
+
+    const grid = el('div', 'rpa-resource-inspector-grid');
+    if (resource.pageKind) {grid.append(inspectorItem('Page kind', resource.pageKind));}
+    grid.append(
+        inspectorItem('Rules', String(resource.ruleCount ?? 0)),
+        inspectorItem('Bindings', String(resource.bindingCount ?? 0)),
+    );
+    if (resource.urlPattern) {grid.append(inspectorItem('URL pattern', resource.urlPattern, true));}
+    root.append(grid);
+
+    const revision = el('div', 'rpa-resource-inspector-revision', [`rev ${shortRevision(resource.persistedRevision)}`]);
+    revision.title = resource.persistedRevision;
+    root.append(revision);
+};
+
+const renderCanonicalResource = (
+    root: HTMLElement,
+    ctx: DocumentContext,
+    kind: 'procedure' | 'recovery' | 'page_knowledge',
+    name: string,
+): boolean => {
+    const id = `resource:${kind}:${name}`;
+    const state = ctx.resourceDocuments.get(id);
+    if (!state) {return false;}
+    if (state.status === 'loading') {
+        const loading = el('div', 'rpa-resource-empty');
+        loading.append(productIcon(kindIcon(kind)), muted('Loading resource…'));
+        root.append(loading);
+        return true;
+    }
+    if (state.status === 'error') {
+        const error = el('div', 'rpa-resource-empty');
+        error.append(productIcon('error'), el('p', 'rpa-resource-empty-copy', [state.message]));
+        root.append(error);
+        return true;
+    }
+    const resource = state.document;
+    if (resource.kind === 'page_knowledge') {
+        renderPageKnowledge(root, ctx, resource);
+        return true;
+    }
+    if (resource.edit.kind === 'teach_required') {
+        renderAuthoringEmptyState(root, ctx, resource);
+        return true;
+    }
+    renderEditorResource(root, ctx, id, resource);
+    return true;
+};
+
+type ResourceReference = Readonly<{
+    title: string;
     health?: LibraryHealth;
-    /** Real backend-projected fields only; no fabricated description text. */
-    fields: ResourceField[];
-    /** Projected description (automation) or URL pattern (page knowledge). */
-    description?: string;
-};
+    details: readonly Readonly<{label: string; value: string}>[];
+}>;
 
-const findResource = (view: WorkspaceProductView, kind: ResourceKind, name: string): ResourceInfo | undefined => {
-    const library = view.librarySummary;
-    switch (kind) {
-        case 'procedure': {
-            const found = library.procedures.find((item) => item.name === name);
-            return found ? { name: found.name, fields: [], health: found.health } : undefined;
-        }
-        case 'recovery': {
-            const found = library.recoveries.find((item) => item.name === name);
-            return found ? { name: found.name, fields: [], health: found.health } : undefined;
-        }
-        case 'demonstration': {
-            const found = library.demonstrations.find((item) => item.name === name);
-            return found
-                ? { name: found.name, fields: [{ label: 'Steps', value: String(found.stepCount) }], health: found.health }
-                : undefined;
-        }
-        case 'page_knowledge': {
-            const found = library.pageKnowledge.find((item) => item.profileName === name);
-            if (!found) { return undefined; }
-            const fields: ResourceField[] = [];
-            if (found.pageKind !== undefined) {
-                fields.push({ label: 'Page kind', value: uiText(found.pageKind) });
-            }
-            if (found.entityCount > 0) {
-                fields.push({ label: 'Entities', value: String(found.entityCount) });
-            }
-            return { name: found.label, description: found.urlPattern, fields, health: found.health };
-        }
-        case 'automation': {
-            const found = library.automations.find((item) => item.name === name);
-            return found
-                ? { name: found.name, description: found.description, fields: [], health: found.health }
-                : undefined;
-        }
+const findReference = (view: WorkspaceProductView, kind: ResourceKind, name: string): ResourceReference | null => {
+    if (kind === 'automation') {
+        const item = view.librarySummary.automations.find((entry) => entry.name === name);
+        return item ? {title: item.name, health: item.health, details: item.description ? [{label: 'Purpose', value: item.description}] : []} : null;
     }
-};
-
-const actionStatus = (ctx: DocumentContext, kind: 'automation' | 'demonstration', name: string): string | undefined => {
-    const state = ctx.view.libraryAction;
-    if (state?.kind !== kind || state.name !== name) { return undefined; }
-    if (state.status === 'starting') { return uiText('Starting…'); }
-    if (state.status === 'started') { return uiText(kind === 'automation' ? 'Automation started.' : 'Replay started.'); }
-    return state.message ?? uiText('The action could not be started.');
-};
-
-const renderFields = (info: ResourceInfo): HTMLElement => {
-    const fields = el('div', 'rpa-resource-fields');
-    if (info.description && info.description !== info.name) {
-        fields.append(renderFieldRow('Description', info.description));
+    if (kind === 'demonstration') {
+        const item = view.librarySummary.demonstrations.find((entry) => entry.name === name);
+        return item ? {title: item.name, health: item.health, details: [{label: 'Steps', value: String(item.stepCount)}]} : null;
     }
-    for (const field of info.fields) {
-        fields.append(renderFieldRow(field.label, field.value));
-    }
-    return fields;
+    return null;
 };
 
-const renderFieldRow = (label: string, value: string): HTMLElement => {
-    const row = el('div', 'rpa-resource-field');
-    row.append(el('span', 'rpa-resource-field-label', [uiText(label)]), el('span', 'rpa-resource-field-value', [value]));
-    return row;
+const healthLabel = (health?: LibraryHealth): string => {
+    if (health === 'ready') {return 'Ready';}
+    if (health === 'needs_review') {return 'Needs review';}
+    if (health === 'broken') {return 'Broken';}
+    return 'Not verified';
+};
+
+const renderReference = (
+    root: HTMLElement,
+    ctx: DocumentContext,
+    kind: 'automation' | 'demonstration',
+    name: string,
+): void => {
+    const reference = findReference(ctx.view, kind, name);
+    if (!reference) {
+        const missing = el('div', 'rpa-resource-empty');
+        missing.append(productIcon('error'), el('p', 'rpa-resource-empty-copy', ['This resource is no longer available.']));
+        root.append(missing);
+        return;
+    }
+    root.classList.add('rpa-resource-inspector-document');
+    const heading = el('div', 'rpa-resource-inspector-heading');
+    heading.append(
+        productIcon(kindIcon(kind)),
+        el('div', 'rpa-resource-inspector-identity', [
+            el('span', 'rpa-resource-inspector-kind', [KIND_LABELS[kind]]),
+            el('h2', 'rpa-resource-inspector-title', [reference.title]),
+        ]),
+    );
+    const disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view) || reference.health === 'broken';
+    heading.append(symbolButton('run', kind === 'automation' ? 'Run automation' : 'Replay demonstration', kind === 'automation' ? 'run-automation' : 'replay-demonstration', () => {
+        if (kind === 'automation') {ctx.actions.runAutomation(name);}
+        else {ctx.actions.replayDemonstration(name);}
+    }, disabled));
+    root.append(heading);
+    const grid = el('div', 'rpa-resource-inspector-grid');
+    grid.append(inspectorItem('Health', healthLabel(reference.health)));
+    for (const detail of reference.details) {grid.append(inspectorItem(detail.label, detail.value, true));}
+    root.append(grid);
 };
 
 export const renderResourceDocument = (
@@ -128,94 +300,15 @@ export const renderResourceDocument = (
     name: string,
 ): void => {
     root.dataset.rpaProductDocument = 'resource';
-    const info = findResource(ctx.view, kind, name);
-    const busy = isActiveActivity(ctx.view);
-    const disabled = isMutationDisabled(ctx) || busy;
-
-    if (!info) {
-        const missing = el('div', 'rpa-resource-missing');
-        missing.dataset.rpaProductBlock = 'resource-missing';
-        missing.append(
-            el('h3', 'rpa-resource-symbol', [name]),
-            muted(uiText('This resource is not in the current workspace projection. It may have been removed.')),
-        );
-        root.append(missing);
+    if ((kind === 'procedure' || kind === 'recovery' || kind === 'page_knowledge')
+        && renderCanonicalResource(root, ctx, kind, name)) {
         return;
     }
-
-    const header = el('div', 'rpa-resource-doc-header');
-    header.dataset.rpaProductBlock = 'resource-header';
-    header.append(
-        muted(uiText(KIND_LABELS[kind])),
-        el('h3', 'rpa-resource-symbol', [info.name]),
-        healthStatus(info.health),
-        hint(healthDetail(info.health)),
-    );
-    root.append(header);
-
-    const detail = renderFields(info);
-    if (detail.childElementCount > 0) {
-        root.append(detail);
+    if (kind === 'automation' || kind === 'demonstration') {
+        renderReference(root, ctx, kind, name);
+        return;
     }
-
-    const actions = el('div', 'rpa-row');
-    switch (kind) {
-        case 'automation': {
-            actions.append(
-                button('Run', () => { ctx.actions.runAutomation(info.name); }, 'primary', {
-                    disabled: disabled || info.health === 'broken',
-                    dataAction: 'run-automation',
-                }),
-            );
-            if (ctx.programDocuments.available) {
-                actions.append(
-                    button('Open in Script', () => { ctx.actions.openAutomation(info.name); }, 'ghost', {
-                        dataAction: 'open-in-script',
-                    }),
-                );
-            }
-            const status = actionStatus(ctx, 'automation', info.name);
-            if (status) {
-                root.append(muted(status));
-            }
-            break;
-        }
-        case 'procedure':
-        case 'recovery': {
-            actions.append(
-                button('Teach again', () => { ctx.commands.openTeach(); }, 'ghost', {
-                    disabled,
-                    dataAction: 'teach',
-                    ariaLabel: 'Teach again',
-                }),
-            );
-            break;
-        }
-        case 'demonstration': {
-            actions.append(
-                button('Replay', () => { ctx.actions.replayDemonstration(info.name); }, 'primary', {
-                    disabled: disabled || info.health === 'broken',
-                    dataAction: 'replay-demonstration',
-                }),
-            );
-            const status = actionStatus(ctx, 'demonstration', info.name);
-            if (status) {
-                root.append(muted(status));
-            }
-            break;
-        }
-        case 'page_knowledge': {
-            actions.append(
-                button('Annotate/Edit', () => { ctx.commands.editPageKnowledge({ profileName: name }); }, 'primary', {
-                    disabled,
-                    dataAction: 'edit-page-knowledge',
-                }),
-            );
-            break;
-        }
-    }
-    root.append(actions);
-    if (busy) {
-        root.append(hint(uiText('The workspace is in use. Actions are paused.')));
-    }
+    const missing = el('div', 'rpa-resource-empty');
+    missing.append(productIcon('error'), el('p', 'rpa-resource-empty-copy', ['This resource is no longer available.']));
+    root.append(missing);
 };

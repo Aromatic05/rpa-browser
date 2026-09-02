@@ -16,6 +16,7 @@ import {
     el,
     hint,
     muted,
+    productIcon,
     sectionTitle,
     statusLine,
     type UiState,
@@ -25,7 +26,7 @@ import { renderPalette } from '../components/palette.js';
 import { renderTabBar } from '../components/tabs.js';
 import { renderAnnotateOverlay, renderTeachOverlay } from '../documents/authoring.js';
 import { renderChatDocument } from '../documents/chat.js';
-import type { DocumentContext, WorkbenchActions, WorkbenchChatState } from '../documents/context.js';
+import type { DocumentContext, WorkbenchActions, WorkbenchChatState, WorkbenchResourceState } from '../documents/context.js';
 import { renderResourceDocument } from '../documents/resource.js';
 import { renderRunDocument, renderServiceRunDocument } from '../documents/run.js';
 import { renderScriptDocument } from '../documents/script.js';
@@ -57,21 +58,21 @@ import {
     isWorkbenchRunTerminal,
     type WorkbenchAutomationRun,
     type WorkbenchDocumentService,
+    type WorkbenchResourceDocument,
     type WorkbenchRunControlResult,
     type WorkbenchSnapshot,
 } from '../model/workbenchDocuments.js';
 import { productStyles } from './styles.js';
 import {
-    DEFAULT_UI_LOCALE,
     setUiLocale,
     uiText,
     type UiLocale,
 } from '../../shared/ui_locale.js';
 
 const ROOT_ID = 'rpa-product-panel';
-const DEFAULT_WIDTH = 420;
-const MIN_WIDTH = 340;
-const MAX_WIDTH = 720;
+const DEFAULT_WIDTH = 520;
+const MIN_WIDTH = 360;
+const MAX_WIDTH = 820;
 
 const clampWidth = (width: number): number => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
 
@@ -95,6 +96,22 @@ export type ProductUIOptions = {
      * active-task/history projections.
      */
     workbenchDocuments?: WorkbenchDocumentService;
+    modelSettings?: Readonly<{
+        read: () => Promise<Readonly<{
+            configured: boolean;
+            credentialConfigured: boolean;
+            provider?: string;
+            model?: string;
+            baseUrl?: string;
+        }>>;
+        save: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string}>) => Promise<Readonly<{
+            configured: boolean;
+            credentialConfigured: boolean;
+            provider?: string;
+            model?: string;
+            baseUrl?: string;
+        }>>;
+    }>;
 };
 
 export type ProductUIHandle = {
@@ -130,7 +147,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return noopHandle();
     }
 
-    setUiLocale(opts.initialLocale ?? DEFAULT_UI_LOCALE);
+    // The redesigned IDE surface is English-only until localization can cover
+    // the entire interaction vocabulary without mixed-language chrome.
+    setUiLocale('en');
 
     const state: {
         view: WorkspaceProductView;
@@ -151,18 +170,33 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         liveRunTaskId: string | null;
         historyRunTaskId: string | null;
         workbenchChat: WorkbenchChatState;
+        resourceDocuments: Map<string, WorkbenchResourceState>;
+        resourceClosePrompt: string | null;
         chatId: string | null;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runStartError: string | null;
         buildBusy: boolean;
         buildError: string | null;
         entityNotice: string | null;
+        modelSettings: {
+            loaded: boolean;
+            loading: boolean;
+            saving: boolean;
+            configured: boolean;
+            credentialConfigured: boolean;
+            provider: string;
+            model: string;
+            baseUrl: string;
+            apiKey: string;
+            dirty: boolean;
+            error: string | null;
+        };
     } = {
         view: opts.view,
         ui: createUiState(),
         documents: createDocumentsState(),
         width: clampWidth(opts.initialWidth ?? DEFAULT_WIDTH),
-        collapsed: true,
+        collapsed: false,
         composerMode: 'agent',
         paletteOpen: false,
         menuOpen: false,
@@ -175,17 +209,35 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         liveRunTaskId: null,
         historyRunTaskId: null,
         workbenchChat: opts.workbenchDocuments ? { status: 'loading' } : { status: 'disabled' },
+        resourceDocuments: new Map(),
+        resourceClosePrompt: null,
         chatId: null,
         serviceRuns: new Map(),
         runStartError: null,
         buildBusy: false,
         buildError: null,
         entityNotice: null,
+        modelSettings: {
+            loaded: false,
+            loading: false,
+            saving: false,
+            configured: false,
+            credentialConfigured: false,
+            provider: 'openai-compatible',
+            model: '',
+            baseUrl: '',
+            apiKey: '',
+            dirty: false,
+            error: null,
+        },
     };
 
     const now = opts.now ?? (() => Date.now());
     const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const workbenchDocuments = opts.workbenchDocuments ?? null;
+    if (programDocuments.available && state.script === null) {
+        state.script = programDocuments.createDraft();
+    }
 
     const host = document.createElement('div');
     host.id = ROOT_ID;
@@ -215,7 +267,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     panel.className = 'rpa-panel';
     panel.dataset.rpaProductPanel = 'true';
     panel.setAttribute('data-rpa-snapshot-ignore', 'true');
-    panel.hidden = true;
+    panel.hidden = false;
 
     const resizeHandle = el('div', 'rpa-resize');
     resizeHandle.dataset.rpaProductResize = 'true';
@@ -224,8 +276,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const tabHost = el('div', 'rpa-tabhost');
     const body = el('div', 'rpa-body');
     const composerHost = el('div', 'rpa-composer-host');
+    const globalOverlayHost = el('div', 'rpa-global-overlay-host');
 
-    panel.append(resizeHandle, connectionBanner, tabHost, body, composerHost);
+    panel.append(resizeHandle, connectionBanner, tabHost, body, composerHost, globalOverlayHost);
     root.append(launcher, panel);
     document.documentElement.appendChild(host);
 
@@ -397,6 +450,67 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         );
     };
 
+    const loadModelSettings = (): void => {
+        const service = opts.modelSettings;
+        if (!service || state.modelSettings.loading || state.modelSettings.loaded) {return;}
+        state.modelSettings.loading = true;
+        state.modelSettings.error = null;
+        void service.read().then((status) => {
+            state.modelSettings = {
+                ...state.modelSettings,
+                loaded: true,
+                loading: false,
+                configured: status.configured,
+                credentialConfigured: status.credentialConfigured,
+                provider: status.provider ?? 'openai-compatible',
+                model: status.model ?? '',
+                baseUrl: status.baseUrl ?? '',
+                apiKey: '',
+                dirty: false,
+                error: null,
+            };
+            renderGlobalOverlay();
+        }).catch((error: unknown) => {
+            state.modelSettings.loading = false;
+            state.modelSettings.error = error instanceof Error ? error.message : 'Could not load model settings.';
+            renderGlobalOverlay();
+        });
+    };
+
+    const saveModelSettings = (): void => {
+        const service = opts.modelSettings;
+        const settings = state.modelSettings;
+        if (!service || settings.saving || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
+        settings.saving = true;
+        settings.error = null;
+        renderGlobalOverlay();
+        void service.save({
+            provider: settings.provider.trim() || 'openai-compatible',
+            model: settings.model.trim(),
+            baseUrl: settings.baseUrl.trim(),
+            ...(settings.apiKey ? {apiKey: settings.apiKey} : {}),
+        }).then((status) => {
+            state.modelSettings = {
+                ...settings,
+                saving: false,
+                loaded: true,
+                configured: status.configured,
+                credentialConfigured: status.credentialConfigured,
+                provider: status.provider ?? settings.provider,
+                model: status.model ?? settings.model,
+                baseUrl: status.baseUrl ?? settings.baseUrl,
+                apiKey: '',
+                dirty: false,
+                error: null,
+            };
+            renderGlobalOverlay();
+        }).catch((error: unknown) => {
+            settings.saving = false;
+            settings.error = error instanceof Error ? error.message : 'Could not save model settings.';
+            renderGlobalOverlay();
+        });
+    };
+
     const renderTabs = (): void => {
         tabHost.innerHTML = '';
         const overlay = activeOverlay();
@@ -458,18 +572,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     renderAll();
                 },
                 close: (id) => {
-                    const document = findDocument(state.documents, id);
-                    if (document?.kind === 'run' && document.source === 'history') {
-                        commands.closeHistoryTask();
-                    }
-                    const result = closeDocument(state.documents, id);
-                    if (result.ok) {
-                        state.documents = result.state;
-                        if (state.liveRunTaskId && id === runDocumentId(state.liveRunTaskId)) {
-                            state.liveRunTaskId = null;
-                        }
-                        renderAll();
-                    }
+                    // All close requests must pass through the document-level
+                    // close semantics below. Resource tabs need a real dirty
+                    // decision flow and Run tabs have source-specific cleanup;
+                    // bypassing it here made the tab chrome silently discard
+                    // those contracts.
+                    workbenchActions.closeDocument(id);
                 },
                 togglePin: (id) => {
                     state.documents = togglePinned(state.documents, id);
@@ -478,59 +586,232 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 openPalette: () => {
                     state.paletteOpen = !state.paletteOpen;
                     state.menuOpen = false;
-                    renderAll();
+                    renderGlobalOverlay();
                 },
                 toggleMenu: () => {
                     state.menuOpen = !state.menuOpen;
                     state.paletteOpen = false;
-                    renderAll();
+                    if (state.menuOpen) {loadModelSettings();}
+                    renderGlobalOverlay();
                 },
                 collapse: () => { collapsePanel(); },
             },
         });
-        if (state.menuOpen) {
-            tabHost.append(renderMenu());
-        }
     };
 
     const renderMenu = (): HTMLElement => {
         const menu = el('div', 'rpa-menu');
         menu.dataset.rpaProductMenu = 'true';
-        menu.setAttribute('role', 'menu');
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', 'Settings');
+        const heading = el('div', 'rpa-settings-heading');
+        heading.append(productIcon('settings'), el('span', 'rpa-settings-title', ['Settings']));
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'rpa-symbol-button';
+        close.append(productIcon('close'));
+        close.setAttribute('aria-label', 'Close Settings');
+        close.addEventListener('click', () => {
+            state.menuOpen = false;
+            renderGlobalOverlay();
+        });
+        heading.append(close);
+        menu.append(heading);
         const connection = state.view.connection === 'connected' ? 'Connected' : 'Disconnected';
-        menu.append(muted(uiText(`Connection: ${connection}`)));
-        menu.append(
-            button('Model settings', () => {
-                state.menuOpen = false;
-                commands.openModelSettings();
-            }, 'ghost', { dataAction: 'model-settings', ariaLabel: 'Model settings' }),
-        );
-        if (state.ui.devEnabled) {
-            menu.append(
-                button('Disable developer mode', () => {
-                    state.ui.devEnabled = false;
-                    state.ui.devConfirm = false;
-                    state.menuOpen = false;
-                    commands.closeDeveloper();
-                    renderAll();
-                }, 'ghost', { dataAction: 'disable-dev', ariaLabel: 'Disable developer mode' }),
-            );
+        const section = el('section', 'rpa-settings-section');
+        section.append(el('h3', 'rpa-settings-section-title', ['Model']), muted(`Agent connection: ${connection}`));
+        if (!opts.modelSettings) {
+            section.append(muted('Model settings are unavailable on this surface.'));
+        } else if (state.modelSettings.loading && !state.modelSettings.loaded) {
+            section.append(muted('Loading model settings…'));
         } else {
-            menu.append(
-                button(state.ui.devConfirm ? 'Confirm developer mode' : 'Developer mode', () => {
-                    if (state.ui.devConfirm) {
-                        state.ui.devEnabled = true;
-                        state.ui.devConfirm = false;
-                        state.menuOpen = false;
-                        commands.openDeveloper();
-                    } else {
-                        state.ui.devConfirm = true;
+            const field = (
+                label: string,
+                value: string,
+                kind: 'text' | 'password',
+                onInput: (value: string) => void,
+            ): HTMLElement => {
+                const wrap = el('label', 'rpa-settings-field');
+                wrap.append(el('span', 'rpa-settings-label', [label]));
+                const input = document.createElement('input');
+                input.type = kind;
+                input.className = 'rpa-settings-input';
+                input.value = value;
+                input.autocomplete = kind === 'password' ? 'new-password' : 'off';
+                input.spellcheck = false;
+                input.addEventListener('input', () => {
+                    onInput(input.value);
+                    state.modelSettings.dirty = true;
+                    const apply = menu.querySelector<HTMLButtonElement>('[data-rpa-product-action="apply-model-settings"]');
+                    if (apply) {
+                        apply.disabled = state.modelSettings.saving
+                            || !state.modelSettings.model.trim()
+                            || !state.modelSettings.baseUrl.trim();
                     }
-                    renderAll();
-                }, 'ghost', { dataAction: 'enable-dev', ariaLabel: 'Developer mode' }),
+                });
+                wrap.append(input);
+                return wrap;
+            };
+            section.append(
+                field('Model ID', state.modelSettings.model, 'text', (value) => {state.modelSettings.model = value;}),
+                field('Base URL', state.modelSettings.baseUrl, 'text', (value) => {state.modelSettings.baseUrl = value;}),
+                field('API Key', state.modelSettings.apiKey, 'password', (value) => {state.modelSettings.apiKey = value;}),
             );
+            const footer = el('div', 'rpa-settings-inline-state');
+            footer.append(el('span', 'rpa-settings-credential-state', [
+                state.modelSettings.credentialConfigured ? 'Credential stored locally' : 'API key required',
+            ]));
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'rpa-symbol-button rpa-settings-apply';
+            apply.append(productIcon('check'));
+            apply.dataset.rpaProductAction = 'apply-model-settings';
+            apply.setAttribute('aria-label', 'Apply model settings');
+            apply.setAttribute('title', 'Apply model settings');
+            apply.disabled = state.modelSettings.saving
+                || !state.modelSettings.model.trim()
+                || !state.modelSettings.baseUrl.trim();
+            apply.addEventListener('click', saveModelSettings);
+            footer.append(apply);
+            section.append(footer);
+            if (state.modelSettings.error) {
+                section.append(el('div', 'rpa-settings-error', [state.modelSettings.error]));
+            }
         }
+        menu.append(section);
+        const advanced = el('section', 'rpa-settings-section');
+        advanced.append(el('h3', 'rpa-settings-section-title', ['Advanced']));
+        const developerRow = el('div', 'rpa-settings-toggle-row');
+        const developerCopy = el('div', 'rpa-settings-toggle-copy');
+        developerCopy.append(
+            el('span', 'rpa-settings-label', ['Developer mode']),
+            el('span', 'rpa-settings-description', ['Show raw runtime and transport diagnostics.']),
+        );
+        const developerToggle = document.createElement('button');
+        developerToggle.type = 'button';
+        developerToggle.className = `rpa-settings-toggle${state.ui.devEnabled ? ' rpa-settings-toggle--on' : ''}`;
+        developerToggle.dataset.rpaProductAction = state.ui.devEnabled ? 'disable-dev' : 'enable-dev';
+        developerToggle.setAttribute('role', 'switch');
+        developerToggle.setAttribute('aria-checked', state.ui.devEnabled ? 'true' : 'false');
+        developerToggle.setAttribute('aria-label', 'Developer mode');
+        developerToggle.append(el('span', 'rpa-settings-toggle-thumb'));
+        developerToggle.addEventListener('click', () => {
+            state.ui.devEnabled = !state.ui.devEnabled;
+            state.ui.devConfirm = false;
+            if (state.ui.devEnabled) {commands.openDeveloper();} else {commands.closeDeveloper();}
+            renderAll();
+        });
+        developerRow.append(developerCopy, developerToggle);
+        advanced.append(developerRow);
+        menu.append(advanced);
         return menu;
+    };
+
+    const renderResourceClosePrompt = (): HTMLElement | null => {
+        const id = state.resourceClosePrompt;
+        if (!id) {return null;}
+        const tab = findDocument(state.documents, id);
+        const resourceState = state.resourceDocuments.get(id);
+        if (tab?.kind !== 'resource' || resourceState?.status !== 'ready') {return null;}
+        const dialog = el('div', 'rpa-unsaved-dialog');
+        dialog.dataset.rpaProductUnsavedDialog = id;
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-label', 'Unsaved changes');
+        const heading = el('div', 'rpa-unsaved-heading');
+        heading.append(
+            productIcon('script'),
+            el('div', 'rpa-unsaved-copy', [
+                el('div', 'rpa-unsaved-title', [`Save changes to ${tab.title}?`]),
+                el('div', 'rpa-unsaved-description', ["Your changes will be lost if you don't save them."]),
+            ]),
+        );
+        dialog.append(heading);
+        if (resourceState.error) {
+            dialog.append(el('div', 'rpa-unsaved-error', [resourceState.error]));
+        }
+        const actions = el('div', 'rpa-unsaved-actions');
+        const save = button('Save', () => {
+            const current = state.resourceDocuments.get(id);
+            if (current?.status !== 'ready') {return;}
+            const source = current.document.draftSource ?? '';
+            void saveResourceDraft(id, source).then((document) => {
+                if (!document || document.dirty || document.diagnostics.length > 0 || document.saveConflict) {
+                    renderGlobalOverlay();
+                    return;
+                }
+                closeResourceTab(id, false);
+            });
+        }, 'primary', {dataAction: 'save-close-resource'});
+        const discard = button("Don't Save", () => {
+            closeResourceTab(id, true);
+        }, 'ghost', {dataAction: 'discard-close-resource'});
+        const cancel = button('Cancel', () => {
+            state.resourceClosePrompt = null;
+            renderGlobalOverlay();
+        }, 'ghost', {dataAction: 'cancel-close-resource'});
+        actions.append(save, discard, cancel);
+        dialog.append(actions);
+        return dialog;
+    };
+
+    const renderGlobalOverlay = (): void => {
+        globalOverlayHost.innerHTML = '';
+        if (!state.paletteOpen && !state.menuOpen && !state.resourceClosePrompt) {return;}
+        const backdrop = el('div', 'rpa-global-overlay-backdrop');
+        backdrop.dataset.rpaProductOverlayBackdrop = 'true';
+        backdrop.addEventListener('mousedown', (event) => {
+            if (event.target !== backdrop) {return;}
+            if (state.resourceClosePrompt) {return;}
+            state.paletteOpen = false;
+            state.menuOpen = false;
+            renderGlobalOverlay();
+        });
+        globalOverlayHost.append(backdrop);
+        if (state.resourceClosePrompt) {
+            const dialog = renderResourceClosePrompt();
+            if (dialog) {
+                backdrop.append(dialog);
+                queueMicrotask(() => {
+                    const primary = dialog.querySelector('[data-rpa-product-action="save-close-resource"]');
+                    if (primary instanceof HTMLElement && globalOverlayHost.isConnected) {primary.focus();}
+                });
+            }
+        } else if (state.paletteOpen) {
+            const paletteHost = el('div', 'rpa-global-overlay-layer');
+            renderPalette(paletteHost, {
+                view: state.view,
+                ui: state.ui,
+                rerender: renderGlobalOverlay,
+                now,
+                actions: {
+                    openAutomation: (name) => { workbenchActions.openAutomation(name); },
+                    openResource: (kind, name) => { workbenchActions.openResource(kind, name); },
+                    openRecentRun: (taskId) => { workbenchActions.openRecentRun(taskId); },
+                    openTeach: () => { commands.openTeach(); },
+                    openAnnotate: () => { commands.openAnnotate(); },
+                    openSettings: () => {
+                        state.paletteOpen = false;
+                        state.menuOpen = true;
+                        loadModelSettings();
+                        renderGlobalOverlay();
+                    },
+                    newDraft: programDocuments.available
+                        ? () => {
+                              state.paletteOpen = false;
+                              workbenchActions.createDraft();
+                          }
+                        : undefined,
+                    close: () => {
+                        state.paletteOpen = false;
+                        renderGlobalOverlay();
+                    },
+                },
+            });
+            backdrop.append(paletteHost);
+        } else if (state.menuOpen) {
+            backdrop.append(renderMenu());
+        }
     };
 
     const renderDeveloperDocument = (surfaceRoot: HTMLElement): void => {
@@ -556,6 +837,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         scriptBusy: state.scriptBusy,
         scriptError: state.scriptError,
         workbenchChat: state.workbenchChat,
+        resourceDocuments: state.resourceDocuments,
         entityNotice: state.entityNotice,
         actions: workbenchActions,
     });
@@ -585,33 +867,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         if (state.ui.devEnabled) {
             renderDeveloperDocument(body);
-            return;
-        }
-        if (state.paletteOpen) {
-            body.dataset.rpaProductDocument = 'palette';
-            renderPalette(body, {
-                view: state.view,
-                ui: state.ui,
-                rerender: renderAll,
-                now,
-            actions: {
-                openAutomation: (name) => { workbenchActions.openAutomation(name); },
-                openResource: (kind, name) => { workbenchActions.openResource(kind, name); },
-                openRecentRun: (taskId) => { workbenchActions.openRecentRun(taskId); },
-                openTeach: () => { commands.openTeach(); },
-                openAnnotate: () => { commands.openAnnotate(); },
-                newDraft: programDocuments.available
-                    ? () => {
-                          state.paletteOpen = false;
-                          workbenchActions.createDraft();
-                      }
-                    : undefined,
-                close: () => {
-                    state.paletteOpen = false;
-                    renderAll();
-                },
-            },
-            });
             return;
         }
         const active = findDocument(state.documents, state.documents.activeId);
@@ -673,6 +928,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             sendInstruction: (text) => {
                 if (state.composerMode === 'build') {
                     sendBuildInstruction(text);
+                } else if (state.composerMode === 'run') {
+                    const name = state.script?.automationName;
+                    if (!name) {
+                        state.runStartError = 'Name the current Script before running it with the existing runtime.';
+                        renderComposerHost();
+                        return;
+                    }
+                    state.runStartError = null;
+                    workbenchActions.runAutomation(name);
                 } else {
                     commands.startTask(text);
                 }
@@ -680,6 +944,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             setMode: (mode) => {
                 state.composerMode = mode;
                 renderComposerHost();
+            },
+            openSettings: () => {
+                state.menuOpen = true;
+                state.paletteOpen = false;
+                loadModelSettings();
+                renderGlobalOverlay();
             },
             rerender: renderAll,
         });
@@ -693,7 +963,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const renderLauncher = (): void => {
         launcher.innerHTML = '';
-        launcher.textContent = uiText('Workbench');
+        launcher.append(productIcon('script'));
         const dot = el('span', 'rpa-launcher-dot');
         const waiting = interactionWaitingKind(state.view);
         const teaching = state.view.authoring?.teach?.phase === 'recording';
@@ -732,6 +1002,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderTabs();
         renderBody();
         renderComposerHost();
+        renderGlobalOverlay();
         renderLauncher();
         applyPanelWidth();
     };
@@ -781,12 +1052,145 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         );
     };
 
+    const resourceDisplayName = (kind: ResourceKind, name: string): string => {
+        const library = state.view.librarySummary;
+        if (kind === 'procedure') {
+            const item = library.procedures.find((entry) => entry.name === name);
+            return item?.label ?? item?.name ?? name;
+        }
+        if (kind === 'recovery') {
+            const item = library.recoveries.find((entry) => entry.name === name);
+            return item?.label ?? item?.name ?? name;
+        }
+        if (kind === 'page_knowledge') {
+            return library.pageKnowledge.find((entry) => entry.profileName === name)?.label ?? name;
+        }
+        return name;
+    };
+
+    const syncResourceTab = (id: string, document: WorkbenchResourceDocument): void => {
+        state.documents = updateDocument(state.documents, id, (tab) => tab.kind === 'resource'
+            ? {...tab, title: document.title ?? resourceDisplayName(tab.resourceKind, tab.name), dirty: document.dirty}
+            : tab);
+    };
+
+    const validateResourceDraft = async (id: string, source: string): Promise<WorkbenchResourceDocument | null> => {
+        const current = state.resourceDocuments.get(id);
+        if (!workbenchDocuments || current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return null;}
+        try {
+            const updated = await workbenchDocuments.updateResourceDraft(current.document.documentId, source);
+            const document = await workbenchDocuments.validateResource(updated.documentId);
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status === 'ready' && latest.document.draftSource === source) {
+                state.resourceDocuments.set(id, {...latest, document, error: undefined});
+                syncResourceTab(id, document);
+                renderTabs();
+            }
+            return document;
+        } catch (error) {
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status === 'ready' && latest.document.draftSource === source) {
+                state.resourceDocuments.set(id, {
+                    ...latest,
+                    error: error instanceof Error ? error.message : 'Validation failed.',
+                });
+            }
+            return null;
+        }
+    };
+
+    const saveResourceDraft = async (id: string, source: string): Promise<WorkbenchResourceDocument | null> => {
+        const current = state.resourceDocuments.get(id);
+        if (!workbenchDocuments || current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return null;}
+        try {
+            const updated = await workbenchDocuments.updateResourceDraft(current.document.documentId, source);
+            const result = await workbenchDocuments.saveResource(updated.documentId);
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status === 'ready' && latest.document.draftSource === source) {
+                state.resourceDocuments.set(id, {
+                    status: 'ready',
+                    document: result.document,
+                    ...(result.ok && result.document.draftSource !== undefined
+                        ? {savedSource: result.document.draftSource}
+                        : {savedSource: latest.savedSource}),
+                    busy: null,
+                    ...(result.ok ? {} : {
+                        error: result.code === 'ERR_RESOURCE_CONFLICT'
+                            ? 'This resource changed on disk. Reload before saving.'
+                            : result.code === 'ERR_RESOURCE_INVALID'
+                                ? 'Fix validation errors before saving.'
+                                : 'The resource could not be saved.',
+                    }),
+                });
+                syncResourceTab(id, result.document);
+                renderTabs();
+            }
+            return result.document;
+        } catch (error) {
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status === 'ready' && latest.document.draftSource === source) {
+                state.resourceDocuments.set(id, {
+                    ...latest,
+                    error: error instanceof Error ? error.message : 'Saving failed.',
+                });
+            }
+            return null;
+        }
+    };
+
+    const closeResourceTab = (id: string, discardChanges: boolean): void => {
+        const current = state.resourceDocuments.get(id);
+        if (!workbenchDocuments || current?.status !== 'ready') {return;}
+        void workbenchDocuments.closeResource(current.document.documentId, discardChanges).then((closed) => {
+            if (!closed.ok) {
+                state.resourceDocuments.set(id, {
+                    ...current,
+                    error: closed.code === 'ERR_RESOURCE_DIRTY'
+                        ? 'Save or discard the current changes before closing.'
+                        : 'The resource could not be closed.',
+                });
+                renderGlobalOverlay();
+                return;
+            }
+            state.resourceClosePrompt = null;
+            state.resourceDocuments.delete(id);
+            const closedTab = closeDocument(state.documents, id);
+            if (closedTab.ok) {state.documents = closedTab.state;}
+            renderAll();
+        }).catch((error: unknown) => {
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status === 'ready') {
+                state.resourceDocuments.set(id, {
+                    ...latest,
+                    error: error instanceof Error ? error.message : 'The resource could not be closed.',
+                });
+            }
+            renderGlobalOverlay();
+        });
+    };
+
     const workbenchActions: WorkbenchActions = {
         activateDocument,
         closeDocument: (id) => {
             const document = findDocument(state.documents, id);
             if (document?.kind === 'run' && document.source === 'history') {
                 commands.closeHistoryTask();
+            }
+            if (document?.kind === 'resource') {
+                const resourceState = state.resourceDocuments.get(id);
+                if (resourceState?.status === 'ready') {
+                    if (resourceState.document.dirty) {
+                        state.resourceClosePrompt = id;
+                        state.paletteOpen = false;
+                        state.menuOpen = false;
+                        renderGlobalOverlay();
+                        return;
+                    }
+                    if (workbenchDocuments) {
+                        closeResourceTab(id, false);
+                        return;
+                    }
+                }
             }
             const result = closeDocument(state.documents, id);
             if (result.ok) {
@@ -838,22 +1242,108 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         openResource: (kind: ResourceKind, name: string) => {
             state.paletteOpen = false;
-            const titles: Record<ResourceKind, string> = {
-                procedure: `Procedure: ${name}`,
-                recovery: `Recovery: ${name}`,
-                page_knowledge: `Page: ${name}`,
-                demonstration: `Demonstration: ${name}`,
-                automation: `Automation: ${name}`,
-            };
             state.documents = openDocument(state.documents, {
                 kind: 'resource',
                 id: `resource:${kind}:${name}`,
                 pinned: false,
                 resourceKind: kind,
                 name,
-                title: titles[kind],
+                title: resourceDisplayName(kind, name),
+                dirty: false,
             });
+            const id = `resource:${kind}:${name}`;
+            if (workbenchDocuments && (kind === 'procedure' || kind === 'recovery' || kind === 'page_knowledge')) {
+                state.resourceDocuments.set(id, {status: 'loading'});
+                void workbenchDocuments.openResource(kind, name).then((document) => {
+                    state.resourceDocuments.set(id, {
+                        status: 'ready',
+                        document,
+                        ...(document.draftSource === undefined ? {} : {savedSource: document.draftSource}),
+                        busy: null,
+                    });
+                    syncResourceTab(id, document);
+                    renderAll();
+                }).catch((error: unknown) => {
+                    state.resourceDocuments.set(id, {
+                        status: 'error',
+                        message: error instanceof Error ? error.message : 'The resource could not be loaded.',
+                    });
+                    renderAll();
+                });
+            }
             renderAll();
+        },
+        editResourceSource: (id, source) => {
+            const current = state.resourceDocuments.get(id);
+            if (current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return;}
+            const document: WorkbenchResourceDocument = {
+                ...current.document,
+                draftSource: source,
+                dirty: source !== current.savedSource,
+                diagnostics: [],
+                saveConflict: null,
+            };
+            state.resourceDocuments.set(id, {...current, document, error: undefined});
+            syncResourceTab(id, document);
+            renderTabs();
+        },
+        validateResource: (id) => {
+            const current = state.resourceDocuments.get(id);
+            if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null || current.document.draftSource === undefined) {return;}
+            state.resourceDocuments.set(id, {...current, busy: 'validating', error: undefined});
+            renderAll();
+            void workbenchDocuments.updateResourceDraft(current.document.documentId, current.document.draftSource)
+                .then((updated) => workbenchDocuments.validateResource(updated.documentId))
+                .then((document) => {
+                    state.resourceDocuments.set(id, {...current, document, busy: null, error: undefined});
+                    renderAll();
+                }).catch((error: unknown) => {
+                    state.resourceDocuments.set(id, {...current, busy: null, error: error instanceof Error ? error.message : 'Validation failed.'});
+                    renderAll();
+                });
+        },
+        saveResource: (id) => {
+            const current = state.resourceDocuments.get(id);
+            if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null || current.document.draftSource === undefined) {return;}
+            state.resourceDocuments.set(id, {...current, busy: 'saving', error: undefined});
+            renderAll();
+            void workbenchDocuments.updateResourceDraft(current.document.documentId, current.document.draftSource)
+                .then((updated) => workbenchDocuments.saveResource(updated.documentId))
+                .then((result) => {
+                    state.resourceDocuments.set(id, {
+                        status: 'ready',
+                        document: result.document,
+                        ...(result.ok && result.document.draftSource !== undefined
+                            ? {savedSource: result.document.draftSource}
+                            : {savedSource: current.savedSource}),
+                        busy: null,
+                        ...(result.ok ? {} : {error: result.code === 'ERR_RESOURCE_CONFLICT' ? 'This resource changed on disk. Reload before saving.' : 'The resource could not be saved.'}),
+                    });
+                    renderAll();
+                }).catch((error: unknown) => {
+                    state.resourceDocuments.set(id, {...current, busy: null, error: error instanceof Error ? error.message : 'Saving failed.'});
+                    renderAll();
+                });
+        },
+        validateResourceDraft,
+        saveResourceDraft,
+        reloadResource: (id) => {
+            const current = state.resourceDocuments.get(id);
+            if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null) {return;}
+            state.resourceDocuments.set(id, {...current, busy: 'reloading', error: undefined});
+            renderAll();
+            void workbenchDocuments.reloadResource(current.document.documentId).then((document) => {
+                state.resourceDocuments.set(id, {
+                    status: 'ready',
+                    document,
+                    ...(document.draftSource === undefined ? {} : {savedSource: document.draftSource}),
+                    busy: null,
+                });
+                renderAll();
+            }).catch((error: unknown) => {
+                state.resourceDocuments.set(id, {...current, busy: null, error: error instanceof Error ? error.message : 'Reload failed.'});
+                renderAll();
+            });
         },
         openRecentRun: (taskId) => {
             state.paletteOpen = false;
@@ -1244,9 +1734,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') {
             event.preventDefault();
-            state.paletteOpen = !state.paletteOpen;
+            state.paletteOpen = true;
             state.menuOpen = false;
-            renderAll();
+            state.ui.paletteFilter = event.shiftKey ? '>' : '';
+            renderGlobalOverlay();
             return;
         }
         if ((event.ctrlKey || event.metaKey) && (event.key === '1' || event.key === '2')) {
@@ -1255,6 +1746,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         if (event.key !== 'Escape') {
+            return;
+        }
+        if (state.resourceClosePrompt) {
+            state.resourceClosePrompt = null;
+            renderGlobalOverlay();
             return;
         }
         if (state.ui.stopArmed) {
@@ -1278,12 +1774,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         if (state.menuOpen) {
             state.menuOpen = false;
-            renderAll();
+            renderGlobalOverlay();
             return;
         }
         if (state.paletteOpen) {
             state.paletteOpen = false;
-            renderAll();
+            renderGlobalOverlay();
             return;
         }
         if (state.overlay && state.view.reservation !== state.overlay) {

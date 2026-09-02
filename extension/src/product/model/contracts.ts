@@ -226,9 +226,9 @@ export type AnnotateView = {
 
 export type AutomationSummary = { name: string; description?: string; status?: string; health?: LibraryHealth };
 
-export type ProcedureSummary = { name: string; health?: LibraryHealth };
+export type ProcedureSummary = { name: string; label?: string; health?: LibraryHealth };
 
-export type RecoverySummary = { name: string; health?: LibraryHealth };
+export type RecoverySummary = { name: string; label?: string; health?: LibraryHealth };
 
 export type DemonstrationSummary = { name: string; stepCount: number; health?: LibraryHealth };
 

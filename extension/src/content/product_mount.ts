@@ -12,11 +12,6 @@
  */
 import { MSG } from '../shared/protocol.js';
 import type { Action } from '../shared/types.js';
-import {
-    DEFAULT_UI_LOCALE,
-    normalizeUiLocale,
-    UI_LOCALE_STORAGE_KEY,
-} from '../shared/ui_locale.js';
 import { button, muted, sectionTitle } from '../product/components/common.js';
 import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
 import type { BusinessArea } from '../product/model/contracts.js';
@@ -364,8 +359,14 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         commands: controller.commands,
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
+        ...(client.modelStatus && client.configureModel ? {
+            modelSettings: {
+                read: async () => await client.modelStatus!(),
+                save: async (input) => await client.configureModel!(input),
+            },
+        } : {}),
         now: options.now,
-        initialLocale: DEFAULT_UI_LOCALE,
+        initialLocale: 'en',
         renderDeveloperSurface: (root) => {
             renderDeveloperSurface(root, controller);
         },
@@ -383,23 +384,6 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
     });
     controller.start();
 
-    const storageApi = typeof chrome === 'undefined' ? undefined : chrome.storage;
-    void storageApi?.local.get([UI_LOCALE_STORAGE_KEY]).then((values) => {
-        if (!unmounted) {
-            uiHandle.setLocale(normalizeUiLocale(values[UI_LOCALE_STORAGE_KEY]));
-        }
-    }).catch(() => undefined);
-    const onStorageChanged = (
-        changes: Record<string, chrome.storage.StorageChange | undefined>,
-        areaName: string,
-    ): void => {
-        if (areaName !== 'local') {return;}
-        const change = changes[UI_LOCALE_STORAGE_KEY];
-        if (change && !unmounted) {
-            uiHandle.setLocale(normalizeUiLocale(change.newValue));
-        }
-    };
-    storageApi?.onChanged.addListener(onStorageChanged);
     return {
         refresh: async () => {
             if (unmounted) {
@@ -434,7 +418,6 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             bridge.dispose();
             unsubscribe();
             controller.stop();
-            storageApi?.onChanged.removeListener(onStorageChanged);
             uiHandle.unmount();
         },
     };

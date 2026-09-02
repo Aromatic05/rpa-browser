@@ -41,6 +41,7 @@ export type WorkbenchDocument =
           resourceKind: ResourceKind;
           name: string;
           title: string;
+          dirty?: boolean;
       };
 
 export type WorkbenchDocumentState = WorkbenchDocument;

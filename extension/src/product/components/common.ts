@@ -144,6 +144,76 @@ export const h = (tag: string, className?: string, children?: Array<Node | strin
     return node;
 };
 
+export type ProductIconName =
+    | 'script'
+    | 'chat'
+    | 'run'
+    | 'search'
+    | 'settings'
+    | 'collapse'
+    | 'close'
+    | 'pin'
+    | 'procedure'
+    | 'page'
+    | 'pause'
+    | 'continue'
+    | 'step-over'
+    | 'step-into'
+    | 'step-out'
+    | 'restart'
+    | 'stop'
+    | 'send'
+    | 'chevron-right'
+    | 'check'
+    | 'warning'
+    | 'error';
+
+const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
+    script: 'M4 3.5h6l2 2V12.5H4z M9.5 3.5v2.5H12 M6.2 8l-1.2 1 1.2 1 M9.8 8L11 9l-1.2 1',
+    chat: 'M2.5 3.5h11v7H8l-3 2v-2H2.5z',
+    run: 'M5 3.2l7 4.8-7 4.8z',
+    search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z M10.4 10.4l3.1 3.1',
+    settings: 'M8 5.1A2.9 2.9 0 1 0 8 10.9 2.9 2.9 0 0 0 8 5.1z M8 1.8v1.4 M8 12.8v1.4 M1.8 8h1.4 M12.8 8h1.4 M3.6 3.6l1 1 M11.4 11.4l1 1 M12.4 3.6l-1 1 M4.6 11.4l-1 1',
+    collapse: 'M10.5 3.5L6 8l4.5 4.5 M3.5 3v10',
+    close: 'M4 4l8 8 M12 4l-8 8',
+    pin: 'M5 2.5h6l-1 4 2 2H8.8L8 13.5l-.8-5H4l2-2z',
+    procedure: 'M3 3.5h4v4H3z M9 8.5h4v4H9z M7 5.5h2.5v5H9',
+    page: 'M4 2.5h5l3 3v8H4z M9 2.5v3h3',
+    pause: 'M5 3h2v10H5z M9 3h2v10H9z',
+    continue: 'M4 3l7 5-7 5z M12 3v10',
+    'step-over': 'M3 8a5 5 0 0 1 8.5-3.5L13 6 M11.5 4.5V7H9 M8 9v4',
+    'step-into': 'M8 2.5v8 M5 7.5L8 10.5l3-3 M5 13h6',
+    'step-out': 'M8 13.5v-8 M5 8.5L8 5.5l3 3 M5 3h6',
+    restart: 'M12.5 6A5 5 0 1 0 13 9 M12.5 3v3.5H9',
+    stop: 'M4 4h8v8H4z',
+    send: 'M2.5 8h9 M8 4.5L11.5 8 8 11.5',
+    'chevron-right': 'M6 3.5L10.5 8 6 12.5',
+    check: 'M3.5 8.2l2.7 2.7 6.3-6.3',
+    warning: 'M8 2.4L14 13H2z M8 5.5v3.8 M8 11.4v.2',
+    error: 'M4 4l8 8 M12 4l-8 8',
+});
+
+/** Small inline SVG icon with stable metrics inside the shadow-root UI. */
+export const productIcon = (name: ProductIconName): HTMLElement => {
+    const wrap = h('span', 'rpa-symbol');
+    wrap.setAttribute('aria-hidden', 'true');
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.35');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', ICON_PATHS[name]);
+    svg.append(path);
+    wrap.append(svg);
+    return wrap;
+};
+
 export const statusLine = (glyph: string, text: string, tone: string, pulse = false): HTMLElement => {
     const node = h('span', `rpa-status rpa-status--${tone}`);
     if (pulse) {

@@ -6,7 +6,7 @@
  * here (W10); the pending HITL interaction is an inline card at the bottom.
  */
 import { uiText } from '../../shared/ui_locale.js';
-import { button, el, emptyState, icon, statusLine, stopButton, taskControlTransition } from '../components/common.js';
+import { button, el, emptyState, productIcon, statusLine, stopButton, taskControlTransition } from '../components/common.js';
 import { renderInteractionCard } from '../components/interactions.js';
 import type { ChatBlock } from '../model/chatProjection.js';
 import { projectChatTranscript } from '../model/chatProjection.js';
@@ -17,12 +17,11 @@ const renderBlock = (block: ChatBlock): HTMLElement => {
     switch (block.kind) {
         case 'user_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--user');
-            node.append(el('div', 'rpa-chat-block-label', [uiText('You')]), el('div', 'rpa-chat-text', [block.text]));
+            node.append(el('div', 'rpa-chat-text', [block.text]));
             return node;
         }
         case 'assistant_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--assistant');
-            node.append(el('div', 'rpa-chat-block-label', [uiText('Assistant')]));
             const text = el('div', 'rpa-chat-text', [block.text]);
             if (block.streaming) {
                 text.append(el('span', 'rpa-chat-caret'));
@@ -31,18 +30,22 @@ const renderBlock = (block: ChatBlock): HTMLElement => {
             return node;
         }
         case 'browser_action': {
-            const node = el('div', `rpa-chat-block rpa-chat-block--action${block.status === 'failed' ? ' rpa-chat-block--failed' : ''}`);
+            const node = el('details', `rpa-chat-tool${block.status === 'failed' ? ' rpa-chat-tool--failed' : ''}`);
             node.dataset.rpaProductBrowserAction = 'true';
-            node.append(
-                icon(block.status === 'failed' ? '×' : '✓'),
-                el('span', 'rpa-chat-action-text', [block.summary]),
+            const summary = el('summary', 'rpa-chat-tool-summary');
+            summary.append(
+                productIcon('chevron-right'),
+                el('span', 'rpa-chat-tool-kind', ['browser']),
+                el('span', 'rpa-chat-tool-title', [block.summary]),
+                productIcon(block.status === 'failed' ? 'error' : 'check'),
             );
+            node.append(summary, el('div', 'rpa-chat-tool-detail', [block.summary]));
             return node;
         }
         case 'interaction_note': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--interaction');
             node.append(
-                icon(block.resolved ? '✓' : '❓'),
+                productIcon(block.resolved ? 'check' : 'chat'),
                 el('span', 'rpa-chat-text', [
                     block.resolved ? uiText(`Resolved: ${block.summary}`) : block.summary,
                 ]),
@@ -51,7 +54,7 @@ const renderBlock = (block: ChatBlock): HTMLElement => {
         }
         case 'artifact': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--artifact');
-            node.append(icon('▣'), el('span', 'rpa-chat-text', [uiText(block.label)]));
+            node.append(productIcon('page'), el('span', 'rpa-chat-text', [uiText(block.label)]));
             return node;
         }
         case 'system_notice': {
@@ -130,27 +133,33 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext): 
     switch (block.kind) {
         case 'user_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--user');
-            node.append(el('div', 'rpa-chat-block-label', [uiText('You')]), el('div', 'rpa-chat-text', [block.text]));
+            node.append(el('div', 'rpa-chat-text', [block.text]));
             return node;
         }
         case 'assistant_message': {
-            // One streaming assistant block grows in place (spec §10.1).
-            const node = el('div', 'rpa-chat-block rpa-chat-block--assistant');
-            node.append(el('div', 'rpa-chat-block-label', [uiText('Assistant')]));
-            const text = el('div', 'rpa-chat-text', [block.text]);
+            // One streaming assistant block grows in place (spec §10.1). The
+            // transcript itself establishes speaker order; avoid a repeated
+            // "Assistant" heading on every block.
+            const failed = block.status === 'failed';
+            const node = el('div', `rpa-chat-block rpa-chat-block--assistant${failed ? ' rpa-chat-block--failed' : ''}`);
+            const textValue = block.text || (failed ? (block.error?.message ?? 'This Agent turn was interrupted.') : '');
+            const text = el('div', 'rpa-chat-text', [uiText(textValue)]);
             if (block.status === 'streaming') {
                 text.append(el('span', 'rpa-chat-caret'));
+            }
+            if (failed) {
+                text.setAttribute('role', 'status');
             }
             node.append(text);
             return node;
         }
         case 'browser_action': {
             const failed = block.action.status === 'failed';
-            const node = el('div', `rpa-chat-block rpa-chat-block--action${failed ? ' rpa-chat-block--failed' : ''}`);
+            const node = el('details', `rpa-chat-tool${failed ? ' rpa-chat-tool--failed' : ''}`);
             node.dataset.rpaProductBrowserAction = 'true';
-            node.append(icon(block.action.state === 'started' ? '●' : failed ? '×' : '✓'));
-            const actionText = el('span', 'rpa-chat-action-text');
-            actionText.append(document.createTextNode(`${block.action.verb} `));
+            const summary = el('summary', 'rpa-chat-tool-summary');
+            summary.append(productIcon('chevron-right'), el('span', 'rpa-chat-tool-kind', [block.action.verb]));
+            const actionText = el('span', 'rpa-chat-tool-title');
             const ref = block.action.entityRef;
             const revealTarget = ref?.revealTarget;
             if (revealTarget && ref.resolvable) {
@@ -175,19 +184,62 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext): 
             if (block.action.valuePresentation) {
                 actionText.append(document.createTextNode(` ${block.action.valuePresentation}`));
             }
-            node.append(actionText);
+            summary.append(actionText);
+            if (block.action.state === 'started') {
+                summary.append(el('span', 'rpa-chat-tool-spinner'));
+            } else {
+                summary.append(productIcon(failed ? 'error' : 'check'));
+            }
+            node.append(summary);
+            const detail = el('div', 'rpa-chat-tool-detail');
+            if (ref?.pageOrTab) {
+                detail.append(el('div', 'rpa-chat-tool-field', [
+                    el('span', 'rpa-chat-tool-field-key', ['page']),
+                    el('span', 'rpa-chat-tool-field-value', [ref.pageOrTab]),
+                ]));
+            }
+            if (block.action.valuePresentation) {
+                detail.append(el('div', 'rpa-chat-tool-field', [
+                    el('span', 'rpa-chat-tool-field-key', ['value']),
+                    el('span', 'rpa-chat-tool-field-value', [block.action.valuePresentation]),
+                ]));
+            }
+            detail.append(el('div', 'rpa-chat-tool-field', [
+                el('span', 'rpa-chat-tool-field-key', ['state']),
+                el('span', 'rpa-chat-tool-field-value', [block.action.state === 'started' ? 'running' : failed ? 'failed' : 'completed']),
+            ]));
+            node.append(detail);
             return node;
         }
         case 'program_change': {
-            const node = el('div', 'rpa-chat-block rpa-chat-block--artifact');
-            node.append(icon('▣'), el('span', 'rpa-chat-text', [block.change.summary]));
+            const node = el('details', 'rpa-chat-tool rpa-chat-tool--artifact');
+            const summary = el('summary', 'rpa-chat-tool-summary');
+            const kind = block.change.assetKind.replace('_', ' ');
+            summary.append(
+                productIcon('chevron-right'),
+                el('span', 'rpa-chat-tool-kind', [kind]),
+                el('span', 'rpa-chat-tool-title', [block.change.assetName ?? 'Program updated']),
+                productIcon('check'),
+            );
+            const detail = el('div', 'rpa-chat-tool-detail');
+            detail.append(el('div', 'rpa-chat-tool-field', [
+                el('span', 'rpa-chat-tool-field-key', ['change']),
+                el('span', 'rpa-chat-tool-field-value', [block.change.summary]),
+            ]));
+            if (block.change.revision) {
+                detail.append(el('div', 'rpa-chat-tool-field', [
+                    el('span', 'rpa-chat-tool-field-key', ['revision']),
+                    el('span', 'rpa-chat-tool-field-value', [block.change.revision]),
+                ]));
+            }
+            node.append(summary, detail);
             return node;
         }
         case 'interaction': {
             const resolved = block.interaction.status === 'resolved';
             const node = el('div', 'rpa-chat-block rpa-chat-block--interaction');
             node.append(
-                icon(resolved ? '✓' : '❓'),
+                productIcon(resolved ? 'check' : 'chat'),
                 el('span', 'rpa-chat-text', [
                     resolved ? uiText(`Resolved: ${block.interaction.headline}`) : block.interaction.headline,
                 ]),

@@ -1,16 +1,12 @@
 /**
- * Open Resource palette (AgentProductUI §3.2, §19.2): the `+` overlay that
- * replaces the Library page. It lists the workspace resources projected by the
- * backend (automations, procedures, recoveries, demonstrations, page
- * knowledge) plus recent runs, and opens each as a document tab. It also hosts
- * the resource-authoring entry points (Teach / Annotate, spec §9.4) — they are
- * operations that produce resources, not top-level modes.
+ * Global Quick Open / Command Palette. It is a transient keyboard-first surface
+ * over the entire browser viewport, not a Library page and not a stack of
+ * authoring buttons.
  */
-import { uiText } from '../../shared/ui_locale.js';
 import type { WorkspaceProductView } from '../model/contracts.js';
 import type { ResourceKind } from '../model/documents.js';
 import { isActiveActivity, relativeTimeLabel } from '../model/projection.js';
-import { button, el, emptyState, muted, type UiState } from './common.js';
+import { el, productIcon, type ProductIconName, type UiState } from './common.js';
 
 export type PaletteActions = {
     openAutomation(name: string): void;
@@ -18,7 +14,7 @@ export type PaletteActions = {
     openRecentRun(taskId: string): void;
     openTeach(): void;
     openAnnotate(): void;
-    /** Create an unsaved Script draft (only when program documents are wired). */
+    openSettings(): void;
     newDraft?(): void;
     close(): void;
 };
@@ -35,138 +31,236 @@ type PaletteItem = {
     key: string;
     title: string;
     meta: string;
+    icon: ProductIconName;
+    disabled?: boolean;
     action: () => void;
 };
 
-const collectItems = (ctx: PaletteContext): PaletteItem[] => {
+const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
     const library = ctx.view.librarySummary;
     const items: PaletteItem[] = [];
     for (const automation of library.automations) {
         items.push({
             key: `automation:${automation.name}`,
             title: automation.name,
-            meta: uiText('Automation'),
-            action: () => { ctx.actions.openAutomation(automation.name); },
+            meta: 'Automation',
+            icon: 'script',
+            action: () => {ctx.actions.openAutomation(automation.name);},
         });
     }
     for (const procedure of library.procedures) {
         items.push({
             key: `procedure:${procedure.name}`,
-            title: procedure.name,
-            meta: uiText('Procedure'),
-            action: () => { ctx.actions.openResource('procedure', procedure.name); },
+            title: procedure.label ?? procedure.name,
+            meta: 'Procedure',
+            icon: 'procedure',
+            action: () => {ctx.actions.openResource('procedure', procedure.name);},
         });
     }
     for (const recovery of library.recoveries) {
         items.push({
             key: `recovery:${recovery.name}`,
-            title: recovery.name,
-            meta: uiText('Recovery'),
-            action: () => { ctx.actions.openResource('recovery', recovery.name); },
+            title: recovery.label ?? recovery.name,
+            meta: 'Recovery',
+            icon: 'procedure',
+            action: () => {ctx.actions.openResource('recovery', recovery.name);},
         });
     }
     for (const demonstration of library.demonstrations) {
         items.push({
             key: `demonstration:${demonstration.name}`,
             title: demonstration.name,
-            meta: uiText('Demonstration'),
-            action: () => { ctx.actions.openResource('demonstration', demonstration.name); },
+            meta: 'Demonstration',
+            icon: 'run',
+            action: () => {ctx.actions.openResource('demonstration', demonstration.name);},
         });
     }
     for (const knowledge of library.pageKnowledge) {
         items.push({
             key: `page_knowledge:${knowledge.profileName}`,
             title: knowledge.label,
-            meta: uiText('Page Knowledge'),
-            action: () => { ctx.actions.openResource('page_knowledge', knowledge.profileName); },
+            meta: 'Page Knowledge',
+            icon: 'page',
+            action: () => {ctx.actions.openResource('page_knowledge', knowledge.profileName);},
         });
     }
     return items;
 };
 
-const matches = (item: PaletteItem, filter: string): boolean =>
-    filter.length === 0 || item.title.toLowerCase().includes(filter) || item.meta.toLowerCase().includes(filter);
+const runItems = (ctx: PaletteContext): PaletteItem[] =>
+    [...ctx.view.history]
+        .sort((a, b) => b.endedAt - a.endedAt)
+        .map((entry) => ({
+            key: `run:${entry.taskId}`,
+            title: entry.title,
+            meta: `Run · ${relativeTimeLabel(entry.endedAt, ctx.now())}`,
+            icon: 'run' as const,
+            action: () => {ctx.actions.openRecentRun(entry.taskId);},
+        }));
+
+const commandItems = (ctx: PaletteContext): PaletteItem[] => {
+    const busy = isActiveActivity(ctx.view);
+    const disconnected = ctx.view.connection !== 'connected';
+    const items: PaletteItem[] = [
+        {
+            key: 'command:settings',
+            title: 'Settings',
+            meta: 'Command',
+            icon: 'settings',
+            action: ctx.actions.openSettings,
+        },
+    ];
+    if (ctx.actions.newDraft) {
+        items.push({
+            key: 'command:new-automation',
+            title: 'New Automation',
+            meta: 'Command',
+            icon: 'script',
+            disabled: busy || disconnected,
+            action: () => {ctx.actions.newDraft?.();},
+        });
+    }
+    items.push(
+        {
+            key: 'command:teach-procedure',
+            title: 'Teach Procedure',
+            meta: 'Command',
+            icon: 'procedure',
+            disabled: busy || disconnected,
+            action: ctx.actions.openTeach,
+        },
+        {
+            key: 'command:annotate-page',
+            title: 'Annotate Current Page',
+            meta: 'Command',
+            icon: 'page',
+            disabled: busy || disconnected,
+            action: ctx.actions.openAnnotate,
+        },
+    );
+    return items;
+};
+
+const fuzzyMatch = (item: PaletteItem, query: string): boolean => {
+    if (!query) {return true;}
+    const haystack = `${item.title} ${item.meta}`.toLowerCase();
+    let index = 0;
+    for (const char of query.toLowerCase()) {
+        index = haystack.indexOf(char, index);
+        if (index < 0) {return false;}
+        index += 1;
+    }
+    return true;
+};
 
 export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
     const overlay = el('div', 'rpa-palette');
     overlay.dataset.rpaProductPalette = 'true';
     overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-label', uiText('Open a resource or recent run'));
+    overlay.setAttribute('aria-label', 'Quick Open');
 
     const filter = window.document.createElement('input');
     filter.type = 'text';
-    filter.className = 'rpa-input rpa-palette-filter';
-    filter.placeholder = uiText('Type to filter…');
+    filter.className = 'rpa-palette-filter';
+    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : 'Search files, resources, or runs…';
     filter.dataset.rpaProductField = 'palette-filter';
     filter.value = ctx.ui.paletteFilter;
-    filter.addEventListener('input', () => {
-        ctx.ui.paletteFilter = filter.value;
-        ctx.rerender();
-    });
+    filter.setAttribute('aria-label', 'Quick Open');
     overlay.append(filter);
 
-    const filterValue = ctx.ui.paletteFilter.trim().toLowerCase();
-    const items = collectItems(ctx).filter((item) => matches(item, filterValue));
     const list = el('div', 'rpa-palette-list');
+    list.setAttribute('role', 'listbox');
     if (ctx.view.libraryUnavailable) {
-        list.append(muted(uiText('This workspace service does not expose a Library projection yet; the list below may be incomplete.')));
-    }
-    if (items.length === 0) {
-        list.append(emptyState(ctx.view.libraryUnavailable ? 'No resource projection available.' : 'No resources yet.'));
-    }
-    for (const item of items) {
-        const row = window.document.createElement('button');
-        row.type = 'button';
-        row.className = 'rpa-palette-item';
-        row.dataset.rpaProductPaletteItem = item.key;
-        row.append(el('span', 'rpa-palette-item-title', [item.title]), el('span', 'rpa-palette-item-meta', [item.meta]));
-        row.addEventListener('click', () => { item.action(); });
-        list.append(row);
-    }
-    const recent = [...ctx.view.history].sort((a, b) => b.endedAt - a.endedAt);
-    if (recent.length > 0) {
-        list.append(el('div', 'rpa-palette-heading', [uiText('Recent runs')]));
-        for (const entry of recent) {
-            const row = window.document.createElement('button');
-            row.type = 'button';
-            row.className = 'rpa-palette-item';
-            row.dataset.rpaProductPaletteItem = `run:${entry.taskId}`;
-            row.append(
-                el('span', 'rpa-palette-item-title', [entry.title]),
-                el('span', 'rpa-palette-item-meta', [uiText(`Run · ${relativeTimeLabel(entry.endedAt, ctx.now())}`)]),
-            );
-            row.addEventListener('click', () => { ctx.actions.openRecentRun(entry.taskId); });
-            list.append(row);
-        }
+        const notice = el('div', 'rpa-palette-notice', [
+            productIcon('warning'),
+            el('span', undefined, ['Resource index unavailable · showing last known items']),
+        ]);
+        overlay.append(notice);
     }
     overlay.append(list);
 
-    const busy = isActiveActivity(ctx.view);
-    const authoring = el('div', 'rpa-palette-authoring');
-    authoring.append(el('div', 'rpa-palette-heading', [uiText('Author resources')]));
-    if (ctx.actions.newDraft) {
-        authoring.append(
-            button('New automation draft', () => { ctx.actions.newDraft?.(); }, 'ghost', {
-                disabled: busy || ctx.view.connection !== 'connected',
-                dataAction: 'new-draft',
-                ariaLabel: 'New automation draft',
-            }),
-        );
-    }
-    const teachButton = button('Teach a procedure', () => { ctx.actions.openTeach(); }, 'ghost', {
-        disabled: busy || ctx.view.connection !== 'connected',
-        dataAction: 'teach',
-        ariaLabel: 'Teach a procedure',
+    let rows: HTMLButtonElement[] = [];
+    let selectedIndex = 0;
+
+    const select = (next: number): void => {
+        if (rows.length === 0) {return;}
+        selectedIndex = Math.max(0, Math.min(rows.length - 1, next));
+        rows.forEach((row, index) => {
+            row.classList.toggle('rpa-palette-item--selected', index === selectedIndex);
+            row.setAttribute('aria-selected', index === selectedIndex ? 'true' : 'false');
+        });
+        const selected = rows[selectedIndex];
+        if (selected && typeof selected.scrollIntoView === 'function') {
+            selected.scrollIntoView({block: 'nearest'});
+        }
+    };
+
+    const rebuild = (): void => {
+        list.innerHTML = '';
+        const raw = filter.value;
+        ctx.ui.paletteFilter = raw;
+        const commandMode = raw.startsWith('>');
+        const query = (commandMode ? raw.slice(1) : raw).trim();
+        filter.placeholder = commandMode ? 'Type a command…' : 'Search files, resources, or runs…';
+        const source = commandMode
+            ? commandItems(ctx)
+            : [...resourceItems(ctx), ...runItems(ctx)];
+        const items = source.filter((item) => fuzzyMatch(item, query)).slice(0, 80);
+        rows = [];
+        for (const item of items) {
+            const row = window.document.createElement('button');
+            row.type = 'button';
+            row.className = 'rpa-palette-item';
+            row.dataset.rpaProductPaletteItem = item.key;
+            row.disabled = item.disabled === true;
+            row.setAttribute('role', 'option');
+            row.append(
+                productIcon(item.icon),
+                el('span', 'rpa-palette-item-title', [item.title]),
+                el('span', 'rpa-palette-item-meta', [item.meta]),
+            );
+            row.addEventListener('mousemove', () => {select(rows.indexOf(row));});
+            row.addEventListener('click', () => {
+                if (row.disabled) {return;}
+                item.action();
+            });
+            list.append(row);
+            rows.push(row);
+        }
+        if (rows.length === 0) {
+            list.append(el('div', 'rpa-palette-empty', [
+                commandMode
+                    ? 'No matching commands'
+                    : ctx.view.libraryUnavailable
+                        ? 'Resources unavailable'
+                        : 'No matching resources',
+            ]));
+        }
+        selectedIndex = 0;
+        select(0);
+    };
+
+    filter.addEventListener('input', rebuild);
+    filter.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            select(selectedIndex + 1);
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            select(selectedIndex - 1);
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            rows[selectedIndex]?.click();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            ctx.actions.close();
+        }
     });
-    const annotateButton = button('Annotate this page', () => { ctx.actions.openAnnotate(); }, 'ghost', {
-        disabled: busy || ctx.view.connection !== 'connected',
-        dataAction: 'annotate',
-        ariaLabel: 'Annotate this page',
-    });
-    authoring.append(teachButton, annotateButton);
-    if (busy) {
-        authoring.append(muted(uiText('The workspace is in use. Authoring is paused.')));
-    }
-    overlay.append(authoring);
+
+    rebuild();
     root.append(overlay);
+    queueMicrotask(() => {
+        filter.focus({preventScroll: true});
+        filter.setSelectionRange(filter.value.length, filter.value.length);
+    });
 };

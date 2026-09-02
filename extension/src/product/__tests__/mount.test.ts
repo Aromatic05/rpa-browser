@@ -367,8 +367,11 @@ const openTeachSurface = (shadow: ShadowRoot, panel: HTMLElement): void => {
     const palette = shadow.querySelector('[data-rpa-product-action="open-palette"]') as HTMLButtonElement;
     assert.ok(palette, 'the workbench offers the open-resource palette');
     palette.click();
-    const teach = shadow.querySelector('[data-rpa-product-action="teach"]') as HTMLButtonElement;
-    assert.ok(teach, 'the palette offers the Teach authoring operation');
+    const filter = shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+    filter.value = '>';
+    filter.dispatchEvent(new window.Event('input', {bubbles: true}));
+    const teach = shadow.querySelector('[data-rpa-product-palette-item="command:teach-procedure"]') as HTMLButtonElement;
+    assert.ok(teach, 'the Command Palette offers the Teach authoring operation');
     teach.click();
     void panel;
 };
@@ -377,8 +380,11 @@ const openAnnotateFromPalette = (shadow: ShadowRoot): void => {
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     launcher.click();
     (shadow.querySelector('[data-rpa-product-action="open-palette"]') as HTMLButtonElement).click();
-    const annotate = shadow.querySelector('[data-rpa-product-action="annotate"]') as HTMLButtonElement;
-    assert.ok(annotate, 'the palette offers the Annotate authoring operation');
+    const filter = shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+    filter.value = '>';
+    filter.dispatchEvent(new window.Event('input', {bubbles: true}));
+    const annotate = shadow.querySelector('[data-rpa-product-palette-item="command:annotate-page"]') as HTMLButtonElement;
+    assert.ok(annotate, 'the Command Palette offers the Annotate authoring operation');
     annotate.click();
 };
 
@@ -517,7 +523,7 @@ test('Annotate acquires the reservation and opens the existing canvas without du
             // …and reopening it shows the truthful annotation activity state.
             (shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement).click();
             const body = shadow.querySelector('.rpa-body') as HTMLElement;
-            assert.equal(body.textContent.includes('正在页面上标注'), true);
+            assert.equal(body.textContent.includes('Annotating on the page'), true);
         } finally {
             handle.unmount();
         }
