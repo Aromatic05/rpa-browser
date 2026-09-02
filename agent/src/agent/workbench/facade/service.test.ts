@@ -15,7 +15,7 @@ test('workbench facade exposes durable chat identity without task UI state', () 
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type {AgentRunRequest} from '../../execution/types';
+import type {AgentRunActivityEvent, AgentRunRequest} from '../../execution/types';
 import type {SessionManager, SessionActivityListener} from '../../service/session/manager';
 import type {SessionSnapshot, SessionState} from '../../service/session/types';
 
@@ -62,6 +62,9 @@ const createFakeManager = () => {
         emitAssistant: (sessionId: string, text: string) => {
             for (const listener of listeners) {listener(sessionId, {kind: 'assistant_output', text});}
         },
+        emitActivity: (sessionId: string, event: Extract<AgentRunActivityEvent, {kind: 'browser_action'}>) => {
+            for (const listener of listeners) {listener(sessionId, event);}
+        },
         setState: update,
     };
 };
@@ -104,4 +107,28 @@ test('facade restores a durable streaming Chat to its authoritative Agent Sessio
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }
+});
+
+
+test('semantic BrowserAction activity coalesces into one persistent Chat block', () => {
+    const fake = createFakeManager();
+    const facade = createWorkbenchFacade({workspace: 'ws-actions', manager: fake.manager, defaults: {provider: 'test', model: 'test'}});
+    const result = facade.chatAppendUser({chatId: 'default', text: 'submit the order'});
+    const base = {
+        presentationActionId: 'step-1',
+        verb: 'submit order',
+        entity: 'Order Form',
+        effectSemantics: 'irreversible' as const,
+        sourceLocation: {source: 'main', line: 4},
+    };
+    fake.emitActivity(result.sessionId, {kind: 'browser_action', action: {...base, state: 'started'}});
+    fake.emitActivity(result.sessionId, {kind: 'browser_action', action: {...base, state: 'finished', status: 'succeeded'}});
+
+    const chat = facade.chatGet('default');
+    const actions = chat.blocks.filter((block) => block.kind === 'browser_action');
+    assert.equal(actions.length, 1);
+    const action = actions[0];
+    assert.equal(action.action.state, 'finished');
+    assert.equal(action.action.status, 'succeeded');
+    assert.match(action.action.presentationActionId, /^session-1:/u);
 });

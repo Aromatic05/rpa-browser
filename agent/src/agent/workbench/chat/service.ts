@@ -3,7 +3,9 @@
  * sanitized, product-facing document view and offers a streaming assistant
  * lifecycle (start/delta/finish) that updates ONE stable AssistantMessage.
  */
+import crypto from 'node:crypto';
 import {
+    type BrowserAction,
     type ChatBlock,
     type ChatDocument,
     type ChatDocumentView,
@@ -42,6 +44,8 @@ export type ChatService = Readonly<{
         assistantStatus: 'missing' | 'streaming' | 'complete' | 'failed';
     }>>;
     streamAssistant: (chatId: ChatId, messageId: MessageId, delta: string) => void;
+    /** Add or update ONE semantic BrowserAction block by presentation identity. */
+    upsertBrowserAction: (chatId: ChatId, action: BrowserAction, at?: number) => void;
     endAssistant: (chatId: ChatId, messageId: MessageId, finishedAt?: number) => void;
     failAssistant: (
         chatId: ChatId,
@@ -130,6 +134,17 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
         streamAssistant: (chatId, messageId, delta) => {
             requireGet(chatId);
             repository.deltaAssistantMessage(chatId, messageId, delta);
+        },
+        upsertBrowserAction: (chatId, action, at) => {
+            const document = requireGet(chatId);
+            const existing = document.blocks.find((block) =>
+                block.kind === 'browser_action'
+                && block.action.presentationActionId === action.presentationActionId);
+            if (existing?.kind === 'browser_action') {
+                repository.updateBrowserAction(chatId, existing.blockId, action, at);
+                return;
+            }
+            repository.addBrowserAction(chatId, `action:${crypto.randomUUID()}`, action, at);
         },
         endAssistant: (chatId, messageId, finishedAt) => {
             requireGet(chatId);

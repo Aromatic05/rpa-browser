@@ -52,6 +52,18 @@ export type AgentRunActivityEvent =
         classification: 'read' | 'control' | 'effect';
         isError: boolean;
         durationMs: number;
+    }>
+    | Readonly<{
+        kind: 'browser_action';
+        action: Readonly<{
+            presentationActionId: string;
+            verb: string;
+            entity?: string;
+            effectSemantics: 'unknown' | 'reversible' | 'compensatable' | 'irreversible';
+            state: 'started' | 'finished';
+            status?: 'succeeded' | 'failed';
+            sourceLocation?: Readonly<{source: string; line?: number}>;
+        }>;
     }>;
 
 export type AgentRunControl = Readonly<{

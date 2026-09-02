@@ -151,7 +151,7 @@ export type ContinuationRestorer = (
 
 export type SessionActivityEvent =
     | Readonly<{kind: 'assistant_output'; text: string}>
-    | Extract<AgentRunActivityEvent, {kind: 'tool_started' | 'tool_finished'}>;
+    | Extract<AgentRunActivityEvent, {kind: 'tool_started' | 'tool_finished' | 'browser_action'}>;
 
 export type SessionActivityListener = (sessionId: SessionId, event: SessionActivityEvent) => void;
 
@@ -267,7 +267,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
     };
     const scheduleActivityTextFlush = (sessionId: SessionId): void => {
         if (textFlushTimers.has(sessionId)) {return;}
-        textFlushTimers.set(sessionId, setTimeout(() => flushActivityText(sessionId), 120));
+        textFlushTimers.set(sessionId, setTimeout(() => {flushActivityText(sessionId);}, 120));
     };
     const forwardRunActivity = (sessionId: SessionId, event: AgentRunActivityEvent): void => {
         if (event.kind === 'assistant_text_delta') {
@@ -492,7 +492,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.runner.run(request, {
                     signal: controller.signal,
                     pauseRequested: () => pauseRequests.has(sessionId),
-                    onActivity: (event) => forwardRunActivity(sessionId, event),
+                    onActivity: (event) => {forwardRunActivity(sessionId, event);},
                 }),
                 controller.signal,
                 () => new SessionCancelledError(sessionId),

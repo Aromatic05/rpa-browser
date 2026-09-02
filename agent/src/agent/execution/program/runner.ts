@@ -55,6 +55,7 @@ import {PROGRAM_DSL_AUTHORING_GUIDE} from './authoring';
 import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../knowledge';
 import type {KnowledgeSeamDeps} from '../knowledge';
 import {emitVisibleAgentActivity} from '../activity';
+import {createAgentBrowserActionObserver} from './browser_action_activity';
 import type {
     AgentControlInput,
     AgentRunControl,
@@ -763,8 +764,20 @@ export const createProgramFirstAgentRunner = (
             ?? createGovernanceController(options.governancePolicy ?? SAFE_UNATTENDED_POLICY, Date.now());
         const budgetStore = createRecoveryBudgetStore(options.recoveryBudgetLimits);
 
+        const observedExecutor = options.executeProgram as typeof options.executeProgram & Readonly<{
+            executeObserved?: (
+                program: Parameters<typeof options.executeProgram>[0],
+                observer: ReturnType<typeof createAgentBrowserActionObserver>,
+            ) => ReturnType<typeof options.executeProgram>;
+        }>;
+        const executeProgram = runControl?.onActivity && observedExecutor.executeObserved
+            ? (program: Parameters<typeof options.executeProgram>[0]) => observedExecutor.executeObserved!(
+                program,
+                createAgentBrowserActionObserver(runControl.onActivity),
+            )
+            : options.executeProgram;
         const execution = createProgramExecutionTool({
-            execute: options.executeProgram,
+            execute: executeProgram,
             ...(restoredStart ? {seed: restoredStart} : {}),
             ...((options.executeProgram as typeof options.executeProgram & {exportContinuation?: (start: AgentProgramExecutionStart) => unknown}).exportContinuation
                 ? {exportContinuation: (options.executeProgram as typeof options.executeProgram & {exportContinuation: (start: AgentProgramExecutionStart) => unknown}).exportContinuation}

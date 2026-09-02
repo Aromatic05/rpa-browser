@@ -200,6 +200,12 @@ export const createProductController = (options: ProductControllerOptions): Prod
             if (activity.text.length > 0) {events.append(taskId, {kind: 'assistant_output', text: activity.text});}
             return;
         }
+        if (activity.kind === 'browser_action') {
+            // Semantic browser actions belong to the persistent Workbench Chat.
+            // The legacy Task product stream remains compatibility-only and
+            // must not translate them back into raw tool/timeline rows.
+            return;
+        }
         if (activity.kind === 'tool_started') {
             const callIndex = tracker.nextToolCallIndex++;
             tracker.toolCalls.set(activity.toolCallId, callIndex);

@@ -52,8 +52,19 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     }
     options.manager.subscribeActivity((sessionId, event) => {
         const linked = sessionChats.get(sessionId);
-        if (!linked || event.kind !== 'assistant_output') {return;}
-        if (event.text) {chat.streamAssistant(linked.chatId, linked.messageId, event.text);}
+        if (!linked) {return;}
+        if (event.kind === 'assistant_output') {
+            if (event.text) {chat.streamAssistant(linked.chatId, linked.messageId, event.text);}
+            return;
+        }
+        if (event.kind === 'browser_action') {
+            chat.upsertBrowserAction(linked.chatId, {
+                ...event.action,
+                // Step ids are stable only inside one Agent session. Prefix the
+                // session so separate turns never coalesce into one Chat block.
+                presentationActionId: `${sessionId}:${event.action.presentationActionId}`,
+            }, now());
+        }
     });
 
     /** Reconcile durable Chat turns with the authoritative SessionManager only
