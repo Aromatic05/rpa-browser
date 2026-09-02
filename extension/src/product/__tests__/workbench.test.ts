@@ -22,6 +22,7 @@ import type {
     WorkbenchRunStartResult,
     WorkbenchSnapshot,
 } from '../model/workbenchDocuments.js';
+import type {ProgramDocumentState} from '../model/programDocument.js';
 
 type ServiceCall = { name: string; args: unknown[] };
 
@@ -91,6 +92,52 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
                 ],
             };
             return Promise.resolve({ chat, turnId: `turn-${String(appended)}` });
+        },
+        buildPropose: (chatId, source, instruction, programName) => {
+            record('buildPropose')(chatId, source, instruction, programName);
+            appended += 1;
+            chat = {
+                ...chat,
+                blocks: [
+                    ...chat.blocks,
+                    {kind: 'user_message', blockId: `bu-${String(appended)}`, text: instruction, createdAt: 100},
+                    {kind: 'assistant_message', blockId: `ba-${String(appended)}`, text: '', status: 'streaming', startedAt: 200},
+                ],
+            };
+            return Promise.resolve({
+                proposalId: `proposal-${String(appended)}`,
+                chat,
+                source: `${source}${source.length > 0 ? '\n' : ''}output built = input.value`,
+                semanticChangeSummary: 'Adds built output.',
+                changed: true,
+            });
+        },
+        buildCommit: (proposalId) => {
+            record('buildCommit')(proposalId);
+            chat = {
+                ...chat,
+                blocks: [
+                    ...chat.blocks.filter((block) => block.kind !== 'assistant_message' || block.status !== 'streaming'),
+                    {kind: 'assistant_message', blockId: `bc-${proposalId}`, text: 'Adds built output.', status: 'complete', startedAt: 200, finishedAt: 300},
+                    {kind: 'program_change', blockId: `change-${proposalId}`, change: {assetKind: 'automation', summary: 'Adds built output.', at: 300}},
+                ],
+            };
+            return Promise.resolve(chat);
+        },
+        buildDiscard: (proposalId, reason) => {
+            record('buildDiscard')(proposalId, reason);
+            chat = {
+                ...chat,
+                blocks: [
+                    ...chat.blocks.filter((block) => block.kind !== 'assistant_message' || block.status !== 'streaming'),
+                    {kind: 'assistant_message', blockId: `bd-${proposalId}`, text: reason ?? '', status: 'failed', startedAt: 200, finishedAt: 300},
+                ],
+            };
+            return Promise.resolve(chat);
+        },
+        revealEntity: (revealTarget, mode) => {
+            record('revealEntity')(revealTarget, mode);
+            return Promise.resolve({status: 'highlighted' as const, entity: {label: 'Delivery address', revealTarget, resolvable: true}});
         },
         startRun: (automationName, expectedRevision) => {
             record('startRun')(automationName, expectedRevision);
@@ -427,6 +474,172 @@ test('a not_found start reports truthfully and opens no fake Run tab', async () 
 
         assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Automation: Submit weekly report'], 'no run tab');
         assert.match(composerText(fixture), /no longer exists/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Build authors an unnamed local Script draft without saving or falling back to Agent task execution', async () => {
+    const wb = memoryWorkbench();
+    const saves: string[] = [];
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
+        createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        validateProgram: () => Promise.resolve([]),
+        saveProgram: (document: ProgramDocumentState) => {
+            saves.push(document.source);
+            return Promise.resolve(document);
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        const mode = fixture.shadow.querySelector('[data-rpa-product-field="composer-mode"]') as HTMLSelectElement;
+        mode.value = 'build';
+        mode.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        typeIntoComposer(fixture, 'Create an automation output.');
+        clickAction(fixture, 'send');
+        await flush();
+        await flush();
+
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.match(editor.value, /output built = input\.value/u);
+        assert.deepEqual(chatCalls(wb, 'buildPropose').map((call) => call.args), [
+            ['chat-1', '', 'Create an automation output.', undefined],
+        ]);
+        assert.equal(chatCalls(wb, 'buildCommit').length, 1);
+        assert.equal(chatCalls(wb, 'appendUserMessage').length, 0);
+        assert.equal(fixture.calls.some((call) => call.name === 'startTask'), false);
+        assert.deepEqual(saves, [], 'Build changes the editor buffer only; Save remains explicit');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Build source CAS preserves a newer user edit and discards the stale proposal', async () => {
+    const wb = memoryWorkbench();
+    let resolveProposal: ((value: Awaited<ReturnType<WorkbenchDocumentService['buildPropose']>>) => void) | undefined;
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        buildPropose: (chatId, source, instruction, programName) => {
+            wb.calls.push({name: 'buildPropose', args: [chatId, source, instruction, programName]});
+            return new Promise((resolve) => {resolveProposal = resolve;});
+        },
+    };
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
+        createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        validateProgram: () => Promise.resolve([]),
+        saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        const mode = fixture.shadow.querySelector('[data-rpa-product-field="composer-mode"]') as HTMLSelectElement;
+        mode.value = 'build';
+        mode.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        typeIntoComposer(fixture, 'Create it.');
+        clickAction(fixture, 'send');
+        await flush();
+
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        editor.value = 'output user = input.value';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.ok(resolveProposal);
+        resolveProposal({
+            proposalId: 'stale-proposal',
+            chat: {chatId: 'chat-1', title: 'Chat', blocks: []},
+            source: 'output agent = input.value',
+            semanticChangeSummary: 'Agent candidate.',
+            changed: true,
+        });
+        await flush();
+        await flush();
+
+        const current = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(current.value, 'output user = input.value');
+        assert.deepEqual(chatCalls(wb, 'buildDiscard').map((call) => call.args), [[
+            'stale-proposal',
+            'The Script changed while Build was authoring, so the proposed source was not applied.',
+        ]]);
+        assert.equal(chatCalls(wb, 'buildCommit').length, 0);
+        assert.match(fixture.shadow.querySelector('.rpa-composer-host')?.textContent ?? '', /did not overwrite/i);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('semantic Entity chips only request hover highlight or explicit reveal', async () => {
+    const wb = memoryWorkbench([{
+        kind: 'browser_action',
+        blockId: 'entity-action',
+        action: {
+            verb: 'Fill',
+            entity: 'Delivery address',
+            entityRef: {label: 'Delivery address', kind: 'form', revealTarget: 'opaque-reveal', resolvable: true},
+            state: 'finished',
+            status: 'succeeded',
+        },
+        at: 1,
+    }]);
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const chip = fixture.shadow.querySelector('[data-rpa-product-entity]') as HTMLButtonElement;
+        assert.ok(chip);
+        chip.dispatchEvent(new fixture.dom.window.MouseEvent('mouseenter', {bubbles: true}));
+        await flush();
+        chip.click();
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'revealEntity').map((call) => call.args), [
+            ['opaque-reveal', 'hover'],
+            ['opaque-reveal', 'reveal'],
+        ]);
+        assert.equal(bodyText(fixture).includes('opaque-reveal'), false, 'opaque handles never render');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('service Run renders the compiler/runtime Program tree and current/skipped nodes without fake percentage', async () => {
+    const wb = memoryWorkbench();
+    const root = {id: 'main:', path: '', kind: 'sequence' as const, label: 'Program', children: ['main:body.0'], lifecycle: 'completed' as const};
+    const loop = {id: 'main:body.0', path: 'body.0', kind: 'loop' as const, label: 'For each vendor', parentId: 'main:', children: ['main:body.0.body.0'], lifecycle: 'running' as const, source: {line: 2, column: 1, endLine: 4, endColumn: 1}};
+    const child = {id: 'main:body.0.body.0', path: 'body.0.body.0', kind: 'statement' as const, label: 'Download invoice', parentId: 'main:body.0', children: [] as string[], lifecycle: 'skipped' as const, source: {line: 3, column: 3, endLine: 3, endColumn: 24}};
+    wb.startResults.push({
+        status: 'started',
+        run: {
+            runId: 'run-tree',
+            automation: {id: 'Submit weekly report', name: 'Submit weekly report', revision: 'rev-tree'},
+            status: 'running',
+            startedAt: 1000,
+            program: {nodes: [root, loop, child]},
+            currentNode: loop,
+            controls: {pause: {supported: false}, resume: {supported: false}, stop: {supported: true}},
+        },
+    });
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        const program = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
+        assert.ok(program);
+        assert.match(program.textContent, /For each vendor/);
+        assert.match(program.textContent, /Download invoice/);
+        assert.match(program.textContent, /Line 2/);
+        assert.ok(program.querySelector('[aria-current="step"]'));
+        assert.ok(program.querySelector('[data-rpa-product-lifecycle="skipped"]'));
+        const text = bodyText(fixture);
+        assert.equal(text.includes('%'), false);
+        assert.equal(text.includes('Progress:'), false, 'no progress is shown without a real runtime denominator');
     } finally {
         fixture.cleanup();
     }

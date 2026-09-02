@@ -52,10 +52,21 @@ export type BackendProgramCloseResult =
     | Readonly<{ok: true; document: BackendProgramDocument}>
     | Readonly<{ok: false; reason: 'dirty'; document: BackendProgramDocument}>;
 
+export type BackendEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv' | 'unknown';
+
+export type BackendChatEntityRef = Readonly<{
+    entityId: string;
+    label: string;
+    kind?: BackendEntityKind;
+    pageOrTab?: string;
+    revealTarget?: string;
+    resolvable: boolean;
+}>;
+
 export type BackendChatBlock =
     | Readonly<{kind: 'user_message'; blockId: string; text: string; createdAt: number}>
     | Readonly<{kind: 'assistant_message'; blockId: string; text: string; status: 'streaming' | 'complete' | 'failed'; startedAt: number; finishedAt?: number; error?: Readonly<{code: string; message: string}>}>
-    | Readonly<{kind: 'browser_action'; blockId: string; action: Readonly<{presentationActionId: string; verb: string; entity?: string; valuePresentation?: string; effectSemantics?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'; state: 'started' | 'finished'; status?: 'succeeded' | 'failed'}>; at: number}>
+    | Readonly<{kind: 'browser_action'; blockId: string; action: Readonly<{presentationActionId: string; verb: string; entity?: string; entityRef?: BackendChatEntityRef; valuePresentation?: string; effectSemantics?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'; state: 'started' | 'finished'; status?: 'succeeded' | 'failed'}>; at: number}>
     | Readonly<{kind: 'program_change'; blockId: string; change: Readonly<{changeId: string; assetKind: 'automation' | 'procedure' | 'recovery' | 'page_knowledge'; assetName?: string; summary: string; revision?: string; at: number}>}>
     | Readonly<{kind: 'interaction'; blockId: string; interaction: Readonly<{interactionId: string; kind: 'approval' | 'clarification' | 'recovery_decision' | 'takeover'; headline: string; status: 'pending' | 'resolved'; resolvedAt?: number}>}>
     | Readonly<{kind: 'system_notice'; blockId: string; text: string; level: 'info' | 'warning' | 'error'; at: number}>;
@@ -74,6 +85,22 @@ export type BackendChatAppendResult = Readonly<{
     assistantMessageId: string;
     sessionId: string;
 }>;
+export type BackendBuildProposeResult = Readonly<{
+    chat: BackendChatDocument;
+    turn: Readonly<{turnId: string; userMessageId: string; assistantMessageId: string; createdAt: number}>;
+    assistantMessageId: string;
+    proposalId: string;
+    source: string;
+    semanticChangeSummary: string;
+    changed: boolean;
+}>;
+
+export type BackendEntityRevealResult = Readonly<{
+    status: 'highlighted' | 'stale' | 'unresolved' | 'ambiguous';
+    entity: BackendChatEntityRef;
+    message?: string;
+}>;
+
 export type BackendChatTurnControl = Readonly<{sessionId: string; state: 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted'; resumable: boolean}>;
 export type BackendActiveChatTurn = BackendChatTurnControl & Readonly<{chatId: string}>;
 export type BackendRunLocation = Readonly<{
@@ -84,6 +111,23 @@ export type BackendRunLocation = Readonly<{
     callStack: readonly string[];
 }>;
 export type BackendRunEntityRef = Readonly<{id: string; businessTag?: string; label?: string}>;
+export type BackendRunProgramNode = Readonly<{
+    id: string;
+    programId: string;
+    path: string;
+    kind: 'sequence' | 'statement' | 'loop' | 'branch' | 'procedure' | 'output';
+    label: string;
+    source?: Readonly<{line: number; column: number; endLine: number; endColumn: number}>;
+    parentId?: string;
+    children: readonly string[];
+    lifecycle: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+}>;
+export type BackendRunProgramProjection = Readonly<{
+    programId: string;
+    source: string;
+    nodes: readonly BackendRunProgramNode[];
+}>;
+
 export type BackendRunControlCapability = Readonly<{supported: boolean; reason?: string}>;
 export type BackendAutomationRun = Readonly<{
     runId: string;
@@ -96,6 +140,8 @@ export type BackendAutomationRun = Readonly<{
     callStack: readonly string[];
     loops: readonly Readonly<{path: string; item: string; iteration: number; total?: number}>[];
     progress?: Readonly<{completed: number; total?: number}>;
+    program?: BackendRunProgramProjection;
+    currentNode?: BackendRunProgramNode;
     entity?: BackendRunEntityRef;
     action?: Readonly<{id: string; verb: string; state: 'started' | 'succeeded' | 'failed'; risk: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'; entity?: BackendRunEntityRef; location: BackendRunLocation}>;
     output?: Readonly<Record<string, unknown>>;
@@ -111,7 +157,7 @@ export type BackendAutomationRun = Readonly<{
     failure?: Readonly<{code: string; message: string; kind: string; location?: BackendRunLocation}>;
     provenance: Readonly<{
         closureId?: string;
-        dependencies: readonly Readonly<{kind: 'procedure' | 'recovery' | 'page_knowledge'; id: string; revision: string}>[];
+        dependencies: readonly Readonly<{kind: 'procedure' | 'recovery' | 'page_knowledge' | 'resolve'; id: string; revision?: string}>[];
     }>;
     controls: Readonly<{
         pause: BackendRunControlCapability;
@@ -149,6 +195,9 @@ export type WorkbenchBackendClient = Readonly<{
     chatPause(sessionId: string): Promise<BackendChatTurnControl | null>;
     chatResume(sessionId: string): Promise<BackendChatTurnControl | null>;
     chatStop(sessionId: string): Promise<BackendChatTurnControl | null>;
+    buildPropose(chatId: string, source: string, instruction: string, programName?: string): Promise<BackendBuildProposeResult>;
+    buildCommit(proposalId: string): Promise<BackendChatDocument>;
+    buildDiscard(proposalId: string, reason?: string): Promise<BackendChatDocument>;
     programList(): Promise<readonly BackendProgramListItem[]>;
     programOpen(name: string): Promise<BackendProgramDocument>;
     programCreate(name: string, source?: string): Promise<BackendProgramDocument>;
@@ -158,6 +207,7 @@ export type WorkbenchBackendClient = Readonly<{
     programSave(documentId: string, expectedRevision?: string | null): Promise<BackendProgramSaveResult>;
     programReload(documentId: string): Promise<BackendProgramDocument>;
     programClose(documentId: string, discardChanges?: boolean): Promise<BackendProgramCloseResult>;
+    entityReveal(revealTarget: string, mode: 'hover' | 'reveal', highlightMs?: number): Promise<BackendEntityRevealResult>;
     runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>): Promise<BackendRunStartResult>;
     runGet(runId: string): Promise<BackendAutomationRun | null>;
     runEvents(runId: string): Promise<readonly BackendRunEvent[]>;
@@ -363,11 +413,15 @@ export type WorkbenchProductRequest =
     | {verb: 'workbenchSnapshot'} | {verb: 'chatOpen'; chatId: string} | {verb: 'chatCreate'; title?: string}
     | {verb: 'chatGet'; chatId: string} | {verb: 'chatAppendUser'; chatId: string; text: string; tabName?: string}
     | {verb: 'chatPause'; sessionId: string} | {verb: 'chatResume'; sessionId: string} | {verb: 'chatStop'; sessionId: string}
+    | {verb: 'buildPropose'; chatId: string; source: string; instruction: string; programName?: string}
+    | {verb: 'buildCommit'; proposalId: string}
+    | {verb: 'buildDiscard'; proposalId: string; reason?: string}
     | {verb: 'programList'} | {verb: 'programOpen'; name: string} | {verb: 'programCreate'; name: string; source?: string}
     | {verb: 'programUpdateDraft'; documentId: string; source: string} | {verb: 'programValidate'; documentId: string}
     | {verb: 'programValidateSource'; source: string; programName?: string}
     | {verb: 'programSave'; documentId: string; expectedRevision?: string | null} | {verb: 'programReload'; documentId: string}
     | {verb: 'programClose'; documentId: string; discardChanges?: boolean}
+    | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number}
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>}
     | {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string}
     | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string} | {verb: 'runStop'; runId: string; reason?: string};
@@ -377,7 +431,7 @@ export type ProductRequestEnvelope = ProductRequest | WorkbenchProductRequest;
 /** Pure dispatcher: maps a typed product request onto the backend client. */
 export const dispatchProductRequest = async (client: ProductBackendClient, request: ProductRequestEnvelope): Promise<unknown> => {
     const body = request as unknown as Record<string, unknown>;
-    if (client.workbench && typeof body.verb === 'string' && (body.verb === 'workbenchSnapshot' || body.verb.startsWith('chat') || body.verb.startsWith('program') || body.verb.startsWith('run'))) {
+    if (client.workbench && typeof body.verb === 'string' && (body.verb === 'workbenchSnapshot' || body.verb.startsWith('chat') || body.verb.startsWith('program') || body.verb.startsWith('run') || body.verb === 'buildPropose' || body.verb === 'buildCommit' || body.verb === 'buildDiscard' || body.verb === 'entityReveal')) {
         const wb = client.workbench;
         switch (body.verb) {
             case 'workbenchSnapshot': return await wb.snapshot();
@@ -388,6 +442,9 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'chatPause': return await wb.chatPause(String(body.sessionId));
             case 'chatResume': return await wb.chatResume(String(body.sessionId));
             case 'chatStop': return await wb.chatStop(String(body.sessionId));
+            case 'buildPropose': return await wb.buildPropose(String(body.chatId), typeof body.source === 'string' ? body.source : '', String(body.instruction), typeof body.programName === 'string' ? body.programName : undefined);
+            case 'buildCommit': return await wb.buildCommit(String(body.proposalId));
+            case 'buildDiscard': return await wb.buildDiscard(String(body.proposalId), typeof body.reason === 'string' ? body.reason : undefined);
             case 'programList': return await wb.programList();
             case 'programOpen': return await wb.programOpen(String(body.name));
             case 'programCreate': return await wb.programCreate(String(body.name), typeof body.source === 'string' ? body.source : undefined);
@@ -397,6 +454,7 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'programSave': return await wb.programSave(String(body.documentId), body.expectedRevision === undefined ? undefined : body.expectedRevision as string | null);
             case 'programReload': return await wb.programReload(String(body.documentId));
             case 'programClose': return await wb.programClose(String(body.documentId), body.discardChanges === true);
+            case 'entityReveal': return await wb.entityReveal(String(body.revealTarget), body.mode === 'hover' ? 'hover' : 'reveal', typeof body.highlightMs === 'number' ? body.highlightMs : undefined);
             case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined);
             case 'runGet': return await wb.runGet(String(body.runId));
             case 'runEvents': return await wb.runEvents(String(body.runId));
@@ -526,6 +584,9 @@ export const createProductMessageClient = (): ProductBackendClient => {
         chatPause: (sessionId) => call({verb: 'chatPause', sessionId}) as Promise<BackendChatTurnControl | null>,
         chatResume: (sessionId) => call({verb: 'chatResume', sessionId}) as Promise<BackendChatTurnControl | null>,
         chatStop: (sessionId) => call({verb: 'chatStop', sessionId}) as Promise<BackendChatTurnControl | null>,
+        buildPropose: (chatId, source, instruction, programName) => call({verb: 'buildPropose', chatId, source, instruction, ...(programName === undefined ? {} : {programName})}) as Promise<BackendBuildProposeResult>,
+        buildCommit: (proposalId) => call({verb: 'buildCommit', proposalId}) as Promise<BackendChatDocument>,
+        buildDiscard: (proposalId, reason) => call({verb: 'buildDiscard', proposalId, ...(reason === undefined ? {} : {reason})}) as Promise<BackendChatDocument>,
         programList: () => call({verb: 'programList'}) as Promise<readonly BackendProgramListItem[]>,
         programOpen: (name) => call({verb: 'programOpen', name}) as Promise<BackendProgramDocument>,
         programCreate: (name, source) => call({verb: 'programCreate', name, ...(source === undefined ? {} : {source})}) as Promise<BackendProgramDocument>,
@@ -535,6 +596,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
         programSave: (documentId, expectedRevision) => call({verb: 'programSave', documentId, ...(expectedRevision === undefined ? {} : {expectedRevision})}) as Promise<BackendProgramSaveResult>,
         programReload: (documentId) => call({verb: 'programReload', documentId}) as Promise<BackendProgramDocument>,
         programClose: (documentId, discardChanges) => call({verb: 'programClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendProgramCloseResult>,
+        entityReveal: (revealTarget, mode, highlightMs) => call({verb: 'entityReveal', revealTarget, mode, ...(highlightMs === undefined ? {} : {highlightMs})}) as Promise<BackendEntityRevealResult>,
         runStart: (automationName, expectedRevision, input) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input})}) as Promise<BackendRunStartResult>,
         runGet: (runId) => call({verb: 'runGet', runId}) as Promise<BackendAutomationRun | null>,
         runEvents: (runId) => call({verb: 'runEvents', runId}) as Promise<readonly BackendRunEvent[]>,

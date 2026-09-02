@@ -46,6 +46,7 @@ export type WorkbenchActions = {
     stopRun(runId: string): void;
     /** Start a NEW run from the failed run's automation name + pinned revision. */
     retryRun(runId: string): void;
+    revealEntity(revealTarget: string, mode: 'hover' | 'reveal'): void;
 };
 
 export type DocumentContext = {
@@ -62,5 +63,6 @@ export type DocumentContext = {
     scriptError: string | null;
     /** Persistent Chat document state (disabled → legacy projection). */
     workbenchChat: WorkbenchChatState;
+    entityNotice: string | null;
     actions: WorkbenchActions;
 };

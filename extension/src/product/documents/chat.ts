@@ -126,14 +126,7 @@ export const renderChatDocument = (root: HTMLElement, ctx: DocumentContext): voi
     }
 };
 
-/** Semantic text for a browser-action block: verb + entity + presented value
- *  only — never tool names, args or durations (W10). */
-const browserActionText = (action: Extract<WorkbenchChatBlock, { kind: 'browser_action' }>['action']): string =>
-    [action.verb, action.entity, action.valuePresentation]
-        .filter((part): part is string => typeof part === 'string' && part.length > 0)
-        .join(' ');
-
-const renderWorkbenchBlock = (block: WorkbenchChatBlock): HTMLElement => {
+const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext): HTMLElement => {
     switch (block.kind) {
         case 'user_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--user');
@@ -155,10 +148,34 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock): HTMLElement => {
             const failed = block.action.status === 'failed';
             const node = el('div', `rpa-chat-block rpa-chat-block--action${failed ? ' rpa-chat-block--failed' : ''}`);
             node.dataset.rpaProductBrowserAction = 'true';
-            node.append(
-                icon(block.action.state === 'started' ? '●' : failed ? '×' : '✓'),
-                el('span', 'rpa-chat-action-text', [browserActionText(block.action)]),
-            );
+            node.append(icon(block.action.state === 'started' ? '●' : failed ? '×' : '✓'));
+            const actionText = el('span', 'rpa-chat-action-text');
+            actionText.append(document.createTextNode(`${block.action.verb} `));
+            const ref = block.action.entityRef;
+            const revealTarget = ref?.revealTarget;
+            if (revealTarget && ref.resolvable) {
+                const entity = document.createElement('button');
+                entity.type = 'button';
+                entity.className = 'rpa-entity-chip';
+                entity.dataset.rpaProductEntity = 'true';
+                entity.textContent = ref.label;
+                entity.setAttribute('aria-label', uiText(`Reveal ${ref.label} on page`));
+                entity.addEventListener('mouseenter', () => {
+                    ctx.actions.revealEntity(revealTarget, 'hover');
+                });
+                entity.addEventListener('click', () => {
+                    ctx.actions.revealEntity(revealTarget, 'reveal');
+                });
+                actionText.append(entity);
+            } else if (ref) {
+                actionText.append(el('span', 'rpa-entity-label rpa-entity-label--stale', [ref.label]));
+            } else if (block.action.entity) {
+                actionText.append(el('span', 'rpa-entity-label', [block.action.entity]));
+            }
+            if (block.action.valuePresentation) {
+                actionText.append(document.createTextNode(` ${block.action.valuePresentation}`));
+            }
+            node.append(actionText);
             return node;
         }
         case 'program_change': {
@@ -210,7 +227,10 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
     list.setAttribute('aria-live', 'polite');
     list.setAttribute('aria-label', uiText('Agent transcript'));
     for (const block of state.chat.blocks) {
-        list.append(renderWorkbenchBlock(block));
+        list.append(renderWorkbenchBlock(block, ctx));
     }
     root.append(list);
+    if (ctx.entityNotice) {
+        root.append(statusLine('·', ctx.entityNotice, 'muted'));
+    }
 };

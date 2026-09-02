@@ -869,3 +869,28 @@ await log('source guard: product normal path has no service base URL configurati
     assert.equal(transportSrc.includes('readProductBaseUrl'), false);
     assert.equal(transportSrc.includes('PRODUCT_BASE_URL_KEY'), false);
 });
+
+await log('Workbench buildPropose gets an authoring-length WS timeout without changing ordinary product timeouts', async () => {
+    globalThis.chrome = createChromeMock();
+    const calls = [];
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-build-timeout',
+        wsClient: {
+            sendAction: async (action, options) => {
+                calls.push({action, options});
+                return toReplyAction(action, {ok: true, data: {proposalId: 'p1', source: 'output ok = input.ok', semanticChangeSummary: 'ok', changed: true}});
+            },
+        },
+        onRefresh: () => undefined,
+    });
+    let response;
+    router.handleMessage(
+        {type: MSG.PRODUCT, request: {verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create it.'}},
+        {},
+        (payload) => { response = payload; },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(response?.ok, true);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].options, {timeoutMs: 120_000});
+});

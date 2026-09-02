@@ -12,6 +12,16 @@
  * `supported`.
  */
 
+export type WorkbenchEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv' | 'unknown';
+
+export type WorkbenchEntityRef = Readonly<{
+    label: string;
+    kind?: WorkbenchEntityKind;
+    pageOrTab?: string;
+    revealTarget?: string;
+    resolvable: boolean;
+}>;
+
 export type WorkbenchChatBlock =
     | Readonly<{ kind: 'user_message'; blockId: string; text: string; createdAt: number }>
     | Readonly<{
@@ -28,6 +38,7 @@ export type WorkbenchChatBlock =
           action: Readonly<{
               verb: string;
               entity?: string;
+              entityRef?: WorkbenchEntityRef;
               valuePresentation?: string;
               state: 'started' | 'finished';
               status?: 'succeeded' | 'failed';
@@ -73,6 +84,20 @@ export type WorkbenchChatAppendResult = Readonly<{
     turnId: string;
 }>;
 
+export type WorkbenchBuildProposal = Readonly<{
+    proposalId: string;
+    chat: WorkbenchChatDocument;
+    source: string;
+    semanticChangeSummary: string;
+    changed: boolean;
+}>;
+
+export type WorkbenchEntityRevealResult = Readonly<{
+    status: 'highlighted' | 'stale' | 'unresolved' | 'ambiguous';
+    entity: WorkbenchEntityRef;
+    message?: string;
+}>;
+
 export type WorkbenchRunStatus =
     | 'queued'
     | 'running'
@@ -93,6 +118,21 @@ export type WorkbenchRunControls = Readonly<{
     stop: WorkbenchRunControlCapability;
 }>;
 
+export type WorkbenchRunProgramNode = Readonly<{
+    id: string;
+    path: string;
+    kind: 'sequence' | 'statement' | 'loop' | 'branch' | 'procedure' | 'output';
+    label: string;
+    source?: Readonly<{line: number; column: number; endLine: number; endColumn: number}>;
+    parentId?: string;
+    children: readonly string[];
+    lifecycle: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+}>;
+
+export type WorkbenchRunProgramProjection = Readonly<{
+    nodes: readonly WorkbenchRunProgramNode[];
+}>;
+
 export type WorkbenchAutomationRun = Readonly<{
     runId: string;
     automation: Readonly<{ id: string; name?: string; revision: string }>;
@@ -103,6 +143,9 @@ export type WorkbenchAutomationRun = Readonly<{
     location?: string;
     /** Real iteration/statement counters; never estimated. */
     progress?: Readonly<{ completed: number; total?: number }>;
+    /** Compiler/runtime-derived Program structure; never inferred from tool calls. */
+    program?: WorkbenchRunProgramProjection;
+    currentNode?: WorkbenchRunProgramNode;
     /** Semantic presentation of the current or last browser action. */
     action?: Readonly<{ verb: string; entity?: string; state: 'started' | 'succeeded' | 'failed' }>;
     /** Terminal output as display text. */
@@ -154,6 +197,10 @@ export type WorkbenchDocumentService = Readonly<{
     openChat(chatId: string): Promise<WorkbenchChatDocument>;
     getChat(chatId: string): Promise<WorkbenchChatDocument>;
     appendUserMessage(chatId: string, text: string): Promise<WorkbenchChatAppendResult>;
+    buildPropose(chatId: string, source: string, instruction: string, programName?: string): Promise<WorkbenchBuildProposal>;
+    buildCommit(proposalId: string): Promise<WorkbenchChatDocument>;
+    buildDiscard(proposalId: string, reason?: string): Promise<WorkbenchChatDocument>;
+    revealEntity(revealTarget: string, mode: 'hover' | 'reveal'): Promise<WorkbenchEntityRevealResult>;
     startRun(automationName: string, expectedRevision?: string): Promise<WorkbenchRunStartResult>;
     getRun(runId: string): Promise<WorkbenchAutomationRun | null>;
     runEvents(runId: string): Promise<readonly WorkbenchRunEvent[]>;

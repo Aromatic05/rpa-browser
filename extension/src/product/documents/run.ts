@@ -28,6 +28,7 @@ import {
     isWorkbenchRunTerminal,
     type WorkbenchAutomationRun,
     type WorkbenchRunStatus,
+    type WorkbenchRunProgramNode,
 } from '../model/workbenchDocuments.js';
 import type { DocumentContext } from './context.js';
 
@@ -273,6 +274,52 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
     return actions.childElementCount > 0 ? actions : null;
 };
 
+const RUN_NODE_META: Record<WorkbenchRunProgramNode['lifecycle'], {glyph: string; tone: string}> = {
+    pending: {glyph: '○', tone: 'muted'},
+    running: {glyph: '●', tone: 'running'},
+    completed: {glyph: '✓', tone: 'success'},
+    failed: {glyph: '×', tone: 'error'},
+    skipped: {glyph: '–', tone: 'muted'},
+};
+
+const renderRunProgramTree = (run: WorkbenchAutomationRun): HTMLElement | null => {
+    const program = run.program;
+    if (!program || program.nodes.length === 0) {return null;}
+    const section = el('div', 'rpa-run-program');
+    section.dataset.rpaProductBlock = 'run-program';
+    section.append(cardTitle('Program'));
+    const byId = new Map(program.nodes.map((node) => [node.id, node] as const));
+    const currentId = run.currentNode?.id;
+    const roots = program.nodes.filter((node) => node.parentId === undefined || !byId.has(node.parentId));
+
+    const renderNode = (node: WorkbenchRunProgramNode, depth: number): HTMLElement => {
+        const meta = RUN_NODE_META[node.lifecycle];
+        const row = el('div', `rpa-run-program-node rpa-run-program-node--${node.lifecycle}`);
+        row.dataset.rpaProductLifecycle = node.lifecycle;
+        if (node.id === currentId) {
+            row.classList.add('rpa-run-program-node--current');
+            row.setAttribute('aria-current', 'step');
+        }
+        row.style.setProperty('--rpa-run-depth', String(depth));
+        row.append(
+            el('span', `rpa-run-program-glyph rpa-status-${meta.tone}`, [meta.glyph]),
+            el('span', 'rpa-run-program-label', [uiText(node.label)]),
+        );
+        if (node.source) {
+            row.append(el('span', 'rpa-run-program-source', [uiText(`Line ${String(node.source.line)}`)]));
+        }
+        const wrap = el('div', 'rpa-run-program-branch', [row]);
+        for (const childId of node.children) {
+            const child = byId.get(childId);
+            if (child) {wrap.append(renderNode(child, depth + 1));}
+        }
+        return wrap;
+    };
+
+    for (const rootNode of roots) {section.append(renderNode(rootNode, 0));}
+    return section;
+};
+
 const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement => {
     const section = el('div', 'rpa-run-terminal');
     section.dataset.rpaProductBlock = 'run-outcome';
@@ -344,6 +391,9 @@ export const renderServiceRunDocument = (
     if (openScript) {
         root.append(openScript);
     }
+
+    const programTree = renderRunProgramTree(run);
+    if (programTree) {root.append(programTree);}
 
     if (run.location !== undefined && !isWorkbenchRunTerminal(run.status)) {
         const stage = el('div', 'rpa-run-stage');

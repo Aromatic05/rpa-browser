@@ -154,6 +154,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatId: string | null;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runStartError: string | null;
+        buildBusy: boolean;
+        buildError: string | null;
+        entityNotice: string | null;
     } = {
         view: opts.view,
         ui: createUiState(),
@@ -175,6 +178,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatId: null,
         serviceRuns: new Map(),
         runStartError: null,
+        buildBusy: false,
+        buildError: null,
+        entityNotice: null,
     };
 
     const now = opts.now ?? (() => Date.now());
@@ -550,6 +556,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         scriptBusy: state.scriptBusy,
         scriptError: state.scriptError,
         workbenchChat: state.workbenchChat,
+        entityNotice: state.entityNotice,
         actions: workbenchActions,
     });
 
@@ -659,9 +666,17 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             commands,
             ui: state.ui,
             mode: state.composerMode,
+            busy: state.composerMode === 'build' && state.buildBusy,
             buildContextName: state.script === null
                 ? undefined
                 : (state.script.automationName ?? uiText('Untitled draft')),
+            sendInstruction: (text) => {
+                if (state.composerMode === 'build') {
+                    sendBuildInstruction(text);
+                } else {
+                    commands.startTask(text);
+                }
+            },
             setMode: (mode) => {
                 state.composerMode = mode;
                 renderComposerHost();
@@ -670,6 +685,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         });
         if (state.runStartError !== null) {
             composerHost.append(hint(uiText(state.runStartError)));
+        }
+        if (state.buildError !== null) {
+            composerHost.append(hint(uiText(state.buildError)));
         }
     };
 
@@ -968,6 +986,22 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             startServiceRun(name, run.automation.revision);
         },
+        revealEntity: (revealTarget, mode) => {
+            if (!workbenchDocuments) {return;}
+            void workbenchDocuments.revealEntity(revealTarget, mode).then((result) => {
+                if (mode === 'reveal') {
+                    state.entityNotice = result.status === 'highlighted'
+                        ? null
+                        : (result.message ?? 'This page entity is no longer available.');
+                    renderBody();
+                }
+            }).catch(() => {
+                if (mode === 'reveal') {
+                    state.entityNotice = 'This page entity could not be revealed.';
+                    renderBody();
+                }
+            });
+        },
     };
 
     /** Start a real Automation run through the Workbench document service. */
@@ -1005,23 +1039,77 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderAll();
     };
 
+    const resolveChatId = async (): Promise<string> => {
+        if (!workbenchDocuments) {throw new Error('Workbench document service is unavailable.');}
+        if (state.chatId !== null) {return state.chatId;}
+        const snapshot = await workbenchDocuments.snapshot();
+        const chatId = snapshotChatId(snapshot);
+        if (chatId === null) {throw new Error('No conversation is available.');}
+        state.chatId = chatId;
+        return chatId;
+    };
+
+    const sendBuildInstruction = (prompt: string): void => {
+        const instruction = prompt.trim();
+        if (!instruction || state.buildBusy) {return;}
+        if (!workbenchDocuments) {
+            state.buildError = 'Build authoring is unavailable.';
+            renderComposerHost();
+            return;
+        }
+        if (state.script === null) {
+            state.script = programDocuments.createDraft();
+            syncScriptTab();
+        }
+        const baseSource = state.script.source;
+        const baseName = state.script.automationName;
+        state.buildBusy = true;
+        state.buildError = null;
+        state.entityNotice = null;
+        state.ui.composer = '';
+        state.documents = {...state.documents, activeId: SCRIPT_DOCUMENT_ID};
+        renderAll();
+
+        void resolveChatId()
+            .then(async (chatId) => {
+                const proposal = await workbenchDocuments.buildPropose(chatId, baseSource, instruction, baseName);
+                state.workbenchChat = {status: 'ready', chat: proposal.chat};
+                const current = state.script;
+                const contextMatches = current !== null
+                    && current.source === baseSource
+                    && current.automationName === baseName;
+                if (!contextMatches) {
+                    const chat = await workbenchDocuments.buildDiscard(
+                        proposal.proposalId,
+                        'The Script changed while Build was authoring, so the proposed source was not applied.',
+                    );
+                    state.workbenchChat = {status: 'ready', chat};
+                    state.buildError = 'Build did not overwrite your newer Script edit.';
+                    return;
+                }
+                if (proposal.changed) {
+                    state.script = applySourceEdit(current, proposal.source);
+                    syncScriptTab();
+                }
+                const chat = await workbenchDocuments.buildCommit(proposal.proposalId);
+                state.workbenchChat = {status: 'ready', chat};
+            })
+            .catch((error: unknown) => {
+                state.buildError = error instanceof Error ? error.message : 'Build authoring failed.';
+            })
+            .finally(() => {
+                state.buildBusy = false;
+                renderAll();
+            });
+    };
+
     /** Append a user message to the current persistent Chat document. */
     const appendToChat = (prompt: string): void => {
         if (!workbenchDocuments) {
             return;
         }
         const service = workbenchDocuments;
-        const chatIdPromise = state.chatId !== null
-            ? Promise.resolve(state.chatId)
-            : service.snapshot().then((snapshot) => {
-                  const chatId = snapshotChatId(snapshot);
-                  if (chatId === null) {
-                      throw new Error('no chat available');
-                  }
-                  state.chatId = chatId;
-                  return chatId;
-              });
-        void chatIdPromise
+        void resolveChatId()
             .then((chatId) => service.appendUserMessage(chatId, prompt))
             .then((result) => {
                 state.workbenchChat = { status: 'ready', chat: result.chat };

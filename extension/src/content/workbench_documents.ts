@@ -1,5 +1,7 @@
 import type {
     BackendAutomationRun,
+    BackendChatEntityRef,
+    BackendRunProgramNode,
     BackendChatBlock,
     BackendChatDocument,
     BackendWorkbenchSnapshot,
@@ -7,6 +9,8 @@ import type {
 } from '../shared/product_transport.js';
 import type {
     WorkbenchAutomationRun,
+    WorkbenchEntityRef,
+    WorkbenchRunProgramNode,
     WorkbenchChatBlock,
     WorkbenchChatDocument,
     WorkbenchDocumentService,
@@ -41,6 +45,26 @@ const presentOutput = (output: Readonly<Record<string, unknown>> | undefined): s
     return lines.join('\n');
 };
 
+
+const entityRefFrom = (entity: BackendChatEntityRef): WorkbenchEntityRef => ({
+    label: entity.label,
+    ...(entity.kind === undefined ? {} : {kind: entity.kind}),
+    ...(entity.pageOrTab === undefined ? {} : {pageOrTab: entity.pageOrTab}),
+    ...(entity.revealTarget === undefined ? {} : {revealTarget: entity.revealTarget}),
+    resolvable: entity.resolvable,
+});
+
+const runProgramNodeFrom = (node: BackendRunProgramNode): WorkbenchRunProgramNode => ({
+    id: node.id,
+    path: node.path,
+    kind: node.kind,
+    label: node.label,
+    ...(node.source === undefined ? {} : {source: node.source}),
+    ...(node.parentId === undefined ? {} : {parentId: node.parentId}),
+    children: [...node.children],
+    lifecycle: node.lifecycle,
+});
+
 const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
     switch (block.kind) {
         case 'user_message':
@@ -61,6 +85,7 @@ const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
                 action: {
                     verb: block.action.verb,
                     ...(block.action.entity === undefined ? {} : {entity: block.action.entity}),
+                    ...(block.action.entityRef === undefined ? {} : {entityRef: entityRefFrom(block.action.entityRef)}),
                     ...(block.action.valuePresentation === undefined ? {} : {valuePresentation: block.action.valuePresentation}),
                     state: block.action.state,
                     ...(block.action.status === undefined ? {} : {status: block.action.status}),
@@ -123,6 +148,8 @@ const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
         ...(run.endedAt === undefined ? {} : {endedAt: run.endedAt}),
         ...(location === undefined ? {} : {location}),
         ...(run.progress === undefined ? {} : {progress: run.progress}),
+        ...(run.program === undefined ? {} : {program: {nodes: run.program.nodes.map(runProgramNodeFrom)}}),
+        ...(run.currentNode === undefined ? {} : {currentNode: runProgramNodeFrom(run.currentNode)}),
         ...(run.action === undefined ? {} : {
             action: {
                 verb: run.action.verb,
@@ -154,6 +181,26 @@ export const createWorkbenchDocuments = (
     appendUserMessage: async (chatId, text) => {
         const result = await workbench.chatAppendUser(chatId, text);
         return {chat: chatFrom(result.chat), turnId: result.turn.turnId};
+    },
+    buildPropose: async (chatId, source, instruction, programName) => {
+        const result = await workbench.buildPropose(chatId, source, instruction, programName);
+        return {
+            proposalId: result.proposalId,
+            chat: chatFrom(result.chat),
+            source: result.source,
+            semanticChangeSummary: result.semanticChangeSummary,
+            changed: result.changed,
+        };
+    },
+    buildCommit: async (proposalId) => chatFrom(await workbench.buildCommit(proposalId)),
+    buildDiscard: async (proposalId, reason) => chatFrom(await workbench.buildDiscard(proposalId, reason)),
+    revealEntity: async (revealTarget, mode) => {
+        const result = await workbench.entityReveal(revealTarget, mode);
+        return {
+            status: result.status,
+            entity: entityRefFrom(result.entity),
+            ...(result.message === undefined ? {} : {message: result.message}),
+        };
     },
     startRun: async (automationName, expectedRevision) => {
         const result = await workbench.runStart(automationName, expectedRevision);

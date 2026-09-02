@@ -368,7 +368,7 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     workspaceName: options.sessionWorkspaceName,
                     payload: productRequest,
                     at: Date.now(),
-                });
+                }, request.verb === 'buildPropose' ? {timeoutMs: 120_000} : undefined);
                 sendResponse(productReplyFromAction(reply));
             })().catch((error: unknown) => {
                 sendResponse({

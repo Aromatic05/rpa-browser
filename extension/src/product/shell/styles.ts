@@ -3,7 +3,7 @@
  * (spec §15). All styles live inside the shadow root; `:host { all: initial }`
  * guarantees no page styles leak in and none leak out.
  */
-export const productStyles = `
+const baseProductStyles = `
 :host {
     all: initial;
 }
@@ -1077,3 +1077,69 @@ export const productStyles = `
     }
 }
 `;
+// Second-phase semantic Workbench affordances: Entity ↔ Page anchors and
+// compiler/runtime-derived Program structure. These remain compact so the
+// webpage keeps the majority of horizontal space.
+const workbenchSemanticStyles = `
+.rpa-entity-chip {
+    appearance: none;
+    border: 1px solid var(--rpa-border);
+    border-radius: 999px;
+    background: var(--rpa-surface-raised);
+    color: inherit;
+    font: inherit;
+    line-height: 1.2;
+    padding: 2px 7px;
+    margin: 0 2px;
+    cursor: pointer;
+}
+.rpa-entity-chip:hover,
+.rpa-entity-chip:focus-visible {
+    border-color: var(--rpa-focus-ring);
+    outline: none;
+}
+.rpa-entity-label--stale {
+    opacity: .65;
+}
+.rpa-run-program {
+    display: grid;
+    gap: 3px;
+    padding: 10px 0;
+}
+.rpa-run-program > .rpa-card-title {
+    margin-bottom: 4px;
+}
+.rpa-run-program-branch {
+    display: grid;
+    gap: 2px;
+}
+.rpa-run-program-node {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 3px 6px 3px calc(6px + (var(--rpa-run-depth) * 14px));
+    border-radius: 6px;
+}
+.rpa-run-program-node--current {
+    background: var(--rpa-surface-raised);
+    box-shadow: inset 2px 0 0 var(--rpa-focus-ring);
+}
+.rpa-run-program-node--skipped .rpa-run-program-label,
+.rpa-run-program-node--pending .rpa-run-program-label {
+    color: var(--rpa-text-muted);
+}
+.rpa-run-program-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rpa-run-program-source {
+    color: var(--rpa-text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+`;
+
+export const productStyles = `${baseProductStyles}${workbenchSemanticStyles}`;

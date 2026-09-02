@@ -21,6 +21,8 @@ export type ComposerContext = {
     commands: CommandPort;
     ui: UiState;
     mode: ComposerMode;
+    busy?: boolean;
+    sendInstruction(text: string): void;
     /**
      * Build context identity: the name of the open Script document (or the
      * unsaved-draft label). Undefined means no Script buffer is open; Build
@@ -38,6 +40,9 @@ type SendGuard =
     | { ok: false; reason: 'empty' | 'disconnected' | 'model' | 'busy' | 'error' };
 
 const sendGuard = (ctx: ComposerContext): SendGuard => {
+    if (ctx.busy === true) {
+        return { ok: false, reason: 'busy' };
+    }
     if (ctx.view.connection !== 'connected') {
         return { ok: false, reason: 'disconnected' };
     }
@@ -70,7 +75,9 @@ const guardHint = (ctx: ComposerContext, guard: SendGuard): string | null => {
                 ? uiText('No active workspace for this tab.')
                 : uiText('The agent could not start. See the notice above.');
         case 'busy':
-            return uiText('The workspace is busy. Wait for the current activity or stop it.');
+            return ctx.mode === 'build' && ctx.busy === true
+                ? uiText('Authoring automation…')
+                : uiText('The workspace is busy. Wait for the current activity or stop it.');
         case 'empty':
             return ctx.mode === 'build'
                 ? uiText('Describe the automation to build or change.')
@@ -83,11 +90,7 @@ const send = (ctx: ComposerContext): void => {
     if (text.length === 0) {
         return;
     }
-    // Compat mapping: the current backend exposes a single typed intent
-    // (startTask) for Agent instructions. Build mode shares it until a
-    // dedicated Build channel exists; the mode is still tracked so the
-    // document context binding can be wired later without changing the UI.
-    ctx.commands.startTask(text);
+    ctx.sendInstruction(text);
 };
 
 export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void => {
@@ -159,7 +162,7 @@ export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void =>
             muted(
                 ctx.buildContextName !== undefined
                     ? uiText(`Build context: ${ctx.buildContextName}`)
-                    : uiText('Build context: none'),
+                    : uiText('Build context: new unsaved draft'),
             ),
         );
         wrap.append(context);

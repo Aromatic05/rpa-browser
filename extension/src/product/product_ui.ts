@@ -47,6 +47,9 @@ export { isWorkbenchRunTerminal } from './model/workbenchDocuments.js';
 export type {
     WorkbenchActiveTurn,
     WorkbenchAutomationRun,
+    WorkbenchBuildProposal,
+    WorkbenchEntityRef,
+    WorkbenchEntityRevealResult,
     WorkbenchChatAppendResult,
     WorkbenchChatBlock,
     WorkbenchChatDocument,
@@ -55,6 +58,8 @@ export type {
     WorkbenchRunControlResult,
     WorkbenchRunControls,
     WorkbenchRunEvent,
+    WorkbenchRunProgramNode,
+    WorkbenchRunProgramProjection,
     WorkbenchRunStartResult,
     WorkbenchRunStatus,
     WorkbenchSnapshot,
