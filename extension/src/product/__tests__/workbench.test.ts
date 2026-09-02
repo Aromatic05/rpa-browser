@@ -651,3 +651,43 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
         fixture.cleanup();
     }
 });
+
+test('service Run renders the semantic EntityRef as the same reveal chip contract used by Chat', async () => {
+    const wb = memoryWorkbench();
+    wb.startResults.push({
+        status: 'started',
+        run: {
+            runId: 'run-entity',
+            automation: {id: 'entity-reveal-smoke', name: 'entity-reveal-smoke', revision: 'rev-entity'},
+            status: 'paused',
+            startedAt: 1000,
+            action: {
+                verb: 'submit',
+                entity: 'Order form',
+                entityRef: {label: 'Order form', kind: 'form', revealTarget: 'opaque-form-root', resolvable: true},
+                state: 'started',
+            },
+            controls: {pause: {supported: false}, resume: {supported: true}, stop: {supported: true}},
+        },
+    });
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        const chip = fixture.shadow.querySelector('[data-rpa-product-entity]') as HTMLButtonElement;
+        assert.ok(chip);
+        assert.equal(chip.textContent, 'Order form');
+        chip.dispatchEvent(new fixture.dom.window.MouseEvent('mouseenter', {bubbles: true}));
+        await flush();
+        chip.click();
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'revealEntity').map((call) => call.args), [
+            ['opaque-form-root', 'hover'],
+            ['opaque-form-root', 'reveal'],
+        ]);
+        assert.equal(bodyText(fixture).includes('opaque-form-root'), false);
+    } finally {
+        fixture.cleanup();
+    }
+});

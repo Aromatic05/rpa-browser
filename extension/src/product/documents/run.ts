@@ -401,6 +401,7 @@ const renderServiceRunAction = (ctx: DocumentContext, run: WorkbenchAutomationRu
         const entity = document.createElement('button');
         entity.type = 'button';
         entity.className = 'rpa-entity-chip rpa-run-entity-chip';
+        entity.dataset.rpaProductEntity = 'true';
         entity.textContent = ref.label;
         entity.setAttribute('aria-label', uiText(`Reveal ${ref.label} on page`));
         entity.addEventListener('mouseenter', () => {ctx.actions.revealEntity(ref.revealTarget ?? '', 'hover');});
