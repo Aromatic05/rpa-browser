@@ -63,6 +63,16 @@ test('statement patch links against existing entity-rule imports', () => {
             profileName: 'order-page',
         },
         value: undefined,
+        effect: {
+            reversibility: 'unknown',
+            source: {
+                kind: 'entity_rules',
+                profileName: 'order-page',
+                entityKey: 'orderForm',
+                memberKind: 'action',
+                member: 'submit',
+            },
+        },
     });
 });
 

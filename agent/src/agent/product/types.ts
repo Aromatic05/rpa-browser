@@ -104,10 +104,11 @@ export type WorkspaceProductReservationView = Readonly<{
 }>;
 
 /**
- * Bounded, sanitized Library projection (spec §9.3/§12.1): user-facing asset
- * names and coarse evidence only. `status`/`health` carry the real Library
- * dependency-health evidence (`ready|needs_review|broken|unknown`); the product
- * surface never fabricates `ready`. No bodies, steps, selectors or ids.
+ * Bounded, sanitized Library projection (spec §9.3/§12.1): stable artifact
+ * names, optional user-facing labels, and coarse evidence only. `status`/`health`
+ * carry the real Library dependency-health evidence
+ * (`ready|needs_review|broken|unknown`); the product surface never fabricates
+ * `ready`. No bodies, steps, selectors, node ids, or transport ids.
  */
 export type WorkspaceLibraryHealth = 'ready' | 'needs_review' | 'broken' | 'unknown';
 

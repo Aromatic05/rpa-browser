@@ -216,7 +216,7 @@ const assetSummary = (overrides: Partial<LibraryAssetSummary> & {kind: LibraryAs
     ...overrides,
 } as LibraryAssetSummary);
 
-test('the Library adapter projects real names and truthful health evidence only', () => {
+test('the Library adapter keeps stable artifact names, display labels, and truthful health evidence', () => {
     const summary = librarySummaryFrom([
         assetSummary({kind: 'procedure', name: 'procedure-query-order', title: '查询订单', health: 'needs_review'}),
         assetSummary({kind: 'recovery', name: 'recovery-close-popup', title: '关闭弹窗', health: 'broken'}),
@@ -234,12 +234,8 @@ test('the Library adapter projects real names and truthful health evidence only'
         }),
         assetSummary({kind: 'automation', name: 'weekly-report', purpose: 'fills the report', health: 'ready'}),
     ]);
-    assert.deepEqual(summary.procedures, [{name: '查询订单', health: 'needs_review'}]);
-    assert.deepEqual(summary.recoveries, [{name: '关闭弹窗', health: 'broken'}]);
-    assert.equal(JSON.stringify(summary).includes('procedure-query-order'), false,
-        'stable Procedure ids are runtime references and must not leak into the product Library');
-    assert.equal(JSON.stringify(summary).includes('recovery-close-popup'), false,
-        'stable Recovery ids are runtime references and must not leak into the product Library');
+    assert.deepEqual(summary.procedures, [{name: 'procedure-query-order', label: '查询订单', health: 'needs_review'}]);
+    assert.deepEqual(summary.recoveries, [{name: 'recovery-close-popup', label: '关闭弹窗', health: 'broken'}]);
     assert.deepEqual(summary.demonstrations, [{name: 'recording-1', stepCount: 7, health: 'unknown'}]);
     assert.deepEqual(summary.pageKnowledge, [{
         profileName: 'orders',

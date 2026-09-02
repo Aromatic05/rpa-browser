@@ -326,7 +326,7 @@ test('the product library endpoint projects real health evidence and reports una
         const res = await fetch(`${harness.baseUrl}/agent/product/library`);
         assert.equal(res.status, 200);
         const body = await res.json() as any;
-        assert.deepEqual(body.procedures, [{name: '查询订单', health: 'needs_review'}],
+        assert.deepEqual(body.procedures, [{name: '查询订单', label: '查询订单', health: 'needs_review'}],
             'health evidence passes through unchanged; never fabricated ready');
     } finally {
         await harness.stop();
