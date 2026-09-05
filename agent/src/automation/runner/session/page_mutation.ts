@@ -92,19 +92,39 @@ const OBSERVER_INSTALL_SCRIPT = `
         }
         return false;
     };
+    const sameTextNodeReplacement = (record) => {
+        if (record.addedNodes.length === 0 || record.addedNodes.length !== record.removedNodes.length) {
+            return false;
+        }
+        for (let index = 0; index < record.addedNodes.length; index += 1) {
+            const added = record.addedNodes[index];
+            const removed = record.removedNodes[index];
+            if (!added || !removed || added.nodeType !== 3 || removed.nodeType !== 3) { return false; }
+            if (added.data !== removed.data) { return false; }
+        }
+        return true;
+    };
     const isInternalMutation = (record) => {
         if (record.type === 'attributes') {
             if (typeof record.attributeName === 'string'
                 && record.attributeName.indexOf('data-rpa-') === 0) {
                 return true;
             }
-            return isInIgnoredSubtree(record.target);
+            if (isInIgnoredSubtree(record.target)) { return true; }
+            if (typeof record.attributeName === 'string' && record.target && record.target.nodeType === 1) {
+                try {
+                    return record.oldValue === record.target.getAttribute(record.attributeName);
+                } catch (error) {}
+            }
+            return false;
         }
         if (record.type === 'characterData') {
-            return isInIgnoredSubtree(record.target);
+            if (isInIgnoredSubtree(record.target)) { return true; }
+            return record.target && record.target.nodeType === 3 && record.oldValue === record.target.data;
         }
         if (record.type === 'childList') {
             if (isInIgnoredSubtree(record.target)) { return true; }
+            if (sameTextNodeReplacement(record)) { return true; }
             for (let index = 0; index < record.addedNodes.length; index += 1) {
                 const node = record.addedNodes[index];
                 if (!node) { continue; }
@@ -135,7 +155,9 @@ const OBSERVER_INSTALL_SCRIPT = `
             subtree: true,
             childList: true,
             attributes: true,
+            attributeOldValue: true,
             characterData: true,
+            characterDataOldValue: true,
         });
     } catch (error) {}
 })();

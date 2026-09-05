@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createAgentToolsFromHandlers,
+    createWorkspaceAgentPlanningControlTools,
     createWorkspaceAgentReadTools,
 } from '../../../../src/agent/tools/adapter';
 import {DEFAULT_TOOL_RESULT_SIZES} from '../../../../src/agent/tools/context/limit';
@@ -142,4 +143,12 @@ test('workspace read-tool adapter keeps the read-only surface and applies the de
     assert.ok(tools.length > 0);
     assert.equal(tools.some((tool) => tool.name === 'browser.click'), false);
     assert.equal(tools.some((tool) => tool.name === 'browser.snapshot'), true);
+});
+
+test('workspace planning controls expose only tab focus switching, never page mutation tools', () => {
+    const tools = createWorkspaceAgentPlanningControlTools({
+        workspace: {name: 'ws', tabs: {} as never},
+    });
+    assert.deepEqual(tools.map((tool) => tool.name), ['browser.switch_tab']);
+    assert.match(tools[0]?.description ?? '', /planning\/control/u);
 });

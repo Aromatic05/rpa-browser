@@ -17,6 +17,7 @@ import {createWorkspaceAgentService} from '../service/runtime';
 import type {AgentServiceSecurityOptions} from '../service/security/contracts';
 import {createWorkspaceLibrary} from '../library';
 import {
+    createWorkspaceAgentPlanningControlTools,
     createWorkspaceAgentReadTools,
     createWorkspaceAgentTools,
     readWorkspaceWorldRevision,
@@ -32,6 +33,7 @@ import {createSavedAutomationRunService} from '../workbench/run/runtime';
 import {createWorkbenchEntityService} from '../workbench/entity';
 import {createWorkbenchResourceService} from '../workbench/resource';
 import {projectBrowserEffectPresentation} from '../execution/program/browser_action_activity';
+import {createAgentConversationStore} from '../conversation';
 
 export type WorkspaceAgentFactoryOptions = {
     modelRuntime?: AgentModelRuntime;
@@ -82,9 +84,14 @@ export const createWorkspaceAgentFactory = (
     const reactGovernance = options.governancePolicy || options.governanceController
         ? {controller: options.governanceController, policy: options.governancePolicy}
         : undefined;
+    const conversationStore = createAgentConversationStore({
+        workspace: deps.workspaceName,
+        ...(options.dataDir ? {dataDir: options.dataDir} : {}),
+    });
     const baselineRunner = createReactAgentRunner({
         tools: createWorkspaceAgentTools(toolDeps),
         modelRuntime: options.modelRuntime,
+        conversationStore,
         readWorldRevision: () => readWorkspaceWorldRevision(toolDeps),
         governance: reactGovernance,
     });
@@ -108,6 +115,7 @@ export const createWorkspaceAgentFactory = (
     });
     const programRunner = createProgramFirstAgentRunner({
         readTools: createWorkspaceAgentReadTools(toolDeps),
+        planningControlTools: createWorkspaceAgentPlanningControlTools(toolDeps),
         executeProgram: programExecutor,
         programLibrary,
         saveProgram: programSaver,
@@ -117,6 +125,7 @@ export const createWorkspaceAgentFactory = (
         },
         readWorldRevision: () => readWorkspaceWorldRevision(toolDeps),
         modelRuntime: options.modelRuntime,
+        conversationStore,
         governancePolicy: options.governancePolicy,
         governanceController: options.governanceController,
     });
@@ -237,6 +246,7 @@ export const createWorkspaceAgentFactory = (
         workbenchFactory: (manager) => createWorkbenchFacade({
             workspace: deps.workspaceName,
             manager,
+            conversationStore,
             dataDir: options.dataDir,
             defaults: options.productDefaults,
             modelSettings: options.productModelSettings,

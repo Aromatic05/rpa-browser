@@ -41,6 +41,7 @@ export const createKnowledgeTools = (deps: KnowledgeSeamDeps): readonly AgentToo
             filter: Type.Optional(Type.String()),
             limit: Type.Optional(Type.Integer({minimum: 1, maximum: KNOWLEDGE_CATALOG_LIMIT_MAX})),
         }, {additionalProperties: false}),
+        executionMode: 'parallel',
         execute: async (_toolCallId, params) => {
             const input = params as {kind?: LibraryAssetKind; filter?: string; limit?: number};
             const clean = {
@@ -67,6 +68,7 @@ export const createKnowledgeTools = (deps: KnowledgeSeamDeps): readonly AgentToo
             name: Type.String({minLength: 1}),
             includeBody: Type.Optional(Type.Boolean()),
         }, {additionalProperties: false}),
+        executionMode: 'parallel',
         execute: async (_toolCallId, params) => {
             const input = params as {kind: LibraryAssetKind; name: string; includeBody?: boolean};
             return toolResult(await inspectKnowledgeAsset(deps, {

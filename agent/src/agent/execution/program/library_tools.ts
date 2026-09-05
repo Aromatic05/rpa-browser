@@ -18,6 +18,7 @@ export const createProgramLibraryTools = (
         label: LIST_PROGRAMS_TOOL,
         description: 'List persisted workspace DSL Programs. This is a read-only artifact catalog operation.',
         parameters: Type.Object({}, {additionalProperties: false}),
+        executionMode: 'parallel',
         execute: async () => toolResult({programs: await library.list()}),
     },
     {
@@ -27,6 +28,7 @@ export const createProgramLibraryTools = (
         parameters: Type.Object({
             name: Type.String({minLength: 1}),
         }, {additionalProperties: false}),
+        executionMode: 'parallel',
         execute: async (_toolCallId, params) => {
             const input = params as {name: string};
             return toolResult(await library.load(input.name.trim()));

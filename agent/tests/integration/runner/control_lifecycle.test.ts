@@ -315,16 +315,17 @@ test('completed persisted runs cannot be restarted or resumed with the same iden
             workspace,
             workspaceRegistry,
         });
-        for (let attempt = 0; attempt < 50 && executions < 1; attempt += 1) {
-            await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+        let done = false;
+        for (let attempt = 0; attempt < 100 && !done; attempt += 1) {
+            const poll = await control.handle({
+                action: action('task.run.poll', {runId, cursor: 0}),
+                workspace,
+                workspaceRegistry,
+            });
+            done = (poll.reply.payload as {done: boolean}).done;
+            if (!done) {await new Promise((resolveWait) => setTimeout(resolveWait, 5));}
         }
-        await new Promise((resolveWait) => setTimeout(resolveWait, 10));
-        const poll = await control.handle({
-            action: action('task.run.poll', {runId, cursor: 0}),
-            workspace,
-            workspaceRegistry,
-        });
-        assert.equal((poll.reply.payload as {done: boolean}).done, true);
+        assert.equal(done, true);
 
         await assert.rejects(
             () => control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry}),

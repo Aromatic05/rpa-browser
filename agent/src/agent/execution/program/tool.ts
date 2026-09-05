@@ -129,6 +129,7 @@ export type ProgramExecutionToolController = Readonly<{
     readEffects: () => readonly DebugEffectRecord[];
     hasStartedProgram: () => boolean;
     hasCompletedProgram: () => boolean;
+    canStartProgram: () => boolean;
     exportContinuationImage: () => unknown;
     continuePaused: () => Promise<AgentProgramContinueResult>;
 }>;
@@ -157,8 +158,9 @@ export const createProgramExecutionTool = (options: {
     if (options.seed) {attempts.push(retain(options.seed));}
     const start = async (program: AgentProgram): Promise<AgentProgramExecutionSummary> => {
         const previous = latest();
-        if (previous && summarizeAttempt(previous).status !== 'invalid') {
-            throw new Error('a program execution already started; repair or rollback must remain inside its retained transaction');
+        const previousStatus = previous ? summarizeAttempt(previous).status : null;
+        if (previousStatus !== null && previousStatus !== 'invalid' && previousStatus !== 'completed') {
+            throw new Error('the current program transaction is not committed; repair, rollback, rewind, retry, or conclude it before starting another transaction');
         }
         const executionStart: AgentProgramExecutionStart = await options.execute({
             source: program.source,
@@ -174,7 +176,7 @@ export const createProgramExecutionTool = (options: {
     const tool: AgentTool = {
         name: EXECUTE_PROGRAM_TOOL,
         label: EXECUTE_PROGRAM_TOOL,
-        description: 'Execute one browser DSL program inside a retained transaction. Browser mutations are allowed only here. A compile-invalid program may be corrected and resubmitted. Once execution starts, this same Agent session receives debug.* control tools for the retained transaction; do not submit a second program.',
+        description: 'Execute one browser DSL program as a retained transaction. Browser business mutations are allowed only here. A compile-invalid program may be corrected and resubmitted. While a transaction is paused/failed/active, keep diagnosis and repair inside it with debug.* tools. After a transaction completes and commits, the same Agent turn may inspect/switch Worlds and start a new transaction for the next task stage.',
         parameters,
         execute: async (_toolCallId, params) => {
             const input = params as ExecuteProgramInput;
@@ -212,10 +214,16 @@ export const createProgramExecutionTool = (options: {
             return debuggerTools && pause ? debuggerToolsForPause(debuggerTools.tools, pause) : null;
         },
         readPause: latestPause,
-        readWorldRevision: () => latestDebugger()?.readWorldRevision() ?? null,
+        readWorldRevision: () => latestPause() ? latestDebugger()?.readWorldRevision() ?? null : null,
         readEffects: () => latest()?.start.debug?.session.auditEffects() ?? [],
         hasStartedProgram: () => attempts.some((attempt) => summarizeAttempt(attempt).status !== 'invalid'),
         hasCompletedProgram: () => latest() ? summarizeAttempt(latest()!).status === 'completed' : false,
+        canStartProgram: () => {
+            const attempt = latest();
+            if (!attempt) {return true;}
+            const status = summarizeAttempt(attempt).status;
+            return status === 'invalid' || status === 'completed';
+        },
         exportContinuationImage: () => {
             const attempt = latest();
             if (!attempt || !options.exportContinuation) {

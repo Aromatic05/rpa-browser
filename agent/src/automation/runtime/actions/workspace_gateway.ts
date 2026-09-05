@@ -34,8 +34,9 @@ export const routeWorkspaceAction = async (deps: GatewayDeps, action: Action): P
         if (action.type === 'tab.open') {
             const workspace = resolveWorkspace(deps, workspaceName);
             await workspace.browserSession.start();
-            const createId = crypto.randomUUID();
             const payload = isRecord(action.payload) ? action.payload : {};
+            const requestedCreateId = typeof payload.createId === 'string' ? payload.createId.trim() : '';
+            const createId = requestedCreateId || crypto.randomUUID();
             workspace.browserSession.emit({ ...action, payload: { ...payload, createId } });
             return replyAction(action, { workspaceName, createId, source: 'tab.open' });
         }

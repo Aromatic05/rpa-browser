@@ -141,7 +141,7 @@ test('recompute refreshes the logical effect revision and the same retained tran
             stepExecutionPort: port,
         },
         worldViewSource: {pin: async () => current},
-        debug: {barrierOn: ['irreversible'], breakpoints: ['body.1']},
+        debug: {barrierOn: ['irreversible'], breakpointPaths: ['body.1']},
     });
 
     const first = await execution.waitForPause();
@@ -219,7 +219,7 @@ test('recompute derives the current revision even when the original browser quer
             stepExecutionPort: port,
         },
         worldViewSource: {pin: async () => current},
-        debug: {barrierOn: ['irreversible'], breakpoints: ['body.1']},
+        debug: {barrierOn: ['irreversible'], breakpointPaths: ['body.1']},
     });
 
     const first = await execution.waitForPause();

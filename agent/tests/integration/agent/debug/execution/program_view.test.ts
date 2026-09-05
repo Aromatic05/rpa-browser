@@ -107,7 +107,7 @@ test('debug.program follows the active checkpoint program and retains the parent
             },
         },
         worldViewSource: {pin: async () => view},
-        debug: {breakpoints: ['body.0']},
+        debug: {breakpointPaths: ['body.0']},
     });
 
     const mainPause = await execution.waitForPause();

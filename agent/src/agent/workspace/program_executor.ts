@@ -12,6 +12,7 @@ import {
     compileDslSource,
     type StepExecutionPort,
 } from '../../automation/dsl/runtime';
+import {DslDebugAbortError} from '../../automation/dsl/debug/errors';
 import {createCredentialResolvingStepExecutor} from '../../automation/dsl/runtime/credentials';
 import {createDenyAllCredentialResolver, type CredentialResolver} from '../../security/credentials';
 import {
@@ -54,7 +55,11 @@ export type CreateWorkspaceProgramExecutorOptions = {
 };
 
 export type WorkspaceProgramExecutor = AgentProgramExecutor & {
-    executeObserved: (program: AgentProgram, observer: DslDebugPort) => Promise<AgentProgramExecutionStart>;
+    executeObserved: (
+        program: AgentProgram,
+        observer: DslDebugPort,
+        onSession?: (session: DslDebugExecutionSession) => void,
+    ) => Promise<AgentProgramExecutionStart>;
     exportContinuation: (start: AgentProgramExecutionStart) => unknown;
     restoreContinuation: (image: unknown) => Promise<
         | Readonly<{ok: true; start: AgentProgramExecutionStart}>
@@ -168,7 +173,11 @@ const summary = (
 export const createWorkspaceProgramExecutor = (
     options: CreateWorkspaceProgramExecutorOptions,
 ): WorkspaceProgramExecutor => {
-    const executeProgram = async (program: AgentProgram, observer?: DslDebugPort): Promise<AgentProgramExecutionStart> => {
+    const executeProgram = async (
+        program: AgentProgram,
+        observer?: DslDebugPort,
+        onSession?: (session: DslDebugExecutionSession) => void,
+    ): Promise<AgentProgramExecutionStart> => {
         return await options.runWorkspaceExecution('agent.program.start', async () => {
             const workspace = options.deps.resolveWorkspace(options.workspaceName);
             const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
@@ -236,7 +245,8 @@ export const createWorkspaceProgramExecutor = (
             worldViewSource,
             compensationPort,
             debug: {
-                initialMode: 'continue',
+                initialMode: program.debug?.initialMode ?? 'continue',
+                ...(program.debug?.breakpoints === undefined ? {} : {breakpoints: program.debug.breakpoints}),
                 breakOnFailure: true,
                 barrierOn: ['unknown', 'compensatable', 'irreversible'],
                 barrierResumeMode: 'continue',
@@ -244,6 +254,7 @@ export const createWorkspaceProgramExecutor = (
             ...(observer ? {observer} : {}),
         });
         if (runtime.image) {runtimeImages.set(session, runtime.image);}
+        onSession?.(session);
         const initial = await Promise.race([
             session.waitForPause().then((pause) => ({status: 'paused' as const, pause})),
             session.waitForCompletion().then(
@@ -251,7 +262,9 @@ export const createWorkspaceProgramExecutor = (
                     status: 'completed' as const,
                     output: structuredClone(completed.scope.output),
                 }),
-                (error) => ({status: 'failed' as const, failure: normalizeFailure(error)}),
+                (error) => error instanceof DslDebugAbortError
+                    ? ({status: 'aborted' as const})
+                    : ({status: 'failed' as const, failure: normalizeFailure(error)}),
             ),
         ]);
         if (initial.status === 'completed') {
@@ -270,6 +283,9 @@ export const createWorkspaceProgramExecutor = (
                     },
                 }),
             };
+        }
+        if (initial.status === 'aborted') {
+            return {summary: summary(program, session, 'aborted', {text: 'program execution was aborted'})};
         }
         const retainedRecovery = initial.pause.reason === 'failure'
             ? await tryRetainedRecovery({session, pause: initial.pause, runtime})
@@ -403,7 +419,11 @@ export const createWorkspaceProgramExecutor = (
         };
     };
     return Object.assign(executeProgram, {
-        executeObserved: (program: AgentProgram, observer: DslDebugPort) => executeProgram(program, observer),
+        executeObserved: (
+            program: AgentProgram,
+            observer: DslDebugPort,
+            onSession?: (session: DslDebugExecutionSession) => void,
+        ) => executeProgram(program, observer, onSession),
         exportContinuation,
         restoreContinuation,
     });

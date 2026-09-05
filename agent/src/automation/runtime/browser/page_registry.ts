@@ -206,44 +206,34 @@ export const createPageRegistry = (options: PageRegistryOptions): PageRegistry =
 
     const awaitPageBinding = async (bindingName: string, awaitOptions: AwaitPageBindingOptions) => {
         if (!bindingName) {throw new Error('missing bindingName');}
-        const existing = resolveKnownPage(bindingName);
-        if (existing) {return existing;}
+        const deadline = Date.now() + awaitOptions.timeoutMs;
+        while (Date.now() < deadline) {
+            const existing = resolveKnownPage(bindingName);
+            if (existing) {return existing;}
 
-        await scanContextPages();
-        const scanned = resolveKnownPage(bindingName);
-        if (scanned) {return scanned;}
-
-        return await new Promise<Page>((resolve, reject) => {
-            let done = false;
-            const timeoutMs = awaitOptions.timeoutMs;
-            const timer = setTimeout(() => {
-                if (done) {return;}
-                done = true;
-                const waiters = bindingWaiters.get(bindingName);
-                waiters?.delete(onBound);
-                reject(new Error(`page binding timeout: ${bindingName}`));
-            }, timeoutMs);
-
-            const onBound = (page: Page | null) => {
-                if (done) {return;}
-                if (!page || page.isClosed()) {return;}
-                done = true;
-                clearTimeout(timer);
-                resolve(page);
-            };
-
-            const waiters = bindingWaiters.get(bindingName) || new Set<(page: Page | null) => void>();
-            waiters.add(onBound);
-            bindingWaiters.set(bindingName, waiters);
-
-            const rebound = resolveKnownPage(bindingName);
-            if (rebound) {
-                done = true;
-                clearTimeout(timer);
-                waiters.delete(onBound);
-                resolve(rebound);
+            // tab.bound can arrive a few milliseconds before Playwright exposes
+            // the newly-created Chrome target in context.pages(). The initial
+            // claim is therefore allowed to miss; retry the durable pending
+            // claim here instead of turning that ordering race into a permanent
+            // unbound tab.
+            const claim = pendingClaims.get(bindingName);
+            if (claim && await claimPageFromContext(claim)) {
+                const claimed = resolveKnownPage(bindingName);
+                if (claimed) {
+                    pendingClaims.delete(bindingName);
+                    return claimed;
+                }
             }
-        });
+
+            await scanContextPages();
+            const scanned = resolveKnownPage(bindingName);
+            if (scanned) {return scanned;}
+
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) {break;}
+            await new Promise((resolve) => setTimeout(resolve, Math.min(100, remaining)));
+        }
+        throw new Error(`page binding timeout: ${bindingName}`);
     };
 
     const createPageInNewWindow = async (context: BrowserContext): Promise<Page> => {

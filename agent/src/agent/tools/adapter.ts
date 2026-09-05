@@ -5,7 +5,12 @@ import type {McpToolHandler} from '../../interface/mcp/contracts';
 import type {WorkspaceMcpToolDeps} from '../../automation/runtime/mcp/tool_handlers';
 import {getToolHandlers} from '../../automation/runtime/mcp/tool_registry';
 import type {AgentWorldRevision} from '../trace/collector';
-import {resolveAgentBrowserReadToolNames, resolveAgentBrowserToolNames} from './policy';
+import {
+    resolveAgentBrowserPlanningControlToolNames,
+    resolveAgentBrowserReadToolNames,
+    resolveAgentBrowserToolNames,
+    resolveAgentBrowserToolExecutionMode,
+} from './policy';
 import {
     serializeAgentToolError,
     serializeAgentToolResult,
@@ -37,6 +42,7 @@ export const createAgentToolsFromHandlers = (
         label: spec.name,
         description: spec.description,
         parameters: Type.Unsafe(spec.inputSchema),
+        executionMode: resolveAgentBrowserToolExecutionMode(spec.name),
         execute: async (_toolCallId, params) => {
             const result = await handler(params);
             if (!result.ok) {throw toolError(spec.name, result, options.resultSizePolicy);}
@@ -103,6 +109,23 @@ export const createWorkspaceAgentReadTools = (
         }
         return tool;
     });
+};
+
+export const createWorkspaceAgentPlanningControlTools = (
+    deps: WorkspaceMcpToolDeps,
+    options: AgentToolsAdapterOptions = {},
+): AgentTool[] => {
+    const enabledTools = resolveAgentBrowserPlanningControlToolNames();
+    return createAgentToolsFromHandlers(
+        getToolSpecs({enabledTools}),
+        getToolHandlers(deps, {enabledTools}),
+        options,
+    ).map((tool) => tool.name === 'browser.switch_tab'
+        ? {
+            ...tool,
+            description: 'Switch the Agent workspace focus to an already-open tab by tabName. This is planning/control only: it does not mutate page business state. Use browser.list_tabs first when the target tabName is not already known.',
+        }
+        : tool);
 };
 
 export const readWorkspaceWorldRevision = (deps: WorkspaceMcpToolDeps): AgentWorldRevision | null => {

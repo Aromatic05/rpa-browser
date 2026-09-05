@@ -7,6 +7,77 @@ export type AtomicTargetInput = {
     selector?: string;
 };
 
+let hitTestPassThroughSequence = 0;
+
+export const withSnapshotIgnoredHitTestPassThrough = async <T>(
+    page: Page,
+    action: () => Promise<T>,
+): Promise<T> => {
+    const token = `atomic-${String(Date.now())}-${String(++hitTestPassThroughSequence)}`;
+    await page.evaluate((key) => {
+        const owner = window as Window & {
+            __rpaAtomicHitTestPassThrough?: Map<string, Array<{
+                node: HTMLElement | SVGElement;
+                value: string;
+                priority: string;
+            }>>;
+        };
+        const store = owner.__rpaAtomicHitTestPassThrough ??= new Map();
+        const seen = new Set<Element>();
+        const entries: Array<{node: HTMLElement | SVGElement; value: string; priority: string}> = [];
+        const pending = Array.from(document.querySelectorAll('[data-rpa-snapshot-ignore]'));
+        while (pending.length > 0) {
+            const node = pending.pop();
+            if (!node) {continue;}
+            if (seen.has(node)) {continue;}
+            seen.add(node);
+            if (node instanceof HTMLElement || node instanceof SVGElement) {
+                entries.push({
+                    node,
+                    value: node.style.getPropertyValue('pointer-events'),
+                    priority: node.style.getPropertyPriority('pointer-events'),
+                });
+                node.style.setProperty('pointer-events', 'none', 'important');
+            }
+            for (const child of node.children) {pending.push(child);}
+            const shadowRoot = node.shadowRoot;
+            if (shadowRoot) {
+                for (const child of shadowRoot.children) {pending.push(child);}
+            }
+        }
+        store.set(key, entries);
+    }, token);
+    try {
+        return await action();
+    } finally {
+        try {
+            await page.evaluate((key) => {
+                const owner = window as Window & {
+                    __rpaAtomicHitTestPassThrough?: Map<string, Array<{
+                        node: HTMLElement | SVGElement;
+                        value: string;
+                        priority: string;
+                    }>>;
+                };
+                const store = owner.__rpaAtomicHitTestPassThrough;
+                const entries = store?.get(key) ?? [];
+                for (const entry of entries) {
+                    if (entry.value) {
+                        entry.node.style.setProperty('pointer-events', entry.value, entry.priority);
+                    } else {
+                        entry.node.style.removeProperty('pointer-events');
+                    }
+                }
+                store?.delete(key);
+                if (store?.size === 0) {delete owner.__rpaAtomicHitTestPassThrough;}
+            }, token);
+        } catch {
+            // Navigation can destroy the document during a successful action.
+            // The old chrome is gone with that document, so there is nothing to restore.
+        }
+    }
+};
+
 export const executeAtomicClick = async (
     page: Page,
     target: AtomicTargetInput,
@@ -22,12 +93,14 @@ export const executeAtomicClick = async (
     });
     if (!resolved.ok) {return resolved.error;}
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
-        await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
-        await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
-        await locator.click({
-            timeout: options.timeoutMs,
-            button: options.button,
-            clickCount: options.double ? 2 : 1,
+        await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
+            await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
+            await locator.click({
+                timeout: options.timeoutMs,
+                button: options.button,
+                clickCount: options.double ? 2 : 1,
+            });
         });
     });
 };
@@ -81,9 +154,11 @@ export const executeAtomicHover = async (
     const resolved = await resolveAtomicActionTarget(page, target);
     if (!resolved.ok) {return resolved.error;}
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
-        await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
-        await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
-        await locator.hover({ timeout: options.timeoutMs });
+        await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
+            await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
+            await locator.hover({ timeout: options.timeoutMs });
+        });
     });
 };
 

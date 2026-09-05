@@ -132,6 +132,93 @@ test('click fill type hover and targeted press_key execute through V2 canonical 
     }
 });
 
+test('snapshot-ignored product chrome is hit-test transparent only during Agent pointer actions', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage({viewport: {width: 1000, height: 600}});
+        await page.setContent(`
+          <button id="Action" style="position:fixed;right:24px;top:100px;width:150px;height:48px">Run</button>
+          <script>
+            const button = document.querySelector('#Action');
+            button.addEventListener('click', () => button.dataset.clickCount = String(Number(button.dataset.clickCount || 0) + 1));
+            button.addEventListener('mouseenter', () => button.dataset.hovered = 'true');
+          </script>
+        `);
+        await page.evaluate(() => {
+            const host = document.createElement('div');
+            host.id = 'rpa-product-panel';
+            host.setAttribute('data-rpa-snapshot-ignore', 'true');
+            host.style.position = 'fixed';
+            host.style.top = '0';
+            host.style.right = '0';
+            host.style.height = '100vh';
+            host.style.zIndex = '2147483647';
+            host.style.pointerEvents = 'none';
+            const shadow = host.attachShadow({mode: 'open'});
+            const style = document.createElement('style');
+            style.textContent = '.panel{position:fixed;right:0;top:0;width:400px;height:100vh;pointer-events:auto;background:#222}';
+            const panel = document.createElement('div');
+            panel.className = 'panel';
+            panel.setAttribute('data-rpa-snapshot-ignore', 'true');
+            panel.textContent = 'Product Workbench';
+            shadow.append(style, panel);
+            document.documentElement.appendChild(host);
+        });
+
+        await assert.rejects(
+            () => page.locator('#Action').click({timeout: 250}),
+            /intercepts pointer events|Timeout/u,
+            'the real shadow panel demonstrates the physical hit-test conflict',
+        );
+        assert.equal(await page.locator('#Action').getAttribute('data-click-count'), null);
+
+        const snapshot = await captureControlSnapshot(page);
+        const buttonNodeId = nodeById(snapshot, 'Action');
+        assert.equal(
+            Object.values(snapshot.observation.attributes).some((attrs) => attrs?.id === 'rpa-product-panel'),
+            false,
+            'the same product chrome is absent from the Agent World',
+        );
+        const {click, hover} = await importExecutors();
+        const deps = createDeps(page);
+        const clicked = await click({
+            id: 'click-through-product', name: 'browser.click', args: {nodeId: buttonNodeId},
+        } as never, deps as never, 'workspace');
+        assert.equal(clicked.ok, true, JSON.stringify(clicked.error));
+        assert.equal(await page.locator('#Action').getAttribute('data-click-count'), '1');
+
+        const hovered = await hover({
+            id: 'hover-through-product', name: 'browser.hover', args: {nodeId: buttonNodeId},
+        } as never, deps as never, 'workspace');
+        assert.equal(hovered.ok, true, JSON.stringify(hovered.error));
+        assert.equal(await page.locator('#Action').getAttribute('data-hovered'), 'true');
+        assert.deepEqual(await page.evaluate(() => {
+            const host = document.querySelector('#rpa-product-panel') as HTMLElement;
+            const panel = host.shadowRoot!.querySelector('.panel') as HTMLElement;
+            return {
+                hostInline: host.style.pointerEvents,
+                panelInline: panel.style.pointerEvents,
+                panelComputed: getComputedStyle(panel).pointerEvents,
+            };
+        }), {hostInline: 'none', panelInline: '', panelComputed: 'auto'}, 'human Workbench hit testing is exactly restored');
+
+        await page.evaluate(() => {
+            const blocker = document.createElement('div');
+            blocker.id = 'business-modal';
+            blocker.style.cssText = 'position:fixed;right:0;top:0;width:400px;height:100vh;z-index:2147483646;background:rgba(0,0,0,.1)';
+            document.body.appendChild(blocker);
+        });
+        const blocked = await click({
+            id: 'click-blocked-by-business-modal', name: 'browser.click', args: {selector: '#Action'},
+        } as never, deps as never, 'workspace');
+        assert.equal(blocked.ok, false);
+        assert.equal(blocked.error?.code, 'ERR_TIMEOUT');
+        assert.equal(await page.locator('#Action').getAttribute('data-click-count'), '1', 'ordinary business overlays are never bypassed');
+    } finally {
+        await browser.close();
+    }
+});
+
 test('consecutive selector fills recapture stable canonical targets', async () => {
     const browser = await chromium.launch({headless: true});
     try {

@@ -100,6 +100,7 @@ let rows = query order.orders.currentRows
             kind: 'entity_rules',
             profileName: 'orders',
             entityKey: 'orders',
+            entityLabel: 'Orders',
             memberKind: 'action',
             member: 'refresh',
         },
@@ -110,6 +111,7 @@ let rows = query order.orders.currentRows
             kind: 'entity_rules',
             profileName: 'orders',
             entityKey: 'orders',
+            entityLabel: 'Orders',
             memberKind: 'action',
             member: 'submit',
         },
@@ -120,6 +122,7 @@ let rows = query order.orders.currentRows
             kind: 'entity_rules',
             profileName: 'orders',
             entityKey: 'orders',
+            entityLabel: 'Orders',
             memberKind: 'rowAction',
             member: 'approve',
         },
@@ -157,7 +160,16 @@ test('legacy V1 imports keep missing member effects conservative unknown through
     const resolver = createDslEntityRulesResolver(provider);
     const linked = linkDsl(parseDsl('use entity_rules "legacy-orders" as order\nclick order.orders.submit\n'), resolver);
     assert.deepEqual(linked.diagnostics, []);
-    assert.equal((linked.program.body[0] as {effect?: unknown}).effect, undefined);
+    assert.deepEqual((linked.program.body[0] as {effect?: unknown}).effect, {
+        reversibility: 'unknown',
+        source: {
+            kind: 'entity_rules',
+            profileName: 'legacy-orders',
+            entityKey: 'orders',
+            memberKind: 'action',
+            member: 'submit',
+        },
+    });
 });
 
 test('invalid effect reversibility is rejected with an explicit diagnostic', () => {

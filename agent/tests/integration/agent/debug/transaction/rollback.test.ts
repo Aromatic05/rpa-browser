@@ -81,7 +81,7 @@ test('rollback blocks instead of pretending to restore an executed World effect'
             },
         },
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
 
     const beforeEffect = await execution.waitForPause();
@@ -155,7 +155,7 @@ test('physical rollback refuses unsupported click compensation before executing 
         },
         compensationPort: port,
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
 
     const beforeEffect = await execution.waitForPause();

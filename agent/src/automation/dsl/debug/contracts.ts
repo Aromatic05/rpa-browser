@@ -26,6 +26,13 @@ export type DslScopeSnapshot = Readonly<{
     output: Readonly<Record<string, unknown>>;
 }>;
 
+/** Source-line breakpoint. `condition` is a pure DSL compute expression
+ * evaluated against the frozen before-statement scope. */
+export type DslBreakpoint = Readonly<{
+    line: number;
+    condition?: string;
+}>;
+
 export type DslIfExecutionFrameSnapshot = Readonly<{
     kind: 'if';
     statementPath: string;
@@ -238,7 +245,16 @@ export type DslDebugController = {
     readonly port: DslDebugPort;
     waitForPause: () => Promise<PausedDslExecution>;
     continue: (continuationId: string) => void;
+    /** Pause before the very next DSL statement. */
     step: (continuationId: string) => void;
+    /** Execute nested statements and pause at the next statement at this depth or shallower. */
+    stepOver: (continuationId: string) => void;
+    /** Continue until execution leaves the current structural/checkpoint frame. */
+    stepOut: (continuationId: string) => void;
+    /** Cooperative live control: stop at the next safe statement/effect boundary. */
+    requestPause: () => void;
+    /** Cooperative live control: abort before the next statement/effect boundary executes. */
+    requestAbort: () => void;
     patchStatement: (continuationId: string, statement: DslStmt) => void;
     crossBarrier: (continuationId: string) => void;
     abort: (continuationId: string) => void;

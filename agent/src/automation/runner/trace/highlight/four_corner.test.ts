@@ -82,6 +82,47 @@ test('four corner highlight frames the target and leaves it readable', async () 
     }
 });
 
+test('Entity highlight geometry frames the Entity root bbox rather than an action member control bbox', async () => {
+    const browser = await chromium.launch({
+        headless: true,
+        chromiumSandbox: false,
+        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    });
+    try {
+        const page = await browser.newPage({viewport: {width: 800, height: 600}});
+        await page.setContent(`
+            <div id="entity-root" style="position:absolute;left:90px;top:70px;width:340px;height:160px;background:#eef;">
+                <button id="action-member" style="position:absolute;left:190px;top:90px;width:90px;height:32px;">Submit</button>
+            </div>
+        `);
+        const root = page.locator('#entity-root');
+        const member = page.locator('#action-member');
+        const rootBox = await root.boundingBox();
+        const memberBox = await member.boundingBox();
+        assert.ok(rootBox);
+        assert.ok(memberBox);
+        assert.notEqual(rootBox.x, memberBox.x);
+        assert.notEqual(rootBox.y, memberBox.y);
+
+        const promise = highlightElementFourCorners(root, 350);
+        promise.catch(() => {});
+        await page.waitForTimeout(60);
+        const topLeft = await page.locator('.rpa-highlight-corner').first().evaluate((node) => {
+            const rect = (node as HTMLElement).getBoundingClientRect();
+            return {left: Math.round(rect.left), top: Math.round(rect.top)};
+        });
+        const rootExpected = {left: rootBox.x - 2 - 16, top: rootBox.y - 2 - 16};
+        const memberExpected = {left: memberBox.x - 2 - 16, top: memberBox.y - 2 - 16};
+        assert.ok(Math.abs(topLeft.left - rootExpected.left) <= 2);
+        assert.ok(Math.abs(topLeft.top - rootExpected.top) <= 2);
+        assert.ok(Math.abs(topLeft.left - memberExpected.left) > 20, 'highlight must not collapse to the action member bbox');
+        assert.ok(Math.abs(topLeft.top - memberExpected.top) > 20, 'highlight must not collapse to the action member bbox');
+        await promise;
+    } finally {
+        await browser.close();
+    }
+});
+
 test('four corner highlight cleans up when the target detaches', async () => {
     const browser = await chromium.launch({
         headless: true,

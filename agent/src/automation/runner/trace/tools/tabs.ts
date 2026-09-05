@@ -29,6 +29,7 @@ const buildTabsTools = (base: ToolsBuildContext) => ({
                 payload: {
                     source: 'trace.tabs.create',
                     createId,
+                    ...(args.url ? {startUrl: args.url} : {}),
                 },
                 at: Date.now(),
             });

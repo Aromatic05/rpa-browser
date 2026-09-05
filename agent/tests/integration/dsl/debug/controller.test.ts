@@ -86,7 +86,7 @@ test('DSL debugger uses nested program paths and loop frames', async () => {
 });
 
 test('DSL breakpoint pause does not replay already executed effects', async () => {
-    const controller = createDslDebugController({breakpoints: ['body.1']});
+    const controller = createDslDebugController({breakpointPaths: ['body.1']});
     let snapshotCalls = 0;
     const run = runDslSource(`
         snapshot
@@ -199,4 +199,185 @@ test('DSL debugger preserves the full nested checkpoint call stack', async () =>
     controller.continue(inner.continuationId);
 
     await run;
+});
+
+test('DSL debugger step over skips nested structural statements and pauses at the next peer', async () => {
+    const controller = createDslDebugController({initialMode: 'step'});
+    const run = runDslSource(`
+        if input.enabled:
+          output nested = input.value
+        output result = input.value
+    `, {
+        workspaceName: 'ws-1',
+        deps,
+        input: {enabled: true, value: 9},
+        stepExecutionPort: noopPort,
+        debugPort: controller.port,
+    });
+
+    const current = await controller.waitForPause();
+    assert.equal(current.location.path, 'body.0');
+    controller.stepOver(current.continuationId);
+
+    const next = await controller.waitForPause();
+    assert.equal(next.location.path, 'body.1');
+    assert.deepEqual(next.scope.output, {nested: 9});
+    controller.continue(next.continuationId);
+    await run;
+});
+
+test('DSL debugger step out exits the current checkpoint frame before pausing again', async () => {
+    const controller = createDslDebugController({initialMode: 'step'});
+    const checkpoint = {
+        id: 'ensure',
+        kind: 'procedure' as const,
+        input: {value: true},
+        body: {language: 'dsl' as const, source: 'body.dsl' as const},
+    };
+    const run = runDslSource(`
+        use checkpoint "ensure"
+        output done = input.value
+    `, {
+        workspaceName: 'ws-1',
+        deps,
+        input: {value: true},
+        stepExecutionPort: noopPort,
+        checkpointProvider: {
+            getCheckpoint: (id) => id === checkpoint.id ? checkpoint : null,
+            getCheckpointResolves: () => ({}),
+            getCheckpointBody: () => ({
+                source: 'output inside = input.value',
+                stepResolves: {},
+            }),
+        },
+        debugPort: controller.port,
+    });
+
+    const call = await controller.waitForPause();
+    controller.step(call.continuationId);
+    const inside = await controller.waitForPause();
+    assert.deepEqual(inside.location.callStack, ['ensure']);
+    controller.stepOut(inside.continuationId);
+
+    const caller = await controller.waitForPause();
+    assert.equal(caller.location.programId, 'main');
+    assert.equal(caller.location.path, 'body.1');
+    assert.deepEqual(caller.location.callStack, []);
+    controller.continue(caller.continuationId);
+    await run;
+});
+
+test('DSL debugger can cooperatively request a pause at the next statement boundary', async () => {
+    let releaseFirst!: () => void;
+    let firstStarted!: () => void;
+    const firstGate = new Promise<void>((resolve) => {releaseFirst = resolve;});
+    const started = new Promise<void>((resolve) => {firstStarted = resolve;});
+    const controller = createDslDebugController();
+    const run = runDslSource(`
+        snapshot
+        output result = input.value
+    `, {
+        workspaceName: 'ws-1',
+        deps,
+        input: {value: 5},
+        stepExecutionPort: {
+            execute: async (step) => {
+                if (step.name === 'browser.snapshot') {
+                    firstStarted();
+                    await firstGate;
+                }
+                return {stepId: step.id, ok: true, data: {}};
+            },
+        },
+        debugPort: controller.port,
+    });
+
+    await started;
+    controller.requestPause();
+    releaseFirst();
+    const paused = await controller.waitForPause();
+    assert.equal(paused.location.path, 'body.1');
+    controller.continue(paused.continuationId);
+    await run;
+});
+
+test('DSL debugger can cooperatively request stop before the next statement executes', async () => {
+    let releaseFirst!: () => void;
+    let firstStarted!: () => void;
+    const firstGate = new Promise<void>((resolve) => {releaseFirst = resolve;});
+    const started = new Promise<void>((resolve) => {firstStarted = resolve;});
+    const controller = createDslDebugController();
+    let snapshotCalls = 0;
+    const run = runDslSource(`
+        snapshot
+        snapshot
+    `, {
+        workspaceName: 'ws-1',
+        deps,
+        input: {},
+        stepExecutionPort: {
+            execute: async (step) => {
+                if (step.name === 'browser.snapshot') {
+                    snapshotCalls += 1;
+                    if (snapshotCalls === 1) {
+                        firstStarted();
+                        await firstGate;
+                    }
+                }
+                return {stepId: step.id, ok: true, data: {}};
+            },
+        },
+        debugPort: controller.port,
+    });
+
+    await started;
+    controller.requestAbort();
+    releaseFirst();
+    await assert.rejects(run, /aborted by debugger/);
+    assert.equal(snapshotCalls, 1);
+});
+
+test('DSL debugger line breakpoint pauses before the exact source line', async () => {
+    const controller = createDslDebugController({breakpoints: [{line: 2}]});
+    const run = runDslSource('output first = input.value\noutput second = input.value', {
+        workspaceName: 'ws-1',
+        deps,
+        input: {value: 3},
+        stepExecutionPort: noopPort,
+        debugPort: controller.port,
+    });
+
+    const paused = await controller.waitForPause();
+    assert.equal(paused.location.source?.line, 2);
+    assert.equal(paused.location.path, 'body.1');
+    controller.continue(paused.continuationId);
+    await run;
+});
+
+test('DSL conditional breakpoint evaluates the frozen statement scope and pauses only when true', async () => {
+    const controller = createDslDebugController({
+        breakpoints: [{line: 2, condition: 'eq(vars.item, "b")'}],
+    });
+    const run = runDslSource('for item in input.items:\n  output selected = item\noutput done = input.done', {
+        workspaceName: 'ws-1',
+        deps,
+        input: {items: ['a', 'b'], done: true},
+        stepExecutionPort: noopPort,
+        debugPort: controller.port,
+    });
+
+    const paused = await controller.waitForPause();
+    assert.equal(paused.location.source?.line, 2);
+    assert.equal(paused.location.path, 'body.0.body.0');
+    assert.equal(paused.scope.vars.item, 'b');
+    assert.deepEqual(paused.location.loops, [{path: 'body.0', iteration: 1}]);
+    controller.continue(paused.continuationId);
+    await run;
+});
+
+test('DSL conditional breakpoint rejects non-boolean compute roots before execution', () => {
+    assert.throws(
+        () => createDslDebugController({breakpoints: [{line: 1, condition: 'len(input.items)'}]}),
+        /condition must return boolean/,
+    );
 });

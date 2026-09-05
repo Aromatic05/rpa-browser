@@ -61,3 +61,19 @@ test('a tab becomes heartbeat-managed after navigating away from a chrome page',
     const farFuture = Date.now() + 60_000;
     assert.equal(registry.listStaleBindings(45_000, farFuture)[0]?.bindingName, 'navigated-tab');
 });
+
+test('awaitPageBinding retries a pending tab claim when the Chrome target appears after tab.bound', async () => {
+    const page = createPage('https://example.com/');
+    const pages: Page[] = [];
+    const registry = createPageRegistry({
+        tabNameKey: '__rpa_tab_name',
+        getContext: async () => ({pages: () => pages}) as unknown as BrowserContext,
+    });
+    registry.createPendingBindingClaim({bindingName: 'late-tab', url: 'https://example.com/'});
+
+    assert.equal(await registry.claimPendingBinding('late-tab'), false, 'the first tab.bound claim can legitimately race target discovery');
+    setTimeout(() => {pages.push(page);}, 25);
+
+    const bound = await registry.awaitPageBinding('late-tab', {timeoutMs: 500});
+    assert.equal(bound, page);
+});

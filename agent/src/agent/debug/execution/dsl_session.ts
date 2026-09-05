@@ -645,7 +645,10 @@ export const createDslDebugExecutionSession = (
                     : Object.freeze({...base, reason: 'statement' as const, statement: pause.statement});
     };
 
-    const release = (continuationId: string, mode: 'continue' | 'step' | 'abort'): void => {
+    const release = (
+        continuationId: string,
+        mode: 'continue' | 'step' | 'step-over' | 'step-out' | 'abort',
+    ): void => {
         requireActive(continuationId);
         active = null;
         if (mode === 'abort') {
@@ -657,6 +660,8 @@ export const createDslDebugExecutionSession = (
             return;
         }
         if (mode === 'step') {controller.step(continuationId); return;}
+        if (mode === 'step-over') {controller.stepOver(continuationId); return;}
+        if (mode === 'step-out') {controller.stepOut(continuationId); return;}
         controller.continue(continuationId);
     };
 
@@ -1147,7 +1152,7 @@ export const createDslDebugExecutionSession = (
 
     const advance = async (
         continuationId: string,
-        mode: 'continue' | 'step' | 'abort',
+        mode: 'continue' | 'step' | 'step-over' | 'step-out' | 'abort',
     ): Promise<DslDebugAdvanceResult> => {
         if (pendingRecovery?.barrierContinuationId === continuationId) {
             if (mode !== 'abort') {
@@ -1911,6 +1916,8 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
 
     return {
         waitForPause,
+        requestPause: () => {controller.requestPause();},
+        requestAbort: () => {controller.requestAbort();},
         runRecovery,
         query: (continuationId: string, ir: QueryIR) =>
             requireActive(continuationId).debug.query(ir),
