@@ -24,4 +24,4 @@ export type {
     AnnotatorDiagnostic,
     AnnotatorSaveReply,
     AnnotatorValidation,
-} from '../../../../../shared/annotator-contract/index.js';
+} from '@rpa/semantics/annotator';

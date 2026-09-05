@@ -8,7 +8,7 @@ import type {
     EntityRuleProfileSummary,
     EntityRuleProfileView,
     EntityRuleRowActionView,
-} from '../../../../../../shared/entity-rules-contract/index.js';
+} from '@rpa/semantics/entity';
 import type {WorkflowEntityRules} from '../../../workflow';
 import {readEffectDeclaration} from '@rpa/script/effects';
 import type {EffectDeclaration} from '@rpa/script/effects';

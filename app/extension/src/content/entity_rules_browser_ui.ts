@@ -3,7 +3,7 @@ import type {
     EntityRuleProfileSummary,
     EntityRuleProfileView,
     EntityRuleSelection,
-} from '../../../../shared/entity-rules-contract/index.js';
+} from '@rpa/semantics/entity';
 import type {Action} from '../shared/types.js';
 
 export type EntityRulesBrowserUIOptions = {

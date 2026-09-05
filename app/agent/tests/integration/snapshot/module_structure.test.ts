@@ -194,23 +194,6 @@ test('snapshot dependencies point inward and never reverse layer direction', () 
             if (!targetFile.startsWith(snapshotRoot + path.sep)
                 && !targetFile.startsWith(snapshotCoreRoot + path.sep)
                 && !targetFile.startsWith(semanticsRoot + path.sep)) {
-                const sharedAnnotatorContract = path.resolve(
-                    agentRoot,
-                    '../../shared/annotator-contract/index.d.ts',
-                );
-                if (targetFile === sharedAnnotatorContract) {
-                    assert.equal(
-                        path.relative(snapshotRoot, sourceFile),
-                        'annotator/contracts.ts',
-                        'only annotator/contracts.ts may import the shared annotator contract',
-                    );
-                    assert.match(
-                        source,
-                        /export type\s*\{[\s\S]*?\}\s*from\s*['"]\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/shared\/annotator-contract\/index\.js['"]/u,
-                        'shared annotator contract import must remain type-only',
-                    );
-                    continue;
-                }
                 assert.equal(sourceModule, 'rules/runtime', `${sourceModule} must not import project code outside snapshot`);
                 continue;
             }

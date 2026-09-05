@@ -1,4 +1,4 @@
-import type {EntityRuleSelection} from '../../../../shared/entity-rules-contract/index.js';
+import type {EntityRuleSelection} from '@rpa/semantics/entity';
 
 export type AnnotatorInteractionMode = 'edit' | 'inspect' | 'passthrough';
 export type AnnotatorSessionOwner = 'editor' | 'rule-preview' | 'checkpoint-preview';
