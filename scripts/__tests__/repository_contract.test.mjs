@@ -42,18 +42,40 @@ test('documentation index only lists existing documents', () => {
     }
 });
 
+const walkFiles = (directory, accept, skipDirectory = () => false) => {
+    if (!existsSync(directory)) {return [];}
+    const result = [];
+    for (const entry of readdirSync(directory, {withFileTypes: true})) {
+        const fullPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            if (!skipDirectory(entry.name, fullPath)) {
+                result.push(...walkFiles(fullPath, accept, skipDirectory));
+            }
+            continue;
+        }
+        if (entry.isFile() && accept(entry.name, fullPath)) {result.push(fullPath);}
+    }
+    return result;
+};
 
 const currentDocumentationFiles = () => {
     const files = [path.join(root, 'README.md'), path.join(root, 'docs', 'README.md')];
     for (const section of ['Contract', 'Runtime', 'Architecture', 'Development']) {
         const directory = path.join(root, 'docs', section);
-        for (const name of readdirSync(directory)) {
-            if (!name.endsWith('.md')) {continue;}
-            if (section === 'Architecture' && name === 'ProductDeliverySpec.md') {continue;}
-            files.push(path.join(directory, name));
-        }
+        files.push(...walkFiles(
+            directory,
+            (name, fullPath) => name.endsWith('.md')
+                && fullPath !== path.join(root, 'docs', 'Architecture', 'ProductDeliverySpec.md'),
+        ));
     }
-    return files;
+    for (const sourceRoot of [path.join(root, 'app'), path.join(root, 'packages')]) {
+        files.push(...walkFiles(
+            sourceRoot,
+            (name) => name.endsWith('.md'),
+            (name) => name === 'node_modules' || name === 'dist' || name === '.artifacts',
+        ));
+    }
+    return [...new Set(files)];
 };
 
 test('current documentation never points at retired pre-package source roots', () => {
@@ -93,4 +115,103 @@ test('current markdown relative links resolve to existing files', () => {
             );
         }
     }
+});
+
+test('current documentation exact repository paths resolve to existing files or directories', () => {
+    const prefixes = ['app/', 'packages/', 'docs/', 'scripts/'];
+    for (const file of currentDocumentationFiles()) {
+        const source = readFileSync(file, 'utf8');
+        for (const match of source.matchAll(/`([^`\n]+)`/gu)) {
+            const candidate = match[1].trim().replace(/[.,;:]$/u, '');
+            if (!prefixes.some((prefix) => candidate.startsWith(prefix))) {continue;}
+            if (/[\s*{}<>|\[\]]/u.test(candidate)) {continue;}
+            const normalized = candidate.replace(/\/$/u, '');
+            assert.equal(
+                existsSync(path.join(root, normalized)),
+                true,
+                `${path.relative(root, file)} references missing repository path ${candidate}`,
+            );
+        }
+    }
+});
+
+const documentationCoverage = () => {
+    const source = readFileSync(path.join(root, 'docs', 'Development', 'DocumentationCoverage.md'), 'utf8');
+    const rows = new Map();
+    for (const match of source.matchAll(/^\| `([^`]+)` \| ([^|]+) \|/gmu)) {
+        const sourcePath = match[1];
+        const ownerDocs = [...match[2].matchAll(/`([^`]+\.md)`/gu)].map((item) => item[1]);
+        rows.set(sourcePath, ownerDocs);
+    }
+    return rows;
+};
+
+const packageRoots = () => [path.join(root, 'packages'), path.join(root, 'app')]
+    .flatMap((base) => walkFiles(
+        base,
+        (name) => name === 'package.json',
+        (name) => name === 'node_modules' || name === 'dist',
+    ))
+    .map((manifest) => path.dirname(manifest));
+
+const productionSourceFiles = (directory) => walkFiles(
+    directory,
+    (name) => /\.(?:ts|tsx|vue)$/u.test(name)
+        && !/\.(?:test|spec)\.(?:ts|tsx)$/u.test(name),
+    (name) => name === '__tests__' || name === 'node_modules' || name === 'dist',
+);
+
+const lineCount = (file) => {
+    const source = readFileSync(file, 'utf8');
+    if (source.length === 0) {return 0;}
+    return source.split(/\r?\n/u).length;
+};
+
+const productionFirstLevelSubsystems = () => {
+    const result = [];
+    for (const base of [path.join(root, 'packages'), path.join(root, 'app')]) {
+        if (!existsSync(base)) {continue;}
+        for (const owner of readdirSync(base, {withFileTypes: true})) {
+            if (!owner.isDirectory()) {continue;}
+            const src = path.join(base, owner.name, 'src');
+            if (!existsSync(src)) {continue;}
+            for (const entry of readdirSync(src, {withFileTypes: true})) {
+                if (!entry.isDirectory()) {continue;}
+                const directory = path.join(src, entry.name);
+                const loc = productionSourceFiles(directory).reduce((sum, file) => sum + lineCount(file), 0);
+                if (loc >= 400) {
+                    result.push({directory, loc});
+                }
+            }
+        }
+    }
+    return result;
+};
+
+test('documentation coverage rows point to real source and owner documents', () => {
+    const coverage = documentationCoverage();
+    assert.ok(coverage.size > 0, 'documentation coverage table is empty');
+    for (const [sourcePath, ownerDocs] of coverage) {
+        assert.equal(existsSync(path.join(root, sourcePath)), true, `coverage source does not exist: ${sourcePath}`);
+        assert.ok(ownerDocs.length > 0, `coverage source has no owner document: ${sourcePath}`);
+        for (const ownerDoc of ownerDocs) {
+            assert.equal(existsSync(path.join(root, ownerDoc)), true, `coverage owner does not exist: ${ownerDoc}`);
+        }
+    }
+});
+
+test('every source package has a documentation owner', () => {
+    const coverage = documentationCoverage();
+    for (const packageRoot of packageRoots()) {
+        const relative = path.relative(root, packageRoot);
+        assert.ok(coverage.has(relative), `source package is undocumented: ${relative}`);
+    }
+});
+
+test('every production subsystem at or above 400 LOC has a documentation owner', () => {
+    const coverage = documentationCoverage();
+    const undocumented = productionFirstLevelSubsystems()
+        .filter(({directory}) => !coverage.has(path.relative(root, directory)))
+        .map(({directory, loc}) => `${path.relative(root, directory)} (${loc} LOC)`);
+    assert.deepEqual(undocumented, [], `undocumented production subsystems:\n${undocumented.join('\n')}`);
 });
