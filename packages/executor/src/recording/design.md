@@ -1,435 +1,388 @@
-# Record 模块架构
+# Recording 模块架构
 
-Record 模块负责把用户在浏览器页面上的真实交互，转换成可以保存、回放、调试的 `Step` 数据。
+`packages/executor/src/recording/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
 
-它的核心目标不是记录所有底层 DOM 事件，而是把用户行为整理成稳定、可回放的自动化步骤。当前模块分为四层：
+完整运行时说明见：
+
+- `docs/Runtime/Recording.md`
+- `docs/Runtime/Replay.md`
+- `docs/Runtime/Runner.md`
+- `docs/Runtime/Snapshot.md`
+
+本文只描述源码目录内部 ownership 和依赖纪律。
+
+## 1. 模块分层
 
 ```text
-capture -> pipeline -> enhancement -> control
-             |
-             v
-        normalizer
+capture
+  -> pipeline
+      -> normalizer
+      -> enhancement
+  -> recording facade/state
+  -> control
+  -> replay
 ```
 
-当前代码中的完整流水线是：
+目录：
 
 ```text
-capture/payload
-  -> capture/recorder
-  -> pipeline/input
-  -> pipeline/step
-  -> enhancement/queue
-  -> enhancement/build
-  -> pipeline/order
-  -> control save/play
+recording/
+├── capture/       页面 Recorder payload 与 Playwright binding
+├── pipeline/      raw event -> Step 的主流水线与 manifest/pending/order
+├── normalizer/    结构化交互归一，例如 select_option
+├── enhancement/   Step resolve/snapshot sidecar 增强
+├── control.ts     record/play/checkpoint.record Action control
+├── recording.ts   workspace recording state 与稳定 facade
+├── replay.ts      Recording -> live runtime replay
+├── checkpoint_recording.ts
+├── sink.ts
+└── types.ts
 ```
 
-## 1. capture：页面事件采集层
-
-capture 层运行在“页面事件采集”边界上。
-
-它负责把浏览器页面里的用户操作采集成原始 RecorderEvent，但不负责判断这些事件最终应该变成什么高级 Step。
-
-### 文件职责
-
-`capture/recorder.ts`
-- 负责把 payload 注入页面。
-- 负责建立 Playwright binding。
-- 负责接收页面侧发回来的 RecorderEvent。
-- 负责开启和关闭页面录制运行时。
-
-`capture/payload/`
-- 运行在浏览器页面内。
-- 监听 click、input、change、select、check、keydown、paste、scroll 等 DOM 事件。
-- 生成原始 RecorderEvent。
+## 2. Capture：只采集事实
 
-### 边界要求
+`capture/payload/` 运行在页面上下文，监听真实 DOM 事件；`capture/recorder.ts` 负责注入 payload、建立 binding 并接收 RecorderEvent。
 
-capture 层只提供事实，不解释业务语义。
+Capture 可以记录：
 
-允许做：
-- 采集事件类型
-- 采集 selector
-- 采集 a11y hint
-- 采集 target attrs
-- 采集 target state
-- 采集 locator candidates
+```text
+event type
+selector/locator candidates
+value/checked/key
+attrs/state/a11y hints
+pointer/scroll facts
+```
 
-不允许做：
-- 不识别 custom_select
-- 不识别 datepicker
-- 不识别 upload
-- 不生成 Step
-- 不写 browser.select_option
-- 不写 kind / controlRef
+Capture **不负责**：
 
-也就是说，页面侧 payload 只负责告诉 Node 侧“用户点了哪里、改了什么值”，不负责判断“这是一个下拉框选择行为”。
+- 生成最终 Step；
+- 判断业务 Entity；
+- 自己识别一套 custom select/date picker 业务模型；
+- 写 Workflow artifact；
+- 执行 replay。
 
-## 2. pipeline：Node 侧录制主流水线
+复杂控件语义优先由 Snapshot V2 canonical ControlIndex 提供，不能在页面 payload 再维护一套平行 DOM 识别器。
 
-pipeline 层是录制主流程。
+## 3. Pipeline：录制主数据流
 
-它接收 RecorderEvent，维护录制状态，把事件转换成 Step，并把 Step 写入当前 workspace 的未保存录制中。
+### `pipeline/input.ts`
 
-### 文件职责
+处理 `record.event` 输入边界：
 
-`pipeline/input.ts`
-- 录制输入边界。
-- 接收 record.event 传入的 raw RecorderEvent 或 StepUnion。
-- 区分 raw event 和已构造 Step。
-- 处理 first-tab goto 的输入边界。
-- 转发给 pipeline/step。
+- raw RecorderEvent；
+- 已构造 StepUnion；
+- first-tab/navigation 输入；
+- 转交 Step pipeline。
 
-`pipeline/state.ts`
-- 录制运行时状态。
-- 包括 RecordingState、createRecordingState。
-- 维护 recordingEnabled、recordings、recordingEnhancements、recordingManifests。
-- 维护 workspaceUnsavedRecording、lastNavigateTs、lastClickTs、lastScrollY。
-- 维护 pendingEnhancements、pendingFillEvents、replaying、replayCancel。
+### `pipeline/state.ts`
 
-`pipeline/manifest.ts`
-- 录制 manifest。
-- 维护 RecordingManifest、tab manifest、workspace saved snapshot。
-- 负责 recording bundle、tab 记录、workspace 快照相关逻辑。
+维护 workspace recording runtime state，包括：
 
-`pipeline/pending.ts`
-- 录制中的 pending 事件队列。
-- 当前主要管理 pendingFillEvents。
-- input/change/paste/date 这类填充事件会先进入 pending 队列。
-- 在 click、navigate、stop、save 等边界上 flush 成最终 fill step。
+```text
+recording enabled/workspace ownership
+recordings / unsaved recording
+recording enhancements
+manifest
+pending fills
+pending enhancements
+navigation/click/scroll dedupe state
+replay flags/cancel state
+```
 
-`pipeline/step.ts`
-- 事件到 Step 的主转换逻辑。
-- 包括 createStep、buildResolveFromEvent、toStep。
-- 包括 appendWorkspaceRecordingEvent、appendWorkspaceRecordingStep。
-- 负责把 Step 写入 recordings。
-- 负责触发 enhancement queue。
+这些是进程内录制状态，不是 Workflow artifact source of truth。
 
-`pipeline/order.ts`
-- 保存前的 step 顺序整理。
-- 处理导航事件和用户动作之间的顺序关系。
-- 保证 tab 生命周期事件和 goto 的相对顺序稳定。
+### `pipeline/pending.ts`
 
-`pipeline/replay_state.ts`
-- 只维护录制状态中的 replay 标记。
-- 包括 beginReplay、endReplay、cancelReplay。
-- 不包含真正的 replayRecording 执行逻辑。
+对不能立即确定最终语义的事件做短期聚合，例如：
 
-### 当前 event -> step 行为
+- fill/input/change/paste；
+- checkbox group selection；
+- custom-select trigger/option sequence。
 
-当前 `pipeline/step.ts` 中的 toStep(event) 仍然保持现有行为：
+Pending 必须在明确边界 flush：
 
-- navigate -> browser.goto
-- click    -> browser.click
-- input    -> browser.fill
-- change   -> browser.fill
-- date     -> browser.fill
-- select   -> browser.select_option
-- check    -> browser.click
-- keydown  -> browser.press_key
-- paste    -> browser.fill
-- scroll   -> browser.scroll
+```text
+next conflicting action
+navigation
+tab lifecycle
+record.stop
+record.save
+record.clear/teardown
+```
 
-这次结构拆分不改变这些映射。
+不能因 UI 关闭或 stop 丢掉已进入 pipeline 的用户操作。
 
-其中 check -> browser.click 是后续任务三要处理的问题，不在本次拆分中修改。
+### `pipeline/step.ts`
 
-## 3. normalizer：事件语义归一层
+主流程：
 
-normalizer 是后续任务三的插入点。
+```text
+RecorderEvent
+ -> sanitize/dedupe/pending
+ -> normalizeRecorderEvent
+ -> pass | handled | pending
+ -> fallback raw event mapping when pass
+ -> append Step
+ -> enqueue enhancement
+```
 
-它的职责是把低级 RecorderEvent 归一成更高层的 Step。例如：
+Fallback 基本映射仍覆盖：
 
-- radio change     -> browser.select_option
-- checkbox changes -> browser.select_option
-- custom select trigger click + option click -> browser.select_option
+```text
+navigate -> browser.goto
+click    -> browser.click
+input    -> browser.fill
+change   -> browser.fill
+date     -> browser.fill
+select   -> browser.select_option
+keydown  -> browser.press_key
+paste    -> browser.fill
+scroll   -> browser.scroll
+```
 
-当前本次重构只建立目录边界，不接入主流程，不实现选择控件归一。
+选择类事件若被 normalizer 接管，则不会再走 fallback 产生重复 Step。
 
-### 当前文件
+### `pipeline/order.ts`
 
-`normalizer/types.ts`
-- 后续 normalizer 输入输出类型的位置。
+保存/输出前稳定 Step 顺序，特别是：
 
-`normalizer/index.ts`
-- 后续 normalizeRecorderEvent 的统一入口位置。
+- tab lifecycle；
+- navigation；
+- 用户动作；
+- 迟到 pending flush。
 
-`normalizer/select_option.ts`
-- 后续 select_option 录制归一规则的位置。
+它只整理已存在 Step 的时序，不重解释业务语义。
 
-### 边界要求
+## 4. RecordTargetBinding：共享 canonical target 原语
 
-normalizer 允许做：
-- 读取 RecorderEvent
-- 读取 snapshot/controlIndex
-- 生成 Step
-- 声明事件已被高层 step 吸收
-- 维护必要的短期 pending session
+Normalizer 与 enhancement 共享 `RecordTargetBinding`，把 RecorderEvent 对齐到 Snapshot V2：
 
-normalizer 不允许做：
-- 不修改 StepArgsMap
-- 不把 kind 写入 step args
-- 不把 controlRef 写入 step args
-- 不把 searchText 写入 step args
-- 不把 timeout 写入 step args
-- 不实现完整插件系统
-- 不在 payload 中重复识别复杂组件
+```text
+RecorderEvent selector/evidence
+ -> PageSession canonical observation
+ -> unique targetNodeId
+ -> owning control/component
+ -> RecordTargetBinding
+```
 
-后续 select_option normalizer 输出的 step 只能是：
+绑定信息可以包含：
 
-`browser.select_option { nodeId? selector? resolveId? values }`
+```text
+snapshot identity
+targetNodeId
+controlRef
+component kind/root
+```
 
-## 4. enhancement：Step 增强信息层
+这些字段用于录制内部推断；最终 Step args 不应泄漏 Snapshot 内部 controlRef/component object。
 
-enhancement 是录制主流程的 sidecar。
+绑定必须保持 exact/unique。歧义不能“取第一个”。
 
-它不决定事件是否被录制，也不决定 Step 类型。它只在 Step 入队后，异步补充回放所需的增强信息。
+## 5. Normalizer：把低级事件归一成稳定 Step
 
-### 文件职责
+`normalizer/` 当前主要负责 `browser.select_option`。
 
-`enhancement/queue.ts`
-- 管理异步 enhancement 任务。
-- 启动 startRecordedStepEnrichment。
-- 保存每个 step 的 RecordedStepEnhancement。
-- 提供 awaitRecordingEnhancements。
-- 管理 pendingEnhancements 生命周期。
+支持的 canonical control kind：
 
-`enhancement/build.ts`
-- 构建 RecordedStepEnhancement。
-- 生成 snapshot 信息。
-- 生成 target fingerprint。
-- 生成 entityBindings。
-- 生成 resolveHint 和 resolvePolicy。
+```text
+native_select
+radio_group
+checkbox_group
+custom_select
+```
 
-### sidecar 边界
+前提：control 的 owner/capability 明确支持 `browser.select_option`。
 
-enhancement 是异步增强，不是主流程决策。
+### Native select
 
-它可以：
-- 捕获 snapshot
-- 查找目标节点
-- 生成 resolveHint
-- 记录 entity binding
-- 记录 target fingerprint
+`select` 事件直接转为 `browser.select_option`。
 
-它不可以：
-- 改变 step.name
-- 改变 step.args
-- 决定 click 是否要变成 select_option
-- 影响 appendWorkspaceRecordingEvent 是否 accepted
+### Radio group
 
-如果 enhancement 失败，主录制流程不应该因此中断。
+只把 `checked=true` 的 radio change 录成选择动作；unchecked companion event 被吸收。
 
-## 5. control：录制控制面
+### Checkbox group
 
-`control.ts` 是 action 控制面，负责处理外部请求：
+单个 checkbox change 进入 pending，flush 时读取 Snapshot 最终 selected set，产出**一条** group-level `browser.select_option`。
 
-- record.start
-- record.stop
-- record.get
-- record.save
-- record.clear
-- record.list
-- record.event
-- play.start
-- play.stop
+### Custom select
 
-它不负责 DOM 事件采集，也不负责 event -> step 映射。
+```text
+trigger click
+ -> pending select session
+ -> option click in same control
+ -> browser.select_option
+```
 
-保存录制时，`control.ts` 会等待 enhancement 完成，然后根据需要把 stepResolves 写入 recording artifact。
+若后续动作证明 trigger 不是完成一次 select，则 pending trigger 按普通 click 释放，而不是丢弃。
 
-## 6. recording.ts：稳定门面
+## 6. `browser.select_option` 的持久协议边界
 
-`recording.ts` 是 record pipeline 的稳定公共入口。
+Step args 保持最小执行语义：
 
-外部模块仍然从这里导入录制相关 API，例如：
+```text
+nodeId?
+selector?
+resolveId?
+values
+```
 
-- createRecordingState
-- appendWorkspaceRecordingEvent
-- appendWorkspaceRecordingStep
-- enableWorkspaceRecording
-- disableWorkspaceRecording
-- getWorkspaceUnsavedRecordingBundle
-- normalizeRecordingStepOrder
-- awaitRecordingEnhancements
-- ensureRecorder
+禁止为了录制方便把以下 Snapshot 内部信息写进 Step args：
 
-`recording.ts` 的职责是维持外部 API 稳定，而不是承载全部实现。
+```text
+controlRef
+component kind
+searchText（当前无对应执行语义）
+timeout（属于 waitPolicy）
+```
 
-内部实现已经拆入：
+更丰富的目标 evidence 写入 resolve/enhancement sidecar。
 
-- capture/
-- pipeline/
-- enhancement/
-- normalizer/
+## 7. Enhancement：异步 sidecar，不改 Step 语义
 
-## 7. RecorderEvent 与 Step 的边界
+`enhancement/queue.ts` 管理异步增强任务；`enhancement/build.ts` 读取 PageSession/Snapshot evidence，生成：
 
-RecorderEvent 是采集层输出的原始事实。
+```text
+resolveHint
+resolvePolicy
+target fingerprint
+entity binding evidence
+capture metadata
+```
 
-它描述：
-- 用户触发了什么事件
-- 事件发生在哪个 selector
-- 事件携带什么 value / checked / key
-- 事件目标有什么 attrs / state / a11y hint
+原则：
 
-Step 是回放层消费的稳定语义。
+- enhancement 在 Step 已接受后运行；
+- 不改变 `step.name`；
+- 不改变业务 args；
+- 不决定 raw event 是否 accepted；
+- 失败不应让已经录下的用户动作凭空消失。
 
-它描述：
-- 浏览器应该执行什么动作
-- 动作的目标是什么
-- 动作参数是什么
+`record.stop/save` 在需要持久 sidecar 前会等待已进入队列的 enhancement 收尾。
 
-二者关系：
+## 8. Recording state / facade
 
-- RecorderEvent 是事实输入
-- Step 是回放语义输出
-- normalizer 和 pipeline/step 负责把前者变成后者
-- enhancement 负责给后者补充回放提示
+`recording.ts` 对外提供 workspace 录制生命周期：
 
-## 8. 当前不做的事情
+```text
+createRecordingState
+ensureRecorder
+isWorkspaceRecordingEnabled
+getRecordingBundle
+getWorkspaceUnsavedRecordingBundle
+cleanupRecording
+checkpoint-recording helpers
+```
 
-本次 record 结构重构不做以下事情：
+外部 package 不应 deep-import pipeline 子目录；跨 package API 经 `@rpa/executor/recording` facade。
 
-- 不实现 select_option normalizer
-- 不实现 datepicker
-- 不实现 upload
-- 不实现 tabs
-- 不实现 pagination
-- 不引入完整插件系统
-- 不修改 StepArgsMap
-- 不修改 RecorderEvent 字段
-- 不修改 payload 采集行为
-- 不修改 replayRecording
-- 不修改 record.save 产物格式
+## 9. Control
 
-后续任务三可以在 `pipeline/step.ts` 中接入 `normalizer/index.ts`，并首先实现 `normalizer/select_option.ts`。
+`control.ts` 处理 Action：
 
-## 9. browser.select_option 的协议边界
+```text
+record.start
+record.stop
+record.get
+record.save
+record.load
+record.clear
+record.list
+record.event
+play.start
+play.stop
+checkpoint.record.*
+```
 
-browser.select_option 的 step args 必须保持最小语义：
+Control 负责：
 
-- nodeId?
-- selector?
-- resolveId?
-- values
+- workspace execution ownership；
+- recorder install/teardown；
+- pending/enhancement drain；
+- Workflow persistence；
+- replay lifecycle；
+- Action reply/event。
 
-禁止加入：
+它不重新实现 raw event normalization 或 Step executor。
 
-- kind
-- controlRef
-- searchText
-- timeout
+## 10. Structured Teach 与普通 Demonstration
 
-原因：
+两个 authoring flow 共用 recording infrastructure，但 artifact 语义不同：
 
-- kind 是 snapshot/controlIndex 的识别结果，不是外部协议输入。
-- controlRef 是 snapshot 内部索引引用，不应写入录制产物。
-- searchText 当前没有实现搜索型选择。
-- timeout 属于统一 waitPolicy，不属于 step 语义参数。
+### Demonstration
 
-录制侧可以读取 snapshot/controlIndex 来判断用户行为，但最终保存的 step 不得泄漏这些内部字段。
+```text
+record.*
+ -> Step sequence + resolve sidecar
+ -> recording artifact
+ -> replay
+```
 
-## 10. 后续任务三的接入点
+### Procedure / Recovery Teach
 
-任务三的目标是把选择类行为录成 browser.select_option。
+```text
+checkpoint.record.*
+ -> captured business actions/mappings
+ -> structured checkpoint body/metadata
+```
 
-建议接入位置：
+不能把 Demonstration recorder 当 Procedure 保存，也不能把 checkpoint recorder 的结构语义降级成普通 replay steps。
 
-`pipeline/step.ts`
-- appendWorkspaceRecordingEvent
-  - -> 现有 nav / scroll / value / fill pending 处理
-  - -> normalizer/index.ts
-  - -> 命中则写入 normalizer 生成的 step
-  - -> 未命中则继续走 toStep(event)
+## 11. Replay
 
-第一版 normalizer 只处理：
+`replay.ts` 不直接执行 DOM 操作，而是逐 Step 走统一 Runner。
 
-- native_select
-- radio_group
-- checkbox_group
-- custom_select
+Replay 维护 recorded tab -> runtime tab binding，并处理：
 
-不做：
+- initial tab reuse/create；
+- tab create/close side effects；
+- step resolve/enhancement 注入；
+- progress/cancel；
+- effect mismatch/conflict。
 
-- searchable_select
-- custom_multi_select
-- datepicker
-- upload
-- tabs
-- pagination
+缺失/歧义 tab effect 必须明确失败，不把 Step 随便发到当前 active page。
 
-## 11. 架构原则
+详细状态机见 `docs/Runtime/Replay.md`。
 
-Record 模块后续修改必须遵守：
+## 12. Snapshot / Runner 边界
 
-- capture 只采集事件
-- pipeline 只组织录制流水线
-- normalizer 只做事件语义归一
-- enhancement 只做 Step 增强信息
-- control 只处理外部 action
-- recording.ts 只作为稳定门面
+```text
+Snapshot V2
+  canonical page/control facts
+        |
+        v
+Recording normalizer/enhancement
+  recorded intent + evidence
+        |
+        v
+Step artifact
+        |
+        v
+Runner
+  canonical target re-resolution + execution
+```
 
-任何组件语义识别都应该优先复用 snapshot/controlIndex，不应该在 payload 中重新写一套 DOM 组件识别逻辑。
+Recording 不持有一份独立 Snapshot cache；它通过共享 PageSession/Snapshot port 使用当前 canonical facts。
 
-## 13. RecordTargetBinding 绑定原语
+## 13. 并发与 teardown
 
-record 内部新增 `RecordTargetBinding`，作为 RecorderEvent 命中 snapshot/control 的统一定位原语：
+Workspace 同时只能有一个 mutation owner。Recording 从 start/preflight 到 recorder teardown、pending flush、已进入的 `record.event` 和 enhancement drain 完成前都保持 ownership。
 
-- 绑定核心：`snapshotId + targetNodeId`
-- 内部字段：`controlRef/component/componentKind/controlRootNodeId`
-- `nodeId/controlRef/component` 仅在 record 内部流转，不进入最终 Step args
+因此：
 
-normalizer 与 enhancement 共享同一绑定过程：
+- `record.stop` 不是“把 bool 改 false 就返回”；
+- 迟到但已经进入 pipeline 的 event 必须稳定收尾；
+- stop 后新的 event 不再重新绑定 Page；
+- playback 与 recording/DSL/Agent mutation 互斥。
 
-1. 通过共享 PageSession 获取 record snapshot；record 不维护独立 TTL cache。
-2. 用事件 selector 在 locator/attr 上定位唯一 targetNodeId。
-3. 优先读 node.control.ref，缺失则通过 controlIndex 反查所属 control。
-4. 仅接受 `owner=browser.select_option` 且 `capabilities` 含 `select_option` 的组件。
-5. kind 只允许 `native_select/radio_group/checkbox_group/custom_select`。
+## 14. 当前明确边界
 
-反查规则要点：
+当前 Recording 不承诺把所有 UI widget 自动归一成高层 Step。未建立 canonical component/执行语义的控件，应保持可诊断的基础 Step 或明确 unsupported，而不是在 capture payload 增加站点特判。
 
-- checkbox/radio/custom option 场景通过 `optionNodeIds` 找回所属 control。
-- 也允许通过 `rootNodeId/controlNodeId/triggerNodeId` 命中 control。
+新增 normalizer 时应满足：
 
-边界约束：
-
-- payload 不参与 nodeId 绑定。
-- native select 的 click suppress 仅用于事件序列去重，不参与组件识别。
-- Step args 保持协议边界：`browser.select_option` 仅使用 `nodeId/selector/resolveId/values`（当前录制仅写 selector+values）。
-
-## 12. 任务三落地结果（normalizer/select_option）
-
-本轮已在 `pipeline/step.ts` 接入 `normalizeRecorderEvent`，接入顺序保持为：
-
-1. recording enabled 检查
-2. replaying 检查
-3. navigate/click 前 flush pending fill
-4. lastClickTs / lastNavigateTs / scroll delta / value sanitize
-5. fill-like 先进入 pendingFillEvents
-6. 调用 normalizer
-7. `pass` -> 继续 `toStep(event)`
-8. `handled` -> 直接入队并启动 enhancement
-9. `pending` -> 仅吸收事件，暂不入队
-
-select_option normalizer 的边界如下：
-
-- 只依赖共享 PageSession 中的 canonical observation、LocatorIndex 与 ControlIndex
-- 仅当 `owner=browser.select_option` 且 `capabilities` 包含 `select_option` 才命中
-- 仅处理 `native_select`、`radio_group`、`checkbox_group`、`custom_select`
-- normalizer 产出的 `browser.select_option` args 仅含 `selector/values`（协议仍只允许 `nodeId/selector/resolveId/values`）
-- 不向 payload 注入组件语义，不修改 `RecorderEvent`，不修改 `StepArgsMap`
-
-四类行为归一规则：
-
-- `native_select`：`select` 事件直接录 `browser.select_option`
-- `radio_group`：`check + inputType=radio + checked=true` 录 `browser.select_option`；unchecked 事件被吸收不产出 step
-- `checkbox_group`：`check + inputType=checkbox` 进入 pending session；flush 时按 snapshot 最终 selected 集合产出单条 `browser.select_option`
-- `custom_select`：trigger click 进入 pending；同 control 的 option click 合并为 `browser.select_option`；未完成 trigger 在 stop/save/append 或跨 control click 时按普通 click 释放
-
-本轮不做内容保持不变：
-
-- 不做插件系统/registry 泛化
-- 不做 datepicker/upload/tabs/pagination
-- 不修改 replay 语义和 record.save 产物结构
+1. 基于 Snapshot canonical facts；
+2. 输出已有稳定 Step ABI；
+3. 有真实 browser fixture/replay test；
+4. 不把组件内部字段加入持久 Step args；
+5. 不破坏 raw event fallback。

@@ -39,6 +39,7 @@ harness    Agent loop/session/continuation/workbench/model
 ```
 
 不要从 `app/agent` 新增可复用业务 runtime；不要从某 package 用 relative path 穿入另一 package。详见 `docs/Architecture/Packages.md`。
+新增/扩张生产 subsystem 时还必须维护 `docs/Development/DocumentationCoverage.md`：当前 repo-contract 会要求所有 source package，以及一级生产目录达到 400 LOC 的 subsystem，都有明确文档 owner。
 
 ## 页面识别与浏览器 fixture
 
@@ -89,6 +90,7 @@ entity_rules/
 ## 常见排障入口
 
 - package/import/cycle：`docs/Architecture/Packages.md`
+- documentation coverage：`docs/Development/DocumentationCoverage.md`
 - Snapshot / Entity Rules：`docs/Runtime/Snapshot.md`、`docs/Runtime/EntityRules.md`
 - Workflow artifact：`docs/Contract/ArtifactContract.md`、`docs/Runtime/Workflow.md`
 - Action routing：`docs/Contract/ActionProtocol.md`

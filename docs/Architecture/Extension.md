@@ -46,9 +46,9 @@ Extension 的 import-boundary tests 保持以下约束：
 
 `background/life.ts` 与 `background/cmd_router.ts` 把 Chrome tab/window lifecycle 映射为 Action：
 
-1. Extension 为 tab 建立本地 binding identity。
-2. 通过 session WebSocket 发布 `tab.opened/report/ping` 等事件/command。
-3. Agent workspace 认领并建立 Page binding。
+1. explicit `tab.open/tab.bind` lifecycle 建立 binding identity 与 workspace/tab mapping；缺失 mapping 时 background 不生成 fallback binding。
+2. background 通过 session WebSocket 发布/接收 tab lifecycle Action。
+3. Agent/Executor RuntimeWorkspace 与 PageRegistry 把同一 binding 映射到真实 Playwright Page。
 4. content/product surface 只在已有 workspace/session scope 上执行产品动作。
 
 不存在 `tab.init` 生成服务。
@@ -68,3 +68,11 @@ Extension 的 import-boundary tests 保持以下约束：
 ## Snapshot ignore
 
 注入业务页面的 Workbench/Annotator host 必须带 `data-rpa-snapshot-ignore`，避免产品 UI 污染被 Agent 观察的业务页面 Snapshot。
+
+## 详细子系统文档
+
+- Chrome service worker / binding：`docs/Architecture/ExtensionBackground.md`
+- Content host / authoring bridge：`docs/Architecture/ContentRuntime.md`
+- Workbench document UI：`docs/Architecture/WorkbenchFrontend.md`
+- Annotator Canvas：`docs/Runtime/Annotator.md`
+- Workbench backend contract：`docs/Contract/WorkbenchProtocol.md`

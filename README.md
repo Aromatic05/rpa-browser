@@ -21,6 +21,7 @@ packages/
 ```
 
 Package 依赖、public facade 和后续拆包约束见 `docs/Architecture/Packages.md`。
+当前源码到文档的覆盖关系见 `docs/Development/DocumentationCoverage.md`；新增达到门槛的生产 subsystem 必须同时指定文档 owner。
 
 ## 运行模式
 

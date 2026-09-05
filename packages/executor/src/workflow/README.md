@@ -1,115 +1,137 @@
 # Workflow Boundary
 
-Prompt-Version: workflow-correction-v0.4
+Workflow is the workspace-scoped **artifact persistence and mutation transaction** layer.
 
-- workflow is the workspace-scoped serialization gate.
-- workflowName must equal workspaceName.
-- Workflow.name is an internal readonly identity field.
-- workflow facade is fixed to:
-  - `workflow.save(value)`
-  - `workflow.get(name, dummy)`
-  - `workflow.list(dummy)`
-  - `workflow.delete(name, dummy)`
-- `name` is the artifact key.
-- `dummy` is the kind marker only.
-- `dummy` must not carry `name`, path fields, runtime objects, or artifact content.
+Current authority docs:
 
-## Control Actions
+- `docs/Runtime/Workflow.md`
+- `docs/Contract/ArtifactContract.md`
 
-- `workflow.list`
-- `workflow.create`
-- `workflow.open`
-- `workflow.rename`
+## Identity
 
-Control actions must use payload workflow naming fields only:
+Hard invariant:
 
-- `payload.workflowName`
-- `payload.fromName`
-- `payload.toName`
+```text
+workspace.name === workflow.name
+```
 
-Control actions must not use `payload.workspaceName` or active-workspace fallback.
+`Workflow.name` is the persisted workflow identity. Workflow actions use explicit workflow naming fields; workspace-scoped authoring actions use `action.workspaceName`.
 
-## Workspace Actions
+## Artifact facade
 
-- `dsl.get`
-- `dsl.save`
-- `dsl.test`
-- `dsl.run`
+```text
+workflow.save(value)
+workflow.get(name, {kind})
+workflow.list({kind})
+workflow.delete(name, {kind})
+```
 
-Workspace actions must use `action.workspaceName` only.
+Artifact kinds:
 
-## Artifact Kinds
+```text
+dsl
+checkpoint
+recording
+entity_rules
+```
 
-- `recording`
-- `checkpoint`
-- `dsl`
+## Current root
 
-## Directories
+Default runtime root from the Agent app working directory:
 
-- root: `agent/.artifacts/workflows/<workflowName>/`
-- recordings: `recordings/<recordingName>/`
-- checkpoints: `checkpoints/<checkpointName>/`
-- dsls: `dsls/<dslName>.dsl`
-- entity-rule profiles: `entity_rules/<profileName>/` with `match.yaml`, `annotation.yaml`, and optional `page.yaml`
+```text
+app/agent/.artifacts/workflows/<workflowName>/
+```
 
-## Manifest and Artifact Authority
+Inside one workflow:
 
-- `workflow.yaml.name` and `workflow.yaml.entry.dsl` are workflow source-of-truth fields.
-- `workflow.yaml.catalog` is optional cache/display metadata. Artifact existence is discovered from the artifact directories, not from catalog membership.
-- A valid artifact added directly under `dsls/`, `checkpoints/`, `recordings/`, or `entity_rules/` is visible through `workflow.get/list` even when no catalog entry exists.
-- A catalog entry whose artifact was fully deleted is stale cache and is ignored. A partially present but invalid artifact is still reported as an invalid artifact.
-- Workflow API save/delete operations reconcile stale catalog entries and refresh metadata for the mutated artifact; authors do not need to hand-maintain derived `summary`, checkpoint `enabled/priority`, or catalog membership.
-- `.locks/` and `*.lock.reclaimed/` are runtime lock internals, not workflow artifacts. Reclaimed generation tombstones are intentionally retained to prevent delayed stale reclaimers from acting on a newer lock generation.
-- Workflow save/delete supports lock-held `expectedRevision` CAS for writers that participate in the workflow lock protocol. Revisions are stable hashes of the loaded artifact's semantic content, so direct filesystem edits completed before CAS invalidate stale editor revisions without a revision sidecar; raw concurrent filesystem writers are not transactional participants.
+```text
+workflow.yaml
+dsls/
+checkpoints/
+recordings/
+entity_rules/
+.locks/
+```
 
-## Artifact Names and Entry DSL
+## Control-plane lifecycle
 
-- Workflow names, recording names, checkpoint IDs, DSL names, and entity-rule profile names use the same safe artifact-name boundary. Empty names, `.`/`..`, path separators, traversal, and other unsafe names are rejected before filesystem access.
-- Filesystem artifact paths are checked for canonical containment under the workflow root before reads, writes, or deletes.
-- `workflow.yaml.entry.dsl` is the authoritative default for `dsl.get`, `dsl.save`, `dsl.test`, and `dsl.run`. A missing or unreadable entry DSL returns the action's structured not-found diagnostic; it never falls back to another catalog item.
-- The entry DSL cannot be deleted while it is configured as `workflow.yaml.entry.dsl`.
+Supported workflow lifecycle actions include:
 
-## Legacy Paths Removed
+```text
+workflow.list
+workflow.create
+workflow.open
+workflow.rename
+workflow.saveAs
+workflow.resetDefault
+```
 
-- no `steps/<recordingName>/` main path
-- no `dsl/<dslName>.dsl` main path
-- no scene-based workflow main path
-- no `workflow:<name>` main path
+`workflow.open` loads/creates the RuntimeWorkspace shell and selects it. It **does not start BrowserSession, create a business tab or navigate**.
 
-## Runtime Boundaries
+## Workspace authoring
 
-- checkpoint runtime receives checkpoint object + step resolves only.
-- checkpoint runtime must not read YAML files.
-- checkpoint artifact name must equal checkpoint.id.
-- DSL runtime must not read checkpoint sidecar files directly.
-- DSL runtime must not read entity rules `match.yaml` or `annotation.yaml` directly.
-- entity rules persistence is owned by workflow.
-- snapshot pipeline applies entity rules from loaded workflow artifacts.
+Examples:
 
-## Workspace Runtime Controls
+```text
+dsl.get/save/validate/test/run
+checkpoint.list/get/save/delete
+record.*
+entity_rules.*
+```
 
-- `checkpoint.*` is routed to workspace checkpoint control.
-- `task.run.checkpoint` remains runner-owned execution progress checkpoint.
-- workflow checkpoint artifact and runner task checkpoint are separate domains.
-- DSL uses workspace checkpoint provider.
-- snapshot executor does not read workflow directly.
-- snapshot executor does not read filesystem rule artifacts directly.
-- shared action protocol package is not introduced in this stage.
-- `dsl.save`/`dsl.validate` validate referenced checkpoint existence, callability, body availability, recursion, and call-depth before execution.
-- `checkpoint.save` validates a DSL body before persistence, including recovery-only `failure.*` scope and nested checkpoint dependencies.
-- `dsl.get/save` and `checkpoint.list/get/save` expose `artifactRevision`; DSL/checkpoint mutations accept optional `expectedRevision` for collaborative authoring.
-- `dsl.run` and `task.run.start/resume` share one workspace execution ownership boundary. Destructive workspace lifecycle actions require `idle` and cannot tear down an active run.
+These operations use the already selected explicit `action.workspaceName`; they do not guess from an active workflow fallback.
 
-## Record Persistence Boundary
+## Manifest / catalog authority
 
-- `record.save` may create workflow persistence location.
-- `record.load` must not create workflow artifacts.
-- `workflow.record.save` does not exist.
-- `workflow.record.load` does not exist.
+`workflow.yaml.name` and `entry.dsl` are source-of-truth fields.
 
-## Rename Identity Migration
+`catalog` is derived/cache metadata:
 
-- `workflow.rename` must update workflow directory name.
-- `workflow.rename` must update `workflow.yaml.name`.
-- `workflow.rename` must update workspace registry entry name.
-- after rename: `workspace.name === workspace.workflow.name`.
+- valid filesystem artifact is visible without catalog membership;
+- stale catalog entry whose artifact is gone is ignored;
+- partially present/corrupt artifact is still an error;
+- save/delete reconciles affected metadata.
+
+## Revision / CAS
+
+DSL/checkpoint/entity-rule mutations expose `artifactRevision` and accept `expectedRevision`.
+
+Comparison and mutation occur under the same Workflow filesystem lock. Direct filesystem edits completed before CAS naturally change the semantic revision and make old editor revisions stale.
+
+A raw external process writing concurrently without the lock is not a participant in this transaction protocol.
+
+## Mutation transaction
+
+Workflow mutation uses filesystem locking + artifact snapshot/restore boundaries. Rename/copy/delete inspect actual artifacts, not just catalog rows.
+
+Stale lock reclamation is generation-aware; delayed old reclaimer must not delete a new owner lock.
+
+## Runtime separation
+
+- Workflow persistence never stores Playwright Page/Locator.
+- Checkpoint runtime receives loaded checkpoint/body/resolve objects, not YAML paths.
+- DSL runtime receives providers/resolvers, not direct filesystem reads.
+- Snapshot core does not read Workflow.
+- Entity Rules persistence is Workflow-owned; semantic QueryPlan core lives in `@rpa/semantics`.
+- Action protocol is owned by `@rpa/control`.
+
+## Two checkpoint domains
+
+```text
+Workflow checkpoint artifact  -> Procedure / Recovery
+Task runner checkpoint        -> run cursor/status durability
+```
+
+They share a word but not persistence semantics.
+
+## Legacy paths removed
+
+No current primary artifact path uses:
+
+```text
+steps/<recordingName>/
+dsl/<dslName>.dsl
+scene-based workflow
+workflow:<name> identity
+```

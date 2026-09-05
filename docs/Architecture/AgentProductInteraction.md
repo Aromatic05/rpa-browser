@@ -900,23 +900,22 @@ Extension/panel reload 后：
 
 ### 15.2 Service restart
 
-如果 continuation 尚未 durable：
+当前 durability 需要按对象区分：
 
-- active Agent/Run 标记 interrupted；
-- 不显示虚假的 Resume；
-- Source/Draft 仍应保留；
-- Run evidence/report 可用于 Build repair。
+- **Agent retained Program continuation**：已有版本化 WorkspaceContinuation image，可在 restart 后校验 live World 再 rehydrate；没有合法 image 的旧 running Session 必须变成 `interrupted`，不能伪 Resume。
+- **Workbench Chat**：已有 filesystem event-log durability，可重放 branch/turn/block。
+- **Workflow Source / Procedure / Recovery / Page Knowledge**：由 Workflow artifact 持久化。
+- **Workbench-native AutomationRun**：当前 coordinator/event store 仍是进程内 `Map`，backend restart 后不能宣称完整 Run instance/history 已恢复。
+- **Program/Resource open draft state**：在 backend process 存活、Extension/panel remount 时可重连；它不是独立跨进程 draft journal。
 
-### 15.3 Durable target
+### 15.3 Remaining durability target
 
-长期目标需要持久：
+仍需要继续持久化/收敛：
 
-- Agent/Run control continuation；
-- pending interaction；
-- transaction/effect journal 必要状态；
-- current Program node；
-- activity reservation；
-- open Workbench document identity。
+- Workbench-native AutomationRun event/history store；
+- Run pending interaction/control state 与 retained execution 的统一 reload contract；
+- activity reservation 的跨进程恢复策略；
+- open Workbench document/draft 的明确跨进程 retention policy。
 
 ---
 
@@ -926,13 +925,14 @@ History 是 reopen 能力，不是主页面。
 
 | 对象 | 持久化 | 打开方式 |
 | --- | --- | --- |
-| Automation Source/revisions | yes | Script document |
-| Procedure/Recovery | yes | Resource document |
-| Page Knowledge | yes | Resource document |
-| Agent conversation | retention policy | Chat document/recent |
-| Formal Run Instance | yes | Run document/recent |
-| Test Run | optional/debug retention | Build evidence |
-| raw trace/report | policy-based | Developer Mode |
+| Automation Source | yes（Workflow artifact + current semantic revision） | Script document |
+| Automation revision history | not yet independent history store | Script / future history surface |
+| Procedure/Recovery | yes（current artifact） | Resource document |
+| Page Knowledge | yes（current artifact） | Resource document |
+| Agent native conversation / Chat | yes（Pi session tree + Chat event log，按 retention） | Chat document/recent |
+| Formal Workbench Run Instance | process-local today | Run document while backend lives |
+| Test Run evidence | process/debug scoped | Build evidence |
+| Agent raw report | policy/session storage | Developer Mode |
 
 Agent history、Automation revisions、Run history 不混成一个“Task History”。
 
@@ -958,33 +958,28 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 
 ---
 
-## 18. 当前实现差距
+## 18. 当前实现状态与剩余差距
 
-1. 当前 product shell 仍有 Home/Task/Library/History 心智，需要改为固定 Workbench + document tabs + shared Composer。
-2. 当前 Task surface/stream 可以直接投影 tool-oriented rows，需要替换为 semantic Chat projection。
-3. Script 还不是产品级 canonical Automation editor。
-4. Agent Build 修改尚未形成 source patch + revision + diagnostics 闭环。
-5. DSL 尚缺专用 Tree-sitter/language intelligence。
-6. Entity highlight 仍有 outline 型实现，需要改为四角 overlay，并统一 Script/Chat/Run identity。
-7. Procedure/Recovery/Page Knowledge 仍缺 IDE resource document/navigation 语义。
-8. Teach/Annotate 仍需从顶层功能入口归位为 resource authoring operation。
-9. Formal Run 缺 Program-node/iteration/current-object projection。
-10. Test Run 与 Formal Run 的 revision/history 边界尚未完整产品化。
-11. Agent control continuation 对 denial/clarification/guidance 等仍不完整。
-12. Task/activity reservation 与 durable continuation 仍是产品 correctness blocker。
+旧版 gap list 中的 Workbench shell、persistent Chat、Script editor、Build proposal/CAS、Tree-sitter language service、四角 Entity reveal、Resource documents、Teach/Annotate authoring、Formal AutomationRun、Program tree/iteration projection、typed Agent control continuation 都已经有当前实现与回归测试，不再列为“尚未实现”。
+
+当前明确剩余差距：
+
+1. **Run durability**：Workbench-native `AutomationRun` event store 仍是进程内对象，需要 filesystem/storage/retention/reload contract。
+2. **Draft durability**：Program/Resource dirty draft 可跨前端 remount 复用 backend open document，但还没有独立跨 backend restart 的 draft journal。
+3. **Structural editing**：Tree-sitter 已有 symbol/navigation/rename/folding/completion，Build proposal 也有 source CAS；更深的 syntax-node structural patch/refactor 仍可继续推进。
+4. **Transaction debugger UI**：retained debugger/rollback/rewind/patch/recompute 后端能力已存在，普通 Developer surface 还没有把完整 effect journal/savepoint/transaction graph 产品化。
+5. **Package boundary**：`harness/workbench`、`extension product/content` 仍是较大的 ownership island，后续要先消除内部循环再拆包。
+6. **Active-turn amendment UX**：SessionManager 已有 Pi `steer/followUp` primitive，但 Workbench Chat 当前仍禁止同一 Chat 并发 append；尚未把“正在运行时发送修正/追加”做成明确 Composer contract。
 
 ---
 
-## 19. 实施顺序
+## 19. 后续实施顺序
 
-1. **Workbench shell**：Page + fixed right sidebar；top document tabs；bottom shared Composer；删除 Welcome/Home 主路径。
-2. **Script + Chat**：真实 DSL Source editor；streaming Assistant；semantic BrowserAction(Entity)。
-3. **Build source loop**：source patch/revision/diagnostics/diff/Test Run/explicit save。
-4. **Entity bridge**：四角框定；Source/Chat/Run <-> Page 双向 reveal/reference。
-5. **Run document**：frozen revision、Program tree、iteration、HITL、Recovery、outputs。
-6. **Resource documents**：Procedure/Recovery/Page Knowledge；Teach/Annotate resource authoring。
-7. **Language intelligence**：Tree-sitter、symbols、folding、go-to-definition、find references、structural patch。
-8. **Durability + transaction debugger**：control continuation、restart、effect journal/checkpoint 与 source/page 联动。
+1. **Durable Run history**：AutomationRun event storage、reload、retention、Run/history provenance。
+2. **Draft/restart durability**：明确 Program/Resource draft 与 open document 的跨进程策略。
+3. **Structural editing**：从现有 Tree-sitter language service 扩展到稳定 syntax-node patch/refactor。
+4. **Transaction debugger productization**：把现有 retained debugger、WorldView、effect journal、savepoint/rollback 投影到 Developer document。
+5. **Package extraction**：在依赖单向后抽出 workbench / recording / workflow 等 package，而不是制造循环。
 
 ---
 

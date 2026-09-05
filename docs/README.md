@@ -18,50 +18,83 @@
 
 ### Contract
 
-- `Contract/ArtifactContract.md`
-- `Contract/ActionProtocol.md`
-- `Contract/StepProtocol.md`
-- `Contract/TraceProtocol.md`
-- `Contract/MCPProtocol.md`
-- `Contract/ControlRPCProtocol.md`
-- `Contract/ControlEvalProtocol.md`
+- `Contract/ArtifactContract.md`：Workflow artifact / revision / persistence contract。
+- `Contract/ActionProtocol.md`：Extension/Agent Action envelope、routing 与 reply/event。
+- `Contract/StepProtocol.md`：Executor Step ABI。
+- `Contract/TraceProtocol.md`：原子 Trace event / sink / error boundary。
+- `Contract/MCPProtocol.md`：MCP HTTP/tool contract。
+- `Contract/ControlRPCProtocol.md`：本地 Control RPC transport。
+- `Contract/ControlEvalProtocol.md`：开发态 JS eval contract。
+- `Contract/AgentServiceProtocol.md`：Workspace Agent HTTP service / Session / compatibility Product routes。
+- `Contract/WorkbenchProtocol.md`：Chat / Build / Program / Resource / Entity / Run Product command contract。
 
 ### Runtime
 
-- `Runtime/Workflow.md`
-- `Runtime/WorkspaceAndTab.md`
-- `Runtime/Recording.md`
-- `Runtime/Replay.md`
-- `Runtime/Dsl.md`
-- `Runtime/Checkpoint.md`
-- `Runtime/Snapshot.md`
-- `Runtime/EntityRules.md`
-- `Runtime/TargetResolve.md`
-- `Runtime/Config.md`
-- `Runtime/Logging.md`
+- `Runtime/Workflow.md`：Workflow artifact、CAS、filesystem transaction。
+- `Runtime/WorkspaceAndTab.md`：RuntimeWorkspace、tab binding、execution ownership。
+- `Runtime/BrowserSession.md`：Workspace BrowserSession / Extension readiness / CDP lifecycle。
+- `Runtime/Runner.md`：Step queue、ResultPipe、signals、Task runner、recovery。
+- `Runtime/Recording.md`：Recording capture/normalize/enrichment。
+- `Runtime/Replay.md`：Replay 与 recorded/runtime tab mapping。
+- `Runtime/Dsl.md`：DSL 语法、link/normalize/validate/run。
+- `Runtime/Checkpoint.md`：Procedure/Recovery 与 Task checkpoint 两个 domain。
+- `Runtime/Debugger.md`：retained debugger、transaction、rollback/rewind/patch/recovery。
+- `Runtime/WorldView.md`：pinned PageSession world revision / diff。
+- `Runtime/Continuation.md`：版本化 Program/Workspace continuation image 与 rehydrate。
+- `Runtime/Snapshot.md`：Snapshot V2 PageSession/projection/runtime integration。
+- `Runtime/TargetResolve.md`：canonical locator 与 target execution。
+- `Runtime/EntityRules.md`：Entity Rules / QueryPlan / SemanticBindings runtime。
+- `Runtime/Annotator.md`：Canvas Page Knowledge editor、pick/check/save/CAS。
+- `Runtime/AgentExecution.md`：Program-first、ReAct baseline、Pi model/tool loop。
+- `Runtime/Conversation.md`：native Pi conversation tree、turn boundary 与 branch。
+- `Runtime/ModelRuntime.md`：model binding、Thinking level 与安全设置持久化。
+- `Runtime/Governance.md`：Agent turn/tool/effect/deadline 与 irreversible policy。
+- `Runtime/AgentObservability.md`：Agent trace、context/tool result budget、provider cache/token usage、run report。
+- `Runtime/AgentSession.md`：SessionManager、pause/resume/HITL/continuation/persistence。
+- `Runtime/Interaction.md`：typed HITL state machine 与 revision CAS。
+- `Runtime/KnowledgeAndLibrary.md`：Library metadata/dependency/health 与 Agent catalog/inspect。
+- `Runtime/Workbench.md`：persistent Chat、Program/Resource documents、AutomationRun、Entity/Facade。
+- `Runtime/ProductProjection.md`：semantic BrowserAction、sanitization 与 Task compatibility projection。
+- `Runtime/SecurityAndCredentials.md`：SecretRef/CredentialRef、redaction、authz。
+- `Runtime/Config.md`：运行配置。
+- `Runtime/Logging.md`：日志类型、level 与 JSONL sink。
 
 ### Architecture
 
-- `Architecture/Overview.md`
-- `Architecture/Packages.md`
-- `Architecture/WorkflowLifecycle.md`
-- `Architecture/RuntimeArchitecture.md`
-- `Architecture/Extension.md`
-- `Architecture/ExtensionStartPage.md`
-- `Architecture/MCPIntegration.md`
-- `Architecture/AutomationModel.md`
-- `Architecture/AgentProductInteraction.md`
-- `Architecture/AgentProductUI.md`
-- `Architecture/WorkbenchInfrastructure.md`
+- `Architecture/Overview.md`：总体系统视图。
+- `Architecture/Packages.md`：package DAG、facade 与拆包约束。
+- `Architecture/Packages/Platform.md`
+- `Architecture/Packages/Control.md`
+- `Architecture/Packages/Script.md`
+- `Architecture/Packages/Browser.md`
+- `Architecture/Packages/Snapshot.md`
+- `Architecture/Packages/Semantics.md`
+- `Architecture/Packages/Executor.md`
+- `Architecture/Packages/Harness.md`
+- `Architecture/RuntimeArchitecture.md`：Agent/Executor/Extension runtime topology。
+- `Architecture/WorkspaceComposition.md`：workspace Agent/Workbench composition root。
+- `Architecture/WorkflowLifecycle.md`：Workflow/Workspace lifecycle。
+- `Architecture/Extension.md`：Extension app 总体边界。
+- `Architecture/ExtensionBackground.md`：Chrome service worker / binding lifecycle。
+- `Architecture/ContentRuntime.md`：content host、Workbench mount、Teach/Annotate bridge。
+- `Architecture/WorkbenchFrontend.md`：document shell、CodeMirror/Tree-sitter、Chat/Run/Resource UI。
+- `Architecture/ExtensionStartPage.md`：单扩展 New Tab control surface。
+- `Architecture/MCPIntegration.md`：MCP composition 与 runtime integration。
+- `Architecture/AutomationModel.md`：Automation / Procedure / Recovery / Page Knowledge / Step 层级。
+- `Architecture/AgentProductInteraction.md`：Workbench 产品交互语义。
+- `Architecture/AgentProductUI.md`：最终 UI/UX specification。
+- `Architecture/WorkbenchInfrastructure.md`：当前 Workbench 基础设施审计与剩余缺口。
 
 ### Development
 
-- `Development/DevelopmentGuide.md`
-- `Development/Running.md`
-- `Development/TestGuide.md`
-- `Development/TestGovernance.md`
-- `Development/AgentTestsLayout.md`
-- `Development/baselines/*.json`：仍被 Snapshot 性能/回放测试读取的机器 baseline
+- `Development/DevelopmentGuide.md`：仓库开发入口。
+- `Development/Running.md`：运行/启动方式。
+- `Development/TestGuide.md`：测试套件与选择。
+- `Development/TestGovernance.md`：门禁纪律。
+- `Development/AgentTestsLayout.md`：Agent 测试目录 ownership。
+- `Development/AgentEvaluation.md`：Program-first / ReAct eval、fault corpus 与 metrics。
+- `Development/DocumentationCoverage.md`：源码 subsystem -> 文档 owner 覆盖 contract。
+- `Development/baselines/*.json`：仍被 Snapshot 性能/回放测试读取的机器 baseline。
 
 ## 历史材料
 

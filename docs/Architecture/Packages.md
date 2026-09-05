@@ -46,6 +46,21 @@ packages/
 
 `app/agent` 组合全部后端 package；`app/extension` 当前仅直接消费 `@rpa/semantics` 的跨端 contract，其余通信通过 Action/Product transport 完成。
 
+## Package 详细文档
+
+本文件只定义跨 package ownership/DAG。各 package 内部结构由下列文档负责：
+
+- `docs/Architecture/Packages/Platform.md`
+- `docs/Architecture/Packages/Control.md`
+- `docs/Architecture/Packages/Script.md`
+- `docs/Architecture/Packages/Browser.md`
+- `docs/Architecture/Packages/Snapshot.md`
+- `docs/Architecture/Packages/Semantics.md`
+- `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Harness.md`
+
+生产源码覆盖不是靠人工记忆维护：`docs/Development/DocumentationCoverage.md` 把 package/一级 subsystem 映射到文档 owner，repo-contract 会动态检查新增的大模块是否仍未文档化。
+
 ## Dependency DAG
 
 `A -> B` 表示 A 依赖 B：
@@ -148,7 +163,7 @@ executor/src/recording  -> future recording package
 executor/src/checkpoint -> future checkpoint package
 executor/src/runner     -> future runner/operations package
 harness/src/workbench   -> future workbench package
-harness/src/session     -> future session package（依实际依赖图决定）
+harness/src/service/session -> future session package（依实际依赖图决定）
 ```
 
 一个目录升级成 package 前必须满足：

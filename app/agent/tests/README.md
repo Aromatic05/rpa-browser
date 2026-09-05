@@ -13,8 +13,8 @@
 用于多 tab 工单处理工作台夹具页面，覆盖主动开页、被动 `window.open`、跨 tab 状态回显与最终业务汇总。
 
 ## 运行入口
-- `pnpm -C agent test:e2e`：无头模式，默认验收入口。
-- `pnpm -C agent test:e2e:headed`：有头模式，仅用于本地观察和调试。
+- `pnpm --filter ./app/agent test:e2e`：无头模式，默认验收入口。
+- `pnpm --filter ./app/agent test:e2e:headed`：有头模式，仅用于本地观察和调试。
 
 同一套 `e2e` spec 必须同时支持无头与有头运行，测试语义不得因模式变化。
 多 tab e2e 不依赖 extension 调试面板。

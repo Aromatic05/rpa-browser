@@ -1,0 +1,352 @@
+# Workbench 后端文档模型与服务
+
+## 定位
+
+Workbench 后端位于 `packages/harness/src/workbench/`。它不是 Extension UI 的别名，而是产品级 document/service domain：
+
+```text
+workbench/
+├── chat/
+├── program/
+├── resource/
+├── run/
+├── entity/
+├── presentation/
+├── authoring/
+└── facade/
+```
+
+它把 Session、Workflow artifact、retained debugger 和 semantic Entity 投影成稳定的产品对象。Extension 通过 `agent.product` 的 Workbench verbs 消费这些对象，不直接读 Harness 内部结构。
+
+## WorkbenchSnapshot
+
+Facade 顶层 snapshot：
+
+```ts
+{
+  workspace
+  modelConfigured
+  defaultChatId?
+  chats[]
+  programs[]
+  openPrograms[]
+  activeTurns[]
+  runs[]
+  connection: 'connected'
+}
+```
+
+Snapshot 是一次有界产品投影，不包含：
+
+- raw model conversation；
+- selector/node id；
+- raw tool args/result；
+- Playwright object；
+- credential；
+- debugger internal maps。
+
+## Chat Document
+
+Chat 是 event-sourced persistent document。
+
+### Identity
+
+```text
+Chat
+  |- active branch
+  |- Branch A
+  |    |- Turn 1 -> Agent Session S1
+  |    `- Turn 2 -> Agent Session S2
+  `- Branch B
+```
+
+Chat identity、Branch identity、Turn identity、Agent Session identity 分开。
+
+### Durable event log
+
+`chat/storage.ts` 保存每个 Chat 的有序 immutable event log：
+
+- filesystem 实现使用临时文件 + rename 原子替换；
+- append 以 `seq` 去重；
+- load 按 seq 排序；
+- prune 永远保留 seq=1 的 `chat_created`；
+- corrupt JSON 不作为正常 Chat 加载。
+
+Repository 的 in-memory log 是 projection source；storage 是 durability port。
+
+### Chat event/block
+
+主要 block：
+
+```text
+user_message
+assistant_message
+thinking
+tool_call
+tool_output
+browser_action
+program_change
+interaction
+system_notice
+```
+
+Assistant message 有一个稳定 `blockId`，streaming 通过 start/delta/finish 更新同一 block，不生成碎片消息。
+
+### Branch
+
+Branch 创建时：
+
+1. Workbench 确认当前 Chat 没有 active Agent/Build turn；
+2. native `AgentConversationStore` fork 到新 conversation identity；
+3. Chat event log 创建 branch；
+4. prefix turns/blocks 复制到新 branch projection。
+
+因此 UI 分支和模型 conversation 分支同步，不用把 sanitized transcript 重新塞给模型。
+
+### Restart recovery
+
+Workbench 启动时会调用 `recoverInterruptedUnboundAssistants()`：没有 Session owner 的 streaming assistant block 被标记 failed，而不是永久显示“生成中”。
+
+有 Session link 的 turn 则通过 SessionManager authoritative state reconciliation 收尾。
+
+## Program Document
+
+`workbench/program` 是 Script editor 的后端文档服务。
+
+状态：
+
+```text
+persisted DSL @ revision A
+  -> open
+ProgramDocument
+  -> updateDraft
+source dirty
+  -> validate
+  -> save(expected=A)
+persisted DSL @ revision B
+```
+
+ProgramDocument 记录：
+
+```text
+documentId
+workflowName
+programName
+persistedRevision
+draftSource
+dirty
+diagnostics
+saveConflict
+lifecycle
+```
+
+### Validation
+
+验证同时包含：
+
+- DSL parse/link/normalize/validate；
+- resolve bundle；
+- Entity Rules；
+- nested checkpoint graph。
+
+### CAS
+
+默认 Save 使用打开文档时的 `persistedRevision`。如果文件已被用户/另一个 Agent 修改，Workflow 返回 conflict，文档保留 dirty buffer 并显示 actual revision；绝不静默覆盖。
+
+### Close
+
+Dirty Program 没有 `discardChanges=true` 时拒绝关闭。
+
+## Resource Document
+
+Workbench Resource 后端当前直接编辑三种 artifact：
+
+```text
+procedure
+recovery
+page_knowledge
+```
+
+### Procedure / Recovery
+
+若 checkpoint 有 `body.dsl`：
+
+```text
+edit.kind = dsl_source
+```
+
+可进入同一 DSL Source Editor、validate、CAS save。
+
+若没有 DSL body：
+
+```text
+edit.kind = teach_required
+```
+
+必须 Teach again，不能把 legacy action model 假装成文本 DSL。
+
+### Page Knowledge
+
+Page Knowledge：
+
+```text
+edit.kind = annotate_required
+```
+
+只通过 Annotate 编辑。Workbench 不把内部 YAML/JSON 暴露为默认文本编辑器。
+
+### Rename/refactor
+
+Resource rename 不只是目录改名。`refactorResourceName` 会同步修改持久引用，并使用 revision/CAS 检测并发冲突。已打开且 dirty 的同名 Resource 会阻止 rename。
+
+## AutomationRun
+
+Run 是独立于 Agent Session 的正式 Automation execution object。
+
+状态：
+
+```text
+queued -> running
+running -> paused -> running
+running -> waiting_for_user -> running
+running -> stopping -> stopped
+running/paused -> completed | failed | stopped
+```
+
+Run 持有：
+
+- pinned Automation revision；
+- inputs；
+- frozen dependency provenance；
+- current Program location/call stack/loop；
+- Program tree；
+- semantic Entity/BrowserAction；
+- HITL/recovery；
+- output/failure；
+- explicit control capabilities。
+
+### Event model
+
+Run 由 `RunEvent[]` reducer 构造，重要 event：
+
+```text
+run_started
+statement_started / statement_finished
+program_observed
+browser_action_started / browser_action_finished
+iteration_changed
+interaction_requested / interaction_resolved
+recovery_started / recovery_finished
+run_paused / run_resumed
+run_stop_requested
+run_completed / run_failed / run_stopped
+```
+
+UI 只能从这些事实投影状态，不造百分比进度。
+
+### Saved/Frozen run
+
+`runStart` 加载一个已保存 Automation，并验证 expected revision；`runStartSource` 直接冻结当前 unsaved Script buffer。
+
+正式 Run 执行的是**启动时冻结的 source/revision**。后续 Save 不影响活动 Run。
+
+### Pause / stepping
+
+Runtime phase：
+
+```text
+prepared | running | paused | terminal
+```
+
+- pause 请求先传给真实 debugger session；
+- 只有 debugger 返回 concrete pause 才投影 paused；
+- Step Into/Over/Out 只允许 statement pause；
+- barrier Continue 使用 `crossBarrier`；
+- Restart 创建新的 runId，旧 Run 保持终态历史。
+
+### 当前 durability 边界
+
+Chat 有 filesystem event storage；当前 `AutomationRunCoordinator` 的 event/runs map 是进程内存对象。Run 的执行/历史产品能力已存在，但 Run event store 本身尚不是与 Chat 同等级的 filesystem durable store。文档和 UI 不应暗示它已经具备跨进程完整 Run history durability。
+
+## Entity service
+
+Workbench EntityRef 是 opaque presentation identity：
+
+```text
+entityId
+label
+kind
+pageOrTab?
+revealTarget?
+resolvable
+```
+
+`revealTarget` 只用于 hover/reveal。后端重新通过 PageSession + Entity Rules + canonical locator 找目标：
+
+```text
+EntityRef
+ -> semantic entity in current PageSession
+ -> canonical node
+ -> canonical locator
+ -> hover / scroll + highlight
+```
+
+Hover 不切 tab；Reveal 可以激活目标 tab。找不到时返回 stale/unresolved/ambiguous，不用旧 selector fallback。
+
+## Build authoring
+
+Build 不是普通 Agent task 的同义词。Build service 接受：
+
+```text
+current source
++ user instruction
++ read-only tools/knowledge
+ -> proposed source
+ -> validate
+ -> proposal
+```
+
+Proposal 必须显式 commit/discard。Commit 前仍需检查当前 editor source/CAS，避免异步 proposal 覆盖用户的新编辑。
+
+## Facade
+
+`workbench/facade/service.ts` 是后端产品 composition：
+
+- 订阅 Session activity；
+- 把 assistant/thinking/tool/browser action 写入 Chat；
+- 创建/管理 Chat、Program、Resource、Run、Build、Entity service；
+- 将这些服务收敛成一个 `WorkbenchFacade`。
+
+Facade 是协调层，不应该重新实现 DSL/runner/browser 逻辑。
+
+## Workbench 与 legacy Product Task
+
+仓库仍保留 `packages/harness/src/product/` 的 Task projection 兼容层。两者不是同一个 domain：
+
+```text
+Product Task projection   兼容 task-centric API
+Workbench                 当前 document-centric 产品模型
+```
+
+新能力应优先进入 Workbench service；legacy Task stream 不应重新把 typed Chat/Run 降级成 raw timeline。
+
+## 关键不变量
+
+1. Chat、Session、Run、Program Document 是不同 identity/lifecycle。
+2. Chat 的 model history 来自 native conversation，不来自 UI transcript。
+3. Program/Resource save 使用 revision CAS。
+4. Run 使用 frozen source/revision。
+5. Run pause 由真实 debugger acknowledgement 决定。
+6. EntityRef 不暴露 physical selector/ref。
+7. Workbench facade 只组合，不绕过 executor。
+8. 当前 Run event store 的持久化能力必须如实描述为进程内。
+
+## 测试入口
+
+```text
+packages/harness/src/workbench/**/*.test.ts
+app/extension/src/product/__tests__/workbench.test.ts
+app/extension/src/product/__tests__/chat.test.ts
+app/extension/src/product/__tests__/run.test.ts
+app/extension/src/product/__tests__/resource.test.ts
+```

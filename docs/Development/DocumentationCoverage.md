@@ -1,0 +1,112 @@
+# Documentation Coverage
+
+## 目标
+
+本文不是目录索引，而是**源码 -> 文档 owner** 的覆盖表。它用于回答：当前生产代码的每个主要 subsystem 由哪份文档负责解释。
+
+覆盖规则：
+
+1. 每个 `packages/*` 与 `app/*` 都必须有 package/app 级架构文档。
+2. `packages/*/src/*`、`app/*/src/*` 下生产代码达到 **400 LOC** 的一级 subsystem 必须出现在本表。
+3. LOC 只统计 `.ts/.tsx/.vue`，排除 `__tests__`、`*.test.ts`、`*.spec.ts`。
+4. 一个 subsystem 可以由多份文档共同负责，例如结构架构 + runtime contract。
+5. `docs/Archive/` 不算当前 owner。
+6. `ProductDeliverySpec.md` 是交付规划材料，不作为代码 coverage owner。
+
+`repo-contract` 会动态重新计算一级 subsystem LOC，并验证所有达到门槛的目录都在此表、source path 存在、owner doc 存在。因此新增大模块而不补文档会直接失败。
+
+## Package / App 级 owner
+
+| Source | Owner docs | Responsibility |
+| --- | --- | --- |
+| `packages/platform` | `docs/Architecture/Packages/Platform.md` | Config、logging、security、storage 基础设施 |
+| `packages/control` | `docs/Architecture/Packages/Control.md` | Action、Control RPC、MCP transport |
+| `packages/script` | `docs/Architecture/Packages/Script.md` | DSL 纯语言、Query、Compute、Effect semantics |
+| `packages/browser` | `docs/Architecture/Packages/Browser.md` | BrowserContext、CDP、PageRegistry、reload |
+| `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
+| `packages/semantics` | `docs/Architecture/Packages/Semantics.md` | Entity Rules QueryPlan / semantic binding |
+| `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
+| `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
+| `app/agent` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Architecture/WorkspaceComposition.md` | Agent/MCP composition root 与进程入口 |
+| `app/extension` | `docs/Architecture/Extension.md`, `docs/Architecture/WorkbenchFrontend.md`, `docs/Architecture/ContentRuntime.md` | Browser Extension surfaces/runtime |
+| `app/agent/debug/snapshot-viewer` | `app/agent/debug/snapshot-viewer/README.md`, `docs/Runtime/Snapshot.md` | 独立 Snapshot V2 调试 viewer |
+| `app/agent/tree-sitter-rpa-dsl` | `app/agent/tree-sitter-rpa-dsl/README.md`, `docs/Architecture/WorkbenchFrontend.md` | Automation DSL Tree-sitter grammar/WASM |
+
+## 一级生产 subsystem coverage
+
+> LOC 为 2026-09-06 本次审计时的规模快照，只用于帮助人判断文档深度；门禁使用当前源码动态重新计算，不依赖表中的数字。
+
+| Source | Owner docs | Audit LOC | What the docs must explain |
+| --- | --- | ---: | --- |
+| `app/extension/src/product` | `docs/Architecture/WorkbenchFrontend.md`, `docs/Contract/WorkbenchProtocol.md` | 14671 | Document FSM、persistent renderer、Composer、CodeMirror/Tree-sitter、Run/Chat/Resource UI |
+| `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 14386 | Step queue/result/signal、Task runner、recovery、trace/executor |
+| `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
+| `packages/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
+| `packages/executor/src/recording` | `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | 7191 | Recorder pipeline、enhancement、replay/tab effect mapping |
+| `app/extension/src/content` | `docs/Architecture/ContentRuntime.md` | 6232 | Workbench mount、authoring host、page bridges、compat surfaces |
+| `packages/harness/src/workbench` | `docs/Runtime/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 6017 | Chat/Program/Resource/Run/Entity/Facade services |
+| `packages/snapshot/src/components` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 5790 | Control/Form/Table component assembly 与 atomic actions |
+| `packages/harness/src/debug` | `docs/Runtime/Debugger.md` | 5790 | retained debugger、transaction、rollback、rewind、patch/recovery |
+| `packages/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |
+| `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/BrowserSession.md`, `docs/Runtime/WorkspaceAndTab.md` | 4040 | RuntimeWorkspace、BrowserSession、Action router/services |
+| `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3542 | link/emit/runtime/debug/credential integration |
+| `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/EntityRules.md`, `docs/Runtime/Annotator.md` | 3391 | PageSession/projection/Entity Rules runtime adapter |
+| `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
+| `packages/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |
+| `packages/executor/src/workflow` | `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | 2218 | artifact persistence、CAS、transaction、copy/rename |
+| `packages/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
+| `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
+| `packages/control/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Control.md` | 1517 | MCP schema/tool registry/HTTP transport |
+| `packages/browser/src/runtime` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Browser.md` | 1327 | context/CDP/PageRegistry/reload lifecycle |
+| `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
+| `packages/platform/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Platform.md` | 1217 | secret/credential/redaction/auth primitives |
+| `packages/semantics/src/query` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 1194 | QueryPlan compiler/executor |
+| `packages/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |
+| `packages/harness/src/library` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1047 | asset metadata/dependency/health/capabilities |
+| `app/extension/src/entry` | `docs/Architecture/Extension.md`, `docs/Architecture/ExtensionBackground.md` | 859 | content/SW entry composition |
+| `packages/harness/src/workspace` | `docs/Architecture/WorkspaceComposition.md` | 835 | workspace-level Agent/Workbench composition |
+| `packages/platform/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Platform.md` | 792 | schema/default/load/validation |
+| `packages/snapshot/src/indexes` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/TargetResolve.md` | 785 | relation/ownership/locator indexes |
+| `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 754 | process entrypoints / composition / control |
+| `packages/harness/src/tools` | `docs/Runtime/AgentExecution.md`, `docs/Runtime/AgentObservability.md` | 733 | Agent tool adapters、classification/context bounds |
+| `packages/harness/src/continuation` | `docs/Runtime/Continuation.md`, `docs/Runtime/Debugger.md` | 711 | ProgramExecutionImage export/parse/rehydrate |
+| `packages/harness/src/report` | `docs/Runtime/AgentObservability.md`, `docs/Runtime/ProductProjection.md` | 673 | durable/sanitized run report projection |
+| `app/extension/src/actions` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/ExtensionBackground.md` | 620 | Extension Action gateway/dispatcher/classifier |
+| `packages/executor/src/public` | `docs/Architecture/Packages/Executor.md`, `docs/Architecture/Packages.md` | 611 | explicit package facade surface |
+| `packages/harness/src/public` | `docs/Architecture/Packages/Harness.md`, `docs/Architecture/Packages.md` | 539 | explicit package facade surface |
+| `packages/control/src/control` | `docs/Contract/ControlRPCProtocol.md`, `docs/Architecture/Packages/Control.md` | 538 | local JSONL control transport |
+| `packages/semantics/src/binding` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 518 | SemanticLayer/Bindings build/merge |
+| `packages/harness/src/model` | `docs/Runtime/ModelRuntime.md`, `docs/Runtime/Config.md` | 416 | model runtime/settings/setup |
+| `packages/control/src/actions` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/Packages/Control.md` | 413 | Action envelope/type/result classification |
+| `packages/script/src/query` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 409 | Query IR contracts/compiler |
+
+## 小模块的覆盖原则
+
+低于 400 LOC 的目录不要求独立表项，但仍由 package 文档负责。例如：
+
+- executor `checkpoint/` -> `Runtime/Checkpoint.md`；
+- platform `logging/` -> `Runtime/Logging.md`；
+- harness `governance/` -> `Runtime/Governance.md`；
+- harness `conversation/` -> `Runtime/Conversation.md`；
+- harness `worldview/` -> `Runtime/WorldView.md`；
+- snapshot 小型 public/replay helper -> `Architecture/Packages/Snapshot.md`。
+
+如果小模块成长到门槛以上，repo-contract 会要求显式加入本表。
+
+## 文档深度标准
+
+“有 owner 文档”不等于只写目录名。对达到门槛的 subsystem，owner 文档至少应覆盖适用项：
+
+- responsibility / 非责任；
+- public API / transport；
+- 核心数据模型；
+- 状态机；
+- 调用链；
+- persistence / revision / cache；
+- concurrency / ownership；
+- failure semantics；
+- security/sanitization；
+- tests / verification；
+- 与相邻 package 的依赖方向。
+
+缺失这些内容时，即使 coverage gate 形式通过，也应视为文档债务。

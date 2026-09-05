@@ -54,24 +54,18 @@ bindings: []
 
 ## Annotator
 
-Annotator 的编辑流程为：
+Annotator 的完整编辑器状态机见 `Runtime/Annotator.md`。这里仅定义 Entity Rules runtime 边界。
 
-```text
-open -> pick/recognize -> local edit -> apply -> check -> save
-```
+当前有两个显式 protocol discriminator：
 
-`apply` 只更新草稿；`save` 才写入 workflow artifact。保存必须使用真实 artifact revision 做乐观并发控制，页面 capture revision 不能替代 artifact revision。
+- `projection-v1`：较早的 projection/draft API，可包含 apply-style flow；
+- `canvas-v1`：当前 Workbench Page Knowledge Canvas，主要流程为 `open -> pick/recognize -> local CanvasDraft edit -> check -> save`。
 
-`projection-v1` 的 `open/recognize/visualize` 会携带当前 `artifactRevision`；extension annotator session 保存该 revision，并在 `save` 时作为 `expectedRevision` 回传，成功后替换为服务端返回的新 revision。不同 profile 之间不会复用旧 revision。
+两者都必须显式携带 `annotatorProtocol`，服务端不会根据 `url`、`canvasDraft`、`expectedRevision` 等普通字段猜版本。
 
-Annotator 不是长期占有 workspace 的独立状态，但每个会 capture、修改 selection 或保存规则的 annotator 请求都会通过 workspace execution coordinator。它不能与正在运行的 DSL/task/playback/MCP browser mutation 并发操作同一 workspace。
+`save` 才写入 Workflow artifact，并使用真实 `artifactRevision` 做 CAS；页面 capture revision 不能代替 artifact revision。Canvas local edit/undo/redo/session draft 都不改变 persisted Entity Rules。
 
-Annotator 请求使用显式 `annotatorProtocol` discriminator：
-
-- `projection-v1`：共享 V2 projection/draft API；
-- `canvas-v1`：当前产品 CanvasDraft 编辑 API。
-
-服务端会在路由前剥离 discriminator。缺失或未知协议会返回 `ERR_BAD_ARGS`，不能根据 `url`、`canvasDraft`、`expectedRevision` 等普通业务字段猜测协议版本。
+会 capture、check、save 或改变 PageSession selection 的请求通过 workspace execution coordinator，不能与同一 workspace 的 DSL/task/playback/MCP mutation 并发。
 
 ## V1 导入
 

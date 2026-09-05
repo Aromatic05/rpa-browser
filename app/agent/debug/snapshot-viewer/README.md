@@ -21,7 +21,7 @@ browser page
 ## 运行
 
 ```bash
-cd agent/debug/snapshot-viewer
+cd app/agent/debug/snapshot-viewer
 pnpm dev
 ```
 

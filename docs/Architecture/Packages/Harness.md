@@ -1,0 +1,181 @@
+# `@rpa/harness` Agent 与 Workbench 编排层
+
+## 定位
+
+`@rpa/harness` 是 Agent/model/debug/product/workbench 的高层编排包。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器。
+
+主要直接依赖：
+
+```text
+control
+executor
+platform
+script
+semantics
+snapshot
+   \ | /
+   harness
+```
+
+`app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。
+
+## 一级子系统
+
+```text
+execution/      Program-first / ReAct runner、knowledge、evaluation
+service/        Workspace Agent service、HTTP、SessionManager
+workbench/      Chat/Program/Resource/Run/Entity/Facade
+product/        legacy/current task product projection、event log、reservation
+interaction/    typed HITL event-sourced state machine
+debug/          retained DSL debugger、transaction、recovery、provenance
+continuation/   durable Program execution image
+conversation/   native model conversation persistence
+model/          model runtime + setup/settings
+loop/           Pi AgentSession adapter
+tools/          Agent browser tools + context accounting
+workspace/      workspace-specific composition adapters
+library/        user-facing Automation resource summaries
+worldview/      WorldView pin/describe/diff abstraction
+governance/     tool/effect budgets and approval policy
+report/trace/   durable sanitized observability
+guidance/       guidance catalog
+```
+
+## Agent execution
+
+`execution/` 提供两条 runner：
+
+```text
+program-first    默认产品路线
+react-baseline   对照/评估路线
+```
+
+`createAgentExecutionRouter` 根据 `AgentExecutionMode` 选择 runner。两者共享 model runtime、conversation store、tool infrastructure，但执行语义不同。
+
+详见 `Runtime/AgentExecution.md`。
+
+## Session service
+
+`service/session` 把一次 Agent execution 变成持久 Session：
+
+```text
+running
+ -> paused
+ -> completed | failed | cancelled | interrupted
+```
+
+SessionManager 还拥有：
+
+- pause/resume/cancel；
+- continuation restore；
+- interaction lifecycle；
+- activity reservation；
+- report；
+- persistence/retention；
+- live Pi steer/followUp/abort。
+
+详见 `Runtime/AgentSession.md`。
+
+## Workbench backend
+
+`workbench/` 是当前新增代码中最重要的一块之一。它提供真正的 document/service model：
+
+- persistent Chat + branches；
+- Program draft/CAS；
+- Procedure/Recovery/Page Knowledge resource documents；
+- AutomationRun service；
+- EntityRef reveal；
+- facade，把上述能力收敛成 Product transport API。
+
+详见 `Runtime/Workbench.md`。
+
+## Retained debugger
+
+`debug/` 构建在 executor 的 DSL debug port 上，提供：
+
+- pause at statement/effect/barrier/failure；
+- effect journal；
+- WorldView lineage；
+- savepoint/rollback；
+- physical compensation；
+- rewind；
+- patch/unpatch；
+- value provenance/recompute；
+- human-taught recovery；
+- continuation image。
+
+详见 `Runtime/Debugger.md`。
+
+## Product projection
+
+`product/` 和 `workbench/presentation` 坚持一个原则：**产品 UI 不直接消费 raw Agent/runtime 对象**。
+
+内部 id、selector、tool args、credential、raw JSON result 必须在进入产品 projection 前被裁剪/脱敏。
+
+## Workspace factory
+
+`workspace/factory.ts` 是 harness 内部的主要 composition point。它把当前 workspace 的：
+
+```text
+executor tool deps
++ model runtime
++ conversation store
++ program executor/library/saver
++ Agent runners
++ Session service
++ Workbench facade
++ Run service
++ Entity service
++ Resource service
+```
+
+组装成 `WorkspaceAgentFactory`，再交给 executor RuntimeWorkspace。
+
+这里允许认识多个高层 subsystem，但它不应该把具体业务逻辑重新塞进 factory。
+
+## 未来拆包
+
+最明显候选：
+
+```text
+harness/src/workbench
+harness/src/debug
+harness/src/service/session
+```
+
+当前先保持 harness 作为单一 package，是因为这些模块仍共享 session/execution/conversation contract。拆分前必须先证明依赖能成为 DAG。
+
+## 关键不变量
+
+1. harness 不直接绕过 executor 操作 Playwright。
+2. visible transcript/product state 不是 model context source of truth。
+3. Session、Chat、Run 是三个不同生命周期对象。
+4. HITL 用 typed interaction，不用自由文本 prompt 模拟协议。
+5. debug/rollback 必须验证 World lineage，不能逻辑上“假装回滚”。
+6. secrets/raw tool payload 在产品 projection 前裁剪。
+7. workspace factory 负责 wiring，不负责新增 domain state machine。
+
+## 相关文档
+
+- `Runtime/AgentExecution.md`
+- `Runtime/AgentSession.md`
+- `Runtime/Debugger.md`
+- `Runtime/Workbench.md`
+- `Runtime/ProductProjection.md`
+
+## 详细运行时文档
+
+- `docs/Runtime/AgentExecution.md`
+- `docs/Runtime/AgentSession.md`
+- `docs/Runtime/Conversation.md`
+- `docs/Runtime/ModelRuntime.md`
+- `docs/Runtime/Governance.md`
+- `docs/Runtime/AgentObservability.md`
+- `docs/Runtime/Debugger.md`
+- `docs/Runtime/WorldView.md`
+- `docs/Runtime/Continuation.md`
+- `docs/Runtime/Interaction.md`
+- `docs/Runtime/KnowledgeAndLibrary.md`
+- `docs/Runtime/Workbench.md`
+- `docs/Runtime/ProductProjection.md`
+- `docs/Architecture/WorkspaceComposition.md`

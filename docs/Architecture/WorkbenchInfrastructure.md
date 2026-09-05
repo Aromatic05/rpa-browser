@@ -1,6 +1,7 @@
 # Browser Automation Workbench 基础设施现状
 
 Status: Current-source audit. 本文描述当前已经落地的 Workbench infrastructure 与仍存在的明确缺口。产品交互 authority 见 `AgentProductInteraction.md` / `AgentProductUI.md`，package ownership 见 `Packages.md`。
+实现级状态机与 contract 不在本文重复：后端见 `../Runtime/Workbench.md`，前端见 `WorkbenchFrontend.md`，前后端命令见 `../Contract/WorkbenchProtocol.md`。
 
 ## 1. 当前总体状态
 
@@ -23,9 +24,9 @@ persistent Chat
 
 1. package 继续拆分与依赖收敛；
 2. Run durability / long-lived history 进一步产品化；
-3. retained Agent 与 ordinary runner 的 Recovery 语义继续收敛；
-4. 更深的 structural editing / transaction debugger；
-5. Extension app 内 `content <-> product` 循环继续解开。
+3. 更深的 structural editing / transaction debugger；
+4. Extension app 内 `content <-> product` 循环继续解开；
+5. Workbench-native Run event/history 的跨进程 durability。
 
 ## 2. Backend ownership
 
@@ -412,9 +413,11 @@ Backend `harness/src/workbench` 已形成清晰子域，但仍与 harness 同包
 
 AutomationRun event store 需要独立 durable storage/retention/reload contract，达到 Chat storage 同等级别；不能把 legacy Task history 当成 Workbench Run persistence 的替代品。
 
-### 14.4 Recovery convergence
+### 14.4 Recovery semantics status
 
-ordinary `runSteps` Workflow Recovery selector 与 retained Program-first Agent/debug recovery 仍不是同一条选择链。Teach 出来的 Recovery 要最终在 Agent/Run 两条路径保持一致消费语义。
+Workflow Recovery 已经在 ordinary `runSteps` 与 retained Program-first debugger 之间共享 `selectRecovery` / `runCheckpointRecovery` 的 matcher、priority、trigger 与 max-attempt 语义。Retained 路线额外保证 recovery 在同一 transaction/effect journal 内执行，并在需要时暴露 barrier approval。
+
+剩余工作不是“接上 Recovery selector”，而是继续统一产品层 Recovery evidence/history 与更完整的测试矩阵。
 
 ### 14.5 Structural editing / deeper debugger
 

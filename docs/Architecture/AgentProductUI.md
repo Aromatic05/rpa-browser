@@ -518,7 +518,7 @@ Mode 与 document tab 正交：切 mode 不强制切 tab。
 ### 4.4 Mutation guard
 
 - Agent/Build 有浏览器 effect 正在执行时，不允许无序地把新文本注入 transaction；
-- 在 Task Amendment 尚未实现前，Send 可以暂时 disabled，但 Composer 仍保持可见；
+- 当前 Workbench Chat 在同一 Chat 有 active turn 时禁止第二个 `chatAppendUser`；SessionManager 已有 Pi `steer/followUp` primitive，但 Composer 尚未把它们产品化成明确的 in-flight amendment，因此此时 Send 保持 disabled/受控而 Composer 本身仍可见；
 - Run 占有 workspace mutation ownership 时，用户仍可 Ask 当前 Run，但新的 Agent/Build mutation 必须等待、暂停或停止 Run；
 - HITL resolution 具有比普通 composer 更明确的当前执行边界。
 
@@ -1554,33 +1554,41 @@ Frontend 不从 raw tool names 猜 BrowserAction，也不从 Step 数量猜 Run 
 
 ---
 
-## 25. 当前实现迁移
+## 25. 当前实现状态
 
-当前产品仍存在这些与目标 Workbench 不一致的实现：
+本规范早期列出的主要 Workbench 迁移项现在已有实现：
 
-1. task-centric Home/Task/History/Product surface 概念仍较重；
-2. 当前 task UI 可以暴露 tool-oriented timeline；
-3. Script 尚未成为产品主编辑器；
-4. Agent 修改 Program 尚未形成 source patch-first contract；
-5. DSL 缺专用 Tree-sitter/language intelligence；
-6. Entity highlight 当前 locator/replay 实现是整圈 outline，需要改为四角 overlay；
-7. Procedure/Recovery/Page Knowledge 仍主要通过独立 UI/Library 心智组织；
-8. Run 缺 Program-node-driven structured state projection；
-9. Build Test Run 与 Formal Run 产品边界尚未建立；
-10. Welcome/Home/Library/Result 等旧 IA 需要从产品 shell 移除。
+- 固定 right-docked Workbench，Script/Chat pinned documents；
+- persistent CodeMirror Script editor；
+- Tree-sitter language service、definition/references/rename/folding/completion/breadcrumb；
+- persistent multi-turn Chat、branch/Edit/Regenerate、Thinking/Tool Call/Tool Output FSM；
+- semantic BrowserAction 与四角 Entity highlight/reveal；
+- Build proposal + source CAS + diagnostics；
+- Procedure/Recovery/Page Knowledge Resource documents；
+- Teach/Annotate 作为 authoring operation；
+- service-backed AutomationRun、Program tree/current node/iteration/HITL/debug controls；
+- Quick Open/Settings/keybindings/global overlay；
+- Welcome/Home/Library/Result 不再作为普通 Workbench page router。
+
+当前 UI/产品层剩余工作主要是：
+
+1. Workbench-native Run 的跨 backend restart durability/history；
+2. dirty Program/Resource draft 的跨进程 durability policy；
+3. retained transaction/effect journal 的完整 Developer debugger document；
+4. 更深的 Tree-sitter structural edit/refactor；
+5. active Chat turn 的 steer/followUp amendment Composer UX；
+6. 在依赖单向化后继续拆 `app/extension` 的 content/product ownership。
 
 ---
 
-## 26. 实施顺序
+## 26. 后续实施顺序
 
-1. **Workbench shell**：固定 Page + right Workbench，top document tabs + bottom shared composer；移除 Welcome/Home 顶层路径。
-2. **Script/Chat 基础**：Automation DSL Source editor 成为 canonical Build surface；Chat 改成 streaming Assistant + semantic BrowserAction。
-3. **Source patch loop**：Agent Build 修改真实 source，compile diagnostics、diff、revision、Test Run 闭环。
-4. **Entity bridge**：symbol/action/entity 统一引用；页面四角框定；Script/Chat/Run <-> Page 双向 reveal。
-5. **Run document**：formal revision -> Run Instance；Program node、真实 iteration progress、HITL、Recovery、outputs。
-6. **Resource documents**：Procedure/Recovery/Page Knowledge tabs；Teach/Annotate 归位为 resource authoring operation。
-7. **Language intelligence**：Tree-sitter、symbols、structural selection/patch、go-to-definition/find references。
-8. **Transaction debugger**：Developer Mode 中把 Program node、effect journal、checkpoint/rollback 与 source/page 联动。
+1. **Run/history durability**：保存并恢复真实 AutomationRun event/provenance，而不是借 legacy Task history 冒充。
+2. **Draft/restart semantics**：定义 dirty Script/Resource 与 open document 的明确 reload contract。
+3. **Transaction debugger document**：Program node + WorldView + journal + savepoint/rollback/rewind 联动。
+4. **Structural editing**：基于现有 Tree-sitter snapshot 做 syntax-node patch/refactor。
+5. **Active-turn amendment**：把 SessionManager `steer/followUp` 显式接到 Workbench Composer，而不是允许并发新 turn。
+6. **Extension package cleanup**：先消除 content/product 循环，再整体抽 package。
 
 ---
 
