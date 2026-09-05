@@ -1,14 +1,14 @@
 import {contentText, type ToolResultMessage} from '@earendil-works/pi-ai';
 import type {
-    Agent,
     AgentEvent,
-    AgentMessage,
     AgentOptions,
     AgentTool,
     BeforeToolCallContext,
     PrepareNextTurnContext,
 } from '@earendil-works/pi-agent-core';
-import {createReactAgentSession, REACT_BASELINE_SYSTEM_PROMPT} from '../loop/react';
+import {REACT_BASELINE_SYSTEM_PROMPT} from '../loop/react';
+import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../loop/pi_session';
+import type {AgentConversationStore} from '../conversation';
 import {getDefaultAgentModelRuntime, type AgentModelRuntime} from '../model/runtime';
 import {throwIfAgentModelRequestFailed} from '../model/failure';
 import {classifyAgentToolCall, type AgentToolClassification} from '../tools/policy';
@@ -28,11 +28,15 @@ import {
     type RunnerContextBudget,
 } from '../tools/context/budget';
 import {measureProviderVisibleContext} from '../tools/context/measure';
-import type {AgentRunControl, AgentRunRequest, AgentRunResult} from './types';
+import type {AgentRunControl, AgentRunGovernanceOutcome, AgentRunRequest, AgentRunResult} from './types';
+import {emitVisibleAgentActivity} from './activity';
+import {createAgentPauseBoundary} from './pause_boundary';
+import {materializeAgentUserInput} from './attachments';
 
 export type CreateReactAgentRunnerDeps = {
     tools: AgentTool[];
     modelRuntime?: AgentModelRuntime;
+    conversationStore?: AgentConversationStore;
     classifyToolCall?: (name: string, args: unknown) => AgentToolClassification;
     readWorldRevision?: () => AgentWorldRevision | null | Promise<AgentWorldRevision | null>;
     prepareNextTurnWithContext?: AgentOptions['prepareNextTurnWithContext'];
@@ -48,10 +52,7 @@ export type ReactRunnerGovernanceOptions = {
     onBeforeTool?: (toolName: string, args: unknown) => void;
 };
 
-export type GovernedRunOutcome = Readonly<{
-    stopReason?: GovernanceStopReason;
-    pendingApproval?: GovernanceApprovalRequest;
-}>;
+export type GovernedRunOutcome = AgentRunGovernanceOutcome;
 
 export type GovernedAgentRunResult = AgentRunResult & {
     governance?: GovernedRunOutcome;
@@ -76,52 +77,58 @@ const evaluateTrace = (
     now: number,
 ) => controller.recordTrace(trace, now);
 
-const userMessageFromPrompt = (prompt: string): AgentMessage => ({
-    role: 'user',
-    content: [{type: 'text', text: prompt}],
-    timestamp: Date.now(),
-});
-
 export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): GovernedAgentRunner => ({
     run: async (request, runControl) => {
+        const userInput = materializeAgentUserInput(request);
         const modelBinding = (deps.modelRuntime ?? getDefaultAgentModelRuntime()).resolve(request.provider, request.model);
         if (!modelBinding) {throw new Error(`model not found: ${request.provider}/${request.model}`);}
         const controller = deps.governance?.controller
             ?? createGovernanceController(deps.governance?.policy ?? SAFE_UNATTENDED_POLICY, Date.now());
         const accountant = createAgentContextAccountant(deps.contextBudget);
+        const conversation = request.conversationId && deps.conversationStore
+            ? await deps.conversationStore.open(request.conversationId)
+            : undefined;
+        const priorMessages = conversation?.sessionManager.buildSessionContext().messages ?? [];
+        if (conversation && request.conversationTurnId) {
+            conversation.beginTurn(request.conversationTurnId);
+        }
         const trace = createAgentTraceCollector({
             classifyToolCall: deps.classifyToolCall ?? classifyAgentToolCall,
             readWorldRevision: deps.readWorldRevision,
             context: () => accountant.account(),
+            onActivity: runControl?.onActivity,
         });
         const outcome: {stopReason?: GovernanceStopReason; pendingApproval?: GovernanceApprovalRequest} = {};
-        const agentRef: {current: Agent | null} = {current: null};
+        const sessionRef: {current: PiAgentSession | null} = {current: null};
         let batchToolResults: ToolResultMessage[] = [];
         let pausedByUser = false;
 
         const pauseRequested = (): boolean => runControl?.pauseRequested?.() === true;
-        const pauseAtBoundary = (): void => {
-            if (!pauseRequested()) {return;}
-            pausedByUser = true;
-            agentRef.current?.abort();
-        };
+        const pauseBoundary = createAgentPauseBoundary({
+            tools: deps.tools,
+            pauseRequested,
+            onPause: () => {pausedByUser = true;},
+            abortActiveRun: () => {void sessionRef.current?.abort();},
+        });
 
         const stop = (reason: GovernanceStopReason): void => {
             if (outcome.stopReason === undefined && outcome.pendingApproval === undefined) {
                 outcome.stopReason = reason;
             }
-            agentRef.current?.abort();
+            void sessionRef.current?.abort();
         };
 
         const awaitApproval = (request_: GovernanceApprovalRequest): void => {
             if (outcome.stopReason === undefined && outcome.pendingApproval === undefined) {
                 outcome.pendingApproval = request_;
             }
-            agentRef.current?.abort();
+            void sessionRef.current?.abort();
         };
 
         const onEvent = async (event: AgentEvent): Promise<void> => {
             if (event.type === 'turn_start') {batchToolResults = [];}
+            if (pauseBoundary.suppressTraceEvent(event)) {return;}
+            emitVisibleAgentActivity(event, runControl);
             await trace.handle(event);
             if (
                 event.type === 'turn_end'
@@ -136,10 +143,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
         const beforeToolCall: NonNullable<AgentOptions['beforeToolCall']> = async (
             context: BeforeToolCallContext,
         ) => {
-            if (pauseRequested()) {
-                pauseAtBoundary();
-                return {block: true, reason: 'user paused the task'};
-            }
+            if (pauseBoundary.interceptBeforeTool(context.toolCall.id)) {return undefined;}
             deps.governance?.onBeforeTool?.(context.toolCall.name, context.args);
             const effect = deps.governance?.observeIrreversible?.(context.toolCall.name, context.args);
             if (effect?.declaredIrreversible) {
@@ -165,7 +169,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                 batchToolResults,
             );
             if (accountant.overflow()) {
-                agentRef.current?.abort();
+                void sessionRef.current?.abort();
                 return {
                     block: true,
                     reason: `agent context budget exceeded: ${current.chars} chars / ${current.bytes} bytes exceeds limit ${accountant.budget.maxChars} chars`,
@@ -188,8 +192,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                 isError,
                 timestamp: Date.now(),
             });
-            pauseAtBoundary();
-            return undefined;
+            return pauseBoundary.terminateAfterTool(toolCall.id) ? {terminate: true} : undefined;
         };
 
         const prepareNextTurn: NonNullable<AgentOptions['prepareNextTurnWithContext']> = async (
@@ -214,39 +217,56 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
         const systemPrompt = request.systemPrompt ?? REACT_BASELINE_SYSTEM_PROMPT;
         const initialSize = measureProviderVisibleContext(
             systemPrompt,
-            [userMessageFromPrompt(request.prompt)],
+            [...priorMessages, userInput.message],
             deps.tools,
         );
         if (initialSize.chars > accountant.budget.maxChars) {
             throw new AgentContextBudgetExceededError(initialSize, accountant.budget.maxChars, 0);
         }
 
-        const session = createReactAgentSession({
-            ...modelBinding,
-            tools: deps.tools,
-            systemPrompt: request.systemPrompt,
+        const session = await createPiAgentSession({
+            binding: modelBinding,
+            ...(conversation ? {conversation} : {}),
+            tools: pauseBoundary.tools,
+            systemPrompt,
             onEvent,
             prepareNextTurnWithContext: prepareNextTurn,
             beforeToolCall,
             afterToolCall,
             signal: runControl?.signal ?? deps.signal,
         });
-        agentRef.current = session.agent;
+        sessionRef.current = session;
+        runControl?.bindLiveControl?.({
+            steer: async (text) => {await session.steer(text);},
+            followUp: async (text) => {await session.followUp(text);},
+            abort: async () => {await session.abort();},
+        });
+        const semanticControlledStopActive = (): boolean => outcome.stopReason !== undefined
+            || outcome.pendingApproval !== undefined
+            || pausedByUser;
+        const controlledStopActive = (): boolean => semanticControlledStopActive()
+            || runControl?.signal?.aborted === true
+            || deps.signal?.aborted === true;
+        const recoverOutputLimit = async (): Promise<void> => {
+            await continuePiAgentAfterOutputLimit(session, {
+                canContinue: () => !controlledStopActive(),
+            });
+        };
         const projectResult = (): GovernedAgentRunResult => {
-            const controlledStop = outcome.stopReason !== undefined
-                || outcome.pendingApproval !== undefined
-                || pausedByUser
-                || runControl?.signal?.aborted === true
-                || deps.signal?.aborted === true;
+            if (conversation) {
+                if (request.conversationTurnId) {conversation.completeTurn(request.conversationTurnId);}
+                else {conversation.syncHead();}
+            }
+            const controlledStop = semanticControlledStopActive();
             throwIfAgentModelRequestFailed({
-                messages: session.agent.state.messages,
-                stateErrorMessage: session.agent.state.errorMessage,
+                messages: session.messages,
+                stateErrorMessage: session.state.errorMessage,
                 controlledStop,
             });
             return {
                 provider: request.provider,
                 model: request.model,
-                text: lastAssistantText(session.agent.state.messages),
+                text: lastAssistantText(session.messages),
                 trace: trace.snapshot(),
                 ...(outcome.stopReason !== undefined || outcome.pendingApproval !== undefined
                     ? {governance: {...outcome}}
@@ -257,7 +277,13 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                         continuation: {
                             resume: async () => {
                                 pausedByUser = false;
-                                await session.agent.continue();
+                                await session.sendCustomMessage({
+                                    customType: 'rpa-browser.resume',
+                                    content: 'Continue the interrupted task from the current retained execution state.',
+                                    display: false,
+                                    details: {kind: 'resume'},
+                                }, {triggerTurn: true});
+                                await recoverOutputLimit();
                                 return projectResult();
                             },
                         },
@@ -265,7 +291,8 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                     : {}),
             };
         };
-        await session.agent.prompt(request.prompt);
+        await session.prompt(userInput.text, userInput.images.length > 0 ? {images: [...userInput.images]} : undefined);
+        await recoverOutputLimit();
         const overflow = accountant.overflow();
         if (overflow) {
             throw new AgentContextBudgetExceededError(

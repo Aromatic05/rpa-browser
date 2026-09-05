@@ -70,6 +70,7 @@ class StubBackend implements ProductBackendClient {
     pauseImpl: () => BackendTaskView = () => task({ status: 'paused', resumable: true });
     resumeImpl: () => BackendTaskView = () => task({ status: 'running' });
     stopImpl: () => BackendTaskView = () => task({ status: 'cancelled' });
+    retryImpl: () => BackendTaskView = () => task({taskId: 'task-retry', status: 'running'});
     approveImpl: (token: string) => BackendTaskView = (_token: string) => task({ status: 'running' });
     denyImpl: (token: string, reason: string) => BackendTaskView = () => task({ status: 'running' });
     answerImpl: (token: string, value: unknown) => BackendTaskView = () => task({ status: 'running' });
@@ -124,6 +125,11 @@ class StubBackend implements ProductBackendClient {
     stopTask(taskId: string): Promise<BackendTaskView> {
         this.log('stopTask', [taskId]);
         return Promise.resolve(this.stopImpl());
+    }
+
+    retryTask(taskId: string): Promise<BackendTaskView> {
+        this.log('retryTask', [taskId]);
+        return Promise.resolve(this.retryImpl());
     }
 
     approve(taskId: string, interactionToken: string): Promise<BackendTaskView> {
@@ -228,6 +234,57 @@ test('adapter maps the real backend workspace projection into the typed view', a
     assert.equal(serialized.includes('provider'), false);
 });
 
+test('a reservation-only Workbench activity keeps the controller on the active refresh cadence', async () => {
+    const backend = new StubBackend();
+    let workspaceCalls = 0;
+    backend.workspaceImpl = () => {
+        workspaceCalls += 1;
+        return {
+            workspace: 'ws-1',
+            reservation: {owner: 'task', ownerTaskId: 'workbench-chat-session', humanControl: 'none'},
+        };
+    };
+    const controller = createProductController({
+        client: backend,
+        workspace: 'ws-1',
+        pollIntervalMs: 10,
+        idlePollIntervalMs: 1_000,
+    });
+    controller.start();
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 55));
+        assert.ok(workspaceCalls >= 2, `expected active reservation polling, got ${String(workspaceCalls)} workspace reads`);
+    } finally {
+        controller.stop();
+    }
+});
+
+test('a native Workbench Run can promote the shared controller from idle to active cadence', async () => {
+    const backend = new StubBackend();
+    let workspaceCalls = 0;
+    backend.workspaceImpl = () => {
+        workspaceCalls += 1;
+        return {workspace: 'ws-1', reservation: {owner: 'none', humanControl: 'none'}};
+    };
+    const controller = createProductController({
+        client: backend,
+        workspace: 'ws-1',
+        pollIntervalMs: 10,
+        idlePollIntervalMs: 1_000,
+    });
+    controller.start();
+    try {
+        await settle();
+        const idleCalls = workspaceCalls;
+        controller.noteWorkbenchActivity(true);
+        await new Promise((resolve) => setTimeout(resolve, 55));
+        assert.ok(workspaceCalls >= idleCalls + 2, `expected Workbench-active polling, got ${String(workspaceCalls - idleCalls)} additional reads`);
+        controller.noteWorkbenchActivity(false);
+    } finally {
+        controller.stop();
+    }
+});
+
 test('terminal tasks list into history when the workspace is idle', async () => {
     const backend = new StubBackend();
     backend.listImpl = () => ({
@@ -280,6 +337,39 @@ test('a task result stays selected after completion until the user starts a new 
     assert.equal(controller.getView().activeTask, undefined, 'New Task explicitly dismisses the retained result');
 });
 
+test('History detail loads the authoritative terminal task and Retry creates a new active task', async () => {
+    const backend = new StubBackend();
+    let active: BackendTaskView | undefined;
+    const historical = task({
+        taskId: 'task-old',
+        status: 'failed',
+        result: {outcome: 'failed', summary: 'Vendor rejected the request'},
+        error: {code: 'ERR_VENDOR', message: 'Vendor rejected the request'},
+        endedAt: 8_000,
+    });
+    backend.workspaceImpl = () => workspace(active);
+    backend.listImpl = () => ({active: active ? [active] : [], history: [historical]});
+    backend.taskViewImpl = () => historical;
+    backend.retryImpl = () => {
+        active = task({taskId: 'task-retry', status: 'running', title: 'Place order again'});
+        return active;
+    };
+    const controller = create(backend);
+    await controller.refresh();
+
+    controller.commands.openHistoryTask('task-old');
+    await settle();
+    assert.equal(controller.getView().historyDetail?.status, 'failed');
+    assert.equal(controller.getView().historyDetail?.error?.message, 'Vendor rejected the request');
+
+    controller.commands.retryTask('task-old');
+    await settle();
+    assert.deepEqual(backend.live.find((entry) => entry.name === 'retryTask')?.args, ['task-old']);
+    assert.equal(controller.getView().historyDetail, undefined);
+    assert.equal(controller.getView().activeTask?.taskId, 'task-retry');
+    assert.equal(controller.getView().activeTask?.status, 'running');
+});
+
 test('startTask sends only the prompt and uses product defaults (no provider/model fields)', async () => {
     const backend = new StubBackend();
     let active: BackendTaskView | undefined;
@@ -306,6 +396,43 @@ test('startTask sends only the prompt and uses product defaults (no provider/mod
     const serialized = JSON.stringify(view);
     assert.equal(serialized.includes('"executionMode"'), false);
     assert.equal(serialized.includes('"model"'), false);
+});
+
+test('task controls expose pending transitions until the authoritative lifecycle catches up', async () => {
+    const backend = new StubBackend();
+    let active = task({status: 'running'});
+    backend.workspaceImpl = () => workspace(active);
+    backend.pauseImpl = () => active;
+    backend.resumeImpl = () => active;
+    backend.stopImpl = () => active;
+    const controller = create(backend);
+    await controller.refresh();
+
+    controller.commands.pauseTask();
+    assert.equal(controller.getView().taskControl, 'pausing', 'Pause is acknowledged immediately in the product projection');
+    controller.commands.pauseTask();
+    await settle();
+    assert.equal(backend.live.filter((entry) => entry.name === 'pauseTask').length, 1, 'repeated Pause is suppressed while pending');
+    assert.equal(controller.getView().taskControl, 'pausing', 'a still-running backend keeps the safe-boundary pause pending');
+
+    active = task({status: 'paused', resumable: true});
+    await controller.refresh();
+    assert.equal(controller.getView().taskControl, undefined);
+    assert.equal(controller.getView().activeTask?.status, 'paused');
+
+    controller.commands.resumeTask();
+    assert.equal(controller.getView().taskControl, 'resuming');
+    active = task({status: 'running'});
+    await settle();
+    assert.equal(controller.getView().taskControl, undefined);
+    assert.equal(controller.getView().activeTask?.status, 'running');
+
+    controller.commands.stopTask();
+    assert.equal(controller.getView().taskControl, 'stopping');
+    active = task({status: 'cancelled', endedAt: 12_000});
+    await settle();
+    assert.equal(controller.getView().taskControl, undefined);
+    assert.equal(controller.getView().activeTask?.status, 'cancelled');
 });
 
 test('active task refresh appends the event cursor and dedupes by sequence', async () => {

@@ -279,7 +279,13 @@ export const createAgentControl = (service: WorkspaceAgentService): AgentControl
             }
             case 'agent.product': {
                 try {
-                    const data = await dispatchProductCommand(service.product, action.payload);
+                    // Product commands can arrive over the Action plane before
+                    // the HTTP service has been started. Session-backed product
+                    // state must observe the same durable hydration boundary as
+                    // WorkspaceAgentService.start(), otherwise an early
+                    // workspaceView can project or sweep an unrestored pause.
+                    await service.sessions.ready();
+                    const data = await dispatchProductCommand(service.product, action.payload, service.workbench);
                     return {reply: replyAction(action, data), events: []};
                 } catch (error) {
                     if (error instanceof ActionError) {throw error;}

@@ -1,4 +1,4 @@
-import type {AgentExecutionMode, AgentRunResult} from '../../execution/types';
+import type {AgentExecutionMode, AgentRunAttachment, AgentRunResult} from '../../execution/types';
 import type {AgentRunReport} from '../../report/contracts';
 import type {
     InteractionId,
@@ -34,8 +34,11 @@ export type SessionState = 'running' | 'paused' | 'completed' | 'failed' | 'canc
 
 export type SessionRequestSummary = Readonly<{
     prompt: string;
+    attachments?: readonly AgentRunAttachment[];
     provider: string;
     model: string;
+    conversationId?: string;
+    conversationTurnId?: string;
     executionMode?: AgentExecutionMode;
     source?: string;
 }>;

@@ -114,7 +114,7 @@ const createExecution = async (reversibility: 'reversible' | 'compensatable') =>
         },
         compensationPort,
         worldViewSource: {pin: async () => current},
-        debug: {initialMode: 'step', breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {initialMode: 'step', breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
     return {execution, values, getQueryCalls: () => queryCalls};
 };

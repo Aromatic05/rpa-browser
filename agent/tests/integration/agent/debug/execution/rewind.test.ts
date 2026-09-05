@@ -116,7 +116,7 @@ test('rewind stays on the current continuation when World effects after the save
             },
         },
         worldViewSource: {pin: async () => view},
-        debug: {initialMode: 'step', breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {initialMode: 'step', breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
 
     const statement = await execution.waitForPause();

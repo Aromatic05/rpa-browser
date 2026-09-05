@@ -63,6 +63,58 @@ test('page mutation observer coalesces a DOM burst into one notification and ign
     }
 });
 
+test('page mutation observer ignores provably idempotent DOM writes but not real node replacement', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+            <button id="save" aria-label="Save">Save</button>
+            <div id="status">ticket=pending</div>
+            <div id="rpa-host" data-rpa-snapshot-ignore="true"><span>idle</span></div>
+        `);
+        let notifications = 0;
+        await installPageMutationObserver(page, () => {notifications += 1;});
+
+        await page.evaluate(() => {
+            const save = document.querySelector('#save')!;
+            const status = document.querySelector('#status')!;
+            save.setAttribute('aria-label', 'Save');
+            status.textContent = 'ticket=pending';
+
+            const host = document.querySelector('#rpa-host')!;
+            host.setAttribute('aria-live', 'polite');
+            host.textContent = 'streaming product output';
+            const nested = document.createElement('span');
+            nested.textContent = 'tool output';
+            host.appendChild(nested);
+
+            const transient = document.createElement('div');
+            transient.setAttribute('data-rpa-snapshot-ignore', 'true');
+            transient.textContent = 'overlay';
+            document.body.appendChild(transient);
+            transient.remove();
+        });
+        await settle();
+        assert.equal(notifications, 0, 'idempotent page writes and RPA UI mutations do not move the World');
+
+        await page.evaluate(() => {
+            document.querySelector('#status')!.textContent = 'ticket=done';
+        });
+        await settle();
+        assert.equal(notifications, 1, 'changed visible text still dirties the World');
+
+        await page.evaluate(() => {
+            const old = document.querySelector('#save')!;
+            const clone = old.cloneNode(true);
+            old.replaceWith(clone);
+        });
+        await settle();
+        assert.equal(notifications, 2, 'same-looking element replacement still dirties locator identity');
+    } finally {
+        await browser.close();
+    }
+});
+
 test('page mutation observer survives navigation and never stacks a second observer on reinstall', async () => {
     const browser = await chromium.launch({headless: true});
     try {

@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
-import type {AgentRunRequest, AgentRunResult, AgentRunner, AgentControlInput} from '../../execution/types';
+import type {
+    AgentControlInput,
+    AgentRunActivityEvent,
+    AgentRunLiveControl,
+    AgentRunRequest,
+    AgentRunResult,
+    AgentRunner,
+} from '../../execution/types';
 import {buildAgentRunReport} from '../../report/builder';
 import type {AgentRunReport} from '../../report/contracts';
 import {
@@ -56,6 +63,8 @@ const errorCode = (error: unknown): string => {
 const deriveState = (result: AgentRunResult): Exclude<SessionState, 'running'> => {
     if (result.pausedByUser) {return 'paused';}
     if (result.requestedInteraction) {return 'paused';}
+    if (result.governance?.pendingApproval) {return 'paused';}
+    if (result.governance?.stopReason) {return 'failed';}
     const programs = result.programs ?? [];
     const latestProgram = programs.at(-1);
     if (latestProgram?.status === 'paused') {return 'paused';}
@@ -65,6 +74,21 @@ const deriveState = (result: AgentRunResult): Exclude<SessionState, 'running'> =
         || latestProgram?.status === 'invalid'
     ) {return 'failed';}
     return 'completed';
+};
+
+const failureFromResult = (result: AgentRunResult): SessionSnapshot['error'] => {
+    const governanceReason = result.governance?.stopReason;
+    if (governanceReason) {
+        return {
+            code: 'ERR_AGENT_GOVERNANCE_STOP',
+            message: `agent stopped by governance: ${governanceReason}`,
+        };
+    }
+    const latestProgram = (result.programs ?? []).at(-1);
+    if (latestProgram?.error) {
+        return {code: latestProgram.error.code, message: latestProgram.error.message};
+    }
+    return null;
 };
 
 const TERMINAL_STATES: ReadonlySet<SessionState> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
@@ -143,14 +167,28 @@ export type ContinuationRestorer = (
     image: unknown,
 ) => Promise<ContinuationRestoreResult>;
 
+export type SessionActivityEvent =
+    | Readonly<{kind: 'assistant_output'; text: string}>
+    | Readonly<{kind: 'assistant_thinking_started'}>
+    | Readonly<{kind: 'assistant_thinking_output'; text: string}>
+    | Readonly<{kind: 'assistant_thinking_end'}>
+    | Extract<AgentRunActivityEvent, {kind: 'tool_started' | 'tool_output_update' | 'tool_finished' | 'browser_action'}>;
+
+export type SessionActivityListener = (sessionId: SessionId, event: SessionActivityEvent) => void;
+
 export type SessionManager = {
     ready: () => Promise<void>;
+    subscribeActivity: (listener: SessionActivityListener) => () => void;
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;
     runTracked: (request: AgentRunRequest) => Promise<{sessionId: SessionId; result: AgentRunResult}>;
     start: (request: AgentRunRequest) => SessionSnapshot;
     pause: (sessionId: SessionId) => SessionSnapshot | null;
     resume: (sessionId: SessionId) => Promise<SessionSnapshot | null>;
     cancel: (sessionId: SessionId) => SessionSnapshot | null;
+    /** Queue an in-flight user amendment through Pi AgentSession.steer(). */
+    amend: (sessionId: SessionId, text: string) => Promise<boolean>;
+    /** Queue a same-session follow-up through Pi AgentSession.followUp(). */
+    followUp: (sessionId: SessionId, text: string) => Promise<boolean>;
     status: (sessionId: SessionId) => SessionSnapshot | null;
     list: () => SessionSnapshot[];
     report: (sessionId: SessionId) => SessionReport | null;
@@ -228,6 +266,7 @@ export type SessionManagerOptions = {
 export const createSessionManager = (options: SessionManagerOptions): SessionManager => {
     const store = createSessionStore({storage: options.storage});
     const controllers = new Map<SessionId, AbortController>();
+    const liveControls = new Map<SessionId, AgentRunLiveControl>();
     const pauseRequests = new Set<SessionId>();
     const now = options.now ?? Date.now;
     const ttlMs = options.interactionTtlMs ?? 15 * 60 * 1000;
@@ -235,10 +274,81 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         ?? createInteractionService({repository: createInteractionRepository(), now});
     const runIds = new Map<SessionId, RunId>();
     const reservation = options.reservation ?? createWorkspaceActivityReservation();
+    const activityListeners = new Set<SessionActivityListener>();
+    const textBuffers = new Map<SessionId, string>();
+    const textFlushTimers = new Map<SessionId, ReturnType<typeof setTimeout>>();
+    const thinkingBuffers = new Map<SessionId, string>();
+    const thinkingFlushTimers = new Map<SessionId, ReturnType<typeof setTimeout>>();
+    const publishActivity = (sessionId: SessionId, event: SessionActivityEvent): void => {
+        for (const listener of activityListeners) {
+            try { listener(sessionId, structuredClone(event)); } catch (error) {
+                options.log?.('agent session activity listener failed', sessionId, error);
+            }
+        }
+    };
+    const flushActivityText = (sessionId: SessionId): void => {
+        const timer = textFlushTimers.get(sessionId);
+        if (timer) {clearTimeout(timer); textFlushTimers.delete(sessionId);}
+        const text = textBuffers.get(sessionId) ?? '';
+        textBuffers.delete(sessionId);
+        if (text.length > 0) {publishActivity(sessionId, {kind: 'assistant_output', text});}
+    };
+    const scheduleActivityTextFlush = (sessionId: SessionId): void => {
+        if (textFlushTimers.has(sessionId)) {return;}
+        textFlushTimers.set(sessionId, setTimeout(() => {flushActivityText(sessionId);}, 120));
+    };
+    const flushThinkingText = (sessionId: SessionId): void => {
+        const timer = thinkingFlushTimers.get(sessionId);
+        if (timer) {clearTimeout(timer); thinkingFlushTimers.delete(sessionId);}
+        const text = thinkingBuffers.get(sessionId) ?? '';
+        thinkingBuffers.delete(sessionId);
+        if (text.length > 0) {publishActivity(sessionId, {kind: 'assistant_thinking_output', text});}
+    };
+    const scheduleThinkingFlush = (sessionId: SessionId): void => {
+        if (thinkingFlushTimers.has(sessionId)) {return;}
+        thinkingFlushTimers.set(sessionId, setTimeout(() => {flushThinkingText(sessionId);}, 120));
+    };
+    const forwardRunActivity = (sessionId: SessionId, event: AgentRunActivityEvent): void => {
+        if (event.kind === 'assistant_text_delta') {
+            flushThinkingText(sessionId);
+            const next = `${textBuffers.get(sessionId) ?? ''}${event.delta}`;
+            textBuffers.set(sessionId, next);
+            if (next.length >= 2048) {flushActivityText(sessionId);} else {scheduleActivityTextFlush(sessionId);}
+            return;
+        }
+        if (event.kind === 'assistant_text_end') {
+            flushActivityText(sessionId);
+            return;
+        }
+        if (event.kind === 'assistant_thinking_started') {
+            flushActivityText(sessionId);
+            flushThinkingText(sessionId);
+            publishActivity(sessionId, event);
+            return;
+        }
+        if (event.kind === 'assistant_thinking_delta') {
+            flushActivityText(sessionId);
+            const next = `${thinkingBuffers.get(sessionId) ?? ''}${event.delta}`;
+            thinkingBuffers.set(sessionId, next);
+            if (next.length >= 2048) {flushThinkingText(sessionId);} else {scheduleThinkingFlush(sessionId);}
+            return;
+        }
+        if (event.kind === 'assistant_thinking_end') {
+            flushThinkingText(sessionId);
+            publishActivity(sessionId, event);
+            return;
+        }
+        flushActivityText(sessionId);
+        flushThinkingText(sessionId);
+        publishActivity(sessionId, event);
+    };
     const restoredRequest = (snapshot: SessionSnapshot): AgentRunRequest => ({
         prompt: snapshot.request.prompt,
+        ...(snapshot.request.attachments?.length ? {attachments: structuredClone(snapshot.request.attachments)} : {}),
         provider: snapshot.request.provider,
         model: snapshot.request.model,
+        ...(snapshot.request.conversationId === undefined ? {} : {conversationId: snapshot.request.conversationId}),
+        ...(snapshot.request.conversationTurnId === undefined ? {} : {conversationTurnId: snapshot.request.conversationTurnId}),
         ...(snapshot.request.executionMode === undefined ? {} : {executionMode: snapshot.request.executionMode}),
         ...(snapshot.request.source === undefined ? {} : {source: snapshot.request.source}),
     });
@@ -315,7 +425,8 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.log?.('agent session report build failed', sessionId, reportError);
             }
         }
-        store.settle(sessionId, {state, result, error, report});
+        const terminalError = error ?? (state === 'failed' && result !== null ? failureFromResult(result) : null);
+        store.settle(sessionId, {state, result, error: terminalError, report});
         if (options.storage) {
             // A persisted continuation always replaces the previous pause image.
             // Never leave an older barrier behind when the current pause is not
@@ -333,7 +444,10 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                         options.storage.saveContinuation(sessionId, JSON.parse(JSON.stringify(image)));
                     }
                 } catch (exportError) {
-                    options.log?.('agent continuation export failed', sessionId, exportError);
+                    options.log?.('agent continuation export failed', sessionId, {
+                        code: errorCode(exportError),
+                        message: errorMessage(exportError),
+                    });
                 }
             }
         }
@@ -396,10 +510,14 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             const result = await continuation.resume();
             const nextState = deriveState(result);
             settle(sessionId, nextState, result, null);
-            if (nextState !== 'paused') {controllers.delete(sessionId);}
+            if (nextState !== 'paused') {
+                controllers.delete(sessionId);
+                liveControls.delete(sessionId);
+            }
         } catch (error) {
             settle(sessionId, 'failed', null, {code: errorCode(error), message: errorMessage(error)});
             controllers.delete(sessionId);
+            liveControls.delete(sessionId);
         }
     };
 
@@ -411,10 +529,14 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         void continuation.resume().then((result) => {
             const nextState = deriveState(result);
             settle(sessionId, nextState, result, null);
-            if (nextState !== 'paused') {controllers.delete(sessionId);}
+            if (nextState !== 'paused') {
+                controllers.delete(sessionId);
+                liveControls.delete(sessionId);
+            }
         }).catch((error) => {
             settle(sessionId, 'failed', null, {code: errorCode(error), message: errorMessage(error)});
             controllers.delete(sessionId);
+            liveControls.delete(sessionId);
         });
         return enrich(store.get(sessionId));
     };
@@ -444,14 +566,22 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.runner.run(request, {
                     signal: controller.signal,
                     pauseRequested: () => pauseRequests.has(sessionId),
+                    onActivity: (event) => {forwardRunActivity(sessionId, event);},
+                    bindLiveControl: (control) => {
+                        if (controllers.get(sessionId) === controller && store.get(sessionId)?.state === 'running') {
+                            liveControls.set(sessionId, control);
+                        }
+                    },
                 }),
                 controller.signal,
                 () => new SessionCancelledError(sessionId),
             );
+            flushActivityText(sessionId);
             const state = deriveState(result);
             settle(sessionId, state, result, null);
             return result;
         } catch (error) {
+            flushActivityText(sessionId);
             if (error instanceof SessionCancelledError) {
                 settle(sessionId, 'cancelled', null, {code: error.code, message: error.message});
             } else {
@@ -462,6 +592,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             const snapshot = store.get(sessionId);
             if (snapshot?.state !== 'paused') {
                 controllers.delete(sessionId);
+                liveControls.delete(sessionId);
                 pauseRequests.delete(sessionId);
             }
         }
@@ -485,7 +616,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         return {sessionId: snapshot.sessionId, result};
     };
 
-    const readyPromise: Promise<void> = (async () => {
+    const restoreDurableContinuations = async (): Promise<void> => {
         if (!options.storage || !options.continuationRestorer) {return;}
         const paused = store.list().filter((snapshot) => snapshot.state === 'paused');
         for (const snapshot of paused) {
@@ -544,10 +675,22 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 releaseTask(snapshot.sessionId);
             }
         }
-    })();
+    };
+    let readyPromise: Promise<void> | null = null;
+    let readyCompleted = options.storage === undefined;
+    const ready = (): Promise<void> => {
+        readyPromise ??= restoreDurableContinuations().then(() => {
+            readyCompleted = true;
+        });
+        return readyPromise;
+    };
 
     return {
-        ready: () => readyPromise,
+        ready,
+        subscribeActivity: (listener) => {
+            activityListeners.add(listener);
+            return () => {activityListeners.delete(listener);};
+        },
         run: async (request) => (await runTracked(request)).result,
         runTracked,
         start: (request) => {
@@ -585,6 +728,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             if (existing.state === 'paused') {
                 controllers.get(sessionId)?.abort();
                 controllers.delete(sessionId);
+                liveControls.delete(sessionId);
                 pauseRequests.delete(sessionId);
                 cancelPendingInteractions(sessionId, 'session-cancel');
                 store.terminate(sessionId, {
@@ -609,6 +753,22 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             controller.abort();
             return enrich(store.get(sessionId));
         },
+        amend: async (sessionId, text) => {
+            const message = text.trim();
+            const snapshot = store.get(sessionId);
+            const live = liveControls.get(sessionId);
+            if (!message || snapshot?.state !== 'running' || !live) {return false;}
+            await live.steer(message);
+            return true;
+        },
+        followUp: async (sessionId, text) => {
+            const message = text.trim();
+            const snapshot = store.get(sessionId);
+            const live = liveControls.get(sessionId);
+            if (!message || snapshot?.state !== 'running' || !live) {return false;}
+            await live.followUp(message);
+            return true;
+        },
         status: (sessionId) => enrich(store.get(sessionId)),
         list: () => store.list().map((snapshot) => enrich(snapshot)!),
         report: (sessionId) => {
@@ -621,6 +781,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             for (const sessionId of before) {
                 if (!store.get(sessionId)) {
                     runIds.delete(sessionId);
+                    liveControls.delete(sessionId);
                 }
             }
             return removed;
@@ -730,6 +891,12 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             return expired;
         },
         sweepOrphans: () => {
+            // Persisted paused sessions are loaded before their opaque
+            // continuation images can be restored. Until ready() has finished,
+            // an empty in-memory InteractionService means "not hydrated yet",
+            // not "orphaned". Destructive orphan classification is therefore
+            // valid only after the durable restoration boundary.
+            if (!readyCompleted) {return 0;}
             let swept = 0;
             for (const snapshot of store.list()) {
                 if (snapshot.state !== 'paused') {continue;}

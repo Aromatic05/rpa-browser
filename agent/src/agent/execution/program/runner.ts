@@ -8,7 +8,8 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import {contentText, Type, type ToolResultMessage} from '@earendil-works/pi-ai';
 import type {createReactAgentRunner, GovernedAgentRunResult} from '../react_runner';
-import {createReactAgentSession, type ReactAgentSession} from '../../loop/react';
+import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../../loop/pi_session';
+import type {AgentConversation, AgentConversationStore} from '../../conversation';
 import {validateModelRequestedInteraction, type ModelRequestedInteraction} from '../../interaction';
 import type {AgentModelRuntime} from '../../model/runtime';
 import {getDefaultAgentModelRuntime} from '../../model/runtime';
@@ -48,6 +49,10 @@ import {createProgramLibraryTools, LIST_PROGRAMS_TOOL, LOAD_PROGRAM_TOOL} from '
 import {PROGRAM_DSL_AUTHORING_GUIDE} from './authoring';
 import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../knowledge';
 import type {KnowledgeSeamDeps} from '../knowledge';
+import {emitVisibleAgentActivity} from '../activity';
+import {createAgentPauseBoundary} from '../pause_boundary';
+import {materializeAgentUserInput} from '../attachments';
+import {createAgentBrowserActionObserver} from './browser_action_activity';
 import type {
     AgentControlInput,
     AgentRunControl,
@@ -57,7 +62,7 @@ import type {
 
 export const PROGRAM_FIRST_SYSTEM_PROMPT = [
     'You are the planner and controller for a program-first browser automation agent.',
-    'You may inspect the browser with the available read-only tools, but you must never perform browser mutations directly.',
+    'You may inspect the browser with the available read-only tools. browser.switch_tab is the only direct planning control: it changes only which already-open World is active and does not mutate page business state. Never perform business mutations directly.',
     `All mutations must be expressed as DSL source and submitted through ${EXECUTE_PROGRAM_TOOL}.`,
     'The DSL supports query/let/compute, fill, click, control flow, checkpoints, output, and ensure invariants.',
     'Prefer logical queries or entity-rule references over fragile raw node identities when available.',
@@ -66,7 +71,7 @@ export const PROGRAM_FIRST_SYSTEM_PROMPT = [
     'Never guess a businessTag. If the page has no explicit business annotation, resolve an observed DOM/ARIA target with browser.capture_resolve instead of browser.query.',
     'Put task values and explicit targets in the structured program input object rather than interpolating untrusted values into DSL source.',
     'For mutation tasks, encode a checkable postcondition with ensure when possible.',
-    'A compile-invalid program may be revised and submitted again. After execution has started, do not start a fresh program: diagnosis, patching, rollback, rewind, and retry stay in the same retained transaction through debug.* tools.',
+    'A compile-invalid program may be revised and submitted again. While a program transaction is paused, failed, or otherwise uncommitted, do not start a fresh program: diagnosis, patching, rollback, rewind, and retry stay in that retained transaction through debug.* tools. After a transaction reports completed, it is committed; if the user task still has later stages, re-observe the current World, use browser.list_tabs/browser.switch_tab when tab identity matters, and start a new transaction for only the next mutation stage.',
     'Never claim a mutation succeeded unless the retained program reports completed and the resulting browser state is verified when practical.',
     `Program source is never persisted automatically. If and only if the user explicitly asks to save or publish the completed Program, use ${SAVE_PROGRAM_TOOL} after completion.`,
     `Use ${LIST_PROGRAMS_TOOL} and ${LOAD_PROGRAM_TOOL} to inspect persisted workspace DSL Programs. To edit one, load its source and artifactRevision, submit the edited source through ${EXECUTE_PROGRAM_TOOL}, verify it, then use ${SAVE_PROGRAM_TOOL} with the loaded artifactRevision only when the user explicitly requested overwrite/publish.`,
@@ -77,8 +82,8 @@ export const PROGRAM_FIRST_SYSTEM_PROMPT = [
 ].join(' ');
 
 const TERMINAL_PROGRAM_PROMPT = [
-    'You are verifying the result of a program-first browser task. The retained program transaction is terminal.',
-    'Do not start another program.',
+    'You are verifying a program-first browser task after a transaction failed or aborted without a committed continuation.',
+    'Do not start another transaction from this unresolved failure.',
     `Use browser read tools to verify the resulting state. ${SAVE_PROGRAM_TOOL} may also be available, but call it only when the user explicitly asked to save or publish this Program.`,
     'A save conflict returns currentRevision without writing. Do not overwrite an existing artifact unless the user requested that overwrite; an approved retry must pass the observed currentRevision as expectedRevision.',
 ].join(' ');
@@ -91,11 +96,13 @@ const ACTIVE_PROGRAM_CONTROL_PROMPT = [
 
 export type CreateProgramFirstAgentRunnerOptions = {
     readTools: AgentTool[];
+    planningControlTools?: AgentTool[];
     executeProgram: AgentProgramExecutor;
     programLibrary?: AgentProgramLibrary;
     saveProgram?: AgentProgramSaver;
     knowledge?: KnowledgeSeamDeps;
     modelRuntime?: AgentModelRuntime;
+    conversationStore?: AgentConversationStore;
     readWorldRevision?: () => AgentWorldRevision | null | Promise<AgentWorldRevision | null>;
     governancePolicy?: GovernancePolicy;
     governanceController?: GovernanceController;
@@ -257,6 +264,7 @@ const classifyProgramToolCall = (name: string, args: unknown) => {
     if (name === EXECUTE_PROGRAM_TOOL || name === SAVE_PROGRAM_TOOL || name === REQUEST_INTERACTION_TOOL) {return 'control' as const;}
     if (name === LIST_PROGRAMS_TOOL || name === LOAD_PROGRAM_TOOL || name === KNOWLEDGE_CATALOG_TOOL || name === KNOWLEDGE_INSPECT_TOOL) {return 'read' as const;}
     if (name.startsWith('debug.')) {return classifyPausedDslDebugToolCall(name);}
+    if (name === 'browser.switch_tab') {return 'control' as const;}
     return classifyAgentToolCall(name, args);
 };
 
@@ -274,9 +282,10 @@ const retainedContinuation = (
     request: AgentRunRequest,
 ): AgentRunContinuation => ({
     // Export lazily at Session settle time so the image always describes the
-    // current pause. Unsupported pauses return undefined and are deliberately
-    // non-durable rather than capturing an older barrier.
-    exportImage: () => safeExportContinuation(execution),
+    // current pause. SessionManager owns the durable-storage failure boundary;
+    // swallowing exporter errors here would create a healthy-looking live pause
+    // with no restart image and no diagnostic.
+    exportImage: () => execution.exportContinuationImage(),
     resume: async () => {
         const outcome = await execution.continuePaused();
         const base = {
@@ -306,10 +315,6 @@ const retainedContinuation = (
     },
 });
 
-const safeExportContinuation = (execution: ProgramExecutionToolController): unknown => {
-    try { return execution.exportContinuationImage(); } catch { return undefined; }
-};
-
 const withContinuation = (
     base: ProgramFirstAgentRunResult,
     execution: ProgramExecutionToolController,
@@ -329,7 +334,7 @@ const lastAssistantText = (messages: readonly unknown[]): string => {
     return '';
 };
 
-const controlMessageFromInput = (input: AgentControlInput): AgentMessage => {
+const controlMessageFromInput = (input: AgentControlInput): Extract<AgentMessage, {role: 'user'}> => {
     let text: string;
     switch (input.kind) {
         case 'deny': {
@@ -395,6 +400,7 @@ export type RetainedControlLoop = {
 type RetainedControlLoopDeps = {
     tools: AgentTool[];
     modelRuntime?: AgentModelRuntime;
+    conversationStore?: AgentConversationStore;
     classifyToolCall: (name: string, args: unknown) => AgentToolClassification;
     readWorldRevision: () => AgentWorldRevision | null | Promise<AgentWorldRevision | null>;
     prepareNextTurnWithContext?: AgentOptions['prepareNextTurnWithContext'];
@@ -420,8 +426,9 @@ type RetainedControlLoopDeps = {
  * starting a second runner invocation or a second task.
  */
 export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): RetainedControlLoop => {
-    let session: ReactAgentSession | null = null;
+    let session: PiAgentSession | null = null;
     let activeRequest: AgentRunRequest | null = null;
+    let conversation: AgentConversation | undefined;
     const controller: GovernanceController = deps.governance?.controller
         ?? createGovernanceController(deps.governance?.policy ?? SAFE_UNATTENDED_POLICY, Date.now());
     const accountant = createAgentContextAccountant(deps.contextBudget);
@@ -429,6 +436,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         classifyToolCall: deps.classifyToolCall,
         readWorldRevision: deps.readWorldRevision,
         context: () => accountant.account(),
+        onActivity: deps.runControl?.onActivity,
     });
     const outcome: {
         stopReason?: GovernanceStopReason;
@@ -436,7 +444,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         requestedInteraction?: ModelRequestedInteraction;
         pausedByUser?: boolean;
     } = {};
-    const agentRef: {current: {abort: () => void} | null} = {current: null};
+    const sessionRef: {current: PiAgentSession | null} = {current: null};
     let batchToolResults: ToolResultMessage[] = [];
 
     const resetOutcome = (): void => {
@@ -447,28 +455,31 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     };
 
     const pauseRequested = (): boolean => deps.runControl?.pauseRequested?.() === true;
-    const pauseAtBoundary = (): void => {
-        if (!pauseRequested()) {return;}
-        outcome.pausedByUser = true;
-        agentRef.current?.abort();
-    };
+    const pauseBoundary = createAgentPauseBoundary({
+        tools: deps.tools,
+        pauseRequested,
+        onPause: () => {outcome.pausedByUser = true;},
+        abortActiveRun: () => {void sessionRef.current?.abort();},
+    });
 
     const stop = (reason: GovernanceStopReason): void => {
         if (outcome.stopReason === undefined && outcome.pendingApproval === undefined) {
             outcome.stopReason = reason;
         }
-        agentRef.current?.abort();
+        void sessionRef.current?.abort();
     };
 
     const awaitApproval = (request: {effectSequence: number; toolName: string}): void => {
         if (outcome.stopReason === undefined && outcome.pendingApproval === undefined) {
             outcome.pendingApproval = request;
         }
-        agentRef.current?.abort();
+        void sessionRef.current?.abort();
     };
 
     const onEvent = async (event: AgentEvent): Promise<void> => {
         if (event.type === 'turn_start') {batchToolResults = [];}
+        if (pauseBoundary.suppressTraceEvent(event)) {return;}
+        emitVisibleAgentActivity(event, deps.runControl);
         await trace.handle(event);
         if (
             event.type === 'turn_end'
@@ -483,17 +494,14 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     const beforeToolCall: NonNullable<AgentOptions['beforeToolCall']> = async (
         context: BeforeToolCallContext,
     ) => {
-        if (pauseRequested()) {
-            pauseAtBoundary();
-            return {block: true, reason: 'user paused the task'};
-        }
+        if (pauseBoundary.interceptBeforeTool(context.toolCall.id)) {return undefined;}
         if (context.toolCall.name === REQUEST_INTERACTION_TOOL) {
             const requested = tryValidateInteractionRequest(context.args);
             if (!requested.ok) {
                 return {block: true, reason: `invalid interaction request: ${requested.error}`};
             }
             outcome.requestedInteraction = requested.payload;
-            agentRef.current?.abort();
+            void sessionRef.current?.abort();
             return {block: true, reason: 'interaction requested; the task pauses for the user'};
         }
         deps.governance?.onBeforeTool?.(context.toolCall.name, context.args);
@@ -521,7 +529,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             batchToolResults,
         );
         if (accountant.overflow()) {
-            agentRef.current?.abort();
+            void sessionRef.current?.abort();
             return {
                 block: true,
                 reason: `agent context budget exceeded: ${current.chars} chars / ${current.bytes} bytes exceeds limit ${accountant.budget.maxChars} chars`,
@@ -544,8 +552,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             isError,
             timestamp: Date.now(),
         });
-        pauseAtBoundary();
-        return undefined;
+        return pauseBoundary.terminateAfterTool(toolCall.id) ? {terminate: true} : undefined;
     };
 
     const prepareNextTurn: NonNullable<AgentOptions['prepareNextTurnWithContext']> = async (
@@ -567,7 +574,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         return next;
     };
 
-    const ensureSession = async (request: AgentRunRequest, initialMessage: AgentMessage): Promise<ReactAgentSession> => {
+    const ensureSession = async (request: AgentRunRequest, initialMessage: AgentMessage): Promise<PiAgentSession> => {
         if (session) {return session;}
         const modelBinding = (deps.modelRuntime ?? getDefaultAgentModelRuntime()).resolve(request.provider, request.model);
         if (!modelBinding) {
@@ -576,44 +583,71 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
                 {code: 'ERR_AGENT_MODEL_UNAVAILABLE'},
             );
         }
+        conversation = request.conversationId && deps.conversationStore
+            ? await deps.conversationStore.open(request.conversationId)
+            : undefined;
+        const priorMessages = conversation?.sessionManager.buildSessionContext().messages ?? [];
+        if (conversation && request.conversationTurnId) {
+            conversation.beginTurn(request.conversationTurnId);
+        }
         const systemPrompt = request.systemPrompt ?? ACTIVE_PROGRAM_CONTROL_PROMPT;
         const initialSize = measureProviderVisibleContext(
             systemPrompt,
-            [initialMessage],
+            [...priorMessages, initialMessage],
             deps.tools,
         );
         if (initialSize.chars > accountant.budget.maxChars) {
             throw new AgentContextBudgetExceededError(initialSize, accountant.budget.maxChars, 0);
         }
-        session = createReactAgentSession({
-            ...modelBinding,
-            tools: deps.tools,
-            systemPrompt: request.systemPrompt,
+        session = await createPiAgentSession({
+            binding: modelBinding,
+            ...(conversation ? {conversation} : {}),
+            tools: pauseBoundary.tools,
+            systemPrompt,
             onEvent,
             prepareNextTurnWithContext: prepareNextTurn,
             beforeToolCall,
             afterToolCall,
             signal: deps.runControl?.signal ?? deps.signal,
         });
+        sessionRef.current = session;
+        deps.runControl?.bindLiveControl?.({
+            steer: async (text) => {await session!.steer(text);},
+            followUp: async (text) => {await session!.followUp(text);},
+            abort: async () => {await session!.abort();},
+        });
         return session;
     };
 
+    const semanticControlledStopActive = (): boolean => outcome.stopReason !== undefined
+        || outcome.pendingApproval !== undefined
+        || outcome.requestedInteraction !== undefined
+        || outcome.pausedByUser === true;
+    const controlledStopActive = (): boolean => semanticControlledStopActive()
+        || deps.runControl?.signal?.aborted === true
+        || deps.signal?.aborted === true;
+
+    const recoverOutputLimit = async (reactSession: PiAgentSession): Promise<void> => {
+        await continuePiAgentAfterOutputLimit(reactSession, {
+            canContinue: () => !controlledStopActive(),
+        });
+    };
+
     const settleRun = (request: AgentRunRequest): ProgramFirstAgentRunResult => {
-        const controlledStop = outcome.stopReason !== undefined
-            || outcome.pendingApproval !== undefined
-            || outcome.requestedInteraction !== undefined
-            || outcome.pausedByUser === true
-            || deps.runControl?.signal?.aborted === true
-            || deps.signal?.aborted === true;
+        if (conversation) {
+            if (request.conversationTurnId) {conversation.completeTurn(request.conversationTurnId);}
+            else {conversation.syncHead();}
+        }
+        const controlledStop = semanticControlledStopActive();
         throwIfAgentModelRequestFailed({
-            messages: session?.agent.state.messages ?? [],
-            stateErrorMessage: session?.agent.state.errorMessage,
+            messages: session?.messages ?? [],
+            stateErrorMessage: session?.state.errorMessage,
             controlledStop,
         });
         const base: ProgramFirstAgentRunResult = {
             provider: request.provider,
             model: request.model,
-            text: lastAssistantText(session?.agent.state.messages ?? []),
+            text: lastAssistantText(session?.messages ?? []),
             trace: trace.snapshot(),
             executionMode: 'program',
         };
@@ -637,10 +671,11 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     return {
         run: async (request) => {
             resetOutcome();
-            const reactSession = await ensureSession(request, userMessageFromPrompt(request.prompt));
+            const userInput = materializeAgentUserInput(request);
+            const reactSession = await ensureSession(request, userInput.message);
             activeRequest = request;
-            agentRef.current = reactSession.agent;
-            await reactSession.agent.prompt(request.prompt);
+            await reactSession.prompt(userInput.text, userInput.images.length > 0 ? {images: [...userInput.images]} : undefined);
+            await recoverOutputLimit(reactSession);
             const overflow = accountant.overflow();
             if (overflow) {
                 throw new AgentContextBudgetExceededError(
@@ -660,8 +695,13 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
                 throw new Error('retained agent control continuation is not running a task');
             }
             resetOutcome();
-            agentRef.current = session.agent;
-            await session.agent.continue();
+            await session.sendCustomMessage({
+                customType: 'rpa-browser.resume',
+                content: 'Continue the interrupted task from the current retained execution state.',
+                display: false,
+                details: {kind: 'resume'},
+            }, {triggerTurn: true});
+            await recoverOutputLimit(session);
             return settleRun(activeRequest);
         },
         control: async (input) => {
@@ -671,8 +711,8 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             resetOutcome();
             const message = controlMessageFromInput(input);
             const reactSession = await ensureSession(activeRequest, message);
-            agentRef.current = reactSession.agent;
-            await reactSession.agent.prompt(message);
+            await reactSession.prompt(contentText(message.content));
+            await recoverOutputLimit(reactSession);
             const overflow = accountant.overflow();
             if (overflow) {
                 throw new AgentContextBudgetExceededError(
@@ -685,12 +725,6 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         },
     };
 };
-
-const userMessageFromPrompt = (prompt: string): AgentMessage => ({
-    role: 'user',
-    content: [{type: 'text', text: prompt}],
-    timestamp: Date.now(),
-});
 
 const recoveryActionForTool = (name: string): RecoveryBudgetAction | null => {
     if (name === 'debug.rollback') {return 'rollback';}
@@ -717,6 +751,9 @@ const prepareProgramContext = (
             },
         };
     }
+    if (execution.canStartProgram()) {
+        return {context};
+    }
     if (execution.hasStartedProgram()) {
         return {
             context: {
@@ -728,13 +765,7 @@ const prepareProgramContext = (
             },
         };
     }
-    return {
-        context: {
-            ...context,
-            tools: [...planningTools, requestInteractionTool],
-            systemPrompt: requestSystemPrompt(request),
-        },
-    };
+    return {context};
 };
 
 export const createProgramFirstAgentRunner = (
@@ -749,8 +780,20 @@ export const createProgramFirstAgentRunner = (
             ?? createGovernanceController(options.governancePolicy ?? SAFE_UNATTENDED_POLICY, Date.now());
         const budgetStore = createRecoveryBudgetStore(options.recoveryBudgetLimits);
 
+        const observedExecutor = options.executeProgram as typeof options.executeProgram & Readonly<{
+            executeObserved?: (
+                program: Parameters<typeof options.executeProgram>[0],
+                observer: ReturnType<typeof createAgentBrowserActionObserver>,
+            ) => ReturnType<typeof options.executeProgram>;
+        }>;
+        const executeProgram = runControl?.onActivity && observedExecutor.executeObserved
+            ? (program: Parameters<typeof options.executeProgram>[0]) => observedExecutor.executeObserved!(
+                program,
+                createAgentBrowserActionObserver(runControl.onActivity),
+            )
+            : options.executeProgram;
         const execution = createProgramExecutionTool({
-            execute: options.executeProgram,
+            execute: executeProgram,
             ...(restoredStart ? {seed: restoredStart} : {}),
             ...((options.executeProgram as typeof options.executeProgram & {exportContinuation?: (start: AgentProgramExecutionStart) => unknown}).exportContinuation
                 ? {exportContinuation: (options.executeProgram as typeof options.executeProgram & {exportContinuation: (start: AgentProgramExecutionStart) => unknown}).exportContinuation}
@@ -765,8 +808,17 @@ export const createProgramFirstAgentRunner = (
         const knowledgeTools = options.knowledge
             ? createKnowledgeTools(options.knowledge)
             : [];
-        const planningTools = [...options.readTools, ...libraryTools, ...knowledgeTools, execution.tool, requestInteractionTool];
-        const terminalTools = [...options.readTools, ...libraryTools, ...knowledgeTools, ...(save ? [save.tool] : []), requestInteractionTool];
+        const planningControls = options.planningControlTools ?? [];
+        const planningTools = [
+            ...options.readTools,
+            ...planningControls,
+            ...libraryTools,
+            ...knowledgeTools,
+            execution.tool,
+            ...(save ? [save.tool] : []),
+            requestInteractionTool,
+        ];
+        const terminalTools = [...options.readTools, ...planningControls, ...libraryTools, ...knowledgeTools, ...(save ? [save.tool] : []), requestInteractionTool];
 
         const recoveryContext = (): RecoveryContext => ({
             budget: budgetStore,
@@ -832,6 +884,7 @@ export const createProgramFirstAgentRunner = (
             const loop = createRetainedControlLoop({
                 tools: [...debugTools, requestInteractionTool],
                 modelRuntime: options.modelRuntime,
+                conversationStore: options.conversationStore,
                 classifyToolCall: classifyProgramToolCall,
                 readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
                 prepareNextTurnWithContext: prepareProgramContext(execution, planningTools, terminalTools, knowledgeTools, request, recoveryContext),
@@ -868,6 +921,7 @@ export const createProgramFirstAgentRunner = (
             const loop = createRetainedControlLoop({
                 tools: [...debugTools, requestInteractionTool],
                 modelRuntime: options.modelRuntime,
+                conversationStore: options.conversationStore,
                 classifyToolCall: classifyProgramToolCall,
                 readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
                 prepareNextTurnWithContext: prepareProgramContext(
@@ -892,6 +946,7 @@ export const createProgramFirstAgentRunner = (
         const loop = createRetainedControlLoop({
             tools: planningTools,
             modelRuntime: options.modelRuntime,
+            conversationStore: options.conversationStore,
             readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
             classifyToolCall: classifyProgramToolCall,
             prepareNextTurnWithContext: prepareProgramContext(

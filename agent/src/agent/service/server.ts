@@ -339,6 +339,7 @@ export const createAgentHttpServer = async (
                     const prompt = requireField(body, 'prompt');
                     const view = product.startTask({
                         prompt,
+                        ...(typeof body.tabName === 'string' ? {tabName: body.tabName} : {}),
                         ...(typeof body.provider === 'string' ? {provider: body.provider} : {}),
                         ...(typeof body.model === 'string' ? {model: body.model} : {}),
                         ...(body.executionMode === 'program' || body.executionMode === 'react-baseline'
@@ -368,6 +369,14 @@ export const createAgentHttpServer = async (
                     writeJsonSafe(res, 200, view);
                     return;
                 }
+                if (req.method === 'GET' && productRoute.verb === 'diagnostics') {
+                    const principal = await requireAuthz('sessionList');
+                    if (!principal) {return;}
+                    const diagnostics = product.taskDiagnostics(productRoute.taskId);
+                    if (!diagnostics) {writeJsonSafe(res, 404, {error: 'task not found'}); return;}
+                    writeJsonSafe(res, 200, diagnostics);
+                    return;
+                }
                 if (req.method === 'GET' && productRoute.verb === 'events') {
                     const principal = await requireAuthz('sessionList');
                     if (!principal) {return;}
@@ -385,6 +394,7 @@ export const createAgentHttpServer = async (
                         ? 'sessionCancel'
                         : productRoute.verb === 'pause'
                             || productRoute.verb === 'resume'
+                            || productRoute.verb === 'retry'
                             || productRoute.verb === 'save'
                             || productRoute.verb === 'approve'
                             || productRoute.verb === 'deny'
@@ -399,6 +409,7 @@ export const createAgentHttpServer = async (
                     const body = productRoute.verb === 'stop'
                         || productRoute.verb === 'pause'
                         || productRoute.verb === 'resume'
+                        || productRoute.verb === 'retry'
                         ? {}
                         : (await readJsonBody(req)) as Record<string, unknown>;
                     const taskId = productRoute.taskId;
@@ -420,6 +431,9 @@ export const createAgentHttpServer = async (
                             break;
                         case 'stop':
                             view = product.stopTask({taskId});
+                            break;
+                        case 'retry':
+                            view = product.retryTask({taskId});
                             break;
                         case 'approve':
                             view = await product.approveTask({

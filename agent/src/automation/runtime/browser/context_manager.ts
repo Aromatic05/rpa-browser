@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { getLogger } from '../../../platform/logging/logger';
-import { launchLocalChromeForCdp, resolveChromeExecutable } from './cdp_launcher';
+import { launchLocalChromeForCdp, readBrowserProfileOwner, resolveChromeExecutable } from './cdp_launcher';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,24 +52,15 @@ const waitForBrowserDisconnected = async (
     ]);
 };
 
-const hasPathEntry = (entryPath: string): boolean => {
-    try {
-        fs.lstatSync(entryPath);
-        return true;
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {return false;}
-        throw error;
-    }
-};
-
 const waitForProfileRelease = async (userDataDir: string, timeoutMs = 5000): Promise<void> => {
-    const lockPath = path.join(userDataDir, 'SingletonLock');
     const deadline = Date.now() + timeoutMs;
-    while (hasPathEntry(lockPath) && Date.now() < deadline) {
+    let owner = readBrowserProfileOwner(userDataDir);
+    while (owner?.alive && Date.now() < deadline) {
         await sleep(50);
+        owner = readBrowserProfileOwner(userDataDir);
     }
-    if (hasPathEntry(lockPath)) {
-        throw new Error(`browser profile lock was not released: ${lockPath}`);
+    if (owner?.alive) {
+        throw new Error(`browser profile is still owned by Chrome pid ${String(owner.pid)}: ${userDataDir}`);
     }
 };
 
@@ -95,10 +86,13 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
     const infraLog = getLogger('infra');
     let contextPromise: Promise<BrowserContext> | undefined;
     let contextRef: BrowserContext | undefined;
-    let cdpLocalStop: (() => Promise<void>) | undefined;
-    let cdpStderr: (() => string) | undefined;
-    let cdpPid: number | undefined;
-    let cdpSelfLaunched = false;
+    type LocalChrome = {
+        pid: number;
+        stderr: () => string;
+        stop: () => Promise<void>;
+        stopPromise?: Promise<void>;
+    };
+    let localChrome: LocalChrome | undefined;
     const startUrl = options.startUrl || process.env.RPA_START_URL || 'chrome://newtab/';
     const pageLifecycle: Array<{ ts: number; event: string; url: string }> = [];
 
@@ -109,6 +103,16 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
     const cdpUserDataDir = options.cdpPort !== undefined
         ? path.resolve(options.userDataDir, 'cdp-browser')
         : configuredCdpUserDataDir || path.resolve(options.userDataDir, 'cdp-browser');
+
+    const stopLocalChrome = (owned: LocalChrome | undefined): Promise<void> => {
+        if (!owned) {return Promise.resolve();}
+        if (!owned.stopPromise) {
+            owned.stopPromise = owned.stop().finally(() => {
+                if (localChrome === owned) {localChrome = undefined;}
+            });
+        }
+        return owned.stopPromise;
+    };
 
     const onPageOpened = (page: Page) => {
         pageLifecycle.push({ ts: Date.now(), event: 'opened', url: page.url() });
@@ -140,8 +144,10 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
     const getContext = async () => {
         if (contextRef) {return contextRef;}
         if (contextPromise) {return await contextPromise;}
+        if (localChrome?.stopPromise) {await localChrome.stopPromise;}
 
         let endpoint = cdpEndpoint;
+        let ownedChrome: LocalChrome | undefined;
         if (!endpoint) {
             if (!cdpAutoLaunch) {
                 throw new Error('RPA_CDP_ENDPOINT is required when RPA_CDP_AUTO_LAUNCH=false');
@@ -155,10 +161,12 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
                 logger: (...args) => { actionLog.info('[RPA:agent]', ...args); },
             });
             endpoint = launched.endpoint;
-            cdpLocalStop = launched.stop;
-            cdpStderr = launched.stderr;
-            cdpPid = launched.pid;
-            cdpSelfLaunched = true;
+            ownedChrome = {
+                pid: launched.pid,
+                stderr: launched.stderr,
+                stop: launched.stop,
+            };
+            localChrome = ownedChrome;
             actionLog.info('[RPA:agent]', 'Local Chrome started for CDP', {
                 endpoint,
                 pid: launched.pid,
@@ -177,8 +185,8 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
                     const openPages = context.pages().filter((p) => !p.isClosed()).map((p) => p.url());
                     infraLog.error('[RPA:infra]', 'Browser context closed (CDP)', {
                         endpoint,
-                        pid: cdpPid,
-                        selfLaunched: cdpSelfLaunched,
+                        pid: ownedChrome?.pid,
+                        selfLaunched: ownedChrome !== undefined,
                         openPageCount: openPages.length,
                         lastPageUrls: openPages.slice(-5),
                         pageLifecycle: pageLifecycle.slice(-20),
@@ -187,22 +195,25 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
 
                 browser.on('disconnected', () => {
                     const openPages = context.pages().filter((p) => !p.isClosed()).map((p) => p.url());
-                    const stderrTail = cdpStderr?.().slice(-4000) || null;
+                    const stderrTail = ownedChrome?.stderr().slice(-4000) || null;
                     infraLog.error('[RPA:infra]', 'Chrome CDP disconnected (browser process exited or crashed)', {
                         endpoint,
-                        pid: cdpPid,
-                        selfLaunched: cdpSelfLaunched,
+                        pid: ownedChrome?.pid,
+                        selfLaunched: ownedChrome !== undefined,
                         openPageCount: openPages.length,
                         lastPageUrls: openPages.slice(-5),
                         stderrTail,
                         hasStderr: stderrTail !== null && stderrTail.length > 0,
                         pageLifecycle: pageLifecycle.slice(-20),
                     });
-                    if (cdpLocalStop) {void cdpLocalStop();}
-                    cdpLocalStop = undefined;
-                    cdpStderr = undefined;
-                    cdpPid = undefined;
-                    cdpSelfLaunched = false;
+                    if (ownedChrome) {
+                        void stopLocalChrome(ownedChrome).catch((error) => {
+                            infraLog.error('[RPA:infra]', 'Failed to stop disconnected local Chrome', {
+                                pid: ownedChrome.pid,
+                                message: error instanceof Error ? error.message : String(error),
+                            });
+                        });
+                    }
                     contextRef = undefined;
                     contextPromise = undefined;
                 });
@@ -214,9 +225,13 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
                 await ensureStartPage(context);
                 return context;
             })
-            .catch((error) => {
+            .catch(async (error) => {
                 contextPromise = undefined;
                 contextRef = undefined;
+                if (ownedChrome) {
+                    await stopLocalChrome(ownedChrome);
+                    await waitForProfileRelease(cdpUserDataDir);
+                }
                 throw error;
             });
         return await contextPromise;
@@ -224,18 +239,16 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
 
     const close = async () => {
         const context = contextRef;
+        const ownedChrome = localChrome;
         contextRef = undefined;
         contextPromise = undefined;
         if (context) {
             await context.close().catch(() => undefined);
         }
-        if (cdpLocalStop) {
-            await cdpLocalStop().catch(() => undefined);
+        if (ownedChrome) {
+            await stopLocalChrome(ownedChrome);
+            await waitForProfileRelease(cdpUserDataDir);
         }
-        cdpLocalStop = undefined;
-        cdpStderr = undefined;
-        cdpPid = undefined;
-        cdpSelfLaunched = false;
     };
 
     return { getContext, close };

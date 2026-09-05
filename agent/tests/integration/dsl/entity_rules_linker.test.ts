@@ -126,6 +126,16 @@ click order.orderList.row(input.orderNo).edit
             payload: {kind: 'form.field', fieldKey: 'buyer'},
         },
         value: {kind: 'ref', ref: 'input.buyer'},
+        effect: {
+            reversibility: 'unknown',
+            source: {
+                kind: 'entity_rules',
+                profileName: 'order-page',
+                entityKey: 'orderForm',
+                memberKind: 'field',
+                member: 'buyer',
+            },
+        },
     });
     assert.equal(linked.program.body.some((stmt) => stmt.kind === 'let' && stmt.name.startsWith('dslEntityTarget')), false);
     assert.deepEqual((linked.program.body[2] as any).expr, {

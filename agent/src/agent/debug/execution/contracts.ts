@@ -262,6 +262,10 @@ export type DslDebugPatchStatementResult =
 
 export type DslDebugExecutionSession = {
     waitForPause: () => Promise<PausedDslDebugExecution>;
+    /** Ask the live execution to pause at its next safe DSL boundary. */
+    requestPause: () => void;
+    /** Ask the live execution to abort at its next safe DSL boundary. */
+    requestAbort: () => void;
     runRecovery: (
         continuationId: string,
         options: DslDebugRecoveryRunOptions,
@@ -308,6 +312,6 @@ export type DslDebugExecutionSession = {
     unpatchProgram: (continuationId: string, programId: string, path: string) => DslDebugUnpatchProgramResult;
     recomputeEffect: (continuationId: string) => DslDebugRecomputeEffectResult;
     crossBarrier: (continuationId: string) => Promise<DslDebugAdvanceResult>;
-    advance: (continuationId: string, mode: 'continue' | 'step' | 'abort') => Promise<DslDebugAdvanceResult>;
+    advance: (continuationId: string, mode: 'continue' | 'step' | 'step-over' | 'step-out' | 'abort') => Promise<DslDebugAdvanceResult>;
     waitForCompletion: () => Promise<RunDslSourceResult>;
 };

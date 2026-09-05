@@ -5,7 +5,7 @@ import { MSG } from '../shared/protocol.js';
 import type { WsClient } from '../actions/ws_client.js';
 import {
     productReplyFromAction,
-    type ProductRequest,
+    type ProductRequestEnvelope,
 } from '../shared/product_transport.js';
 import { createRouterState, type RouterState } from './state.js';
 import { createLifecycleRuntime } from './life.js';
@@ -121,9 +121,12 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
     const handleTabOpen = async (action: Action) => {
         const payload = (action.payload ?? {}) as Record<string, unknown>;
         const createId = typeof payload.createId === 'string' ? payload.createId.trim() : '';
+        const startUrl = typeof payload.startUrl === 'string' && payload.startUrl.trim()
+            ? payload.startUrl.trim()
+            : 'about:blank';
         pendingCommandOpenCount += 1;
         try {
-            const created = await chrome.tabs.create({ url: 'https://example.com', active: true });
+            const created = await chrome.tabs.create({ url: startUrl, active: true });
             if (typeof created.id === 'number' && typeof created.windowId === 'number') {
                 commandCreatedTabs.add(created.id);
                 try {
@@ -160,6 +163,17 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
     const handleMessage = (message: unknown, sender: chrome.runtime.MessageSender, sendResponse: (payload?: unknown) => void) => {
         if (!isRecord(message) || typeof message.type !== 'string') {return;}
         const typedMessage = message as TypedRuntimeMessage;
+
+        if (typedMessage.type === MSG.OPEN_MODEL_SETTINGS) {
+            (async () => {
+                const url = chrome.runtime.getURL('newtab.html?rpaModelSettings=1');
+                await chrome.tabs.create({url, active: true});
+                sendResponse({ok: true});
+            })().catch((error: unknown) => {
+                sendResponse({ok: false, error: error instanceof Error ? error.message : String(error)});
+            });
+            return true;
+        }
 
         if (typedMessage.type === MSG.ANNOTATOR_SESSION_STORAGE) {
             const key = typeof typedMessage.key === 'string' ? typedMessage.key : '';
@@ -328,19 +342,39 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
 
         if (typedMessage.type === MSG.PRODUCT) {
             (async () => {
-                const request = typedMessage.request as ProductRequest | undefined;
+                const request = typedMessage.request as ProductRequestEnvelope | undefined;
                 if (!request || typeof request !== 'object' || typeof request.verb !== 'string') {
                     sendResponse({ ok: false, error: { code: 'bad_args', message: 'invalid product request' } });
                     return;
+                }
+                let productRequest: ProductRequestEnvelope = request;
+                if ((request.verb === 'startTask'
+                    || request.verb === 'chatAppendUser'
+                    || request.verb === 'chatEditUser'
+                    || request.verb === 'chatRegenerate') && typeof sender.tab?.id === 'number') {
+                    const chromeTabNo = sender.tab.id;
+                    const windowId = sender.tab.windowId;
+                    let bound = await life.ensureBoundTabRef(chromeTabNo, windowId);
+                    if (!bound && typeof windowId === 'number') {
+                        bound = await life.ensureOpenedAndBound(chromeTabNo, windowId);
+                    }
+                    if (!bound) {
+                        sendResponse({
+                            ok: false,
+                            error: { code: 'bad_args', message: 'current page is not bound to the workspace' },
+                        });
+                        return;
+                    }
+                    productRequest = {...request, tabName: bound.tabName};
                 }
                 const reply = await options.wsClient.sendAction({
                     v: 1,
                     id: crypto.randomUUID(),
                     type: ACTION_TYPES.AGENT_PRODUCT,
                     workspaceName: options.sessionWorkspaceName,
-                    payload: request,
+                    payload: productRequest,
                     at: Date.now(),
-                });
+                }, request.verb === 'buildPropose' ? {timeoutMs: 120_000} : undefined);
                 sendResponse(productReplyFromAction(reply));
             })().catch((error: unknown) => {
                 sendResponse({

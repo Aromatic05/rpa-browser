@@ -1,9 +1,16 @@
 import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../debug/execution/contracts';
 import type {AgentProgramExecutionSummary, AgentProgramPause} from '../types';
+import type {DslBreakpoint} from '../../../automation/dsl/debug/contracts';
+
+export type AgentProgramDebugOptions = Readonly<{
+    breakpoints?: readonly DslBreakpoint[];
+    initialMode?: 'continue' | 'step';
+}>;
 
 export type AgentProgram = Readonly<{
     source: string;
     input: Readonly<Record<string, unknown>>;
+    debug?: AgentProgramDebugOptions;
 }>;
 
 export type AgentProgramDebugHandle = Readonly<{

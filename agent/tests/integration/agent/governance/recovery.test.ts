@@ -27,6 +27,13 @@ test('deriveRecoveryAttempts: error followed by success is one attempt', () => {
     ]), 1);
 });
 
+test('deriveRecoveryAttempts: an in-flight tool after an error is not a successful recovery yet', () => {
+    assert.equal(attemptsOf([
+        tool({toolCallId: '1', isError: true}),
+        tool({toolCallId: '2', isError: undefined}),
+    ]), 0);
+});
+
 test('deriveRecoveryAttempts: consecutive errors then success is one attempt', () => {
     assert.equal(attemptsOf([
         tool({toolCallId: '1', isError: true}),

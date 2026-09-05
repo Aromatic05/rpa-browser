@@ -9,6 +9,7 @@ import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '..
 import type {CredentialResolver, SecretValue} from '../../security/credentials';
 import type {Principal} from '../../security/context';
 import type {RunnerConfig} from '../../platform/config';
+import {runnerConfigSourcePath} from '../../platform/config/loader';
 import {parseSecretRef} from '../../platform/config/secret_ref';
 import {
     createSecretRefResolver,
@@ -77,10 +78,11 @@ export const composeWorkspaceAgentDependencies = async (
 
     const modelDefaults = config.agent.model;
     assertConfigurationComplete(modelDefaults.provider, modelDefaults.model, modelDefaults.baseUrl);
-    const modelSettings = createAgentModelSettings({
+    const modelSettings = await createAgentModelSettings({
         initial: modelDefaults,
         secretResolver,
         baseDir,
+        ...(runnerConfigSourcePath(config) ? {configPath: runnerConfigSourcePath(config)} : {}),
     });
     const modelRuntime = modelSettings.runtime;
 

@@ -109,9 +109,11 @@ const buildView = async (): Promise<WorldView> => {
     });
 };
 
-const createHarness = async (options: {checkpoint?: Checkpoint; body?: string} = {}) => {
+const createHarness = async (options: {checkpoint?: Checkpoint; body?: string; onQueryFailure?: () => void} = {}) => {
     const recoveryCheckpoint = options.checkpoint ?? RECOVERY_CHECKPOINT;
     const recoveryBody = options.body ?? RECOVERY_BODY;
+    let activeCheckpoint = recoveryCheckpoint;
+    let activeBody = recoveryBody;
     const initial = await buildView();
     let current = initial;
     let queryFailed = false;
@@ -127,6 +129,7 @@ const createHarness = async (options: {checkpoint?: Checkpoint; body?: string} =
                     if (args.query === 'table.currentRows') {
                         if (!queryFailed) {
                             queryFailed = true;
+                            options.onQueryFailure?.();
                             return {stepId: step.id, ok: false, error: {code: 'ERR_NOT_FOUND', message: 'table not ready'}};
                         }
                         return {stepId: step.id, ok: true, data: {kind: 'value', value: [{id: 'row-1'}]}};
@@ -142,10 +145,10 @@ const createHarness = async (options: {checkpoint?: Checkpoint; body?: string} =
         } as any,
     });
     const provider: DslCheckpointProvider = {
-        getCheckpoint: (id) => (id === recoveryCheckpoint.id ? recoveryCheckpoint : null),
+        getCheckpoint: (id) => (id === activeCheckpoint.id ? activeCheckpoint : null),
         getCheckpointResolves: () => null,
-        getCheckpointBody: (id) => id === recoveryCheckpoint.id ? {source: recoveryBody, stepResolves: {}} : null,
-        listCheckpoints: () => [recoveryCheckpoint],
+        getCheckpointBody: (id) => id === activeCheckpoint.id ? {source: activeBody, stepResolves: {}} : null,
+        listCheckpoints: () => [activeCheckpoint],
     };
     deps.resolveEntityRulesProvider = () => reversiblePageKnowledge;
     deps.resolveWorkspace = ((name: string) => ({
@@ -162,7 +165,16 @@ const createHarness = async (options: {checkpoint?: Checkpoint; body?: string} =
         runWorkspaceExecution: async (_actionType, run) => await run(),
         worldViewSource: {pin: async () => current},
     });
-    return {executeProgram, clicks, queryCalls, isQueryFailed: () => queryFailed};
+    return {
+        executeProgram,
+        clicks,
+        queryCalls,
+        isQueryFailed: () => queryFailed,
+        replaceRecovery: (checkpoint: Checkpoint, body: string) => {
+            activeCheckpoint = checkpoint;
+            activeBody = body;
+        },
+    };
 };
 
 test('a taught Recovery checkpoint completes a failed retained program inside the same single transaction', async () => {
@@ -263,4 +275,27 @@ test('a no-retry taught Recovery handles the failed statement and the retained p
     assert.deepEqual(harness.clicks, ['submit-btn']);
     assert.equal(harness.queryCalls.filter((query) => query === 'table.currentRows').length, 1,
         'the failed read is skipped, never re-executed');
+});
+
+test('the retained run keeps its frozen Recovery candidate after a mid-run workspace edit', async () => {
+    const editedRecovery: Checkpoint = {
+        ...RECOVERY_CHECKPOINT,
+        name: 'edited recovery',
+        trigger: {matchRules: [{errorCode: 'ERR_TIMEOUT'}]},
+    };
+    let replaceRecovery: ((checkpoint: Checkpoint, body: string) => void) | undefined;
+    const harness = await createHarness({
+        onQueryFailure: () => replaceRecovery?.(editedRecovery, 'output recovered = input.done'),
+    });
+    replaceRecovery = harness.replaceRecovery;
+    const start = await harness.executeProgram({source: PROGRAM_SOURCE, input: {done: true}});
+
+    assert.equal(start.summary.status, 'completed');
+    assert.deepEqual(harness.clicks, ['submit-btn']);
+    assert.deepEqual(start.summary.recovery, {
+        checkpointId: 'recovery-1',
+        checkpointName: 'repair order table',
+        applied: true,
+        retried: true,
+    });
 });

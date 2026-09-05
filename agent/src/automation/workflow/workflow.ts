@@ -33,6 +33,27 @@ export type WorkflowMutationOptions = {
     expectedRevision?: string | null;
 };
 
+export type WorkflowBatchMutation =
+    | Readonly<{
+          op: 'save';
+          value: WorkflowArtifact;
+          options?: WorkflowMutationOptions;
+          /** Optional catalog identity whose user-facing metadata should move
+           * to the newly saved artifact (used by atomic rename/refactor). */
+          catalogFrom?: Readonly<{kind: WorkflowArtifactKind; name: string}>;
+      }>
+    | Readonly<{op: 'delete'; name: string; dummy: WorkflowDummy; options?: WorkflowMutationOptions}>;
+
+export type WorkflowInventoryItem = Readonly<{
+    kind: WorkflowArtifactKind;
+    name: string;
+    revision: string;
+}>;
+
+export type WorkflowBatchOptions = Readonly<{
+    expectedInventory?: readonly WorkflowInventoryItem[];
+}>;
+
 export type WorkflowCatalogItemBase = {
     kind: WorkflowArtifactKind;
     name: string;
@@ -70,6 +91,10 @@ export type Workflow = {
     get: (name: string, dummy: WorkflowDummy) => WorkflowArtifact | null;
     list: (dummy: WorkflowDummy) => WorkflowCatalogItem[];
     delete: (name: string, dummy: WorkflowDummy, options?: WorkflowMutationOptions) => boolean;
+    /** Atomic same-workflow multi-artifact mutation. All CAS preconditions are
+     * checked before the first write; any failed write restores every touched
+     * artifact and leaves the manifest at its prior revision. */
+    mutateBatch?: (mutations: readonly WorkflowBatchMutation[], options?: WorkflowBatchOptions) => void;
 };
 
 type WorkflowInternal = {
@@ -321,6 +346,101 @@ const loadWorkflowUnlocked = (workflowName: string): Workflow => {
             discardWorkflowArtifactSnapshot(snapshot);
             return deleted;
         }),
+        mutateBatch: (mutations, options = {}) => { withWorkflowMutationLock(workflowName, () => {
+            if (mutations.length === 0) {return;}
+            const currentManifest = refreshManifest();
+            if (options.expectedInventory) {
+                const currentInventory: WorkflowInventoryItem[] = [...WORKFLOW_ARTIFACT_KINDS].flatMap((kind) =>
+                    resolveStore(internal, kind).list().map((artifact) => ({
+                        kind,
+                        name: artifact.name,
+                        revision: workflowArtifactRevision(artifact),
+                    })));
+                const orderedInventory = (items: readonly WorkflowInventoryItem[]): WorkflowInventoryItem[] =>
+                    [...items].sort((left, right) =>
+                        left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name));
+                if (JSON.stringify(orderedInventory(currentInventory))
+                    !== JSON.stringify(orderedInventory(options.expectedInventory))) {
+                    throw new WorkflowError('workflow inventory changed during batch preparation', 'ERR_CONFLICT');
+                }
+            }
+            const touched = new Set<string>();
+            for (const mutation of mutations) {
+                const kind = mutation.op === 'save' ? mutation.value.kind : mutation.dummy.kind;
+                const name = mutation.op === 'save' ? mutation.value.name : mutation.name;
+                requireArtifactName(name, `${kind} artifact name`);
+                const key = `${kind}:${name}`;
+                if (touched.has(key)) {
+                    throw new WorkflowError(`duplicate workflow batch mutation: ${key}`, 'ERR_WORKFLOW_BAD_ARGS');
+                }
+                if (mutation.op === 'save' && mutation.catalogFrom && mutation.catalogFrom.kind !== kind) {
+                    throw new WorkflowError('workflow batch catalog metadata can move only within one artifact kind', 'ERR_WORKFLOW_BAD_ARGS');
+                }
+                touched.add(key);
+                if (mutation.op === 'delete' && kind === 'dsl' && name === currentManifest.entry.dsl) {
+                    throw new WorkflowError(`cannot delete workflow entry DSL: ${name}`, 'ERR_WORKFLOW_BAD_ARGS');
+                }
+                assertExpectedRevision(
+                    internal,
+                    kind,
+                    name,
+                    mutation.options?.expectedRevision,
+                );
+            }
+
+            const snapshots = mutations.map((mutation) => {
+                const kind = mutation.op === 'save' ? mutation.value.kind : mutation.dummy.kind;
+                const name = mutation.op === 'save' ? mutation.value.name : mutation.name;
+                return snapshotWorkflowArtifact(workflowName, kind, name);
+            });
+            let nextCatalog = structuredClone(currentManifest.catalog);
+            try {
+                for (const mutation of mutations) {
+                    if (mutation.op === 'save') {
+                        const existing = mutation.catalogFrom
+                            ? currentManifest.catalog.find((item) =>
+                                item.kind === mutation.catalogFrom?.kind && item.name === mutation.catalogFrom.name)
+                            : nextCatalog.find((item) =>
+                                item.kind === mutation.value.kind && item.name === mutation.value.name);
+                        const saved = saveArtifact(internal, mutation.value);
+                        nextCatalog = nextCatalog.filter((item) =>
+                            item.kind !== saved.kind || item.name !== saved.name);
+                        nextCatalog.push(toCatalogItem(saved, existing));
+                        continue;
+                    }
+                    resolveStore(internal, mutation.dummy.kind).delete(mutation.name);
+                    nextCatalog = nextCatalog.filter((item) =>
+                        item.kind !== mutation.dummy.kind || item.name !== mutation.name);
+                }
+                nextCatalog.sort((left, right) =>
+                    left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name));
+                manifest = writeManifest({...currentManifest, catalog: nextCatalog});
+            } catch (error) {
+                let rollbackFailure: unknown;
+                for (const snapshot of [...snapshots].reverse()) {
+                    try {
+                        restoreWorkflowArtifact(snapshot);
+                    } catch (rollbackError) {
+                        rollbackFailure ??= rollbackError;
+                    }
+                }
+                try {
+                    writeYamlFile(workflowManifestPath(workflowName), currentManifest);
+                    manifest = currentManifest;
+                } catch (rollbackError) {
+                    rollbackFailure ??= rollbackError;
+                }
+                if (rollbackFailure) {
+                    throw new WorkflowError(
+                        'workflow batch rollback failed',
+                        'ERR_WORKFLOW_TRANSACTION_FAILED',
+                        rollbackFailure instanceof Error ? {cause: rollbackFailure} : undefined,
+                    );
+                }
+                throw error;
+            }
+            for (const snapshot of snapshots) {discardWorkflowArtifactSnapshot(snapshot);}
+        }); },
     };
 };
 

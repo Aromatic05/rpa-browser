@@ -25,6 +25,14 @@ export const PROGRAM_DSL_EXAMPLES: readonly ProgramDslExample[] = Object.freeze(
         ].join('\n'),
     }),
     Object.freeze({
+        purpose: 'Read current page metadata through the Query layer',
+        source: [
+            'let page = query page info',
+            'output title = page.title',
+            'output url = page.url',
+        ].join('\n'),
+    }),
+    Object.freeze({
         purpose: 'Resolve a business field logically at execution time',
         source: [
             'let target = query entity.target "order.form.main" {',
@@ -52,7 +60,8 @@ const examples = PROGRAM_DSL_EXAMPLES
 export const PROGRAM_DSL_AUTHORING_GUIDE = [
     'Author only the DSL syntax described here; do not invent Python/JavaScript assignment syntax.',
     'A direct value is emitted with `output name = value`, for example `output ok = input.ok`.',
-    '`let` is only for query or compute statements. Never write `let x = input.x`; use the input ref directly or `output x = input.x`.',
+    '`let` is only for query, checkpoint, or compute statements. Never write `let x = input.x`; use the input ref directly or `output x = input.x`.',
+    'Read live page metadata through Query: `let page = query page info`, or query `page title`, `page url`, `page tab_id`, and `page tabs`. Never replace observed page data with invented input.* fields.',
     'Pure expressions use the `compute` prefix, for example `let count = compute len(input.items)` or `ensure compute eq(input.actual, input.expected)`.',
     'Do not emit bare `true`, `false`, or `null` values. Put constants in structured program input and reference them through input.*.',
     'Use input.*, vars.*, output.*, and active local loop variables as value roots in the main Program. A previously defined let binding may be referenced by its local name.',

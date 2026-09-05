@@ -35,8 +35,11 @@ const newSessionId = (): SessionId => crypto.randomUUID();
 
 const summarizeRequest = (request: AgentRunRequest): SessionRequestSummary => ({
     prompt: request.prompt,
+    ...(request.attachments?.length ? {attachments: structuredClone(request.attachments)} : {}),
     provider: request.provider,
     model: request.model,
+    ...(request.conversationId === undefined ? {} : {conversationId: request.conversationId}),
+    ...(request.conversationTurnId === undefined ? {} : {conversationTurnId: request.conversationTurnId}),
     ...(request.executionMode === undefined ? {} : {executionMode: request.executionMode}),
     ...(request.source === undefined ? {} : {source: request.source}),
 });

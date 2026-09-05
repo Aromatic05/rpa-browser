@@ -77,14 +77,18 @@ export const createLifecycleRuntime = (options: LifecycleOptions): LifecycleRunt
         workspaceName: string;
         urlHint: string;
     }) => {
-        let activeTab: chrome.tabs.Tab | undefined;
-        try {
-            const activeTabs = await chrome.tabs.query({ active: true, windowId: input.windowId });
-            activeTab = activeTabs.at(0);
-        } catch {
-            return;
+        const stateSaysActive = options.state.getActiveChromeTabNo() === input.chromeTabNo
+            && options.state.getActiveWindowId() === input.windowId;
+        if (!stateSaysActive) {
+            let activeTab: chrome.tabs.Tab | undefined;
+            try {
+                const activeTabs = await chrome.tabs.query({ active: true, windowId: input.windowId });
+                activeTab = activeTabs.at(0);
+            } catch {
+                return;
+            }
+            if (!activeTab || typeof activeTab.id !== 'number' || activeTab.id !== input.chromeTabNo) {return;}
         }
-        if (!activeTab || typeof activeTab.id !== 'number' || activeTab.id !== input.chromeTabNo) {return;}
         const now = Date.now();
         const key = `${String(input.windowId)}:${String(input.chromeTabNo)}:${input.tabName}`;
         if (options.state.shouldThrottleTabActivated(key, now, LIFECYCLE_THROTTLE_MS)) {return;}
@@ -289,6 +293,13 @@ export const createLifecycleRuntime = (options: LifecycleOptions): LifecycleRunt
         void (async () => {
             const active = await getActiveTabNameForWindow(windowId);
             if (!active) {return;}
+            await emitActivatedIfActive({
+                chromeTabNo: active.chromeTabNo,
+                windowId,
+                tabName: active.tabName,
+                workspaceName: options.sessionWorkspaceName,
+                urlHint: active.urlHint,
+            });
             const now = Date.now();
             const key = `${String(windowId)}:${options.sessionWorkspaceName}`;
             if (options.state.shouldThrottleWorkspaceActivated(key, now, LIFECYCLE_THROTTLE_MS)) {

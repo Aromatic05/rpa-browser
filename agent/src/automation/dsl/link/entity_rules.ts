@@ -194,7 +194,7 @@ const linkReference = (
             kind: rowActions[0].targetKind,
             primaryKey: {fieldKey: primaryKey, value: reference.rowValue},
             actionIntent: reference.member,
-        }, effectSemantics(rowActions[0].effect, profile.profileName, entity.entityKey, 'rowAction', reference.member));
+        }, effectSemantics(rowActions[0].effect, profile.profileName, entity.entityKey, entity.label, 'rowAction', reference.member));
     }
 
     if (operation === 'query') {
@@ -228,7 +228,7 @@ const linkReference = (
         return linkedTarget(profile.profileName, entity.businessTag, {
             kind: fields[0].targetKind,
             fieldKey: reference.member,
-        }, effectSemantics(fields[0].effect, profile.profileName, entity.entityKey, 'field', reference.member));
+        }, effectSemantics(fields[0].effect, profile.profileName, entity.entityKey, entity.label, 'field', reference.member));
     }
     if (actions.length === 1) {
         if (operation !== 'click') {
@@ -238,7 +238,7 @@ const linkReference = (
         return linkedTarget(profile.profileName, entity.businessTag, {
             kind: actions[0].targetKind,
             actionIntent: reference.member,
-        }, effectSemantics(actions[0].effect, profile.profileName, entity.entityKey, 'action', reference.member));
+        }, effectSemantics(actions[0].effect, profile.profileName, entity.entityKey, entity.label, 'action', reference.member));
     }
 
     diagnostics.push(createDiagnostic('ERR_DSL_ENTITY_MEMBER_NOT_FOUND', `entity member not found: ${prefix}`, path));
@@ -261,18 +261,20 @@ const effectSemantics = (
     declaration: EffectDeclaration | undefined,
     profileName: string,
     entityKey: string,
+    entityLabel: string | undefined,
     memberKind: 'field' | 'action' | 'rowAction',
     member: string,
-): EffectSemantics | undefined => declaration ? Object.freeze({
-    ...declaration,
+): EffectSemantics => Object.freeze({
+    reversibility: declaration?.reversibility ?? 'unknown',
     source: Object.freeze({
         kind: 'entity_rules' as const,
         profileName,
         entityKey,
+        ...(entityLabel ? {entityLabel} : {}),
         memberKind,
         member,
     }),
-}) : undefined;
+});
 
 const resolvePrimaryKey = (
     entity: DslEntityRulesProfile['entities'][number],

@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { mountProductUI } from '../shell/mount.js';
-import type { ProductUIHandle } from '../shell/mount.js';
+import type { ProductUIHandle, ProductUIOptions } from '../shell/mount.js';
+import type {UiLocale} from '../../shared/ui_locale.js';
 import type {
     AgentTaskView,
     CommandPort,
@@ -8,6 +9,10 @@ import type {
     LibrarySummary,
     WorkspaceProductView,
 } from '../model/contracts.js';
+import type { ProgramDocumentService } from '../model/programDocument.js';
+import type { WorkbenchDocumentService } from '../model/workbenchDocuments.js';
+import type {RpaLanguageService} from '../language/contracts.js';
+import type {WorkbenchTabPreferenceStore} from '../tabPreferences.js';
 
 export type CommandCall = { name: string; args: unknown[] };
 
@@ -21,6 +26,9 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
         pauseTask: record('pauseTask'),
         resumeTask: record('resumeTask'),
         stopTask: record('stopTask'),
+        retryTask: record('retryTask'),
+        openHistoryTask: record('openHistoryTask'),
+        closeHistoryTask: record('closeHistoryTask'),
         openTeach: record('openTeach'),
         openAnnotate: record('openAnnotate'),
         closeAnnotate: record('closeAnnotate'),
@@ -31,6 +39,8 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
         discardTeach: record('discardTeach'),
         newTask: record('newTask'),
         saveAutomation: record('saveAutomation'),
+        runAutomation: record('runAutomation'),
+        replayDemonstration: record('replayDemonstration'),
         editPageKnowledge: record('editPageKnowledge'),
         approve: record('approve'),
         deny: record('deny'),
@@ -39,6 +49,7 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
         beginHumanGuidance: record('beginHumanGuidance'),
         returnControl: record('returnControl'),
         reconnect: record('reconnect'),
+        openModelSettings: record('openModelSettings'),
         navigate: record('navigate'),
         collapse: record('collapse'),
         openDeveloper: record('openDeveloper'),
@@ -52,6 +63,14 @@ export type MountOptions = {
     initialWidth?: number;
     now?: () => number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
+    locale?: UiLocale;
+    programDocuments?: ProgramDocumentService;
+    workbenchDocuments?: WorkbenchDocumentService;
+    languageService?: Promise<RpaLanguageService>;
+    tabPreferences?: WorkbenchTabPreferenceStore;
+    keybindings?: ProductUIOptions['keybindings'];
+    pageContextLabel?: string;
+    modelSettings?: ProductUIOptions['modelSettings'];
 };
 
 export type MountResult = {
@@ -63,15 +82,40 @@ export type MountResult = {
     launcher: HTMLButtonElement;
     panel: HTMLElement;
     body: HTMLElement;
+    composerHost: HTMLElement;
     commands: CommandPort;
     calls: CommandCall[];
     cleanup: () => void;
 };
 
 export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): MountResult => {
-    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://example.test/orders' });
+    const domOptions = {
+        url: 'https://example.test/orders',
+        pretendToBeVisual: true,
+    };
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', domOptions);
+    let nextAnimationFrameId = 1;
+    let animationFramesClosed = false;
+    const animationFrames = new Map<number, ReturnType<typeof setTimeout>>();
+    dom.window.requestAnimationFrame = (callback: FrameRequestCallback): number => {
+        const id = nextAnimationFrameId++;
+        if (animationFramesClosed) {return id;}
+        const timer = setTimeout(() => {
+            animationFrames.delete(id);
+            if (animationFramesClosed) {return;}
+            callback(Date.now());
+        }, 0);
+        animationFrames.set(id, timer);
+        return id;
+    };
+    dom.window.cancelAnimationFrame = (id: number): void => {
+        const timer = animationFrames.get(id);
+        if (timer !== undefined) {clearTimeout(timer);}
+        animationFrames.delete(id);
+    };
     const previous = {
         window: globalThis.window,
+        Window: globalThis.Window,
         document: globalThis.document,
         HTMLElement: globalThis.HTMLElement,
         HTMLButtonElement: globalThis.HTMLButtonElement,
@@ -81,11 +125,14 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         HTMLOptionElement: globalThis.HTMLOptionElement,
         Event: globalThis.Event,
         KeyboardEvent: globalThis.KeyboardEvent,
+        MutationObserver: globalThis.MutationObserver,
         Node: globalThis.Node,
+        Range: globalThis.Range,
         location: globalThis.location,
     };
     Object.assign(globalThis, {
         window: dom.window,
+        Window: dom.window.Window,
         document: dom.window.document,
         HTMLElement: dom.window.HTMLElement,
         HTMLButtonElement: dom.window.HTMLButtonElement,
@@ -95,22 +142,55 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         HTMLOptionElement: dom.window.HTMLOptionElement,
         Event: dom.window.Event,
         KeyboardEvent: dom.window.KeyboardEvent,
+        MutationObserver: dom.window.MutationObserver,
         Node: dom.window.Node,
+        Range: dom.window.Range,
         location: dom.window.location,
     });
+    if (typeof dom.window.Range.prototype.getClientRects !== 'function') {
+        Object.defineProperty(dom.window.Range.prototype, 'getClientRects', {
+            configurable: true,
+            value: () => [],
+        });
+    }
+    if (typeof dom.window.Range.prototype.getBoundingClientRect !== 'function') {
+        Object.defineProperty(dom.window.Range.prototype, 'getBoundingClientRect', {
+            configurable: true,
+            value: () => ({
+                x: 0,
+                y: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0,
+                width: 0,
+                height: 0,
+                toJSON: () => ({}),
+            }),
+        });
+    }
     const { commands, calls } = createCommandRecorder();
     const handle = mountProductUI({
         view,
         commands,
         initialWidth: opts.initialWidth,
         now: opts.now,
+        initialLocale: opts.locale ?? 'en',
         renderDeveloperSurface: opts.renderDeveloperSurface,
+        programDocuments: opts.programDocuments,
+        workbenchDocuments: opts.workbenchDocuments,
+        tabPreferences: opts.tabPreferences,
+        keybindings: opts.keybindings,
+        pageContextLabel: opts.pageContextLabel,
+        languageService: opts.languageService,
+        modelSettings: opts.modelSettings,
     });
     const host = document.getElementById('rpa-product-panel') as HTMLElement;
     const shadow = host.shadowRoot as ShadowRoot;
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
     const body = shadow.querySelector('.rpa-body') as HTMLElement;
+    const composerHost = shadow.querySelector('.rpa-composer-host') as HTMLElement;
     return {
         dom,
         handle,
@@ -120,10 +200,14 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         launcher,
         panel,
         body,
+        composerHost,
         commands,
         calls,
         cleanup: () => {
+            animationFramesClosed = true;
             handle.unmount();
+            for (const timer of animationFrames.values()) {clearTimeout(timer);}
+            animationFrames.clear();
             Object.assign(globalThis, previous);
             dom.window.close();
         },
@@ -144,13 +228,53 @@ export const bodyText = (fixture: MountResult): string => {
     return fixture.body.textContent ?? '';
 };
 
-export const footerText = (fixture: MountResult): string => {
-    const footer = fixture.shadow.querySelector('.rpa-footer');
-    if (!footer) {
-        return '';
-    }
+export const composerText = (fixture: MountResult): string => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
-    return footer.textContent ?? '';
+    return fixture.composerHost.textContent ?? '';
+};
+
+/** Labels of the document tabs, left to right. */
+export const tabLabels = (fixture: MountResult): string[] =>
+    Array.from(fixture.shadow.querySelectorAll('[data-rpa-product-tab] .rpa-tab-label')).map(
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
+        (node) => node.textContent ?? '',
+    );
+
+export const activeDocumentKind = (fixture: MountResult): string =>
+    fixture.body.dataset.rpaProductDocument ?? '';
+
+export const clickTab = (fixture: MountResult, id: string): void => {
+    const tab = fixture.shadow.querySelector(`[data-rpa-product-tab="${id}"]`);
+    if (!tab) {
+        throw new Error(`tab ${id} not found`);
+    }
+    const activate = tab.querySelector('.rpa-tab-activate');
+    if (!activate) {
+        throw new Error(`tab ${id} has no activation control`);
+    }
+    (activate as HTMLElement).click();
+};
+
+export const clickAction = (fixture: MountResult, action: string): void => {
+    const node = fixture.shadow.querySelector(`[data-rpa-product-action="${action}"]`);
+    if (!node) {
+        throw new Error(`action ${action} not found`);
+    }
+    (node as HTMLButtonElement).click();
+};
+
+export const composerInput = (fixture: MountResult): HTMLTextAreaElement => {
+    const node = fixture.shadow.querySelector('[data-rpa-product-composer]');
+    if (!node) {
+        throw new Error('composer not found');
+    }
+    return node as HTMLTextAreaElement;
+};
+
+export const typeIntoComposer = (fixture: MountResult, value: string): void => {
+    const input = composerInput(fixture);
+    input.value = value;
+    input.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
 };
 
 export const typeInto = (fixture: MountResult, field: string, value: string): void => {
@@ -163,9 +287,15 @@ export const typeInto = (fixture: MountResult, field: string, value: string): vo
     input.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
 };
 
-export const keydown = (fixture: MountResult, key: string): void => {
+export const keydown = (fixture: MountResult, key: string, opts: { ctrl?: boolean; meta?: boolean } = {}): void => {
     fixture.dom.window.document.dispatchEvent(
-        new fixture.dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        new fixture.dom.window.KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: opts.ctrl ?? false,
+            metaKey: opts.meta ?? false,
+        }),
     );
 };
 
@@ -192,8 +322,8 @@ export const runningTask = (overrides: Partial<AgentTaskView> = {}): AgentTaskVi
     title: 'Order form fill',
     promptSummary: 'Fill the order form and submit the delivery address',
     timeline: [
-        { kind: 'task_created', summary: 'Task started', at: 1000 },
-        { kind: 'activity', summary: 'Observing the page', at: 2000 },
+        { kind: 'task_created', summary: 'Fill the order form and submit the delivery address', at: 1000 },
+        { kind: 'assistant_output', text: 'On it — filling the form.', at: 2000 },
     ],
     reportAvailable: false,
     resumable: false,

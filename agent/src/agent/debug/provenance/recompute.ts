@@ -121,6 +121,9 @@ const evaluateExplanation = (
     }
 
     if (source.kind === 'query') {
+        if (source.expression.kind === 'page_query') {
+            return unavailable('unsupported_query', source.kind);
+        }
         if (!source.query) {return unavailable('unsupported_query', source.kind);}
         const query = source.dependencies.length === 0
             ? {ok: true as const, ir: source.query}

@@ -133,6 +133,15 @@ test('product HTTP surface starts a task, projects it, and exposes the workspace
         const listBody = await listed.json() as any;
         assert.equal(listBody.active.length, 1);
         assert.equal(listBody.history.length, 0);
+
+        const diagnosticsRes = await fetch(`${harness.baseUrl}/agent/product/tasks/${view.taskId}/diagnostics`);
+        assert.equal(diagnosticsRes.status, 200);
+        const diagnostics = await diagnosticsRes.json() as any;
+        assert.equal(diagnostics.sessionId, view.taskId);
+        assert.deepEqual(diagnostics.run, {provider: 'p', model: 'm', executionMode: 'unknown'});
+        const serializedDiagnostics = JSON.stringify(diagnostics);
+        assert.equal(serializedDiagnostics.includes('fill the order form'), false, 'diagnostics never include prompt text');
+        assert.equal(serializedDiagnostics.includes('output s = input.secret'), false, 'diagnostics never include Program source');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
@@ -213,7 +222,7 @@ test('a second task start over HTTP is rejected with a reservation conflict', as
     }
 });
 
-test('stop over the product surface is a cancellation, distinct from deny', async () => {
+test('stop over the product surface is a cancellation and Retry creates a new task over HTTP', async () => {
     const harness = await makeHarness({defaults: true});
     try {
         const started = await post(`${harness.baseUrl}/agent/product/tasks`, {prompt: 'fill'});
@@ -225,6 +234,11 @@ test('stop over the product surface is a cancellation, distinct from deny', asyn
         assert.equal(after.error.code, 'ERR_SESSION_CANCELLED');
         assert.equal(harness.resumeCalls, 0);
         assert.equal(harness.controlCalls, 0);
+        const retried = await post(`${harness.baseUrl}/agent/product/tasks/${view.taskId}/retry`);
+        assert.equal(retried.status, 200);
+        const retriedView = await retried.json() as any;
+        assert.notEqual(retriedView.taskId, view.taskId);
+        assert.equal(harness.runCalls, 2, 'Retry starts exactly one new runner');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
@@ -321,7 +335,7 @@ test('the product library endpoint projects real health evidence and reports una
         const res = await fetch(`${harness.baseUrl}/agent/product/library`);
         assert.equal(res.status, 200);
         const body = await res.json() as any;
-        assert.deepEqual(body.procedures, [{name: '查询订单', health: 'needs_review'}],
+        assert.deepEqual(body.procedures, [{name: '查询订单', label: '查询订单', health: 'needs_review'}],
             'health evidence passes through unchanged; never fabricated ready');
     } finally {
         await harness.stop();

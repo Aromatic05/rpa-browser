@@ -26,7 +26,7 @@ export type LetStmt = {
 
 export type OutputStmt = { kind: 'output'; name: string; expr: DslExpr };
 
-export type DslExpr = QueryExpr | EntityQueryExpr | QuerySugarExpr | DslComputeExpr | RefExpr;
+export type DslExpr = QueryExpr | PageQueryExpr | EntityQueryExpr | QuerySugarExpr | DslComputeExpr | RefExpr;
 
 export type DslComputeExpr = {
     kind: 'compute';
@@ -41,6 +41,13 @@ export type RefExpr = {
 export type EnsureStmt = {
     kind: 'ensure';
     condition: DslComputeExpr | RefExpr;
+};
+
+export type PageQueryField = 'info' | 'title' | 'url' | 'tab_id' | 'tabs';
+
+export type PageQueryExpr = {
+    kind: 'page_query';
+    field: PageQueryField;
 };
 
 export type QueryExpr = {

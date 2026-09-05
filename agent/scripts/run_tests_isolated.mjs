@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,11 +18,39 @@ const child = spawn(process.execPath, ['--import', isolationImport, ...args], {
     cwd: process.cwd(),
     env: {...process.env, RPA_TEST_PROCESS_ROOT: processRoot},
     stdio: 'inherit',
+    detached: process.platform !== 'win32',
 });
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const childGroupAlive = () => {
+    if (!child.pid || process.platform === 'win32') {return false;}
+    try {
+        process.kill(-child.pid, 0);
+        return true;
+    } catch (error) {
+        return error?.code === 'EPERM';
+    }
+};
+
+const signalChildTree = (signal) => {
+    if (!child.pid) {return;}
+    if (process.platform === 'win32') {
+        const taskkillArgs = ['/pid', String(child.pid), '/t'];
+        if (signal === 'SIGKILL') {taskkillArgs.push('/f');}
+        spawnSync('taskkill', taskkillArgs, {stdio: 'ignore'});
+        return;
+    }
+    try {
+        process.kill(-child.pid, signal);
+    } catch (error) {
+        if (error?.code !== 'ESRCH') {child.kill(signal);}
+    }
+};
 
 const forwardSignal = (signal) => {
     if (!child.killed) {
-        child.kill(signal);
+        signalChildTree(signal);
     }
 };
 process.once('SIGINT', () => forwardSignal('SIGINT'));
@@ -41,6 +69,19 @@ try {
         });
     });
 } finally {
+    if (child.exitCode === null && !child.killed) {
+        signalChildTree('SIGKILL');
+    } else if (child.exitCode === 0 && childGroupAlive()) {
+        const deadline = Date.now() + 500;
+        while (childGroupAlive() && Date.now() < deadline) {await sleep(25);}
+        if (childGroupAlive()) {
+            console.error('[rpa-test] test runner exited but left descendant processes running');
+            signalChildTree('SIGTERM');
+            await sleep(100);
+            if (childGroupAlive()) {signalChildTree('SIGKILL');}
+            exitCode = 1;
+        }
+    }
     await fs.rm(processRoot, {recursive: true, force: true});
 }
 

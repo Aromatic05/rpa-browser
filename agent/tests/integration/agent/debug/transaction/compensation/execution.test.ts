@@ -71,7 +71,7 @@ test('physical fill compensation executes as a journaled World effect without cl
         },
         compensationPort: port,
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
 
     const beforeEffect = await execution.waitForPause();
@@ -188,7 +188,7 @@ test('physical rollback stays blocked when no explicit compensation executor is 
             },
         },
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
 
     const beforeEffect = await execution.waitForPause();
@@ -248,7 +248,7 @@ test('failed physical compensation is journaled and returns partial instead of r
         },
         compensationPort,
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpoints: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
     });
 
     const beforeEffect = await execution.waitForPause();
@@ -340,7 +340,7 @@ test('partial multi-effect rollback retries only uncompensated effects in LIFO o
         },
         compensationPort,
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpoints: ['body.2']},
+        debug: {breakBeforeEffects: true, breakpointPaths: ['body.2']},
     });
 
     const beforeFirst = await execution.waitForPause();

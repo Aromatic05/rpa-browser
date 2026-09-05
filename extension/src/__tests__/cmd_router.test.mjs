@@ -273,6 +273,37 @@ await log('workspace.create returns workspace shell without opening window', asy
     assert.equal(sent.some((action) => action.type === ACTION_TYPES.TAB_PING), false);
 });
 
+await log('inbound tab.open creates the Chrome tab at the requested startUrl', async () => {
+    globalThis.chrome = createChromeMock();
+    const created = [];
+    chrome.tabs.create = async (options) => {
+        created.push(options);
+        return {id: 22, windowId: 7, url: options.url};
+    };
+    chrome.tabs.get = async (tabId) => ({id: tabId, windowId: 7, url: created.at(-1)?.url ?? 'about:blank'});
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        wsClient: withActionReplies(async (action) => {
+            if (action.type === ACTION_TYPES.TAB_OPENED) {
+                return {ok: true, data: {workspaceName: 'ws-bound', tabName: action.payload?.createId}};
+            }
+            return {ok: true, data: {}};
+        }),
+        onRefresh: () => undefined,
+    });
+
+    router.handleInboundAction({
+        v: 1,
+        id: 'open-business-page',
+        type: ACTION_TYPES.TAB_OPEN,
+        workspaceName: 'ws-bound',
+        payload: {createId: 'create-business', startUrl: 'http://127.0.0.1:19000/customer/profile'},
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    assert.deepEqual(created, [{url: 'http://127.0.0.1:19000/customer/profile', active: true}]);
+});
+
 await log('panel control actions are not rebound to sender workspace', async () => {
     globalThis.chrome = createChromeMock();
     const sent = [];
@@ -702,8 +733,10 @@ await log('source guard: content and newtab avoid legacy lifecycle publication',
     assert.equal(contentEntrySrc.includes("type: 'RPA_RUNTIME_BOOTSTRAP_WAKE'"), true);
     assert.equal(startSrc.includes("'tab.init'"), false);
     assert.equal(startSrc.includes("sendAction<BoundTokenData>('tab.opened'"), false);
-    assert.equal(startSrc.includes("sendAction<RuntimeTabListData>('tab.list'"), true);
-    assert.equal(startSrc.includes('chrome.runtime.sendMessage'), false);
+    assert.equal(startSrc.includes("sendRuntimeAction<RuntimeTabList>(session, 'tab.list'"), true);
+    const runtimeMessages = startSrc.match(/chrome\.runtime\.sendMessage/gu) ?? [];
+    assert.equal(runtimeMessages.length, 1, 'newtab may message the SW only for the private bind handshake');
+    assert.equal(startSrc.includes('MSG.ENSURE_BOUND_TOKEN'), true);
     assert.equal(mainManifest.chrome_url_overrides.newtab, 'newtab.html');
     assert.equal(newtabHtml.includes('src="./start/newtab.js"'), true);
     assert.equal(mainManifest.content_security_policy.extension_pages.includes('ws://127.0.0.1:*'), true);
@@ -760,6 +793,55 @@ await log('MSG.PRODUCT travels as one agent.product Action over the session WS w
         assert.equal(storageReads.length, 0, 'the product path must not touch chrome.storage at all');
     } finally {
         globalThis.fetch = originalFetch;
+    }
+});
+
+await log('Workbench execution-producing Chat actions are pinned to the originating bound page', async () => {
+    globalThis.chrome = createChromeMock();
+    const sent = [];
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        wsClient: withActionReplies(async (action) => {
+            sent.push(action);
+            return {ok: true, data: {}};
+        }),
+        onRefresh: () => undefined,
+    });
+    router.handleInboundAction({
+        v: 1,
+        id: 'bind-product-chat',
+        type: ACTION_TYPES.TAB_BIND,
+        workspaceName: 'ws-bound',
+        payload: {tabName: 'tab-bound', chromeTabNo: 11, windowId: 7},
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const cases = [
+        {
+            request: {verb: 'chatAppendUser', chatId: 'default', text: 'summarize this page'},
+            expected: {verb: 'chatAppendUser', chatId: 'default', text: 'summarize this page', tabName: 'tab-bound'},
+        },
+        {
+            request: {verb: 'chatEditUser', chatId: 'default', turnId: 'turn-1', text: 'summarize only totals'},
+            expected: {verb: 'chatEditUser', chatId: 'default', turnId: 'turn-1', text: 'summarize only totals', tabName: 'tab-bound'},
+        },
+        {
+            request: {verb: 'chatRegenerate', chatId: 'default', turnId: 'turn-1'},
+            expected: {verb: 'chatRegenerate', chatId: 'default', turnId: 'turn-1', tabName: 'tab-bound'},
+        },
+    ];
+    for (const item of cases) {
+        let response;
+        const before = sent.length;
+        router.handleMessage(
+            {type: MSG.PRODUCT, request: item.request},
+            {tab: {id: 11, windowId: 7, url: 'https://example.com'}},
+            (payload) => { response = payload; },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const productAction = sent.slice(before).find((action) => action.type === ACTION_TYPES.AGENT_PRODUCT);
+        assert.equal(response?.ok, true);
+        assert.deepEqual(productAction?.payload, item.expected);
     }
 });
 
@@ -830,4 +912,29 @@ await log('source guard: product normal path has no service base URL configurati
     assert.equal(transportSrc.includes('rpaProductBaseUrl'), false);
     assert.equal(transportSrc.includes('readProductBaseUrl'), false);
     assert.equal(transportSrc.includes('PRODUCT_BASE_URL_KEY'), false);
+});
+
+await log('Workbench buildPropose gets an authoring-length WS timeout without changing ordinary product timeouts', async () => {
+    globalThis.chrome = createChromeMock();
+    const calls = [];
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-build-timeout',
+        wsClient: {
+            sendAction: async (action, options) => {
+                calls.push({action, options});
+                return toReplyAction(action, {ok: true, data: {proposalId: 'p1', source: 'output ok = input.ok', semanticChangeSummary: 'ok', changed: true}});
+            },
+        },
+        onRefresh: () => undefined,
+    });
+    let response;
+    router.handleMessage(
+        {type: MSG.PRODUCT, request: {verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create it.'}},
+        {},
+        (payload) => { response = payload; },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(response?.ok, true);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].options, {timeoutMs: 120_000});
 });

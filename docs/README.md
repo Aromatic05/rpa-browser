@@ -46,6 +46,10 @@
 - `Architecture/Extension.md`
 - `Architecture/ExtensionStartPage.md`
 - `Architecture/MCPIntegration.md`
+- `Architecture/AutomationModel.md`
+- `Architecture/AgentProductInteraction.md`
+- `Architecture/AgentProductUI.md`
+- `Architecture/WorkbenchInfrastructure.md`
 
 ### Development
 
@@ -59,4 +63,5 @@
 
 - 需要定义 artifact：先读 `ArtifactContract`，再读 `Runtime/Workflow`。
 - 需要接 UI/扩展 Action：先读 `ActionProtocol`，再读 `Runtime/WorkspaceAndTab` 与 `Architecture/Extension`。
+- 需要推进 Browser Automation Workbench：先读 `Architecture/AgentProductInteraction` 与 `Architecture/AgentProductUI`，再用 `Architecture/WorkbenchInfrastructure` 核查现有基础设施、缺口和实施顺序。
 - 需要排障：优先看 `Runtime/Logging`、`Runtime/Snapshot`、`Contract/TraceProtocol`。

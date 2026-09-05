@@ -25,6 +25,9 @@ export default tseslint.config(
       "agent/tests/integration/scenarios/**",
       "agent/scripts/**",
       "agent/debug/snapshot-viewer/**",
+      // Generated Tree-sitter grammar package; its DSL globals are provided by
+      // tree-sitter-cli and are not ordinary Node/TypeScript runtime code.
+      "agent/tree-sitter-rpa-dsl/**",
       "agent/src/demo/**",
       "agent/src/automation/runner/demo/**",
       "agent/src/automation/runner/trace/demo/**",
@@ -238,6 +241,11 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked]
   },
 
+  {
+    files: ["extension/src/product/language/*.test.ts"],
+    extends: [tseslint.configs.disableTypeChecked]
+  },
+
   // The legacy annotator compatibility boundary validates dynamic V1-shaped payloads.
   // TypeScript narrows several defensive runtime checks as unnecessary, but they are
   // required at this external protocol boundary.
@@ -293,7 +301,8 @@ export default tseslint.config(
       "@typescript-eslint/no-unsafe-call": "off",
       "@typescript-eslint/no-unsafe-return": "off",
       "@typescript-eslint/no-floating-promises": "off",
-      "@typescript-eslint/no-non-null-assertion": "off"
+      "@typescript-eslint/no-non-null-assertion": "off",
+      "@typescript-eslint/require-await": "off"
     }
   }
 );

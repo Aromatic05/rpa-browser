@@ -90,6 +90,7 @@ const visitExpr = (expr: DslExpr, inputs: Set<string>): void => {
         collectInputRef(expr.ref, inputs);
         return;
     }
+    if (expr.kind === 'page_query') {return;}
     if (expr.kind === 'entity_query') {
         if (expr.reference.rowValue) {visitExpr(expr.reference.rowValue, inputs);}
         return;

@@ -1266,6 +1266,7 @@ let rows = query orders.orders.currentRows
                 kind: 'entity_rules',
                 profileName: 'orders-module',
                 entityKey: 'orders',
+                entityLabel: exported.label,
                 memberKind: 'field',
                 member: 'orderNo',
             },
@@ -1276,17 +1277,29 @@ let rows = query orders.orders.currentRows
                 kind: 'entity_rules',
                 profileName: 'orders-module',
                 entityKey: 'orders',
+                entityLabel: exported.label,
                 memberKind: 'action',
                 member: 'search',
             },
         });
-        assert.equal((linked.program.body[2] as {effect?: unknown}).effect, undefined);
+        assert.deepEqual((linked.program.body[2] as {effect?: unknown}).effect, {
+            reversibility: 'unknown',
+            source: {
+                kind: 'entity_rules',
+                profileName: 'orders-module',
+                entityKey: 'orders',
+                entityLabel: exported.label,
+                memberKind: 'action',
+                member: 'download',
+            },
+        });
         assert.deepEqual((linked.program.body[3] as {effect?: unknown}).effect, {
             reversibility: 'compensatable',
             source: {
                 kind: 'entity_rules',
                 profileName: 'orders-module',
                 entityKey: 'orders',
+                entityLabel: exported.label,
                 memberKind: 'rowAction',
                 member: 'confirmShipment',
             },

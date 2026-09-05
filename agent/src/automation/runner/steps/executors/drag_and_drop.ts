@@ -2,7 +2,7 @@ import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
-import { resolveAtomicActionTarget } from '../../../snapshot';
+import { resolveAtomicActionTarget, withSnapshotIgnoredHitTestPassThrough } from '../../../snapshot';
 
 export const executeBrowserDragAndDrop = async (
     step: Step<'browser.drag_and_drop'>,
@@ -35,10 +35,13 @@ export const executeBrowserDragAndDrop = async (
                     details: destination.error.details,
                 } };
             }
-            await source.target.locator.dragTo(destination.target.locator, {
-                timeout: deps.config.waitPolicy.visibleTimeoutMs,
+            await withSnapshotIgnoredHitTestPassThrough(binding.page, async () => {
+                await source.target.locator.dragTo(destination.target.locator, {
+                    timeout: deps.config.waitPolicy.visibleTimeoutMs,
+                });
             });
         } else if (step.args.destCoord) {
+            const destCoord = step.args.destCoord;
             const box = await source.target.locator.boundingBox();
             if (!box) {
                 return { stepId: step.id, ok: false, error: {
@@ -47,10 +50,12 @@ export const executeBrowserDragAndDrop = async (
                     details: { nodeId: source.target.nodeId },
                 } };
             }
-            await binding.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-            await binding.page.mouse.down();
-            await binding.page.mouse.move(step.args.destCoord.x, step.args.destCoord.y, { steps: 8 });
-            await binding.page.mouse.up();
+            await withSnapshotIgnoredHitTestPassThrough(binding.page, async () => {
+                await binding.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+                await binding.page.mouse.down();
+                await binding.page.mouse.move(destCoord.x, destCoord.y, { steps: 8 });
+                await binding.page.mouse.up();
+            });
         } else {
             return { stepId: step.id, ok: false, error: { code: 'ERR_BAD_ARGS', message: 'missing drag destination' } };
         }

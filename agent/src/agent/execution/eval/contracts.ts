@@ -68,6 +68,19 @@ export type AgentEvalContextMetrics = Readonly<{
     lastBytes: number | null;
 }>;
 
+export type AgentEvalModelMetrics = Readonly<{
+    availability: 'provider-reported' | 'not-exposed';
+    requests: number | null;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    cacheReadTokens: number | null;
+    cacheWriteTokens: number | null;
+    totalTokens: number | null;
+    /** cacheRead / (input + cacheRead), using pi-ai's normalized prompt accounting. */
+    promptCacheReadRatio: number | null;
+    costUsd: number | null;
+}>;
+
 /**
  * Complete per-run metrics. Metrics that a mode cannot observe are represented
  * as `null` so that aggregations can distinguish "unknown" from "zero".
@@ -85,6 +98,7 @@ export type AgentEvalMetrics = Readonly<{
     durationMs: number;
     effects: AgentEvalEffectMetrics;
     context: AgentEvalContextMetrics;
+    model?: AgentEvalModelMetrics;
     repair: AgentEvalRepairMetrics;
 }>;
 

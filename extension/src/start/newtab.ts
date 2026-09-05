@@ -1,189 +1,127 @@
-export {};
+/**
+ * New Tab is Browser World, not a Welcome/Setup dashboard. It owns only the
+ * browser-style address/search input and mounts the exact same Automation IDE
+ * used on ordinary pages.
+ */
+import { MSG } from '../shared/protocol.js';
+import { createProductMessageClient } from '../shared/product_transport.js';
+import { createProductController } from '../content/product_controller.js';
+import { createWorkbenchProgramDocuments } from '../content/workbench_program_documents.js';
+import { createWorkbenchDocuments } from '../content/workbench_documents.js';
+import { mountProductUI } from '../product/shell/mount.js';
+import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
+import {createChromeWorkbenchTabPreferenceStore} from '../product/tabPreferences.js';
+import {createChromeWorkbenchKeybindingStore} from '../product/keybindings.js';
+
+type SessionConfig = {workspaceName: string; wsPort: number};
+type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;
+type RuntimeTabList = Readonly<{tabs?: readonly Readonly<{tabName?: string; url?: string; active?: boolean}>[]}>;
+type RuntimeTabReport = Readonly<{workspaceName?: string; stale?: boolean}>;
 
 const TAB_TOKEN_KEY = '__rpa_tab_token';
 const TAB_NAME_KEY = '__rpa_tab_name';
 const TAB_NAME_CONFIRMED_KEY = '__rpa_tab_name_confirmed';
 const TAB_NAME_WIN_NAME_PREFIX = '__RPA_TAB_NAME__:';
 
-const wsStatusEl = document.getElementById('wsStatus');
-const connectionPillEl = document.getElementById('connectionPill');
-const restoreStatusEl = document.getElementById('restoreStatus');
-const restoreListEl = document.getElementById('restoreList');
-const refreshRestoreBtn = document.getElementById('refreshRestore');
-const modelSetupEl = document.getElementById('modelSetup');
-const modelProviderEl = document.getElementById('modelProvider') as HTMLInputElement | null;
-const modelNameEl = document.getElementById('modelName') as HTMLInputElement | null;
-const modelBaseUrlEl = document.getElementById('modelBaseUrl') as HTMLInputElement | null;
-const modelApiKeyEl = document.getElementById('modelApiKey') as HTMLInputElement | null;
-const modelSetupStatusEl = document.getElementById('modelSetupStatus');
-const saveModelSetupBtn = document.getElementById('saveModelSetup') as HTMLButtonElement | null;
-const modelSettingsBtn = document.getElementById('modelSettingsBtn') as HTMLButtonElement | null;
-const log = (...args: unknown[]) => { console.warn('[RPA:newtab]', ...args); };
-
 declare global {
     interface Window {
         __rpa_tab_token?: string;
-        __rpa_tab_name?: string;
         __TAB_TOKEN__?: string;
+        __rpa_tab_name?: string;
         __rpa_start_error?: string;
     }
 }
 
-type ActionError = { message?: string };
-type ActionResult<TData = unknown> = {
-    ok: boolean;
-    data?: TData;
-    error?: ActionError;
-};
-
-type WsActionEnvelope = {
-    type?: string;
-    replyTo?: string;
-    payload?: unknown;
-};
-
-type AutomationItem = {
-    name: string;
-    description?: string;
-    status?: 'ready' | 'needs_review' | 'broken' | 'unknown';
-};
-
-type ProductLibrarySummary = {
-    automations?: AutomationItem[];
-};
-
-type AutomationRunData = {
+type BoundReply = Readonly<{
     ok?: boolean;
-    output?: unknown;
-};
-type ModelSetupStatus = {
-    configured?: boolean;
-    credentialConfigured?: boolean;
-    provider?: string;
-    model?: string;
-    baseUrl?: string;
-};
-type ActionScope = {
-    sessionWorkspace?: boolean;
     workspaceName?: string;
-};
-
-type BoundTokenData = {
     tabName?: string;
-    workspaceName?: string;
-    stale?: boolean;
-};
-type RuntimeTabListData = {
-    workspaceName?: string;
-    tabs?: Array<{
-        tabName?: string;
-        url?: string;
-        active?: boolean;
-    }>;
-};
-type BoundScope = { tabName: string; workspaceName: string };
-type SessionConfig = { workspaceName: string; wsPort: number };
-let boundScope: BoundScope | null = null;
+    error?: string;
+}>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null;
-const asString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
-const payloadForLog = (type: string, payload: Record<string, unknown>): Record<string, unknown> => {
-    if (type !== 'agent.product' || payload.verb !== 'configureModel' || !Object.hasOwn(payload, 'apiKey')) {
-        return payload;
-    }
-    return {...payload, apiKey: '[redacted]'};
+const boundReplyFrom = (value: unknown): BoundReply | undefined => {
+    if (typeof value !== 'object' || value === null) {return undefined;}
+    const record = value as Record<string, unknown>;
+    return {
+        ...(typeof record.ok === 'boolean' ? {ok: record.ok} : {}),
+        ...(typeof record.workspaceName === 'string' ? {workspaceName: record.workspaceName} : {}),
+        ...(typeof record.tabName === 'string' ? {tabName: record.tabName} : {}),
+        ...(typeof record.error === 'string' ? {error: record.error} : {}),
+    };
 };
-const readSessionConfigFromUrl = (): SessionConfig | null => {
+
+const searchInput = document.getElementById('startUrl') as HTMLInputElement | null;
+const hint = document.getElementById('startHint');
+
+const sessionFromUrl = (): SessionConfig | null => {
     const params = new URLSearchParams(location.search);
     const workspaceName = (params.get('rpaWorkspaceName') ?? '').trim();
     const wsPort = Number(params.get('rpaWsPort') ?? '');
-    if (!workspaceName || !Number.isInteger(wsPort) || wsPort <= 0) {return null;}
-    return { workspaceName, wsPort };
+    return workspaceName && Number.isInteger(wsPort) && wsPort > 0 ? {workspaceName, wsPort} : null;
 };
-const persistSessionConfig = async (config: SessionConfig | null) => {
-    if (!config) {return;}
-    await chrome.storage.local.set({
-        rpaWorkspaceName: config.workspaceName,
-        rpaWsPort: config.wsPort,
+
+const readSession = async (): Promise<SessionConfig | null> => {
+    const fromUrl = sessionFromUrl();
+    if (fromUrl) {
+        await chrome.storage.local.set({rpaWorkspaceName: fromUrl.workspaceName, rpaWsPort: fromUrl.wsPort});
+        return fromUrl;
+    }
+    const stored = await chrome.storage.local.get(['rpaWorkspaceName', 'rpaWsPort']);
+    const workspaceName = typeof stored.rpaWorkspaceName === 'string' ? stored.rpaWorkspaceName.trim() : '';
+    const rawPort: unknown = stored.rpaWsPort;
+    const wsPort = typeof rawPort === 'number' ? rawPort : typeof rawPort === 'string' ? Number(rawPort) : NaN;
+    return workspaceName && Number.isInteger(wsPort) && wsPort > 0 ? {workspaceName, wsPort} : null;
+};
+
+const sendRuntimeAction = async <T>(
+    session: SessionConfig,
+    type: string,
+    payload: Record<string, unknown>,
+): Promise<RuntimeActionResult<T>> => await new Promise((resolve) => {
+    const requestId = crypto.randomUUID();
+    const ws = new WebSocket(`ws://127.0.0.1:${String(session.wsPort)}`);
+    let settled = false;
+    const done = (result: RuntimeActionResult<T>): void => {
+        if (settled) {return;}
+        settled = true;
+        clearTimeout(timeout);
+        ws.close();
+        resolve(result);
+    };
+    const timeout = setTimeout(() => {done({ok: false, error: `${type} timed out`});}, 4000);
+    ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({
+            v: 1,
+            id: requestId,
+            type,
+            workspaceName: session.workspaceName,
+            payload,
+            at: Date.now(),
+        }));
     });
-};
-const readSessionConfig = async (): Promise<SessionConfig> => {
-    const fromUrl = readSessionConfigFromUrl();
-    await persistSessionConfig(fromUrl);
-    const values = await chrome.storage.local.get(['rpaWorkspaceName', 'rpaWsPort']);
-    const workspaceName = typeof values.rpaWorkspaceName === 'string' ? values.rpaWorkspaceName.trim() : '';
-    const rawWsPort = values.rpaWsPort as unknown;
-    const wsPort = typeof rawWsPort === 'number' ? rawWsPort : typeof rawWsPort === 'string' ? Number(rawWsPort) : NaN;
-    if (!workspaceName || !Number.isInteger(wsPort) || wsPort <= 0) {
-        throw new Error('session config unavailable');
-    }
-    return { workspaceName, wsPort };
-};
-const parseActionResult = <TData = unknown>(value: unknown): ActionResult<TData> => {
-    if (!isRecord(value)) {
-        return { ok: false, error: { message: 'invalid payload' } };
-    }
-    const ok = value.ok === true;
-    const errorRaw = value.error;
-    const error = isRecord(errorRaw) ? { message: asString(errorRaw.message) } : undefined;
-    const data = (value.data as TData | undefined);
-    return { ok, data, error };
-};
+    ws.addEventListener('message', (event) => {
+        const raw = typeof event.data === 'string' ? event.data : '{}';
+        let message: Record<string, unknown>;
+        try {
+            const parsed = JSON.parse(raw) as unknown;
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {return;}
+            message = parsed as Record<string, unknown>;
+        } catch {return;}
+        if (message.replyTo !== requestId) {return;}
+        const replyType = typeof message.type === 'string' ? message.type : '';
+        if (replyType.endsWith('.failed')) {
+            const failed = typeof message.payload === 'object' && message.payload !== null
+                ? message.payload as Record<string, unknown>
+                : {};
+            done({ok: false, error: typeof failed.message === 'string' ? failed.message : `${type} failed`});
+            return;
+        }
+        done({ok: true, data: message.payload as T});
+    });
+    ws.addEventListener('error', () => {done({ok: false, error: `${type} connection failed`});});
+});
 
-const parseWsReply = <TData = unknown>(value: unknown): ActionResult<TData> => {
-    if (!isRecord(value)) {
-        return { ok: false, error: { message: 'invalid action reply' } };
-    }
-    const type = asString(value.type) ?? '';
-    const payload = value.payload;
-    if (type.endsWith('.result')) {
-        return { ok: true, data: payload as TData };
-    }
-    if (type.endsWith('.failed')) {
-        const errorPayload = isRecord(payload) ? payload : {};
-        return {
-            ok: false,
-            error: {
-                message: asString(errorPayload.message) ?? 'action failed',
-            },
-        };
-    }
-    return parseActionResult<TData>(payload);
-};
-
-const setStatus = (text: string, ok = false) => {
-    if (wsStatusEl) {
-        wsStatusEl.textContent = text;
-        wsStatusEl.classList.toggle('ok', ok);
-    }
-    connectionPillEl?.classList.toggle('ok', ok);
-};
-
-const offlineCopy = 'Agent service is offline. Start RPA Browser, then retry.';
-
-const applyOfflineState = (message: string): void => {
-    boundScope = null;
-    window.__rpa_start_error = message;
-    setStatus('Offline');
-    if (modelSetupEl) {modelSetupEl.hidden = true;}
-    if (modelSetupStatusEl) {modelSetupStatusEl.textContent = offlineCopy;}
-    if (restoreStatusEl) {restoreStatusEl.textContent = offlineCopy;}
-    renderAutomationList([]);
-    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = 'Retry';}
-    if (modelSettingsBtn) {modelSettingsBtn.disabled = true;}
-    if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
-};
-
-const applyConnectedState = (): void => {
-    window.__rpa_start_error = undefined;
-    setStatus('Connected', true);
-    if (refreshRestoreBtn) {refreshRestoreBtn.textContent = 'Refresh';}
-    if (modelSettingsBtn) {modelSettingsBtn.disabled = false;}
-    if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
-};
-
-const applyTabName = (tabName: string) => {
+const publishTabName = (tabName: string): void => {
     sessionStorage.setItem(TAB_TOKEN_KEY, tabName);
     sessionStorage.setItem(TAB_NAME_KEY, tabName);
     sessionStorage.setItem(TAB_NAME_CONFIRMED_KEY, '1');
@@ -191,347 +129,197 @@ const applyTabName = (tabName: string) => {
     window.__rpa_tab_token = tabName;
     window.__TAB_TOKEN__ = tabName;
     window.__rpa_tab_name = tabName;
+    window.__rpa_start_error = undefined;
 };
 
-const resolvePublishedTabName = async (): Promise<string> => {
-    const deadline = Date.now() + 5000;
-    let lastError = 'workspace tab is not published yet';
+const resolveRuntimeTabName = async (session: SessionConfig): Promise<string> => {
+    const deadline = Date.now() + 4500;
+    let lastError = 'Workspace tab has not been published';
     while (Date.now() < deadline) {
-        const listed = await sendAction<RuntimeTabListData>('tab.list', {}, {sessionWorkspace: true});
-        if (listed.ok) {
-            const tabs = Array.isArray(listed.data?.tabs) ? listed.data.tabs : [];
+        const result = await sendRuntimeAction<RuntimeTabList>(session, 'tab.list', {});
+        if (result.ok) {
+            const tabs = result.data?.tabs ?? [];
             const candidate = tabs.find((tab) => tab.active === true)
-                ?? tabs.find((tab) => {
-                    const url = tab.url ?? '';
-                    return url.startsWith('chrome://newtab') || url.includes('/newtab.html');
-                })
+                ?? tabs.find((tab) => (tab.url ?? '').includes('/newtab.html'))
                 ?? (tabs.length === 1 ? tabs[0] : undefined);
-            const tabName = candidate?.tabName?.trim() ?? '';
-            if (tabName) {return tabName;}
-            lastError = `no unique active start tab in workspace (${String(tabs.length)} tabs)`;
-        } else {
-            lastError = listed.error?.message ?? 'tab.list failed';
+            const name = candidate?.tabName?.trim() ?? '';
+            if (name) {return name;}
+            lastError = `No active workspace tab (${String(tabs.length)} published)`;
+        } else if (result.error) {
+            lastError = result.error;
         }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await new Promise((resolve) => setTimeout(resolve, 80));
     }
     throw new Error(lastError);
 };
 
-const ensureBoundToken = async (): Promise<BoundScope> => {
-    const sessionConfig = await readSessionConfig();
-    const currentToken = sessionStorage.getItem(TAB_TOKEN_KEY) ?? '';
-    if (currentToken) {
-        const reported = await sendAction<BoundTokenData>('tab.report', {
-            tabName: currentToken,
+const bindRuntimeTab = async (session: SessionConfig): Promise<string> => {
+    const existing = sessionStorage.getItem(TAB_TOKEN_KEY)?.trim() ?? '';
+    const candidates = existing ? [existing] : [];
+    candidates.push(await resolveRuntimeTabName(session));
+    for (const tabName of candidates) {
+        const reported = await sendRuntimeAction<RuntimeTabReport>(session, 'tab.report', {
+            tabName,
             source: 'extension.newtab',
             url: location.href,
             title: document.title,
             at: Date.now(),
-        }, {sessionWorkspace: true});
-        if (reported.ok && reported.data?.stale !== true) {
-            applyTabName(currentToken);
-            return {tabName: currentToken, workspaceName: sessionConfig.workspaceName};
-        }
-    }
-
-    const tabName = await resolvePublishedTabName();
-    const reported = await sendAction<BoundTokenData>('tab.report', {
-        tabName,
-        source: 'extension.newtab',
-        url: location.href,
-        title: document.title,
-        at: Date.now(),
-    }, {sessionWorkspace: true});
-    if (!reported.ok || reported.data?.stale === true) {
-        throw new Error(reported.error?.message ?? 'published tab reference is stale');
-    }
-    applyTabName(tabName);
-    return {
-        tabName,
-        workspaceName: reported.data?.workspaceName ?? sessionConfig.workspaceName,
-    };
-};
-
-const sendHeartbeat = async (scope: BoundScope): Promise<void> => {
-    const result = await sendAction('tab.ping', {
-        tabName: scope.tabName,
-        source: 'extension.newtab',
-        url: location.href,
-        title: document.title,
-        at: Date.now(),
-    }, {sessionWorkspace: true});
-    if (!result.ok) {
-        throw new Error(result.error?.message ?? 'Agent heartbeat failed');
-    }
-};
-
-const sendAction = async <TData = unknown>(
-    type: string,
-    payload: Record<string, unknown> = {},
-    scope: ActionScope = {},
-) =>
-    await new Promise<ActionResult<TData>>((resolve) => {
-        let settled = false;
-        let ws: WebSocket | null = null;
-        const requestId = crypto.randomUUID();
-        const done = (result: ActionResult<TData>) => {
-            if (settled) {return;}
-            settled = true;
-            ws?.close();
-            resolve(result);
-        };
-        const timeout = setTimeout(() => {
-            log('action.timeout', { type, requestId, payload: payloadForLog(type, payload), scope });
-            done({ ok: false, error: { message: 'ws action timeout' } });
-        }, 5000);
-        readSessionConfig()
-            .then((sessionConfig) => {
-                ws = new WebSocket(`ws://127.0.0.1:${String(sessionConfig.wsPort)}`);
-                log('action.ws.connecting', { type, requestId, payload: payloadForLog(type, payload) });
-                ws.addEventListener('open', () => {
-                    log('action.ws.open', { type, requestId });
-                    ws?.send(
-                        JSON.stringify({
-                            v: 1,
-                            id: requestId,
-                            type,
-                            payload,
-                            workspaceName: scope.workspaceName
-                                ?? (scope.sessionWorkspace ? sessionConfig.workspaceName : undefined),
-                        }),
-                    );
-                    log('action.sent', { type, requestId });
-                });
-                ws.addEventListener('message', (event) => {
-                    const raw = typeof event.data === 'string' ? event.data : '{}';
-                    const parsed = JSON.parse(raw) as unknown;
-                    if (!isRecord(parsed)) {return;}
-                    const message = parsed as WsActionEnvelope;
-                    if (message.replyTo !== requestId) {return;}
-                    clearTimeout(timeout);
-                    const parsedPayload = parseWsReply<TData>(message);
-                    log('action.reply', { type, requestId, ok: parsedPayload.ok, payload: parsedPayload });
-                    done(parsedPayload);
-                });
-                ws.addEventListener('error', () => {
-                    clearTimeout(timeout);
-                    log('action.ws.error', { type, requestId });
-                    done({ ok: false, error: { message: 'ws action error' } });
-                });
-            })
-            .catch((error: unknown) => {
-                clearTimeout(timeout);
-                done({ ok: false, error: { message: error instanceof Error ? error.message : String(error) } });
-            });
-    });
-
-const applyModelStatus = (status: ModelSetupStatus, showConfigured = false): boolean => {
-    const configured = status.configured === true;
-    if (modelProviderEl && status.provider) {modelProviderEl.value = status.provider;}
-    if (modelNameEl && status.model) {modelNameEl.value = status.model;}
-    if (modelBaseUrlEl && status.baseUrl) {modelBaseUrlEl.value = status.baseUrl;}
-    if (modelApiKeyEl) {
-        modelApiKeyEl.value = '';
-        modelApiKeyEl.placeholder = status.credentialConfigured === true
-            ? 'Leave blank to keep the current key'
-            : 'Required for first setup';
-    }
-    if (modelSetupEl) {modelSetupEl.hidden = configured && !showConfigured;}
-    if (modelSetupStatusEl) {
-        modelSetupStatusEl.textContent = configured
-            ? 'Model is ready. Save only if you want to change these settings.'
-            : 'Model setup is required before starting agent tasks.';
-    }
-    return configured;
-};
-
-const refreshModelStatus = async (scope: BoundScope, showConfigured = false): Promise<boolean> => {
-    const result = await sendAction<ModelSetupStatus>(
-        'agent.product',
-        {verb: 'modelStatus'},
-        {workspaceName: scope.workspaceName},
-    );
-    if (!result.ok || !result.data) {
-        if (modelSetupEl) {modelSetupEl.hidden = false;}
-        if (modelSetupStatusEl) {
-            modelSetupStatusEl.textContent = `Could not read model setup: ${result.error?.message ?? 'unknown error'}`;
-        }
-        return false;
-    }
-    return applyModelStatus(result.data, showConfigured);
-};
-
-const saveModelSetup = async (): Promise<void> => {
-    const scope = boundScope;
-    if (!scope || !modelProviderEl || !modelNameEl || !modelBaseUrlEl || !modelApiKeyEl) {return;}
-    const provider = modelProviderEl.value.trim();
-    const model = modelNameEl.value.trim();
-    const baseUrl = modelBaseUrlEl.value.trim();
-    if (!provider || !model || !baseUrl) {
-        if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Provider, model, and base URL are required.';}
-        return;
-    }
-    if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
-    if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Saving setup…';}
-    try {
-        const result = await sendAction<ModelSetupStatus>(
-            'agent.product',
-            {
-                verb: 'configureModel',
-                provider,
-                model,
-                baseUrl,
-                ...(modelApiKeyEl.value.length > 0 ? {apiKey: modelApiKeyEl.value} : {}),
-            },
-            {workspaceName: scope.workspaceName},
-        );
-        if (!result.ok || !result.data) {
-            if (modelSetupStatusEl) {modelSetupStatusEl.textContent = `Setup failed: ${result.error?.message ?? 'unknown error'}`;}
-            return;
-        }
-        applyModelStatus(result.data, false);
-    } finally {
-        if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
-    }
-};
-
-const runAutomation = async (automationName: string) => {
-    if (restoreStatusEl) {
-        restoreStatusEl.textContent = `Running ${automationName}…`;
-    }
-    const result = await sendAction<AutomationRunData>(
-        'dsl.run',
-        {dslName: automationName},
-        {sessionWorkspace: true},
-    );
-    if (!result.ok) {
-        if (restoreStatusEl) {
-            restoreStatusEl.textContent = `Run failed: ${result.error?.message ?? 'unknown error'}`;
-        }
-        return;
-    }
-    if (restoreStatusEl) {
-        restoreStatusEl.textContent = `${automationName} completed`;
-    }
-};
-
-const statusLabel = (status: AutomationItem['status']): string => {
-    if (status === 'ready') {return 'Ready to run';}
-    if (status === 'needs_review') {return 'Needs review';}
-    if (status === 'broken') {return 'Broken dependency';}
-    return 'Not checked yet';
-};
-
-const renderAutomationList = (items: AutomationItem[]) => {
-    if (!restoreListEl) {return;}
-    restoreListEl.innerHTML = '';
-    const automations = [...items].sort((left, right) => left.name.localeCompare(right.name));
-    if (!automations.length) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = 'No saved automations yet.';
-        restoreListEl.appendChild(empty);
-        return;
-    }
-    automations.forEach((item) => {
-        const row = document.createElement('div');
-        row.className = 'restore-item';
-
-        const meta = document.createElement('div');
-        meta.className = 'restore-meta';
-        const title = document.createElement('strong');
-        title.textContent = item.name;
-        const entry = document.createElement('div');
-        if (item.status === 'ready') {entry.className = 'state-ready';}
-        entry.textContent = statusLabel(item.status);
-        meta.append(title);
-        if (item.description && item.description !== item.name) {
-            const description = document.createElement('div');
-            description.textContent = item.description;
-            meta.append(description);
-        }
-        meta.append(entry);
-
-        const actions = document.createElement('div');
-        actions.className = 'row';
-
-        const runBtn = document.createElement('button');
-        runBtn.className = 'primary';
-        runBtn.textContent = 'Run';
-        runBtn.disabled = item.status === 'broken';
-        runBtn.addEventListener('click', () => {
-            void runAutomation(item.name);
         });
-        actions.append(runBtn);
-        row.append(meta, actions);
-        restoreListEl.appendChild(row);
-    });
-};
-
-const refreshAutomationList = async () => {
-    if (restoreStatusEl) {restoreStatusEl.textContent = 'Loading…';}
-    const result = await sendAction<ProductLibrarySummary>(
-        'agent.product',
-        {verb: 'librarySummary'},
-        {sessionWorkspace: true},
-    );
-    if (!result.ok) {
-        if (restoreStatusEl) {
-            const errorMessage = result.error?.message ?? 'unknown';
-            restoreStatusEl.textContent = `Load failed: ${errorMessage}`;
+        if (reported.ok && reported.data?.stale !== true) {
+            publishTabName(tabName);
+            return tabName;
         }
-        renderAutomationList([]);
-        return;
     }
-    const automations = result.data && Array.isArray(result.data.automations) ? result.data.automations : [];
-    renderAutomationList(automations);
-    if (restoreStatusEl) {restoreStatusEl.textContent = `${String(automations.length)} saved`;}
+    throw new Error('Published workspace tab is stale');
 };
 
-const connectAndRefresh = async (): Promise<BoundScope | null> => {
-    setStatus('Connecting…');
+const heartbeat = async (session: SessionConfig, tabName: string): Promise<void> => {
+    const result = await sendRuntimeAction(session, 'tab.ping', {
+        tabName,
+        source: 'extension.newtab',
+        url: location.href,
+        title: document.title,
+        at: Date.now(),
+    });
+    if (!result.ok) {throw new Error(result.error ?? 'Workspace heartbeat failed');}
+};
+
+const ensureBound = async (tabName: string): Promise<void> => {
+    const deadline = Date.now() + 5000;
+    let lastError = 'Workspace is not ready';
+    while (Date.now() < deadline) {
+        try {
+            const replyValue: unknown = await Promise.race([
+                chrome.runtime.sendMessage({
+                    type: MSG.ENSURE_BOUND_TOKEN,
+                    tabName,
+                    url: location.href,
+                }),
+                new Promise<undefined>((resolve) => {
+                    window.setTimeout(() => {resolve(undefined);}, 600);
+                }),
+            ]);
+            const reply = boundReplyFrom(replyValue);
+            if (reply?.ok) {return;}
+            lastError = reply?.error ?? 'Workspace binding is still settling';
+        } catch (error) {
+            lastError = error instanceof Error ? error.message : String(error);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    throw new Error(lastError);
+};
+
+const normalizeAddress = (raw: string): string | null => {
+    const value = raw.trim();
+    if (!value || /\s/u.test(value)) {return null;}
+    const explicit = /^[a-z][a-z0-9+.-]*:\/\//iu.test(value);
+    const looksLikeHost = /^(localhost|\[[0-9a-f:]+\]|(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:[/?#].*)?$/iu.test(value);
+    if (!explicit && !looksLikeHost) {return null;}
     try {
-        const bound = await ensureBoundToken();
-        boundScope = bound;
-        applyConnectedState();
-        await refreshModelStatus(bound);
-        await refreshAutomationList();
-        return bound;
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        applyOfflineState(message);
-        log('connection.failed', {message});
+        const url = new URL(explicit ? value : `https://${value}`);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null;
+    } catch {
         return null;
     }
 };
 
-void (async () => {
-    await connectAndRefresh();
-    setInterval(() => {
-        void (async () => {
-            if (!boundScope) {
-                await connectAndRefresh();
-                return;
-            }
-            try {
-                await sendHeartbeat(boundScope);
-            } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                applyOfflineState(message);
-                log('heartbeat.failed', {message});
-            }
-        })();
+const navigate = async (raw: string): Promise<void> => {
+    const value = raw.trim();
+    if (!value) {return;}
+    const address = normalizeAddress(value);
+    if (address) {
+        const tab = await chrome.tabs.getCurrent();
+        if (tab?.id !== undefined) {
+            await chrome.tabs.update(tab.id, {url: address});
+        } else {
+            location.assign(address);
+        }
+        return;
+    }
+    await chrome.search.query({text: value, disposition: 'CURRENT_TAB'});
+};
+
+const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
+    await chrome.storage.local.set({rpaWorkspaceName: session.workspaceName, rpaWsPort: session.wsPort});
+    const tabName = await bindRuntimeTab(session);
+    await ensureBound(tabName);
+
+    const client = createProductMessageClient();
+    const controller = createProductController({client, workspace: session.workspaceName});
+    const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
+    const modelStatus = client.modelStatus?.bind(client);
+    const configureModel = client.configureModel?.bind(client);
+    const ui = mountProductUI({
+        view: controller.getView(),
+        commands: controller.commands,
+        initialLocale: 'en',
+        ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
+        ...(workbenchDocuments ? {workbenchDocuments} : {}),
+        tabPreferences: createChromeWorkbenchTabPreferenceStore(session.workspaceName),
+        keybindings: createChromeWorkbenchKeybindingStore(),
+        onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
+        languageService: getBrowserRpaLanguageService(),
+        ...(modelStatus && configureModel ? {
+            modelSettings: {
+                read: async () => await modelStatus(),
+                save: async (input) => await configureModel(input),
+            },
+        } : {}),
+    });
+
+    let disposed = false;
+    const refreshWorkbench = (): void => {
+        if (disposed || !workbenchDocuments) {return;}
+        void workbenchDocuments.snapshot().then((snapshot) => {
+            if (!disposed) {ui.setWorkbenchSnapshot(snapshot);}
+        }).catch(() => undefined);
+    };
+    const unsubscribe = controller.subscribe((view) => {
+        ui.setView(view);
+        refreshWorkbench();
+    });
+    controller.start();
+    refreshWorkbench();
+    const heartbeatTimer = window.setInterval(() => {
+        void heartbeat(session, tabName).catch((error: unknown) => {
+            window.__rpa_start_error = error instanceof Error ? error.message : String(error);
+        });
     }, 15_000);
+
+    return () => {
+        disposed = true;
+        window.clearInterval(heartbeatTimer);
+        unsubscribe();
+        controller.stop();
+        ui.unmount();
+    };
+};
+
+let disposeWorkbench: (() => void) | null = null;
+
+void (async () => {
+    const session = await readSession();
+    if (!session) {
+        if (hint) {hint.textContent = 'RPA Browser runtime is offline';}
+        return;
+    }
+    try {
+        disposeWorkbench = await mountWorkbench(session);
+    } catch (error) {
+        if (hint) {
+            hint.textContent = error instanceof Error ? error.message : 'Workbench is unavailable';
+            hint.style.opacity = '1';
+        }
+    }
 })();
-refreshRestoreBtn?.addEventListener('click', () => {
-    void connectAndRefresh();
+
+searchInput?.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.key !== 'Enter') {return;}
+    event.preventDefault();
+    void navigate(searchInput.value);
 });
-modelSettingsBtn?.addEventListener('click', () => {
-    void (async () => {
-        const bound = boundScope ?? await connectAndRefresh();
-        if (!bound) {return;}
-        await refreshModelStatus(bound, true);
-        modelSetupEl?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    })();
+
+window.addEventListener('beforeunload', () => {
+    disposeWorkbench?.();
 });
-saveModelSetupBtn?.addEventListener('click', () => {void saveModelSetup();});

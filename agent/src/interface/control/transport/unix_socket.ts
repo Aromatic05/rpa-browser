@@ -7,6 +7,15 @@ const createConnection = (socket: net.Socket): ControlConnection => {
     let buffer = '';
     const lineHandlers = new Set<(line: string) => void>();
     const closeHandlers = new Set<() => void>();
+    let closed = false;
+
+    const notifyClose = (): void => {
+        if (closed) {return;}
+        closed = true;
+        for (const handler of closeHandlers) {
+            handler();
+        }
+    };
 
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => {
@@ -23,17 +32,20 @@ const createConnection = (socket: net.Socket): ControlConnection => {
             }
         }
     });
-    socket.on('close', () => {
-        for (const handler of closeHandlers) {
-            handler();
-        }
+    socket.on('error', () => {
+        socket.destroy();
     });
+    socket.on('close', notifyClose);
 
     return {
         writeLine(line: string): void {
-            socket.write(line);
+            if (closed || socket.destroyed || !socket.writable) {return;}
+            socket.write(line, (error) => {
+                if (error) {socket.destroy();}
+            });
         },
         close(): void {
+            if (closed || socket.destroyed) {return;}
             socket.end();
         },
         onLine(handler: (line: string) => void): void {

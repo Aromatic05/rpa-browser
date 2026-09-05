@@ -15,8 +15,10 @@ import type {
     BusinessArea,
     CommandPort,
     GuidanceMode,
+    LibraryActionState,
     LibrarySummary,
     StartError,
+    TaskControlTransition,
     TeachKind,
     TeachView,
     WorkspaceProductView,
@@ -28,12 +30,15 @@ import {
     sanitizeReservationValue,
     sanitizeWorkspaceView,
 } from '../product/model/projection.js';
+import {sanitizeTaskView} from '../product/model/sanitize.js';
 import {
     ProductTransportError,
     type BackendEvent,
+    type BackendTaskDiagnostics,
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
+    type WorkbenchBackendClient,
 } from '../shared/product_transport.js';
 
 /** Coarse recorder state projected by the narrow checkpoint-recorder bridge. */
@@ -57,12 +62,12 @@ export type AuthoringActionNotice = {
 export type ProductAuthoringBridge = {
     beginStructuredTeach: (kind: 'procedure' | 'recovery', selector?: string) => void;
     stopStructuredTeach: () => void;
-    saveStructuredTeach: () => void;
+    saveStructuredTeach: () => Promise<boolean>;
     discardStructuredTeach: () => void;
     readStructuredTeachState: () => Promise<StructuredTeachSnapshot | null>;
     startDemonstration: () => void;
     stopDemonstration: () => void;
-    saveDemonstration: (name: string) => void;
+    saveDemonstration: (name: string) => Promise<boolean>;
     discardDemonstration: () => void;
     readDemonstrationState: () => Promise<{status: 'idle' | 'recording' | 'review'; stepCount: number} | null>;
     openAnnotator: (profileName?: string) => Promise<boolean>;
@@ -70,6 +75,8 @@ export type ProductAuthoringBridge = {
     /** Ends any linked (Task-owned) teach activity without touching the Task
      *  reservation: cancels an unsaved checkpoint recording and/or demo. */
     endLinkedTeach: () => void;
+    runAutomation: (name: string) => Promise<boolean>;
+    replayDemonstration: (name: string) => Promise<boolean>;
 };
 
 export type ProductControllerOptions = {
@@ -85,12 +92,15 @@ export type ProductControllerOptions = {
     /** Bounded automatic reconnects before a manual Retry is required. */
     maxAutoReconnects?: number;
     authoring?: ProductAuthoringBridge;
+    openModelSettings?: () => void;
 };
 
 export type ProductControllerHandle = {
     getView(): WorkspaceProductView;
     subscribe(handler: (view: WorkspaceProductView) => void): () => void;
     commands: CommandPort;
+    workbench?: WorkbenchBackendClient;
+    taskDiagnostics?: (taskId: string) => Promise<BackendTaskDiagnostics>;
     start(): void;
     stop(): void;
     /** One authoritative sync + event cursor pass. Exposed for tests/integration. */
@@ -101,6 +111,9 @@ export type ProductControllerHandle = {
     /** Truthful annotator canvas open/close signal from the existing session
      *  controller; never used to fabricate recording state. */
     noteAnnotateCanvas(open: boolean): void;
+    /** Workbench Chat/Run lifecycles share this controller's single refresh
+     *  scheduler even though they are not represented as legacy activeTask. */
+    noteWorkbenchActivity(active: boolean): void;
 };
 
 const emptyLibrary = (): WorkspaceProductView['librarySummary'] => ({
@@ -123,7 +136,7 @@ const toHistoryEntry = (view: BackendTaskView): Record<string, unknown> => ({
 export const createProductController = (options: ProductControllerOptions): ProductControllerHandle => {
     const client = options.client;
     const now = options.now ?? (() => Date.now());
-    const pollIntervalMs = options.pollIntervalMs ?? 1500;
+    const pollIntervalMs = options.pollIntervalMs ?? 400;
     const idlePollIntervalMs = options.idlePollIntervalMs ?? 8000;
     const offlineRetryMs = options.offlineRetryMs ?? 5000;
     const maxAutoReconnects = options.maxAutoReconnects ?? 3;
@@ -166,6 +179,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
         demoStepCount: number;
         automationSave: AutomationSaveState | undefined;
         currentTaskId: string | undefined;
+        taskControl: TaskControlTransition | undefined;
+        historyDetail: AgentTaskView | undefined;
+        libraryAction: LibraryActionState | undefined;
+        workbenchActive: boolean;
     } = {
         view: {
             workspace: options.workspace,
@@ -194,6 +211,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
         demoStepCount: 0,
         automationSave: undefined,
         currentTaskId: undefined,
+        taskControl: undefined,
+        historyDetail: undefined,
+        libraryAction: undefined,
+        workbenchActive: false,
     };
 
     const listeners = new Set<(view: WorkspaceProductView) => void>();
@@ -206,12 +227,46 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     const isOffline = (): boolean => state.view.connection !== 'connected';
     const hasActiveWork = (): boolean =>
-        Boolean(state.view.activeTask && !isTerminalStatus(state.view.activeTask.status));
+        state.view.reservation !== 'idle'
+        || Boolean(state.view.activeTask && !isTerminalStatus(state.view.activeTask.status))
+        || state.workbenchActive;
 
     const setStartError = (kind: StartError['kind'], message: string): void => {
         state.startError = { kind, message };
         state.view = { ...state.view, startError: state.startError };
         emit();
+    };
+
+    const setTaskControl = (transition: TaskControlTransition | undefined): void => {
+        state.taskControl = transition;
+        state.view = {
+            ...state.view,
+            taskControl: transition,
+        };
+        emit();
+    };
+
+    const setLibraryAction = (action: LibraryActionState | undefined): void => {
+        state.libraryAction = action;
+        state.view = {...state.view, libraryAction: action};
+        emit();
+    };
+
+    const reconcileTaskControl = (task: AgentTaskView | undefined): TaskControlTransition | undefined => {
+        const transition = state.taskControl;
+        if (!transition || !task || isTerminalStatus(task.status)) {
+            state.taskControl = undefined;
+            return undefined;
+        }
+        if (transition === 'pausing' && task.status !== 'running') {
+            state.taskControl = undefined;
+            return undefined;
+        }
+        if (transition === 'resuming' && task.status !== 'paused') {
+            state.taskControl = undefined;
+            return undefined;
+        }
+        return transition;
     };
 
     const startErrorFor = (error: unknown): StartError => {
@@ -686,6 +741,16 @@ export const createProductController = (options: ProductControllerOptions): Prod
         if (state.automationSave) {
             sanitized.automationSave = state.automationSave;
         }
+        if (state.historyDetail) {
+            sanitized.historyDetail = state.historyDetail;
+        }
+        if (state.libraryAction) {
+            sanitized.libraryAction = state.libraryAction;
+        }
+        const taskControl = reconcileTaskControl(sanitized.activeTask);
+        if (taskControl) {
+            sanitized.taskControl = taskControl;
+        }
         // A workspace-conflict start error is only truthful while the workspace
         // is still occupied; clear it as soon as the projection returns to idle.
         if (
@@ -706,8 +771,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     const applyDisconnected = (): void => {
         state.failures += 1;
+        state.taskControl = undefined;
         state.view = {
             ...state.view,
+            taskControl: undefined,
             connection: 'disconnected',
             lastKnownAt: now(),
             reconnectAttempts: state.failures,
@@ -867,6 +934,36 @@ export const createProductController = (options: ProductControllerOptions): Prod
         }
     };
 
+    const runLibraryAction = (
+        kind: LibraryActionState['kind'],
+        name: string,
+        operation: ((name: string) => Promise<boolean>) | undefined,
+    ): void => {
+        const cleanName = name.trim();
+        if (!cleanName || state.view.connection !== 'connected' || state.view.reservation !== 'idle') {return;}
+        if (!operation) {
+            setLibraryAction({kind, name: cleanName, status: 'failed', message: 'This action is not available on this page.'});
+            return;
+        }
+        setLibraryAction({kind, name: cleanName, status: 'starting'});
+        void (async () => {
+            try {
+                const started = await operation(cleanName);
+                setLibraryAction(started
+                    ? {kind, name: cleanName, status: 'started'}
+                    : {kind, name: cleanName, status: 'failed', message: 'The action could not be started.'});
+            } catch (error) {
+                setLibraryAction({
+                    kind,
+                    name: cleanName,
+                    status: 'failed',
+                    message: error instanceof Error ? error.message : 'The action could not be started.',
+                });
+            }
+            await syncOnce();
+        })();
+    };
+
     const commands: CommandPort = {
         startTask: (prompt) => {
             const value = prompt.trim();
@@ -894,7 +991,8 @@ export const createProductController = (options: ProductControllerOptions): Prod
         },
         pauseTask: () => {
             const task = state.view.activeTask;
-            if (task?.status !== 'running') {return;}
+            if (task?.status !== 'running' || state.taskControl) {return;}
+            setTaskControl('pausing');
             void (async () => {
                 try {
                     await client.pauseTask(task.taskId);
@@ -903,13 +1001,15 @@ export const createProductController = (options: ProductControllerOptions): Prod
                         applyDisconnected();
                         return;
                     }
+                    setTaskControl(undefined);
                 }
                 await syncOnce();
             })();
         },
         resumeTask: () => {
             const task = state.view.activeTask;
-            if (task?.status !== 'paused') {return;}
+            if (task?.status !== 'paused' || state.taskControl) {return;}
+            setTaskControl('resuming');
             void (async () => {
                 try {
                     await client.resumeTask(task.taskId);
@@ -918,15 +1018,17 @@ export const createProductController = (options: ProductControllerOptions): Prod
                         applyDisconnected();
                         return;
                     }
+                    setTaskControl(undefined);
                 }
                 await syncOnce();
             })();
         },
         stopTask: () => {
             const task = state.view.activeTask;
-            if (!task) {
+            if (!task || isTerminalStatus(task.status) || state.taskControl === 'stopping') {
                 return;
             }
+            setTaskControl('stopping');
             void (async () => {
                 try {
                     await client.stopTask(task.taskId);
@@ -935,9 +1037,48 @@ export const createProductController = (options: ProductControllerOptions): Prod
                         applyDisconnected();
                         return;
                     }
+                    setTaskControl(undefined);
                 }
                 await syncOnce();
             })();
+        },
+        retryTask: (taskId) => {
+            if (!taskId || state.view.reservation !== 'idle') {return;}
+            state.historyDetail = undefined;
+            void (async () => {
+                try {
+                    const rawTask = await client.retryTask(taskId);
+                    const newTaskId = typeof rawTask.taskId === 'string' ? rawTask.taskId : '';
+                    if (newTaskId) {
+                        state.currentTaskId = newTaskId;
+                        state.timelines.set(newTaskId, []);
+                        state.lastSeq.set(newTaskId, typeof rawTask.lastSeq === 'number' ? rawTask.lastSeq : 0);
+                    }
+                    state.startError = undefined;
+                } catch (error) {
+                    setStartError(startErrorFor(error).kind, error instanceof Error ? error.message : String(error));
+                }
+                await syncOnce();
+            })();
+        },
+        openHistoryTask: (taskId) => {
+            void (async () => {
+                try {
+                    const detail = sanitizeTaskView(await client.taskView(taskId));
+                    if (detail && isTerminalStatus(detail.status)) {
+                        state.historyDetail = detail;
+                        state.view = {...state.view, historyDetail: detail};
+                        emit();
+                    }
+                } catch {
+                    state.historyDetail = undefined;
+                }
+            })();
+        },
+        closeHistoryTask: () => {
+            state.historyDetail = undefined;
+            state.view = {...state.view, historyDetail: undefined};
+            emit();
         },
         approve: () => {
             void decide(({ taskId, token }) => client.approve(taskId, token));
@@ -1063,14 +1204,23 @@ export const createProductController = (options: ProductControllerOptions): Prod
             if (authoring?.activity !== 'teach') {
                 return;
             }
-            if (structuredKind(authoring.teachKind ?? state.teachSnapshot?.kind)) {
-                options.authoring?.saveStructuredTeach();
-            } else {
-                const recordingName = name?.trim() ?? '';
-                if (!recordingName) {return;}
-                options.authoring?.saveDemonstration(recordingName);
-            }
-            void syncOnce();
+            void (async () => {
+                const bridge = options.authoring;
+                if (!bridge) {return;}
+                let saved: boolean;
+                if (structuredKind(authoring.teachKind ?? state.teachSnapshot?.kind)) {
+                    saved = await bridge.saveStructuredTeach();
+                } else {
+                    const recordingName = name?.trim() ?? '';
+                    if (!recordingName) {return;}
+                    saved = await bridge.saveDemonstration(recordingName);
+                }
+                if (saved) {
+                    await endAuthoringActivity('saved');
+                } else {
+                    await syncOnce();
+                }
+            })();
         },
         discardTeach: () => {
             const authoring = state.authoring;
@@ -1095,8 +1245,15 @@ export const createProductController = (options: ProductControllerOptions): Prod
         newTask: () => {
             state.automationSave = undefined;
             state.currentTaskId = undefined;
+            state.historyDetail = undefined;
             state.startError = undefined;
-            state.view = {...state.view, activeTask: undefined, automationSave: undefined, startError: undefined};
+            state.view = {
+                ...state.view,
+                activeTask: undefined,
+                historyDetail: undefined,
+                automationSave: undefined,
+                startError: undefined,
+            };
             emit();
         },
         saveAutomation: (name) => {
@@ -1123,9 +1280,16 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 await syncOnce();
             })();
         },
+        runAutomation: (name) => {
+            runLibraryAction('automation', name, options.authoring?.runAutomation);
+        },
+        replayDemonstration: (name) => {
+            runLibraryAction('demonstration', name, options.authoring?.replayDemonstration);
+        },
         editPageKnowledge: (ref) => {
             void beginStandalone({ activity: 'annotate' }, undefined, ref.profileName);
         },
+        openModelSettings: () => {options.openModelSettings?.();},
         navigate: () => undefined,
         collapse: () => undefined,
         openDeveloper: () => undefined,
@@ -1210,6 +1374,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         listeners.clear();
     };
 
+    const taskDiagnostics = client.taskDiagnostics?.bind(client);
     return {
         getView: () => state.view,
         subscribe: (handler) => {
@@ -1219,6 +1384,8 @@ export const createProductController = (options: ProductControllerOptions): Prod
             };
         },
         commands,
+        ...(client.workbench ? {workbench: client.workbench} : {}),
+        ...(taskDiagnostics ? {taskDiagnostics} : {}),
         start,
         stop,
         refresh: syncOnce,
@@ -1235,6 +1402,11 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 }
             }
             void syncOnce();
+        },
+        noteWorkbenchActivity: (active) => {
+            if (state.workbenchActive === active) {return;}
+            state.workbenchActive = active;
+            scheduleNext();
         },
     };
 };

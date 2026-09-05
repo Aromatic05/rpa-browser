@@ -24,4 +24,4 @@ export const traceWith = (
 });
 
 export const tool = (overrides: Partial<AgentToolTrace> & {toolCallId: string}): AgentToolTrace =>
-    makeToolTrace(overrides);
+    makeToolTrace({isError: false, ...overrides});

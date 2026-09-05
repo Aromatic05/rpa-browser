@@ -25,10 +25,11 @@
 
 ### 2. 产品交互
 
--   Agent 自主执行以 Task 为用户侧执行单元；Teach（Procedure/Recovery/Demonstration）与 Annotate（Entity Rules）仍是产品一等 authoring 能力。
+-   产品形态固定为 **Browser World + 右侧 Automation Workbench**。Workbench 顶部使用 document tabs 复用空间，底部使用统一 Agent Composer；没有 Welcome/Home/Library/Result 作为主产品页面。
+-   **Agent / Build** 是 Composer interaction mode：Agent = Ask+Act，Build = 以真实 Automation DSL Source 为 canonical state 的 Agent-assisted programming。**Run** 是执行冻结 Automation revision 的 runtime document tab，不是第三种聊天模式。
+-   Script / Chat 是核心 document；Run / Procedure / Recovery / Page Knowledge 等按需打开。Teach/Annotate 是 resource authoring operation，不是顶层导航。
 -   产品术语：Automation = 保存的 Program/DSL；Procedure / Recovery = Workflow Checkpoint；Demonstration = 通用 Recording；Page Knowledge = Entity Rules。除 Developer Mode 外不使用歧义的 "Checkpoint"。
--   Task / 人机交互 / workspace activity reservation / Teach+Annotate 闭环见 [AgentProductInteraction.md](./AgentProductInteraction.md)。
--   产品侧栏、Home/Task/Library/History、Structured Teach 与 Annotator 复用方式见 [AgentProductUI.md](./AgentProductUI.md)。
+-   Workbench 语义、HITL、ownership、Build/Run 边界见 [AgentProductInteraction.md](./AgentProductInteraction.md)；具体布局、Script/Chat/Run tabs、四角 Entity 高亮见 [AgentProductUI.md](./AgentProductUI.md)。
 
 ### 3. workflow 与 workspace/tab
 

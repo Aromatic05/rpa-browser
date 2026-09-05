@@ -119,6 +119,37 @@ test('old reports without a context field still parse: context stays absent', ()
     assert.equal(parsedWithout.context, undefined);
 });
 
+test('provider model usage and prompt-cache accounting survive the durable report boundary', () => {
+    const result = successResult();
+    result.trace.modelUsage = {
+        requests: 7,
+        inputTokens: 320,
+        outputTokens: 84,
+        cacheReadTokens: 960,
+        cacheWriteTokens: 180,
+        totalTokens: 1544,
+        costUsd: 0.37,
+    };
+    const json = serializeAgentRunReport(buildAgentRunReport(result));
+    const report = parseAgentRunReport(json);
+
+    assert.deepEqual(report.modelUsage, {
+        requests: 7,
+        inputTokens: 320,
+        outputTokens: 84,
+        cacheReadTokens: 960,
+        cacheWriteTokens: 180,
+        totalTokens: 1544,
+        promptCacheReadRatio: 0.75,
+        costUsd: 0.37,
+    });
+});
+
+test('reports without provider usage never invent zero cache metrics', () => {
+    const report = parseAgentRunReport(serializeAgentRunReport(buildAgentRunReport(baselineResult())));
+    assert.equal(report.modelUsage, undefined);
+});
+
 test('context metrics round-trip exact counts and never persist canary content', () => {
     const accountant = createAgentContextAccountant();
     accountant.recordTurn('SECRET_SYSTEM_PROMPT_CANARY', [

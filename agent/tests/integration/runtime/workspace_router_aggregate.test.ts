@@ -41,26 +41,24 @@ test('router tab.setActive changes the active tab', async () => {
     assert.equal(ws.tabs.getActiveTab()?.name, 'second');
 });
 
-test('router tab.opened allocates UUID without committing workspace tab', async () => {
+test('router tab.opened preserves command createId as tab identity without committing workspace tab', async () => {
     const { registry } = createWorkspaceHarness();
     const wsName = `ws-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wsName, createWorkflowOnFs(wsName));
 
     const result = await ws.router.handle(
-        action('tab.opened', { workspaceName: wsName, payload: { chromeTabNo: 42, windowId: 7, urlHint: 'https://ext.io', titleHint: 'Ext', source: 'extension.sw', openedAt: 1000 } }),
+        action('tab.opened', { workspaceName: wsName, payload: { createId: 'create-42', chromeTabNo: 42, windowId: 7, urlHint: 'https://ext.io', titleHint: 'Ext', source: 'extension.sw', openedAt: 1000 } }),
         ws,
         registry,
     );
     assert.equal(result.reply.type, 'tab.bind');
     const tabName = (result.reply.payload as any).tabName as string;
-    // Agent generates tabName (UUID), not from payload
-    assert.ok(typeof tabName === 'string' && tabName.length > 0);
-    assert.notEqual(tabName, 'ext-tab');
+    assert.equal(tabName, 'create-42');
     // tab.opened does NOT create workspace tab — tab.bound is where commitment happens
     assert.equal(ws.tabs.hasTab(tabName), false);
     assert.equal(ws.tabs.getActiveTab(), null);
 
-    // Second tab.opened allocates a different UUID each time
+    // Browser-created tabs without a command createId still receive an Agent UUID.
     const result2 = await ws.router.handle(
         action('tab.opened', { workspaceName: wsName, payload: { chromeTabNo: 43, windowId: 7, urlHint: 'https://ext2.io', titleHint: 'Ext2', source: 'extension.sw', openedAt: 2000 } }),
         ws,
@@ -68,6 +66,7 @@ test('router tab.opened allocates UUID without committing workspace tab', async 
     );
     assert.equal(result2.reply.type, 'tab.bind');
     const tabName2 = (result2.reply.payload as any).tabName as string;
+    assert.ok(typeof tabName2 === 'string' && tabName2.length > 0);
     assert.notEqual(tabName2, tabName);
     assert.equal(ws.tabs.hasTab(tabName2), false);
 });
@@ -340,20 +339,19 @@ test('WorkspaceTabs.closeTab removes tab', async () => {
     assert.equal(ws.tabs.hasTab('close-me'), false);
 });
 
-test('tab.opened goes through TabsControl via router', async () => {
+test('tab.opened goes through TabsControl via router and preserves createId', async () => {
     const { registry } = createWorkspaceHarness();
     const wsName = `ws-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wsName, createWorkflowOnFs(wsName));
 
     const result = await ws.router.handle(
-        action('tab.opened', { workspaceName: wsName, payload: { chromeTabNo: 99, windowId: 7, urlHint: 'https://cdp.io', source: 'cdp', openedAt: Date.now() } }),
+        action('tab.opened', { workspaceName: wsName, payload: { createId: 'cdp-create-99', chromeTabNo: 99, windowId: 7, urlHint: 'https://cdp.io', source: 'cdp', openedAt: Date.now() } }),
         ws,
         registry,
     );
     assert.equal(result.reply.type, 'tab.bind');
-    // Agent generates tabName — UUID allocation only, no workspace tab creation
     const tabName = (result.reply.payload as any).tabName as string;
-    assert.ok(typeof tabName === 'string' && tabName.length > 0);
+    assert.equal(tabName, 'cdp-create-99');
     assert.equal(ws.tabs.hasTab(tabName), false);
 });
 

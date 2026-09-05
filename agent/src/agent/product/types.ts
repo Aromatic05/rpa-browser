@@ -95,6 +95,56 @@ export type AgentTaskView = Readonly<{
     lastSeq: number;
 }>;
 
+export type ProductTaskDiagnostics = Readonly<{
+    taskId: string;
+    sessionId: string;
+    state: AgentTaskStatus;
+    resumable: boolean;
+    reportAvailable: boolean;
+    createdAt: number;
+    startedAt: number;
+    endedAt: number | null;
+    run: Readonly<{
+        provider: string;
+        model: string;
+        executionMode: 'program' | 'react-baseline' | 'unknown';
+    }>;
+    context?: Readonly<{
+        lastChars: number;
+        lastBytes: number;
+        peakChars: number;
+        peakBytes: number;
+        exceededBudgetTurns: number;
+        turns: readonly Readonly<{turn: number; chars: number; bytes: number; exceededBudget: boolean}>[];
+    }>;
+    modelUsage?: Readonly<{
+        requests: number;
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens: number;
+        cacheWriteTokens: number;
+        totalTokens: number;
+        promptCacheReadRatio: number;
+        costUsd: number;
+    }>;
+    toolMetrics?: Readonly<{
+        turns: number;
+        toolCalls: number;
+        readCalls: number;
+        controlCalls: number;
+        effectCalls: number;
+        failedToolCalls: number;
+        postErrorEffectCalls: number;
+        repair: Readonly<{
+            rewindCalls: number;
+            rollbackCalls: number;
+            patchCalls: number;
+            recomputeCalls: number;
+            refreshCalls: number;
+        }>;
+    }>;
+}>;
+
 export type WorkspaceProductReservationView = Readonly<{
     owner: ActivityOwnerKind;
     ownerTaskId?: string;
@@ -104,17 +154,18 @@ export type WorkspaceProductReservationView = Readonly<{
 }>;
 
 /**
- * Bounded, sanitized Library projection (spec §9.3/§12.1): user-facing asset
- * names and coarse evidence only. `status`/`health` carry the real Library
- * dependency-health evidence (`ready|needs_review|broken|unknown`); the product
- * surface never fabricates `ready`. No bodies, steps, selectors or ids.
+ * Bounded, sanitized Library projection (spec §9.3/§12.1): stable artifact
+ * names, optional user-facing labels, and coarse evidence only. `status`/`health`
+ * carry the real Library dependency-health evidence
+ * (`ready|needs_review|broken|unknown`); the product surface never fabricates
+ * `ready`. No bodies, steps, selectors, node ids, or transport ids.
  */
 export type WorkspaceLibraryHealth = 'ready' | 'needs_review' | 'broken' | 'unknown';
 
 export type WorkspaceLibrarySummary = Readonly<{
     automations: ReadonlyArray<Readonly<{name: string; description?: string; status?: WorkspaceLibraryHealth}>>;
-    procedures: ReadonlyArray<Readonly<{name: string; health?: WorkspaceLibraryHealth}>>;
-    recoveries: ReadonlyArray<Readonly<{name: string; health?: WorkspaceLibraryHealth}>>;
+    procedures: ReadonlyArray<Readonly<{name: string; label?: string; health?: WorkspaceLibraryHealth}>>;
+    recoveries: ReadonlyArray<Readonly<{name: string; label?: string; health?: WorkspaceLibraryHealth}>>;
     demonstrations: ReadonlyArray<Readonly<{name: string; stepCount: number; health?: WorkspaceLibraryHealth}>>;
     pageKnowledge: ReadonlyArray<Readonly<{
         profileName: string;
@@ -140,6 +191,27 @@ export type ProductEvent =
     | Readonly<{seq: number; taskId: string; at: number; kind: 'task_created'; promptSummary: string; startedAt: number}>
     | Readonly<{seq: number; taskId: string; at: number; kind: 'phase_changed'; phase: AgentTaskPhase}>
     | Readonly<{seq: number; taskId: string; at: number; kind: 'activity'; summary: string}>
+    | Readonly<{seq: number; taskId: string; at: number; kind: 'assistant_output'; text: string}>
+    | Readonly<{
+        seq: number;
+        taskId: string;
+        at: number;
+        kind: 'tool_started';
+        callIndex: number;
+        toolName: string;
+        classification: 'read' | 'control' | 'effect';
+        argsSummary?: string;
+    }>
+    | Readonly<{
+        seq: number;
+        taskId: string;
+        at: number;
+        kind: 'tool_finished';
+        callIndex: number;
+        toolName: string;
+        status: 'succeeded' | 'failed';
+        durationMs: number;
+    }>
     | Readonly<{
         seq: number;
         taskId: string;
@@ -189,6 +261,7 @@ export type ProductEventsResponse = Readonly<{
 
 export type ProductStartTaskInput = Readonly<{
     prompt: string;
+    tabName?: string;
     provider?: string;
     model?: string;
     executionMode?: 'program' | 'react-baseline';
@@ -197,6 +270,7 @@ export type ProductStartTaskInput = Readonly<{
 export type ProductStopTaskInput = Readonly<{taskId: string}>;
 export type ProductPauseTaskInput = Readonly<{taskId: string}>;
 export type ProductResumeTaskInput = Readonly<{taskId: string}>;
+export type ProductRetryTaskInput = Readonly<{taskId: string}>;
 export type ProductSaveAutomationInput = Readonly<{taskId: string; name: string}>;
 export type ProductSaveAutomationResult = Readonly<{
     saved: boolean;

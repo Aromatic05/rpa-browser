@@ -1,71 +1,173 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { footerText, idleView, mount, openPanel, runningView } from './harness.js';
+import {
+    activeDocumentKind,
+    clickAction,
+    clickTab,
+    flush,
+    idleView,
+    keydown,
+    mount,
+    openPanel,
+    runningTask,
+    runningView,
+    tabLabels,
+} from './harness.js';
 
-test('launcher toggles the right-docked panel and an explicit collapse button returns to the launcher', () => {
+test('the right-docked workbench starts open and collapse returns to the launcher', () => {
     const fixture = mount(idleView());
     try {
-        assert.equal(fixture.panel.hidden, true, 'panel starts collapsed');
-        assert.equal(fixture.launcher.hidden, false, 'launcher starts visible');
-
-        openPanel(fixture);
-        assert.equal(fixture.panel.hidden, false, 'panel opens on launcher click');
-        assert.equal(fixture.launcher.hidden, true, 'launcher hides while the panel is open');
-        assert.equal(fixture.panel.style.width, '400px', 'default width is 400px');
+        assert.equal(fixture.panel.hidden, false, 'the product opens directly into the Workbench');
+        assert.equal(fixture.launcher.hidden, true, 'launcher is only a collapsed-state affordance');
+        assert.equal(fixture.panel.style.width, '520px', 'default width leaves useful IDE space');
 
         const collapse = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]') as HTMLButtonElement;
-        assert.ok(collapse);
-        assert.equal(collapse.textContent, 'Collapse', 'collapse is a visible text control, not a cryptic glyph');
+        assert.ok(collapse, 'collapse is a visible chrome control');
         collapse.click();
         assert.equal(fixture.panel.hidden, true, 'collapse hides the panel');
         assert.equal(fixture.launcher.hidden, false, 'collapse restores the launcher');
+        fixture.launcher.click();
+        assert.equal(fixture.panel.hidden, false, 'launcher restores the same Workbench context');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('non-home surfaces always expose a visible back button', () => {
+test('the shell is a document workbench: pinned Script and Chat tabs, no page-router navigation', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const libraryNav = fixture.shadow.querySelector('[data-rpa-product-nav="library"]') as HTMLButtonElement;
-        libraryNav.click();
-        const back = fixture.shadow.querySelector('[data-rpa-product-action="back"]') as HTMLButtonElement;
-        assert.ok(back);
-        assert.match(back.textContent, /Back/);
-        back.click();
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home');
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat']);
+        assert.equal(activeDocumentKind(fixture), 'chat', 'Chat is the default active document');
+        assert.equal(fixture.shadow.querySelector('.rpa-nav'), null, 'the old Home/Task/Library/History nav is gone');
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-close'),
+            null,
+            'pinned core documents have no close control',
+        );
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="open-palette"]'), '`+` opens resources');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="workbench-menu"]'), '`⋯` holds low-frequency options');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-composer]'), 'the shared composer is part of the shell');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('active tasks keep Pause and Stop visible in the shell header', () => {
-    const fixture = mount(runningView());
+test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P opens Quick Open over the active document', () => {
+    const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const pause = fixture.shadow.querySelector('[data-rpa-product-action="pause-task"]') as HTMLButtonElement;
-        const stop = fixture.shadow.querySelector('[data-rpa-product-action="stop"]') as HTMLButtonElement;
-        assert.ok(pause, 'Pause is always reachable from the shell header');
-        assert.ok(stop, 'Stop is always reachable from the shell header');
-        pause.click();
-        assert.equal(fixture.calls.some((call) => call.name === 'pauseTask'), true);
+        keydown(fixture, '1', { ctrl: true });
+        assert.equal(activeDocumentKind(fixture), 'script');
+        keydown(fixture, '2', { ctrl: true });
+        assert.equal(activeDocumentKind(fixture), 'chat');
+        keydown(fixture, 'p', { meta: true });
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'));
+        assert.equal(activeDocumentKind(fixture), 'chat', 'Quick Open overlays the active document instead of replacing it');
+        keydown(fixture, 'p', { meta: true });
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'), 'repeating Quick Open keeps the focused command surface open');
+        keydown(fixture, 'Escape');
+        assert.equal(fixture.shadow.querySelector('.rpa-palette'), null);
+        assert.equal(activeDocumentKind(fixture), 'chat');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('a user-paused task exposes Resume and Stop in the shell header', () => {
-    const fixture = mount(runningView({status: 'paused', resumable: true}));
+test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', async () => {
+    const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
+    const fixture = mount(idleView(), {tabPreferences: {
+        read: async () => ({order: ['script', 'chat'], pinned: []}),
+        write: async (preferences) => {writes.push(preferences);},
+    }});
+    try {
+        await flush();
+        openPanel(fixture);
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{taskId: 'task-order', outcome: 'completed', title: 'Ordered run', endedAt: 5000}],
+            historyDetail: runningTask({taskId: 'task-order', status: 'completed', title: 'Ordered run'}),
+        });
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Ordered run']);
+
+        clickTab(fixture, 'script');
+        clickTab(fixture, 'chat');
+        keydown(fixture, 'Tab', {ctrl: true});
+        assert.equal(activeDocumentKind(fixture), 'script', 'MRU switches to the previously used document');
+        keydown(fixture, 'Tab', {ctrl: true});
+        assert.equal(activeDocumentKind(fixture), 'chat', 'a second MRU switch toggles back');
+
+        const source = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-order"]') as HTMLElement;
+        const target = fixture.shadow.querySelector('[data-rpa-product-tab="chat"]') as HTMLElement;
+        source.dispatchEvent(new fixture.dom.window.MouseEvent('dragstart', {bubbles: true, cancelable: true}));
+        target.dispatchEvent(new fixture.dom.window.MouseEvent('dragover', {bubbles: true, cancelable: true, clientX: 0}));
+        target.dispatchEvent(new fixture.dom.window.MouseEvent('drop', {bubbles: true, cancelable: true, clientX: 0}));
+        source.dispatchEvent(new fixture.dom.window.MouseEvent('dragend', {bubbles: true}));
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Ordered run', 'Chat']);
+        assert.equal(activeDocumentKind(fixture), 'chat', 'reorder never changes the active document');
+        await flush();
+        assert.deepEqual(writes.at(-1)?.order, ['script', 'run:task-order', 'chat'], 'drag order is persisted independently from MRU');
+
+        keydown(fixture, 'Tab', {ctrl: true});
+        assert.equal(activeDocumentKind(fixture), 'script', 'MRU is unchanged by tab drag order');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Ctrl/Cmd+W closes the active on-demand document but never the pinned Script/Chat documents', () => {
+    const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const resume = fixture.shadow.querySelector('[data-rpa-product-action="resume-task"]') as HTMLButtonElement;
-        const stop = fixture.shadow.querySelector('[data-rpa-product-action="stop"]') as HTMLButtonElement;
-        assert.ok(resume);
-        assert.ok(stop);
-        resume.click();
-        assert.equal(fixture.calls.some((call) => call.name === 'resumeTask'), true);
+        keydown(fixture, '1', {ctrl: true});
+        keydown(fixture, 'w', {ctrl: true});
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat'], 'pinned Script refuses keyboard close');
+
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{taskId: 'task-old', outcome: 'completed', title: 'Weekly invoice run', endedAt: 5000}],
+            historyDetail: runningTask({taskId: 'task-old', status: 'completed', title: 'Weekly invoice run'}),
+        });
+        const runTab = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]') as HTMLElement;
+        assert.ok(runTab);
+        runTab.click();
+        keydown(fixture, 'w', {meta: true});
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]'), null, 'Cmd+W closes the active on-demand tab');
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat']);
     } finally {
+        fixture.cleanup();
+    }
+});
+
+test('tabs translate vertical wheel motion into horizontal scrolling and always reveal the active tab', () => {
+    const fixture = mount(idleView());
+    const prototype = fixture.dom.window.HTMLElement.prototype;
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(prototype, 'scrollIntoView');
+    let revealed: string | undefined;
+    prototype.scrollIntoView = function scrollIntoView(): void {
+        revealed = this.dataset.rpaProductTab;
+    };
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        assert.equal(revealed, 'script', 'active tab is explicitly revealed after activation');
+        const scroller = fixture.shadow.querySelector('.rpa-tabs-scroll') as HTMLElement;
+        const bar = fixture.shadow.querySelector('.rpa-tabs') as HTMLElement;
+        assert.equal(scroller.getAttribute('role'), 'group', 'document tabs and their sibling controls form one labelled group');
+        assert.equal(bar.getAttribute('role'), null, 'tab chrome buttons remain outside the document group');
+        const activeTab = fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-activate') as HTMLButtonElement;
+        assert.equal(activeTab.getAttribute('aria-current'), 'page', 'the activation control exposes the current document');
+        scroller.scrollLeft = 12;
+        const wheel = new fixture.dom.window.WheelEvent('wheel', {deltaY: 40, bubbles: true, cancelable: true});
+        scroller.dispatchEvent(wheel);
+        assert.equal(scroller.scrollLeft, 52);
+        assert.equal(wheel.defaultPrevented, true);
+    } finally {
+        if (originalScrollIntoView) {
+            Object.defineProperty(prototype, 'scrollIntoView', originalScrollIntoView);
+        } else {
+            Reflect.deleteProperty(prototype, 'scrollIntoView');
+        }
         fixture.cleanup();
     }
 });
@@ -81,92 +183,185 @@ test('host, launcher and panel all carry the snapshot-ignore attribute', () => {
     }
 });
 
-test('header navigation switches surfaces and Task is disabled while idle', () => {
+test('Escape closes overlays first and only then collapses the workbench', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const taskNav = fixture.shadow.querySelector('[data-rpa-product-nav="task"]') as HTMLButtonElement;
-        assert.equal(taskNav.disabled, true, 'Task nav is disabled while idle');
-
-        const libraryNav = fixture.shadow.querySelector('[data-rpa-product-nav="library"]') as HTMLButtonElement;
-        libraryNav.click();
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'library');
-
-        const historyNav = fixture.shadow.querySelector('[data-rpa-product-nav="history"]') as HTMLButtonElement;
-        historyNav.click();
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'history');
-
-        const homeNav = fixture.shadow.querySelector('[data-rpa-product-nav="home"]') as HTMLButtonElement;
-        homeNav.click();
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home');
+        clickAction(fixture, 'open-palette');
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'));
+        assert.equal(activeDocumentKind(fixture), 'chat');
+        keydown(fixture, 'Escape');
+        assert.equal(fixture.shadow.querySelector('.rpa-palette'), null, 'Escape closes the top overlay');
+        assert.equal(fixture.panel.hidden, false, 'panel is still open');
+        keydown(fixture, 'Escape');
+        assert.equal(fixture.panel.hidden, false, 'focus restored to the composer is cleared before collapsing the Workbench');
+        keydown(fixture, 'Escape');
+        assert.equal(fixture.panel.hidden, true, 'the next Escape collapses the Workbench');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('developer disclosure is a separate confirmable slot, off by default', () => {
-    const fixture = mount(idleView());
+test('resize clamp keeps the panel within 360-820 and emits a resize intent', () => {
+    const fixture = mount(idleView(), { initialWidth: 4000 });
     try {
         openPanel(fixture);
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home', 'product surface by default');
-        const footer = fixture.shadow.querySelector('.rpa-footer') as HTMLElement;
-        assert.equal(footer.hidden, true, 'developer disclosure does not consume ordinary product space');
+        assert.equal(fixture.panel.style.width, '820px', 'initial width is clamped to the maximum');
 
-        const gear = fixture.shadow.querySelector('[data-rpa-product-dev]') as HTMLButtonElement;
-        gear.click();
-        assert.equal(footer.hidden, false, 'developer disclosure appears only after the user asks for it');
-        assert.match(footerText(fixture), /Confirm enable/);
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home', 'not enabled until confirmed');
-
-        fixture.shadow
-            .querySelector('[data-rpa-product-action="enable-dev"]')
-            ?.dispatchEvent(new fixture.dom.window.MouseEvent('click', { bubbles: true }));
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'developer', 'body swaps to the developer surface');
-        assert.match(footerText(fixture), /Developer mode: on/);
-        assert.equal(fixture.calls.some((call) => call.name === 'openDeveloper'), true);
-
-        const disable = fixture.shadow.querySelector('[data-rpa-product-action="disable-dev"]') as HTMLButtonElement;
-        disable.click();
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home', 'disabling restores the product surface');
-        assert.equal(fixture.calls.some((call) => call.name === 'closeDeveloper'), true);
-    } finally {
-        fixture.cleanup();
-    }
-});
-
-test('setView auto-routes from idle to the current task surface and back', () => {
-    const fixture = mount(idleView());
-    try {
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home');
-        fixture.handle.setView(runningView());
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'task');
-        assert.equal(fixture.shadow.querySelector('[data-rpa-product-block="task-header"]') !== null, true);
-        fixture.handle.setView(idleView());
-        assert.equal(fixture.body.dataset.rpaProductSurface, 'home');
-    } finally {
-        fixture.cleanup();
-    }
-});
-
-test('resize clamp keeps the panel within 320-520 and emits a resize intent', () => {
-    const fixture = mount(idleView(), { initialWidth: 900 });
-    try {
-        openPanel(fixture);
-        assert.equal(fixture.panel.style.width, '520px', 'width clamps to the maximum');
         const handle = fixture.shadow.querySelector('[data-rpa-product-resize]') as HTMLElement;
         handle.dispatchEvent(
-            new fixture.dom.window.MouseEvent('pointerdown', { clientX: 100, bubbles: true, cancelable: true }),
+            new fixture.dom.window.MouseEvent('pointerdown', { clientX: 1000, bubbles: true, cancelable: true }),
         );
-        fixture.dom.window.dispatchEvent(
-            new fixture.dom.window.MouseEvent('pointermove', { clientX: 10, bubbles: true }),
-        );
-        assert.equal(fixture.panel.style.width, '520px', 'max clamp holds during drag');
-        fixture.dom.window.dispatchEvent(
-            new fixture.dom.window.MouseEvent('pointermove', { clientX: 3000, bubbles: true }),
-        );
+        // Dragging the left edge further left widens the panel.
+        fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointermove', { clientX: 10, bubbles: true }));
+        assert.equal(fixture.panel.style.width, '820px', 'max clamp holds during drag');
+        // Dragging it right narrows the panel.
+        fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointermove', { clientX: 3000, bubbles: true }));
+        assert.equal(fixture.panel.style.width, '360px', 'min clamp holds during drag');
         fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointerup', { bubbles: true }));
-        assert.equal(fixture.panel.style.width, '320px', 'min clamp holds during drag');
-        assert.equal(fixture.calls.some((call) => call.name === 'resize'), true);
+        assert.equal(fixture.calls.some((call) => call.name === 'resize'), true, 'resize intent fires on drag end');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('on-demand tabs can be pinned and pinned tabs refuse to close', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{ taskId: 'task-old', outcome: 'completed', title: 'Weekly invoice run', endedAt: 5000 }],
+            historyDetail: runningTask({ taskId: 'task-old', status: 'completed', title: 'Weekly invoice run' }),
+        });
+        const pin = fixture.shadow.querySelector('[data-rpa-product-tab-pin="run:task-old"]') as HTMLButtonElement;
+        assert.ok(pin, 'run tabs expose a pin control');
+        pin.click();
+        const pinned = fixture.shadow.querySelector('[data-rpa-product-tab-pin="run:task-old"]') as HTMLButtonElement;
+        assert.equal(pinned.getAttribute('aria-pressed'), 'true');
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-tab-close="run:task-old"]'),
+            null,
+            'pinned tabs no longer offer close',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('tab context menu exposes copy name and persists pin state through the same tab model', async () => {
+    const copied: string[] = [];
+    const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
+    const fixture = mount(idleView(), {tabPreferences: {
+        read: async () => ({order: ['script', 'chat'], pinned: []}),
+        write: async (preferences) => {writes.push(preferences);},
+    }});
+    Object.defineProperty(fixture.dom.window.navigator, 'clipboard', {
+        configurable: true,
+        value: {writeText: async (text: string) => {copied.push(text);}},
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{taskId: 'task-menu', outcome: 'completed', title: 'Context run', endedAt: 5000}],
+            historyDetail: runningTask({taskId: 'task-menu', status: 'completed', title: 'Context run'}),
+        });
+        const tab = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-menu"]') as HTMLElement;
+        tab.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 40, clientY: 30}));
+        const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        assert.ok(menu);
+        assert.match(menu.textContent, /Open/);
+        assert.match(menu.textContent, /Copy Name/);
+        assert.match(menu.textContent, /Pin/);
+        assert.match(menu.textContent, /Close/);
+        const copyName = Array.from(menu.querySelectorAll('button')).find((button) => button.textContent === 'Copy Name') as HTMLButtonElement;
+        copyName.click();
+        await flush();
+        assert.deepEqual(copied, ['Context run']);
+
+        tab.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 40, clientY: 30}));
+        const pinMenu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const pin = Array.from(pinMenu.querySelectorAll('button')).find((button) => button.textContent === 'Pin') as HTMLButtonElement;
+        pin.click();
+        assert.equal(fixture.shadow.querySelector('.rpa-context-menu'), null);
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-tab-pin="run:task-menu"]')?.getAttribute('aria-pressed'),
+            'true',
+        );
+        await flush();
+        assert.deepEqual(writes.at(-1)?.pinned, ['run:task-menu'], 'pin preference is persisted without changing runtime existence');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('symbol-first chrome stays text-free when locale changes', () => {
+    const fixture = mount(idleView(), { locale: 'zh-CN' });
+    try {
+        openPanel(fixture);
+        const collapse = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]');
+        assert.equal(collapse?.textContent, '');
+        fixture.handle.setLocale('en');
+        const collapseEn = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]');
+        assert.equal(collapseEn?.textContent, '');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('the disconnected state keeps the last-known projection with a truthful banner', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        fixture.handle.setView({ ...idleView(), connection: 'disconnected' });
+        const banner = fixture.shadow.querySelector('.rpa-connection-banner') as HTMLElement;
+        assert.equal(banner.hidden, false, 'disconnected banner appears');
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
+        assert.match(banner.textContent ?? '', /last known state/);
+        clickAction(fixture, 'reconnect');
+        assert.deepEqual(fixture.calls.at(-1), { name: 'reconnect', args: [] });
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('entering Annotate auto-collapses the workbench and leaving restores the active document', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        keydown(fixture, '1', { ctrl: true });
+        assert.equal(activeDocumentKind(fixture), 'script');
+
+        fixture.handle.setView({
+            ...idleView(),
+            reservation: 'annotate',
+            authoring: { annotate: { active: true, canvasOpen: true, dirty: false } },
+        });
+        assert.equal(fixture.panel.hidden, true, 'annotate capture takes over the page');
+
+        fixture.handle.setView(idleView());
+        assert.equal(fixture.panel.hidden, false, 'leaving annotate restores the panel');
+        assert.equal(activeDocumentKind(fixture), 'script', 'the previous document is restored');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('streaming updates never steal focus from the composer', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        const composer = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
+        composer.focus();
+        assert.equal(fixture.shadow.activeElement, composer);
+        fixture.handle.setView(runningView());
+        assert.equal(
+            (fixture.shadow.activeElement as HTMLElement | null)?.getAttribute('data-rpa-product-composer'),
+            'true',
+            'composer focus survives an incoming projection',
+        );
     } finally {
         fixture.cleanup();
     }

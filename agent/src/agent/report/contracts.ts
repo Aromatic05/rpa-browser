@@ -136,6 +136,17 @@ export type AgentReportContextMetrics = Readonly<{
     turns: readonly AgentReportContextTurn[];
 }>;
 
+export type AgentReportModelUsage = Readonly<{
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    totalTokens: number;
+    promptCacheReadRatio: number;
+    costUsd: number;
+}>;
+
 export type AgentRunReport = Readonly<{
     schema: typeof AGENT_RUN_REPORT_SCHEMA;
     schemaVersion: typeof AGENT_RUN_REPORT_SCHEMA_VERSION;
@@ -152,6 +163,7 @@ export type AgentRunReport = Readonly<{
     programs: readonly AgentReportProgram[];
     savedArtifacts: readonly AgentReportSavedArtifact[];
     context?: AgentReportContextMetrics;
+    modelUsage?: AgentReportModelUsage;
     generatedAt?: string;
 }>;
 

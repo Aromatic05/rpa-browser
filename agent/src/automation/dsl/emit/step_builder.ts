@@ -14,6 +14,8 @@ const createStep = <TName extends StepUnion['name']>(name: TName, args: Step<TNa
     ...(profileName ? {entityRules: {selection: 'explicit', profiles: [profileName], strict: true}} : {}),
 });
 
+export const buildPageInfoStep = (): Step<'browser.get_page_info'> => createStep('browser.get_page_info', {});
+
 export const buildQueryStep = (expr: QueryExpr, resolveRef?: (ref: RefExpr) => unknown): Step<'browser.query'> => {
     if (expr.op === 'entity') {
         return createStep('browser.query', {

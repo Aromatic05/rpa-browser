@@ -1,0 +1,101 @@
+import type {BranchId, ChatAttachmentPayload, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
+import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult} from '../program';
+import type {SessionState} from '../../service/session/types';
+import type {AutomationRun, RunEvent, RunControlResult} from '../run';
+import type {RestartAutomationRunResult, StartFrozenAutomationRunInput, StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
+import type {EntityRevealMode, EntityRevealResult} from '../entity';
+import type {ResourceCloseResult, ResourceDocument, ResourceKind, ResourceRenameResult, ResourceSaveResult} from '../resource';
+
+export type ChatTurnControlState = Readonly<{
+    sessionId: string;
+    state: SessionState;
+    resumable: boolean;
+}>;
+
+export type ActiveChatTurn = ChatTurnControlState & Readonly<{chatId: ChatId}>;
+
+export type WorkbenchSnapshot = Readonly<{
+    workspace: string;
+    modelConfigured: boolean;
+    defaultChatId?: ChatId;
+    chats: readonly ChatId[];
+    programs: readonly ProgramListItem[];
+    openPrograms: readonly ProgramDocument[];
+    activeTurns: readonly ActiveChatTurn[];
+    runs: readonly AutomationRun[];
+    connection: 'connected';
+}>;
+
+
+export type BuildProposeInput = Readonly<{
+    chatId: ChatId;
+    source: string;
+    instruction: string;
+    programName?: string;
+}>;
+
+export type BuildProposeResult = Readonly<{
+    chat: ChatDocumentView;
+    turn: ChatTurn;
+    assistantMessageId: MessageId;
+    proposalId: string;
+    source: string;
+    semanticChangeSummary: string;
+    changed: boolean;
+}>;
+
+export type ChatAppendInput = Readonly<{chatId: ChatId; text: string; attachments?: readonly ChatAttachmentPayload[]; tabName?: string}>;
+export type ChatAppendResult = Readonly<{chat: ChatDocumentView; turn: ChatTurn; assistantMessageId: MessageId; sessionId: string}>;
+export type ChatBranchInput = Readonly<{chatId: ChatId; turnId: TurnId}>;
+export type ChatEditInput = Readonly<{chatId: ChatId; turnId: TurnId; text: string; tabName?: string}>;
+export type ChatRegenerateInput = Readonly<{chatId: ChatId; turnId: TurnId; tabName?: string}>;
+
+export type WorkbenchFacade = Readonly<{
+    snapshot: () => WorkbenchSnapshot;
+    chatOpen: (chatId: ChatId) => ChatDocumentView;
+    chatCreate: (title?: string) => ChatDocumentView;
+    chatRename: (chatId: ChatId, title: string) => ChatDocumentView;
+    chatArchive: (chatId: ChatId) => boolean;
+    chatGet: (chatId: ChatId) => ChatDocumentView;
+    chatAppendUser: (input: ChatAppendInput) => ChatAppendResult;
+    chatBranch: (input: ChatBranchInput) => Promise<ChatDocumentView>;
+    chatSelectBranch: (chatId: ChatId, branchId: BranchId) => ChatDocumentView;
+    chatEditUser: (input: ChatEditInput) => Promise<ChatAppendResult>;
+    chatRegenerate: (input: ChatRegenerateInput) => Promise<ChatAppendResult>;
+    buildPropose: (input: BuildProposeInput) => Promise<BuildProposeResult>;
+    buildCommit: (proposalId: string) => ChatDocumentView;
+    buildDiscard: (proposalId: string, reason?: string) => ChatDocumentView;
+    pauseTurn: (sessionId: string) => ChatTurnControlState | null;
+    resumeTurn: (sessionId: string) => Promise<ChatTurnControlState | null>;
+    stopTurn: (sessionId: string) => ChatTurnControlState | null;
+    runStart: (input: StartSavedAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
+    runStartSource: (input: StartFrozenAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
+    runGet: (runId: string) => AutomationRun | null;
+    runEvents: (runId: string) => readonly RunEvent[];
+    runPause: (runId: string) => Promise<RunControlResult>;
+    runResume: (runId: string) => Promise<RunControlResult>;
+    runStepInto: (runId: string) => Promise<RunControlResult>;
+    runStepOver: (runId: string) => Promise<RunControlResult>;
+    runStepOut: (runId: string) => Promise<RunControlResult>;
+    runRestart: (runId: string) => Promise<RestartAutomationRunResult>;
+    runStop: (runId: string, reason?: string) => Promise<RunControlResult>;
+    programList: () => readonly ProgramListItem[];
+    programOpen: (name: string) => ProgramDocument;
+    programCreate: (input: ProgramCreateInput) => ProgramDocument;
+    programUpdateDraft: (documentId: string, source: string) => ProgramDocument;
+    programValidate: (documentId: string) => ProgramValidationResult;
+    programValidateSource: (source: string, programName?: string) => ProgramSourceValidation;
+    programSave: (documentId: string, expectedRevision?: string | null) => ProgramSaveResult;
+    programReload: (documentId: string) => ProgramDocument;
+    programClose: (documentId: string, discardChanges?: boolean) => ProgramCloseResult;
+    resourceList: () => readonly Readonly<{kind: ResourceKind; name: string; revision: string}>[];
+    resourceOpen: (kind: ResourceKind, name: string) => ResourceDocument;
+    resourceRead: (documentId: string) => ResourceDocument;
+    resourceUpdateDraft: (documentId: string, source: string) => ResourceDocument;
+    resourceValidate: (documentId: string) => Promise<ResourceDocument>;
+    resourceSave: (documentId: string) => Promise<ResourceSaveResult>;
+    resourceRename: (documentId: string, newName: string) => ResourceRenameResult;
+    resourceReload: (documentId: string) => ResourceDocument;
+    resourceClose: (documentId: string, discardChanges?: boolean) => ResourceCloseResult;
+    entityReveal: (revealTarget: string, mode: EntityRevealMode, highlightMs?: number) => Promise<EntityRevealResult>;
+}>;

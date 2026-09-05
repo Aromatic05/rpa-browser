@@ -33,10 +33,14 @@ test('exports stable symbols without deriving from labels', () => {
     renamed.annotation.bindings[2].actionText = '导出';
     const second = buildEntityRuleExportIndex(renamed);
 
-    assert.deepEqual(
-        first.index && {profileName: first.index.profileName, entities: first.index.entities},
-        second.index && {profileName: second.index.profileName, entities: second.index.entities},
-    );
+    const stableShape = (result: ReturnType<typeof buildEntityRuleExportIndex>) => result.index && ({
+        profileName: result.index.profileName,
+        entities: result.index.entities.map(({label: _label, ...entity}) => entity),
+    });
+
+    assert.deepEqual(stableShape(first), stableShape(second));
+    assert.equal(first.index?.entities[0]?.label, 'Orders');
+    assert.equal(second.index?.entities[0]?.label, '订单列表');
     assert.deepEqual(first.index?.entities[0]?.members, [
         {kind: 'field', symbol: 'orderNo'},
         {kind: 'action', symbol: 'export'},

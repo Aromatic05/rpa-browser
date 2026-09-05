@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createProductHttpClient,
+    dispatchProductRequest,
     productReplyFromAction,
     ProductTransportError,
 } from '../../shared/product_transport.js';
-import type { ProductBackendClient, ProductRequest } from '../../shared/product_transport.js';
+import type { ProductBackendClient, ProductRequest, WorkbenchProductRequest } from '../../shared/product_transport.js';
 
 const json = (body: unknown, status = 200): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -28,7 +29,7 @@ test('http client maps product intents to the real /agent/product routes', async
         if (url.endsWith('/events')) {
             return json({ events: [], nextSeq: 0, gap: false });
         }
-        if (url.includes('/pause') || url.includes('/resume') || url.includes('/stop') || url.includes('/approve') || url.includes('/deny')
+        if (url.includes('/pause') || url.includes('/resume') || url.includes('/stop') || url.includes('/retry') || url.includes('/approve') || url.includes('/deny')
             || url.includes('/answer') || url.includes('/recovery') || url.includes('/takeover')
             || url.includes('/return-control')) {
             return json({ taskId: 'task-1', status: 'running', title: 't', promptSummary: 't' });
@@ -41,10 +42,12 @@ test('http client maps product intents to the real /agent/product routes', async
     await client.workspaceView();
     await client.listTasks();
     await client.taskView('task-1');
+    await client.taskDiagnostics?.('task-1');
     await client.events('task-1', 3);
     await client.pauseTask('task-1');
     await client.resumeTask('task-1');
     await client.stopTask('task-1');
+    await client.retryTask('task-1');
     await client.approve('task-1', 'tok-1');
     await client.deny('task-1', 'tok-1', 'not that');
     await client.answer('task-1', 'tok-1', '42');
@@ -61,10 +64,12 @@ test('http client maps product intents to the real /agent/product routes', async
         ['GET', '/agent/product', undefined],
         ['GET', '/agent/product/tasks', undefined],
         ['GET', '/agent/product/tasks/task-1', undefined],
+        ['GET', '/agent/product/tasks/task-1/diagnostics', undefined],
         ['GET', '/agent/product/tasks/task-1/events?afterSeq=3', undefined],
         ['POST', '/agent/product/tasks/task-1/pause', '{}'],
         ['POST', '/agent/product/tasks/task-1/resume', '{}'],
         ['POST', '/agent/product/tasks/task-1/stop', '{}'],
+        ['POST', '/agent/product/tasks/task-1/retry', '{}'],
         ['POST', '/agent/product/tasks/task-1/approve', '{"interactionToken":"tok-1"}'],
         ['POST', '/agent/product/tasks/task-1/deny', '{"interactionToken":"tok-1","reason":"not that"}'],
         ['POST', '/agent/product/tasks/task-1/answer', '{"interactionToken":"tok-1","value":"42"}'],
@@ -132,14 +137,21 @@ test('dispatchProductRequest forwards every product verb to the backend client',
     const dispatched: string[] = [];
     const client: ProductBackendClient = {
         workspaceView: () => { dispatched.push('workspaceView'); return Promise.resolve({}); },
+        modelStatus: () => {dispatched.push('modelStatus'); return Promise.resolve({configured: true, credentialConfigured: true, thinkingLevel: 'medium'});},
+        configureModel: (input) => {
+            dispatched.push(`configureModel:${input.thinkingLevel ?? 'unset'}`);
+            return Promise.resolve({configured: true, credentialConfigured: true, thinkingLevel: input.thinkingLevel});
+        },
         listTasks: () => { dispatched.push('listTasks'); return Promise.resolve({ active: [], history: [] }); },
         startTask: () => { dispatched.push('startTask'); return Promise.resolve({}); },
         taskView: () => { dispatched.push('taskView'); return Promise.resolve({}); },
+        taskDiagnostics: () => {dispatched.push('taskDiagnostics'); return Promise.resolve({} as never);},
         events: () => { dispatched.push('events'); return Promise.resolve({ events: [], nextSeq: 0, gap: false }); },
         pauseTask: () => { dispatched.push('pauseTask'); return Promise.resolve({}); },
         resumeTask: () => { dispatched.push('resumeTask'); return Promise.resolve({}); },
         saveAutomation: (_taskId, name) => { dispatched.push('saveAutomation'); return Promise.resolve({saved: true, name}); },
         stopTask: () => { dispatched.push('stopTask'); return Promise.resolve({}); },
+        retryTask: () => { dispatched.push('retryTask'); return Promise.resolve({}); },
         approve: () => { dispatched.push('approve'); return Promise.resolve({}); },
         deny: () => { dispatched.push('deny'); return Promise.resolve({}); },
         answer: () => { dispatched.push('answer'); return Promise.resolve({}); },
@@ -153,14 +165,18 @@ test('dispatchProductRequest forwards every product verb to the backend client',
     const { dispatchProductRequest } = await import('../../shared/product_transport.js');
     const verbs: Array<{ request: ProductRequest; name: string }> = [
         { request: { verb: 'workspaceView' }, name: 'workspaceView' },
+        {request: {verb: 'modelStatus'}, name: 'modelStatus'},
+        {request: {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', thinkingLevel: 'high'}, name: 'configureModel:high'},
         { request: { verb: 'listTasks' }, name: 'listTasks' },
         { request: { verb: 'startTask', prompt: 'p' }, name: 'startTask' },
         { request: { verb: 'taskView', taskId: 't' }, name: 'taskView' },
+        { request: { verb: 'taskDiagnostics', taskId: 't' }, name: 'taskDiagnostics' },
         { request: { verb: 'events', taskId: 't', afterSeq: 0 }, name: 'events' },
         { request: { verb: 'pauseTask', taskId: 't' }, name: 'pauseTask' },
         { request: { verb: 'resumeTask', taskId: 't' }, name: 'resumeTask' },
         { request: { verb: 'saveAutomation', taskId: 't', name: 'saved' }, name: 'saveAutomation' },
         { request: { verb: 'stopTask', taskId: 't' }, name: 'stopTask' },
+        { request: { verb: 'retryTask', taskId: 't' }, name: 'retryTask' },
         { request: { verb: 'approve', taskId: 't', interactionToken: 'tok' }, name: 'approve' },
         { request: { verb: 'deny', taskId: 't', interactionToken: 'tok', reason: 'r' }, name: 'deny' },
         { request: { verb: 'answer', taskId: 't', interactionToken: 'tok', value: 1 }, name: 'answer' },
@@ -176,6 +192,93 @@ test('dispatchProductRequest forwards every product verb to the backend client',
         await dispatchProductRequest(client, entry.request);
     }
     assert.deepEqual(dispatched, verbs.map((entry) => entry.name));
+});
+
+test('Workbench Run transport preserves conditional breakpoint objects without flattening them to lines', async () => {
+    const calls: unknown[][] = [];
+    const client = {
+        workbench: {
+            runStart: async (...args: unknown[]) => {
+                calls.push(args);
+                return {status: 'duplicate', runId: 'run-1'};
+            },
+            runStartSource: async (...args: unknown[]) => {
+                calls.push(args);
+                return {status: 'duplicate', runId: 'run-2'};
+            },
+        },
+    } as unknown as ProductBackendClient;
+    const {dispatchProductRequest} = await import('../../shared/product_transport.js');
+    const breakpoints = [{line: 2}, {line: 4, condition: 'eq(input.ready, true)'}] as const;
+    const requests: WorkbenchProductRequest[] = [
+        {verb: 'runStart', automationName: 'invoice', expectedRevision: 'rev-1', input: {ready: true}, breakpoints},
+        {verb: 'runStartSource', source: 'output result = input.ready', automationName: 'invoice', input: {ready: true}, breakpoints},
+    ];
+    for (const request of requests) {await dispatchProductRequest(client, request);}
+    assert.deepEqual(calls, [
+        ['invoice', 'rev-1', {ready: true}, breakpoints],
+        ['output result = input.ready', 'invoice', {ready: true}, breakpoints],
+    ]);
+});
+
+test('Workbench Chat transport forwards attachment payloads without flattening them into message text', async () => {
+    const calls: unknown[][] = [];
+    const client = {
+        workbench: {
+            chatAppendUser: async (...args: unknown[]) => {
+                calls.push(args);
+                return {chat: {chatId: 'chat-1', title: 'Chat', blocks: []}, turn: {turnId: 'turn-1'}};
+            },
+        },
+    } as unknown as ProductBackendClient;
+    const attachments = [{
+        attachmentId: 'notes-1',
+        name: 'notes.txt',
+        kind: 'text' as const,
+        mediaType: 'text/plain',
+        size: 5,
+        text: 'hello',
+    }];
+    await dispatchProductRequest(client, {verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments});
+    assert.deepEqual(calls, [['chat-1', '', attachments, undefined]]);
+});
+
+test('Workbench resource rename transport forwards stable document identity plus the new resource name', async () => {
+    const calls: unknown[][] = [];
+    const client = {
+        workbench: {
+            resourceRename: async (...args: unknown[]) => {
+                calls.push(args);
+                return {ok: false, code: 'ERR_RESOURCE_CONFLICT', document: {}};
+            },
+        },
+    } as unknown as ProductBackendClient;
+    const {dispatchProductRequest} = await import('../../shared/product_transport.js');
+    await dispatchProductRequest(client, {verb: 'resourceRename', documentId: 'resource-doc-1', newName: 'sign-in'});
+    assert.deepEqual(calls, [['resource-doc-1', 'sign-in']]);
+});
+
+test('dispatchProductRequest rejects an untrusted unsupported Thinking level before calling model settings', async () => {
+    let calls = 0;
+    const client = {
+        workspaceView: async () => ({}),
+        configureModel: async () => {
+            calls += 1;
+            return {configured: true, credentialConfigured: true};
+        },
+    } as unknown as ProductBackendClient;
+    const {dispatchProductRequest} = await import('../../shared/product_transport.js');
+    await assert.rejects(
+        () => dispatchProductRequest(client, {
+            verb: 'configureModel',
+            provider: 'p',
+            model: 'm',
+            baseUrl: 'https://example.test/v1',
+            thinkingLevel: 'ultra',
+        } as unknown as ProductRequest),
+        (error: unknown) => error instanceof ProductTransportError && error.code === 'bad_args',
+    );
+    assert.equal(calls, 0);
 });
 
 test('productReplyFromAction converts an agent.product result into a UI reply payload', () => {

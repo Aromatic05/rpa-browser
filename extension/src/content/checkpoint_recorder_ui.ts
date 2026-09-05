@@ -63,7 +63,7 @@ export type CheckpointRecorderUIHandle = {
     stop: () => Promise<void>;
     /** Save through the recorder's own review editor (it enforces its name /
      *  mapping validation and reports failures in the dock). */
-    save: () => Promise<void>;
+    save: () => Promise<boolean>;
     /** Abandon the current activity (setup resets; recording/review cancel). */
     cancel: () => Promise<void>;
 };
@@ -519,13 +519,13 @@ export const mountCheckpointRecorderUI = (options: CheckpointRecorderUIOptions):
         retryOriginal: form.retryOriginal,
     });
 
-    const save = async (): Promise<void> => {
-        if (!form.name.trim()) {error = '请填写检查点名称'; render(); return;}
+    const save = async (): Promise<boolean> => {
+        if (!form.name.trim()) {error = '请填写检查点名称'; render(); return false;}
         const payload = form.kind === 'procedure' ? procedurePayload() : recoveryPayload();
-        if (!payload) {render(); return;}
+        if (!payload) {render(); return false;}
         phase = 'saving';
         const action = await run('checkpoint.record.save', payload);
-        if (!action) {phase = 'review'; render(); return;}
+        if (!action) {phase = 'review'; render(); return false;}
         phase = 'success';
         options.onActiveChange?.(false);
         launcher.textContent = '检查点已保存';
@@ -533,6 +533,7 @@ export const mountCheckpointRecorderUI = (options: CheckpointRecorderUIOptions):
         render();
         if (successTimer) {clearTimeout(successTimer);}
         successTimer = setTimeout(reset, 3500);
+        return true;
     };
 
     const appendError = (): void => {
@@ -972,7 +973,8 @@ export const mountCheckpointRecorderUI = (options: CheckpointRecorderUIOptions):
             if (phase === 'recording') {await stop();}
         },
         save: async () => {
-            if (phase === 'review') {await save();}
+            if (phase === 'review') {return await save();}
+            return false;
         },
         cancel: async () => {
             if (phase === 'setup') {reset(); return;}

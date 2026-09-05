@@ -7,6 +7,7 @@ export type DslEntityRulesProfile = {
     entities: readonly {
         entityKey: string;
         businessTag: string;
+        label?: string;
         kind: DslEntityRulesEntityKind;
         fields: readonly {fieldKey: string; targetKind: 'form.field' | 'table.filter' | 'entity.field'; effect?: EffectDeclaration}[];
         actions: readonly {actionIntent: string; targetKind: 'form.action' | 'table.module_action' | 'entity.action'; effect?: EffectDeclaration}[];

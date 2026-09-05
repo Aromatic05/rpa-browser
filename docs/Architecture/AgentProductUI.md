@@ -1,686 +1,1628 @@
-# Agent Product UI Specification
+# Browser Automation Workbench UI Specification
 
-Status: Design (DESIGN FIRST). Product-side deliverable UI for the task-centric browser agent. The interaction contract authority is [AgentProductInteraction.md](./AgentProductInteraction.md) — this document consumes it and never overrides it. Where a lifecycle/action/interaction semantics is needed, this spec cites the section of that contract rather than restating it. Design only: no production code, tests, or UI implementation.
+Status: Design. 本文定义 rpa-browser 的最终产品界面：**左侧 Browser World + 右侧固定 Automation IDE**。
 
-## 1. Product identity
+> 2026-09-02 interaction reset：废弃此前“卡片式侧栏 / Welcome / Script 选择页 / 操作按钮排”的实现方式。产品交互以 VS Code 类 IDE 为参照：document tab 直接进入工作对象，编辑器占满可用空间，运行/诊断是代码级交互而不是表单按钮。
 
--   Agent execution is Task-centric: a **Task** with opaque `taskId` is the unit of autonomous execution (AgentProductInteraction §1).
--   **Teach** (human recording) and **Annotate** (human semantic labeling) are first-class product authoring flows, not Developer Mode. Primary Structured Teach produces Procedure/Recovery Checkpoints; secondary basic recording produces Demonstrations; Annotate produces Page Knowledge (Entity Rules).
--   Product Library groups Automations, Procedures/Recoveries, Demonstrations, and Page Knowledge without exposing raw artifact formats by default.
--   **Step is runtime, not an asset.** Step is the unified execution ABI / runtime IR; one Step is not necessarily one atomic World effect; it is never shown or browsed as a library asset. Raw bodies, step lists and selectors are Developer Mode (§10) and are loaded only on explicit selection. Terminology table and the Entity Rules -> DSL/Workflow Checkpoint -> Step runtime hierarchy: [AutomationModel.md](./AutomationModel.md).
--   The product UI is **not** the existing floating developer panel restyled. It is a new surface that hides session/run/continuation ids, provider/model, execution mode, raw reports, traces, and internal action names by default. Those live in an explicit Developer Mode (§10).
--   No chat bubbles, no assistant message threads, no open-ended input while a task is active. Structured surfaces only: composer, current task, interaction card, result, history.
--   A single active workspace activity reservation: one autonomous Task or one standalone Teach/Annotate/playback activity. Linked Teach/Annotate occurs under the waiting Task's reservation. Queueing is not offered or faked (AgentProductInteraction §10).
+交互与运行语义见 [AgentProductInteraction.md](./AgentProductInteraction.md)，Automation/DSL 资产模型见 [AutomationModel.md](./AutomationModel.md)。
 
-## 2. Form factor
+---
 
-| Decision        | Value                                                                                                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product form    | Browser extension in-page surface, injected into the current tab (consistent with the existing content-script panel)                                                             |
-| Primary surface | Right-side **docked panel**, full viewport height                                                                                                                                |
-| Collapsed state | Compact **launcher** (circular button), right edge, vertically centered                                                                                                          |
-| Blocking        | Panel overlays the page (fixed); it never pushes/reflows page layout. It blocks the page only in one optional case: the opted-in critical-approval focus mode (§11), default off |
-| Center modal    | Never used for normal flow. The only allowed modal-adjacent construct is an inline two-step confirmation (see Stop, §6/§7) — no true dialog, so no focus trap is required (§13)  |
+## 1. 产品形态
 
-Rationale: a docked right panel can stay open while the user keeps seeing and (during takeover) operating the page, which is the central product requirement. The existing panel is already a right-anchored floating surface; the product panel keeps that anchoring but becomes full-height and product-scoped.
+rpa-browser 不采用 Welcome / Home / Task / Library / Model Setup 等产品页面。
 
-## 3. Launcher
+浏览器页面本身就是 Automation 的 World；右侧侧栏就是持续存在的工作台。
 
-```
-            viewport (page)
- ┌──────────────────────────────────────────────┐
- │                                              │
- │                                  ┌────────┐  │
- │                                  │   A    │  │  44px circle, right:12px, top:50%
- │                                  │        │  │  translateY(-50%)
- │                                  └────────┘  │
- │                                              │
- └──────────────────────────────────────────────┘
+```text
+┌──────────────────────────── Browser World ───────────────────────┬──────────── Automation IDE ───────────────┐
+│                                                                 │ Script   Chat   Run   …                  │
+│                                                                 ├───────────────────────────────────────────┤
+│                                                                 │  ●  1  let page = query page info        │
+│                         real webpage                            │     2  output title = page.title           │
+│                                                                 │                                           │
+│                                                                 │         editor / transcript / run         │
+│                                                                 │                                           │
+│                                                                 ├───────────────────────────────────────────┤
+│                                                                 │ Ask, build, or run…                       │
+│                                                                 │ Agent   Build   Run                   ↑   │
+└─────────────────────────────────────────────────────────────────┴───────────────────────────────────────────┘
 ```
 
--   Label: initial "A" (product wordmark). Tooltip: "Open Agent".
--   Always visible while the content script is live, regardless of panel state.
--   **Status dot** on the launcher (color + shape, see §13 status conventions):
-    -   idle — neutral, static;
-    -   task running — blue, gentle pulse;
-    -   waiting_for_user — amber, pulse, **+ count badge** (1) — attention required;
-    -   Teach recording active — red recording dot + `REC` accessible label;
-    -   Annotate active — distinct annotation/pen icon + `Annotating` accessible label;
-    -   disconnected — gray with diagonal bar; hover tooltip states last-known state.
-    -   developer mode enabled — hatched/outlined ring (separate from task status).
--   Click toggles the panel. While the panel is open, the launcher is hidden (the panel header carries the collapse control).
--   The launcher is a real `<button>`; focusable; Enter/Space toggles.
+产品只有两个永久空间：
 
-## 4. Panel shell
+1. **Browser World**：左侧真实网页；
+2. **Automation Workbench**：右侧固定侧栏。
 
-### 4.1 Geometry
+所有其它能力均在 Workbench 内通过 document tab、Agent composer、inline interaction 或临时 overlay 表达。
 
-| Property          | Value                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| Dock              | right edge, `position: fixed; top:0; right:0; height:100vh`                              |
-| Width — default   | **400px**                                                                                |
-| Width — min / max | **320px / 520px**                                                                        |
-| Resize            | drag handle on the panel's left edge; width persists per-workspace via `chrome.storage`  |
-| Collapse          | chevron button in header collapses to launcher (§3). Collapsing never changes task state |
-| Viewport height   | full height of the tab viewport; internal body scrolls, header/footer fixed              |
-| Overlay vs push   | always overlay; the page is never resized or reflowed by the panel                       |
+### 1.1 核心原则
 
-### 4.2 Host and shadow
+- 网页始终是主画布，不为 IDE 导航树额外让出空间；
+- Workbench 用顶部 document tab 直接切换工作对象，不在 document 内再放“选择对象”的二级页面；
+- Automation DSL Source 是可直接编辑的一等公民；
+- Agent 与用户围绕当前 Page / Script / Run / Resource 工作；
+- Run 是运行实例视图，不是聊天消息流；
+- Tool Call 可以显示，但默认折叠且脱敏；raw selector/credential/transport detail 只属于 Developer Mode；
+- 没有 Welcome / Setup page，也没有要求用户先理解 Workspace/Task/Library 才能开始工作；
+- 默认 UI 使用英文。其它语言只有在能够完整覆盖整个 IDE 时才启用，禁止中英文混排。
 
--   Host element: `<div id="rpa-product-panel">` appended to `document.documentElement`, matching the existing injection pattern (floating_ui.ts:114-123).
--   `position: fixed`, `top:0; right:0; height:100vh`, `z-index: 2147483647` (matches the existing max; coexistence rule below).
--   Shadow DOM: `attachShadow({mode:'open'})`, `:host { all: initial }`, every style scoped inside the shadow root. Inherits the existing convention (floating_ui.ts:124-128).
--   **Snapshot-ignore**: host and all interactive surfaces carry `data-rpa-snapshot-ignore="true"` (existing convention, floating_ui.ts:117) so the agent's snapshot pipeline never treats the product panel as page content. Same attribute set on any toast/badge the panel renders into the page.
--   Coexistence with annotator overlays: both use the same max z-index; the DOM-mount-later element wins. Rule: while the annotator is in an active capture/interaction overlay, the product panel does not auto-open, does not emit attention notifications, and does not claim keyboard focus; if already open it stays open and remains usable, but no product CTA may overlap the annotator's active pick surface.
+### 1.2 New Tab
 
-### 4.3 Shell layout
+New Tab 不是产品首页，只是 Browser World 的空白初始状态。左侧只保留一个浏览器式输入：
 
-```
-┌──────────────────────────────────────────────┐
-│ ║ header                                    │ ← drag? no. 48px
-│ ║ [Home][Task][Library][History] ⚙  ─       │    product navigation · dev · collapse
-│ ║───────────────────────────────────────────│
-│ ║  [ConnectionBanner]      (when stale)     │
-│ ║                                           │
-│ ║   body = active surface                   │ ← scrolls; composer/current/interaction/
-│ ║                                           │    result/history/dev (§5-§10)
-│ ║                                           │
-│ ║───────────────────────────────────────────│
-│ ║ footer: DeveloperDisclosure               │ ← "Developer mode: off [Enable]"
-│ └───────────────────────────────────────────┘
- │←─ resize handle (left edge, 6px hit target)
+```text
+Search or enter address
 ```
 
--   Header: compact product navigation **Home · Task · Library · History** (not the old debug tab bar; Task is disabled/hidden when idle). Right side: developer disclosure (⚙), collapse (─). During Teach/Annotate, the header is replaced by the active authoring title + Exit/Collapse controls so the page gets visual priority. No raw ids anywhere.
--   Body renders exactly one surface at a time; the controller routes automatically on state change (below) but the user can always navigate to Home/History.
+- Enter URL：当前 tab 直接导航；
+- Enter query：调用浏览器默认搜索引擎，不硬编码搜索服务；
+- Workbench 默认已展开并可立即使用；
+- 模型未配置时，不跳转独立 Setup page。第一次使用 Agent/Build 时在 Workbench 内打开 `Settings` document；
+- `?rpaModelSettings=1` 这类“设置专用 New Tab”不再是产品路径。
 
-### 4.4 Surface routing
+---
 
-| Product state                          | Default surface                          | User can navigate to                                    |
-| -------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
-| idle (draft)                           | Home/Composer                            | Library, History, Teach, Annotate                       |
-| standalone Teach active                | Teach                                    | product navigation is read-only except collapse/exit    |
-| standalone Annotate active             | Annotator Canvas                         | product panel collapses/defers; Library/Home after exit |
-| running                                | Task (Current Task)                      | Home\*, Library(read-only), History                     |
-| waiting_for_user                       | Task (InteractionCard / linked guidance) | Home\*, Library(read-only), History                     |
-| completed/failed/cancelled/interrupted | Task (Result)                            | Home, Library, History                                  |
-| library item selected                  | Library                                  | Home, Task, History                                     |
-| history entry selected                 | History (Result of entry)                | Home, Task, Library                                     |
+## 2. Workbench Shell
 
-\* Home while a Task is active shows its activity guard instead of enabling a second Task/Teach/Annotate. No queued next activity is promised.
+### 2.1 Geometry
 
-### 4.5 Focus policy
+- 固定于页面右侧；
+- full viewport height；
+- overlay 网页，不修改站点自身 DOM layout；
+- 默认宽度：420px；
+- 最小宽度：340px；
+- 推荐最大宽度：720px；
+- 左边缘可拖动调整宽度；
+- 宽度按浏览器 profile/workspace 持久化；
+- collapse 后变成右侧窄 launcher；
+- 展开后恢复最近宽度和 tab。
 
--   Opening via launcher click (explicit intent): focus moves into the panel; the composer textarea receives focus if the Home surface is shown.
--   **Never steal focus** on: task started, phase/activity events, interaction requested, task terminated, connection change, completion toast. Focus stays where the user put it; the panel only updates visually. If the panel is closed, the launcher badge carries the attention state (§11).
--   Auto-open (opted-in critical approval, §11) opens the panel but **does not** move focus; the card is keyboard-reachable from the launcher.
--   During takeover (§8), the agent's own commands must not move focus while the user operates the page.
--   Tab order: header controls → body surface → footer → (loop). Natural DOM order; no traps (§13).
+用户显式进入高密度 Script 编辑时，可以拖宽 Workbench。产品不自动抢占网页宽度。
 
-## 5. Home / Composer (idle)
+### 2.2 Shell 分区
 
-```
-┌──────────────────────────────────────────────┐
-│ New task                                     │
-│                                              │
-│ ┌──────────────────────────────────────────┐ │
-│ │ Describe what the agent should do…       │ │ ← textarea, min 96px, max 240px
-│ │ e.g. "Fill the order form on this page   │ │    Enter=start, Shift+Enter=newline
-│ │  and submit the delivery address I       │ │
-│ │  entered."                               │ │
-│ └──────────────────────────────────────────┘ │
-│                                              │
-│ Examples: [Order form] [Sync contacts] […]   │ ← suggestion chips insert into textarea
-│                                              │
-│                              [ Start Task ]  │ ← primary
-│ ──────────────────────────────────────────── │
-│ Help the agent learn this workspace          │
-│ [ Teach a workflow ]  [ Annotate this page ] │ ← first-class secondary paths
-└──────────────────────────────────────────────┘
+Workbench 是平面 IDE，不使用 card/container 逐层包裹 document。永久结构只有三层：
+
+```text
+┌──────────────────────────────────────────┐
+│ Document Tabs                            │
+├──────────────────────────────────────────┤
+│                                          │
+│ Active Document                          │
+│                                          │
+├──────────────────────────────────────────┤
+│ Composer + Agent / Build / Run           │
+└──────────────────────────────────────────┘
 ```
 
--   One primary textarea; **no** provider/model/executionMode fields (AgentProductInteraction §14). Model/provider are the product defaults unless dev override (§10).
--   **Title derivation**: auto-derived at Start from the prompt — first non-empty line, truncated to 64 chars, appended with "…" if longer. No separate title input. The derived title is stored in the task projection and used by the Task header and History. Not editable post-start (out of scope).
--   Suggestion chips are static copy shipped with the UI (do not invent or call any suggestion API today); selecting one replaces/pre-fills the textarea.
--   Start disabled while: prompt empty (trimmed), another workspace activity is reserved (§5.2 / AgentProductInteraction §10), disconnected (§12), auth/service failure, workspace unavailable.
--   **Teach a workflow** enters §5.3; **Annotate this page** enters §5.4. These are normal product CTAs, not developer disclosures.
+Document 自然铺满整个主体，不允许出现“一个大面板里面再套一个圆角卡片”的层级。分区只用背景层级、1px separator 和 hover/selection highlight 表达。
 
-### 5.1 Start failures — inline error region
+**不设置永久 Status Bar。** `Untitled / valid / Ln / Col / revision / connection` 这类信息不得因为“IDE 看起来应该有状态栏”就常驻挤占高度：
 
-| Failure               | Product rendering                                                                                             | Recovery                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Empty prompt          | Start disabled; helper text "Describe the task first."                                                        | —                                        |
-| Service unavailable   | Error strip in composer: "Agent service is not reachable." Start disabled                                     | auto-retry on reconnect; or Retry button |
-| Auth failure          | Error strip: "Could not authenticate the agent session. See Developer mode for details." (no secret material) | Retry; detail in dev mode only           |
-| Workspace unavailable | Error strip: "No active workspace for this tab."                                                              | reload/re-attach hint                    |
-| Active-task conflict  | §5.2                                                                                                          | —                                        |
+- document identity 由 tab 表达；
+- dirty 用 tab 上的小圆点表达；
+- diagnostics 由 gutter / underline / Problems panel 表达；
+- Run 状态由 Run tab glyph / editor decoration 表达；
+- connection / model / revision 等低频信息进入 Settings、Quick Pick、tooltip 或 command surface；
+- 光标行列不作为本产品的关键业务信息，不常驻显示。
 
-### 5.2 Active workspace activity conflict
+不增加永久二级导航。资源导航采用 VS Code `Quick Open`：
 
-Never queue (AgentProductInteraction §10). If the user attempts to start a Task, Teach, Annotate, or playback while another workspace activity owns the product reservation:
+- `Ctrl/Cmd+P`：打开 Automation / Procedure / Recovery / Page Knowledge / Run；
+- `Ctrl/Cmd+Shift+P`：Command Palette；
+- Script tab 本身绝不显示 Automation selector/list。
 
-```
-┌──────────────────────────────────────────────┐
-│ This workspace is already in use.            │
-│   "Order form fill" — ● Running              │
-│                                              │
-│        [ Open current activity ] [ Stop… ]   │
-└──────────────────────────────────────────────┘
-```
+### 2.3 Header / chrome
 
--   **Open current activity** returns to Task/Teach/Annotate.
--   **Stop…** exists only for a stoppable active Task/Teach; it uses the activity's own explicit stop/discard semantics. Annotate exit follows its unsaved-draft confirmation, not Task cancellation semantics.
--   The backend already blocks overlap while coarse workspace state is `recording`, `playing`, or `executing`. The missing BLOCKER is the higher product reservation across Task waiting/paused states, generic recording review (which is back at `idle`), and standalone Annotate orchestration. A second activity must still be rejected even when that lower-level state is temporarily `idle`.
+Workbench chrome 只包含：
 
-### 5.3 Teach a workflow (structured procedure / recovery recording)
+- document tabs；
+- tab overflow；
+- Quick Open；
+- collapse；
+- Settings / Commands 进入专门的 overlay panel，不使用塞满低频动作的 `⋯` 菜单作为主要入口。
 
-Teach primarily reuses the existing `checkpoint_recorder_ui` instead of creating a parallel generic-recorder editor. The existing flow already has `idle/setup/recording/review/saving/success`, business-entity selection, procedure/recovery modes, human-readable recorded-step summaries, semantic mappings, and explicit save/cancel.
+主 chrome **symbol-first**：高频动作优先使用统一 icon glyph，文字只用于 tab identity、tooltip 和 overlay 中的完整命令名。禁止在 420px 宽度里排列 `Run / Pause / Step Into / Step Out / Restart / Stop` 文字按钮。
 
-Teach setup:
+图标统一使用 VS Code Codicons 或同风格 SVG，不使用字体 emoji。Run/Debug 至少采用：
 
-```
-┌──────────────────────────────────────────────┐
-│ Teach the agent                              │
-│ What are you teaching?                       │
-│ (•) Reusable business procedure              │
-│ ( ) Error recovery                           │
-│                                              │
-│ Business area: [ Orders table ▾ ]            │ ← from Page Knowledge
-│                                              │
-│ [ Start Teaching ]                           │
-│ No business area? [ Annotate this page ]     │
-└──────────────────────────────────────────────┘
-```
+- `debug-start`：Run / Continue；
+- `debug-pause`：Pause；
+- `debug-step-over`：Step Over；
+- `debug-step-into`：Step Into；
+- `debug-step-out`：Step Out；
+- `debug-restart`：Restart；
+- `debug-stop`：Stop；
+- `settings-gear`：Settings。
 
--   Procedure/recovery setup adapts the current checkpoint recorder and its actual Entity Rule choices; do not duplicate the mapping logic in the Agent panel.
--   If no applicable Page Knowledge is available, **Annotate this page** launches §5.4 and, after a successful save, returns to the previous Teach setup with refreshed choices. In linked Teach this is a subflow under the same Task reservation, not a second standalone activity.
--   Start maps to `checkpoint.record.start`. While recording, collapse the full product panel and keep the existing recorder-style compact status dock/launcher so the page stays usable.
+每个 icon 必须有 hover tooltip 和 accessible label，视觉上只显示 symbol。
 
-```
-                 [ ● Teaching · 6 actions ] [ Stop & Review ]
+### 2.4 Global overlay panels
+
+窄侧栏中“显示不下”不是删除能力的理由，而是切换展示层级的理由。复杂低频内容使用 **Browser viewport 级 global overlay**，不受 Workbench 宽度约束，也不永久占用布局宽度。
+
+Global overlay 与 Workbench 是不同交互层：
+
+```text
+Browser World + Workbench   <- persistent context
+Global Overlay              <- transient focused task
 ```
 
--   Stop maps to `checkpoint.record.stop`; review reuses the returned `checkpointStepSummary`, selected Entity Rule context, procedure input/action/row-action mappings, output selection, or recovery operation fields already supported by the checkpoint recorder.
--   Review CTAs remain **Save Procedure / Save Recovery** and **Discard** (`checkpoint.record.save/cancel`). Nothing auto-saves.
--   A saved structured Teach asset is a Workflow Checkpoint with validated `body.dsl`: Procedure is callable from DSL. Recovery participates in ordinary `runSteps` recovery today, but retained program-first Agent recovery does not yet consume that selector; Library/Teach must not claim the Agent has learned a Recovery until that integration lands.
+打开 overlay 时保留底下 Browser World / editor / transcript 的位置与状态；关闭后恢复原 focus、selection、scroll anchor。overlay 不应导致 Workbench 重排或 document remount。
 
-**Basic Demonstration** is a secondary option (for raw human examples/replay, not the default structured Teach path):
+#### Quick Open / Command Palette
 
--   Uses generic `record.start/stop/get/save/clear`.
--   Generic `record.get` currently exposes raw Steps/manifest/enrichments; therefore product review needs a new **server-side sanitized step-summary projection** (reusing the checkpoint summary/enrichment logic where appropriate). Do not reuse the developer JSON view and do not claim the generic recorder already has structured checkpoint review.
--   After generic `record.stop`, the coarse workspace becomes `idle` while the unsaved bundle remains under review. A new `record.start` would reset that bundle, and `record.save` does not clear it. Product reservation protects this review window. **Discard -> `record.clear`; successful Save Demonstration -> `record.save` then `record.clear`** so the saved review cannot be duplicated accidentally.
--   Saved Demonstrations may be Replay/Tested via the existing playback runtime. `record.load` is explicitly unsupported; Agent learning from Demonstrations therefore requires the new bounded Guidance Catalog/load seam.
+参照 VS Code Quick Pick：
 
-### 5.4 Annotate this page (standalone Page Knowledge authoring)
-
--   Launch the existing Annotator Canvas; do **not** rebuild its editor inside the Agent panel. Its authoritative derived stages are `scope | recognize | review | edit`; `check` and `save` are explicit gated operations layered on those stages.
--   The Agent product panel collapses and suppresses attention/focus stealing while Annotator picking/canvas interaction is active. Launcher indicates `Annotating`.
--   Existing `apply` remains draft-only; **Save Page Knowledge** is explicit and uses artifact revision CAS.
--   Exit with unsaved edits uses the Annotator's existing draft/exit confirmation and recovery/session behavior.
--   On successful save, return to Home or Library/Page Knowledge with a concise summary (profile/page applicability + confirmed object counts). Raw YAML/QueryPlan remains Developer Mode.
--   Entity Rules can already carry action reversibility semantics used by transaction/HITL policy, but current Annotator does not edit them. Target Product Annotate adds a plain-language action safety control (for example **Can this action be undone?**) and maps it to `reversible/compensatable/irreversible/unknown`; unknown remains the safe default.
-
-## 6. Current Task (running)
-
-```
-┌──────────────────────────────────────────────┐
-│ Order form fill                              │ ← title (auto-derived)
-│                                              │
-│ ● Running · Observing                        │ ← status + phase (only if emitted)
-│ ──────────────────────────────────────────── │
-│ Timeline                                     │ ← ActivityTimeline
-│  ✓ Task started · 14:02                      │
-│  ● Observing the page…                       │
-│  ~ Filled field "Delivery address"           │
-│  ~ Clicked "Continue"                        │
-│ ────────── (indeterminate progress) ──────── │ ← no % unless backend emits real progress
-│                                              │
-│                     [ Stop ]  [ History ]    │
-└──────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────┐
+│  > Search commands or resources     │
+├──────────────────────────────────────┤
+│  ◇  Open Automation…          ⌘P    │
+│  ▶  Run Current                F5   │
+│  ⚙  Settings                        │
+│  ⌁  Procedure: LoginSupplier        │
+└──────────────────────────────────────┘
 ```
 
--   Status/phase: lifecycle `running` always shown. Phase label (Planning/Observing/Executing/Recovering) rendered **only** when the backend emitted a `phase_changed` event with that value; otherwise the status line is exactly "Running" (truthfulness rule, AgentProductInteraction §2.2). No inferred steps, no timers, no percentages.
--   **Progress is indeterminate** unless the backend exposes a real progress value; today nothing does, so always indeterminate (animated bar/indeterminate dots, reduced-motion aware §13).
--   **Activity timeline**: sanitized observable events only (AgentProductInteraction §12.2): task started, phase changes, sanitized `activity` summaries, interaction requested/resolved, effect applied (name + status, no tool names), world conflict evidence, terminated. No raw tool names, no internal ids, no chain-of-thought, no Program source, no JSON blocks.
--   **Procedure/Recovery boundaries are timeline grouping boundaries:** product events should say “Running procedure Ensure login” or “Recovered with Renew session” and may expose an expandable count/summary of nested observable effects. Normal Task UI never flattens nested Step names; raw Step/trace belongs to Developer Mode. This grouping event is a target projection seam, not emitted today.
--   **Stop**: present, secondary and destructive-styled, never the primary control. Two-step inline: click → button re-labels "Confirm stop" (armed) with a 3s disarm; Escape or clicking elsewhere disarms. Confirm → `stopTask()` → task → `cancelled`. Stop retains the task in history (AgentProductInteraction §3.1).
--   Read-only while running: the user cannot edit the prompt, cannot issue agent RPCs, and (by default) cannot send any free-form message to the running task.
+- portal 到整个 Browser viewport，在窗口上部居中；
+- 推荐宽度 `min(760px, calc(100vw - 64px))`，不受 Workbench 宽度限制；
+- 结果较多时纵向扩展，但最大高度不超过 viewport 的约 70%；
+- keyboard-first，支持 fuzzy search、上下选择、Enter 执行、Escape 关闭；
+- 每行 `symbol + primary text + optional shortcut/meta`；
+- 资源、命令、历史 Run 可以共用 Quick Pick renderer，但数据源分组。
+- 打开后输入框立即获得 focus；关闭后 focus 精确返回触发前的 editor/composer/tool-call disclosure；
+- 当前选择使用完整行 highlight，不依赖细小 border；鼠标 hover 与键盘 selection 使用同一视觉状态。
 
-## 7. InteractionCard (waiting_for_user)
+#### Settings panel
 
-Rendered as the body of the Task surface whenever the projection's `interaction` is present (AgentProductInteraction §12.1). One card per pending interaction; when a decision lands, the card is frozen with the resolution and moves into the timeline, and the task surface resumes to Running (or, if more than one interaction, shows the next). All cards share:
+Settings 不是 New Tab，也不是窄小弹窗，而是 Browser viewport 级大面板：
 
--   Evidence hierarchy: **question/effect first** (headline), then explanation, then optional evidence/summary, then secondary details collapsible ("Details"). Raw ids/traces never appear.
--   A single **primary** action, one neutral secondary, and a separate **Stop Task** (destructive) — stop is never merged with a card's resolution and is never labeled "Cancel" (AgentProductInteraction I2).
--   While a decision is in flight, the card's CTAs are disabled and the label shows progress ("Sending…"). On the product stale/concurrency response (`ERR_STALE` through control RPC; HTTP may expose `ERR_INTERACTION_CONCURRENCY`) the card reloads from the latest projection and shows "This request changed — review the updated one." without auto-retrying the decision (AgentProductInteraction §5).
-
-Per-kind layouts:
-
-### 7.1 ApprovalCard (`approval`)
-
-```
-┌──────────────────────────────────────────────┐
-│ ⚠ Approval needed · irreversible effect     │
-│                                              │
-│ The agent will: Publish order to ERP         │ ← effectName headline
-│                                              │
-│ This action cannot be undone. It was         │ ← risk explanation (irreversible)
-│ prepared from the current page state.        │
-│                                              │
-│  Evidence: expected vendor + line items      │ ← sanitized summary; Details collapsible
-│                                              │
-│     [ Approve ]      [ Deny… ]               │ ← Approve primary · Deny secondary
-│                                              │
-│                        [ Stop Task ]         │ ← destructive, separate
-└──────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────┐
+│  ⚙ Settings                         │
+│  Search settings…                   │
+├──────────────────────────────────────┤
+│  Model                              │
+│  Model ID        deepseek-…         │
+│  Base URL        https://…          │
+│  API Key         ••••••••           │
+│                                      │
+│  Browser                            │
+│  ...                                │
+└──────────────────────────────────────┘
 ```
 
--   **Approve** (primary) → `approve(interactionToken)`. Same retained run resumes; never a new run/task (AgentProductInteraction §5).
--   **Deny** (secondary) → expands inline fields: `reason` (required, validated) + optional `requestedAlternative` (free text). Submit → `deny(interactionToken, reason, requestedAlternative?)`. Deny does **not** cancel the task and never ends the run; the same run resumes with the denial as structured feedback (AgentProductInteraction §4). Label is exactly "Deny", never "Cancel".
--   **Stop Task** (destructive) → two-step inline confirm → `stopTask()` → `cancelled`. Separated by spacing and by hierarchy from the resolution actions.
+- 推荐占 viewport 的 70%-85% 宽高；宽屏时可形成分类/内容双栏；
+- 打开时不改变 Workbench 宽度，也不销毁当前 document；
+- section 可折叠；
+- 设置项有搜索；
+- Save-on-change 或明确的 inline apply state，不做页面底部大按钮；
+- 关闭后恢复之前 document、selection、scroll 与 composer draft。
 
-### 7.2 ClarificationCard (`clarification`)
+#### Global overlay interaction rules
 
-```
-┌──────────────────────────────────────────────┐
-│ ❓ Question                                  │
-│  Which delivery date should we target?       │ ← question
-│                                              │
-│  [ date input            ]  (schema-driven)  │ ← field/type/allowed/default
-│  ⚠ Invalid date — must be within 90 days.    │ ← inline validation
-│                                              │
-│           [ Submit Answer ]                  │ ← primary
-│                        [ Stop Task ]         │
-└──────────────────────────────────────────────┘
-```
+- `Escape` 只关闭最上层 overlay，不连带关闭 Workbench；
+- 点击 backdrop 可关闭 Quick Pick 等轻量 overlay；Settings/Diff 等存在未提交编辑时不得 backdrop-dismiss；
+- overlay 出现/消失采用 80-140ms 的 opacity + subtle translate，禁止大幅缩放动画；
+- backdrop 只做低强度暗化，仍能辨认 Browser World，以保持空间上下文；
+- overlay 自身可 resize 的场景才显示 resize affordance，不默认做可拖浮窗；
+- 多 overlay 不层层叠加：新高优先级 overlay 替换/暂存旧 overlay，关闭后恢复旧层。
 
--   Control is rendered from the request schema: `field`, `type` (text/number/date/select), `allowed` values (select/radio), `maxLength`, `default` (AgentProductInteraction §6).
--   Validation is inline and client-side per schema; an invalid answer never resolves the interaction — the task stays `waiting_for_user`, the error shows inline.
--   **Submit Answer** (primary) → `answerClarification(interactionToken, value)`. Same task resumes with the bounded answer.
--   Sequential clarifications render as fresh cards, each with its own id/revision.
+### 2.5 Visual system
 
-### 7.3 RecoveryCard (`recovery_decision`)
+Workbench 视觉基线参考 VS Code Dark+，但不逐像素复刻。目标是低对比 chrome、高对比 focus、长期使用不疲劳。
 
-```
-┌──────────────────────────────────────────────┐
-│ ↻ Recovery decision                         │
-│                                              │
-│ A step failed. Summary:                      │ ← sanitized failure summary
-│  "Confirm order" could not be verified.      │
-│  Evidence: expected order id ≠ actual.       │ ← sanitized evidence; Details collapsible
-│                                              │
-│  Options                                     │ ← only backend-provided options
-│   (•) Retry                                  │
-│   ( ) Repair                                 │
-│   ( ) Rollback   — blocked: irreversible…    │ ← backend block reason
-│   ( ) Rewind                                 │
-│   ( ) End task as failed                     │ ← backend `terminate`
-│                                              │
-│                        [ Stop Task ]         │
-└──────────────────────────────────────────────┘
+#### Dark surface
+
+推荐基础 token：
+
+```text
+editor/background      #1e1e1e
+chrome/background      #181818 / #1f1f1f
+hover                  #2a2d2e
+selection              #04395e / VS Code-like blue selection
+active accent          #007acc / #0e639c
+border                 #2b2b2b
+primary text           #cccccc
+secondary text         #9d9d9d
+error                  #f14c4c
+warning                #cca700
+success/run            #89d185
 ```
 
--   Options are rendered **only** from the backend assessment. Current kinds are `retry | repair | rollback | rewind | terminate`; UI labels are user-facing and never expose debugger command names. A non-eligible retry/repair/rollback/rewind is disabled and shows its sanitized block reason.
--   The UI does not invent `recompute` or `abort`. If a future backend adds an option, it appears only through the typed projection.
--   Selecting an eligible option emits `chooseRecovery(optionId)`. Backend `terminate` is labeled **End task as failed** and leads to `failed`, not `cancelled`. **Stop Task** remains a separate user cancellation.
--   A primary/recommended styling appears only if the backend projection explicitly marks a recommendation; otherwise options are neutral.
+- 大面积背景不要纯黑；
+- 不使用白色卡片、阴影卡片、渐变营销色；
+- border 只用于分区，默认 1px、低对比；
+- active/focus 依靠 background/foreground/accent，而不是加粗边框堆叠；
+- scrollbar 使用窄、半透明、hover 才增强的 IDE 风格。
 
-### 7.4 TakeoverCard (`takeover`)
+#### Typography
 
-```
-┌──────────────────────────────────────────────┐
-│ ✋ Manual control needed                     │
-│  Reason: the checkout flow requires 2FA      │ ← reason, scope (workspace/tab)
-│  that only a human can complete.             │
-│                                              │
-│ [ Take Over ] [ Teach by example ]          │
-│ [ Annotate page ]      [ Stop Task ]         │
-└──────────────────────────────────────────────┘
-```
+整个 Workbench 使用等宽字体，而不是只有 Source Editor 使用等宽字体。首选 **Nerd Font Mono**：
 
--   The card renders only backend-approved guidance modes from the takeover request: `manual`, `teach`, `annotate`. It never invents Teach/Annotate just because those product features exist.
--   **Take Over** enters manual human control. **Teach by example** enters linked Recording. **Annotate page** launches the existing Annotator Canvas linked to this Task.
--   The Task keeps its workspace reservation while Agent mutation is suspended; another Task/standalone authoring flow cannot start.
--   Any chosen mode moves takeover to `active`; it is not resolved until Return Control.
-
-## 8. Takeover active state
-
-```
-┌──────────────────────────────────────────────┐
-│ ⚑ You are in control                        │ ← persistent banner, colored (attention)
-│  The agent has paused its actions. Agent     │
-│  mutations are disabled until you return.    │
-│                                              │
-│              [ Return Control ]              │ ← primary
-│                        [ Stop Task ]         │
-└──────────────────────────────────────────────┘
+```css
+font-family:
+  "JetBrainsMono Nerd Font Mono",
+  "CaskaydiaCove Nerd Font Mono",
+  "FiraCode Nerd Font Mono",
+  "JetBrains Mono",
+  "Cascadia Mono",
+  monospace;
 ```
 
--   While human guidance is active, Agent mutation is suspended. Manual mode shows the banner above; Teach mode shows the recording status pill from §5.3; Annotate mode delegates to the existing Annotator Canvas from §5.4.
--   **Return Control** states: "The agent will re-observe the page and plan again from what is here now." It returns a typed guidance result (including an opaque saved Demonstration/Page Knowledge reference only if the user saved one), forces fresh World observation, refreshes applicable SemanticBindings, then re-enters the same Task's Agent control continuation.
--   Old pending effects are never replayed after human control. Routine revision drift created by the human is expected and handled by refresh/replan, not surfaced as an unnecessary error card.
+- 默认字号建议 12.5-13.5px；Editor 可由用户设置独立字号；
+- line-height 约 1.45-1.55，保证窄侧栏的垂直密度和可读性；
+- tab/toolbar 不用粗体制造层级，主要依靠前景色和 selection；
+- Nerd Font 用于一致的字符度量与用户环境兼容，**功能 icon 仍优先 Codicon/SVG**，避免某个 Nerd Font 缺字导致关键操作不可辨认。
 
-## 9. Result and History
+### 2.6 Focus / pointer / keyboard model
 
-### 9.1 TaskResult (terminal)
+这是 Workbench 的交互底座，不允许各 document 自己发明一套。
 
-| Outcome     | Header             | Primary copy                                                                                                             |
-| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| completed   | ✓ Task completed   | user-facing output summary (result.text, truncated)                                                                      |
-| failed      | ✗ Task failed      | user-facing error message; **no internal error payload/stack/report dump** — "See Developer mode for the full report."   |
-| cancelled   | ⊘ Task stopped     | "You stopped this task."                                                                                                 |
-| interrupted | ⏸ Task interrupted | "The agent service restarted. This task is **not resumable**." — never a misleading Resume (AgentProductInteraction §11) |
+#### Focus
 
-Shared block:
+- 任意时刻只有一个明确 keyboard focus owner；
+- streaming Chat、Run event、diagnostic update 不得抢 focus；
+- 切 tab 后恢复该 document 上次 cursor/selection/scroll；
+- overlay 关闭后恢复触发前 focus；
+- mouse click editor 后，keyboard shortcut 自动作用于 editor context；composer 获焦时字符输入绝不能被全局快捷键截走。
 
-```
-┌──────────────────────────────────────────────┐
-│ ✓ Task completed                             │
-│ Order form fill                              │
-│                                              │
-│ Output: Order #A-102 placed with vendor.     │
-│ Effects applied: 3 · Report available        │
-│                                              │
-│ [ New Task ]  [ Retry ]  [ Save Automation ] │
-│ [ View Details ]                             │
-└──────────────────────────────────────────────┘
-```
+#### Hover
 
--   **New Task** → composer with a new taskId (draft). **Retry** → new draft pre-filled with the same prompt; history entry for the old task is preserved. Both are new tasks, never re-open the old run (AgentProductInteraction §9.2).
--   **Save Automation** — shown **only** when the task is `completed` with a successful program (backend marks eligibility); never automatic (AgentProductInteraction §9.1 / I6). Action → explicit `saveAutomation(taskId)`; on success a non-intrusive toast confirms; failure shows inline error.
--   **View Details** → sanitized result detail (outcome, effect count, recovery-history summary, report availability). It never opens the raw report; raw report/trace is Developer mode only.
--   Interruption explicitly states non-resumability (today). When durable continuation lands, an eligible `Resume` appears — until then, never.
+- icon hover 立即提供视觉 highlight；tooltip 延迟约 400-600ms，避免扫过 toolbar 时到处闪；
+- gutter 的 Run/Breakpoint affordance 只在对应行 hover/current line 时增强，不让整列长期充满图标；
+- tool call、tab、quick-pick item 的 hover 区域使用整行 hit target，不要求精准点 glyph。
 
-### 9.2 TaskHistory
+#### Keyboard
 
-```
-┌──────────────────────────────────────────────┐
-│ History                                      │
-│                                              │
-│ ▣ Active (pinned)                            │ ← current active task, always on top
-│   Order form fill · ● Running                │
-│ ──────────────────────────────────────────── │
-│ ✓ completed · "Place order" · 2h ago         │ ← terminal cards only
-│ ✗ failed    · "Book meeting"  · 1d ago       │
-│ ⊘ cancelled · "Sync contacts" · 2d ago       │
-│ ⏸ interrupted · "Fill form" · 3d ago         │
-└──────────────────────────────────────────────┘
+尽量沿用成熟 IDE 肌肉记忆：
+
+```text
+Ctrl/Cmd+P        Quick Open
+Ctrl/Cmd+Shift+P  Command Palette
+Ctrl/Cmd+Tab      MRU document switch
+F5                Run / Continue
+F9                Toggle Breakpoint
+F10               Step Over
+F11               Step Into
+Shift+F11         Step Out
+Shift+F5          Stop
+Escape            close top transient surface
 ```
 
--   Lists terminal tasks (completed/failed/cancelled/interrupted) newest first; the active task is pinned separately and excluded from the terminal list.
--   Each card: outcome icon + status label, title/prompt summary, relative ended time. `taskId` not shown (opaque internal id, AgentProductInteraction §9.2 — the projection's taskId is the only id the product may hold; it is never displayed).
--   Select a card → Result view of that entry (report loads on demand). No lifecycle change.
--   **Retention/prune is not a user action here.** No prune/delete control in product mode; pruning follows the existing retention policy and is left to settings/developer mode. History is auditable; cancelled tasks remain listed.
--   Empty state: "No completed tasks yet." plus a New Task CTA.
+平台冲突时允许重新映射，但默认含义不要自创。
 
-### 9.3 Workspace Library
+#### Pointer targets
 
-Library is product-facing durable knowledge, separate from Task history:
+- toolbar icon 的视觉 glyph 可以 16px，但 hit target 至少约 28x28px；
+- tab close、disclosure、breakpoint 不应要求亚像素精确点击；
+- resize handle 视觉可细，但 pointer hit zone 应更宽；
+- 所有 drag/resize 都必须有 cursor change 和 active feedback。
 
--   **Dependency-oriented:** each asset card shows its high-level references — Automation "uses Procedure X · Page Knowledge Y", Procedure/Recovery "uses Page Knowledge Z" — never raw selectors or step lists. **Step is never a library asset** (AutomationModel §5/§7). Dependency detail is derived from DSL/checkpoint asset references, not from recorded step content.
+### 2.7 Density rule：symbol-first，不是 symbol-only
 
-```
-┌──────────────────────────────────────────────┐
-│ Library                                      │
-│ Automations                                  │
-│  • Submit weekly report                      │
-│ Procedures & Recovery                        │
-│  • Ensure login · procedure                  │
-│  • Renew session · recovery                  │
-│ Demonstrations                               │
-│  • New vendor onboarding · 12 actions        │
-│                              [Replay/Test]   │
-│ Page Knowledge                               │
-│  • Orders page · form · 1 entity             │
-│                              [Annotate/Edit] │
-└──────────────────────────────────────────────┘
-```
+设计目标不是“把文字删掉”，而是让**高频动作占像素，低频解释占层级**：
 
--   **Automations** = explicitly saved Program/DSL. Product surface shows name and user-facing description/status, not source by default. A generic product Run/Edit action is shown only after an executable input/editor contract exists; this spec does not fake one from raw `dsl.run`.
--   **Procedures & Recovery** = Workflow Checkpoints created manually or by Structured Teach. Procedure bodies are callable from DSL. Recovery is available to the ordinary runner today; retained Agent automatic use is explicitly marked unavailable until the Agent-recovery integration lands. Library supplies sanitized names/kind/meaning and can offer Teach/Edit only when backed by the real checkpoint authoring flow; raw body/policy stays Developer Mode.
--   **Demonstrations** = saved generic Recording artifacts. Current `record.list` supplies name/step count; playback already exists. Product target additionally exposes a compact Guidance Catalog so Agent planning can explicitly select/load a relevant Demonstration. Until that lands, do not claim Demonstrations automatically teach every Task.
--   **Page Knowledge** = Entity Rules profiles. `entity_rules.list` directly supplies profile label, page kind/url pattern and **entity count**; field/action counts require loading `entity_rules.get` for that profile and are not fabricated from list metadata. Annotator edit flow backs editing. Runtime already consumes applicable SemanticBindings.
--   Library mutations obey the workspace activity reservation. Replay and editing cannot begin while another autonomous/standalone activity owns the workspace; read-only browsing remains available.
--   Raw artifact paths, YAML/DSL, revisions, QueryPlan, selectors and step JSON stay in Developer Mode.
--   **Asset detail is contract-oriented:** Automation = purpose + dependencies + validated health; Procedure = inputs/outputs + nested Procedure/Page Knowledge references; Recovery = trigger/policy + dependencies; Page Knowledge = applicability + business objects/primary key/action safety; Demonstration = entry/page scope + step count + replayability. Raw source is not the normal detail view.
--   **Health is evidence-based:** show `Ready`, `Needs review`, or `Broken dependency` only from actual validation/preflight results. There is no background health index today; absence of fresh validation renders neutral/unknown rather than guessed green. Active Tasks keep their frozen dependency closure.
+- 高频、标准、可被肌肉记忆识别的动作使用 symbol：Run / Pause / Continue / Step / Stop / Settings / Search；
+- document identity 保留短文字：`Script`、`Chat`、Automation/Procedure 名称；
+- Composer mode 保留 `Agent / Build / Run`，因为三者是语义模式而不是普通命令，仅用三个抽象 icon 会增加识别成本；
+- Quick Pick / Settings / tooltip 可以使用完整文字，因为它们是**临时信息面板**，不会永久消耗编辑空间；
+- icon 不可自造含义：优先采用 Codicon 等已有 IDE 视觉语言。
 
-## 10. Developer Mode
+因此本产品遵循：
 
--   Entry: `DeveloperDisclosure` in the panel footer — always visible, explicit: "Developer mode: off · [Enable]". Enabling requires a confirmable toggle (one click, labeled "I know what I'm doing" is unnecessary; a plain confirm toggle suffices) and swaps the body to the **developer surface**, replacing the product surface until disabled.
--   The developer surface exposes, **and only there**: provider/model/executionMode; session/run/continuation/revision ids; raw report and trace; internal action names and control-RPC actions. It is a re-homed, developer-styled surface (the current Agent tab content migrates here; see gap §19).
--   **Override rule**: developer settings never silently alter product defaults (AgentProductInteraction §14 / I5). Overrides apply only when the user explicitly applies them: per new task (provider/model/executionMode for the _next_ Start) or applied to the current task.
--   **Dev-override banner**: when a dev override changes the executionMode or model for a task (current or just-started), a visible banner in the panel header/body states it in plain copy, e.g. `⚙ Dev override: model=claude-3.5 · mode=program` and is dismissible but re-appears per task while the override is applied.
--   Disabling developer mode restores the product surface with product defaults; the override banner disappears and any applied override stops applying to new tasks (the running task keeps what it was given).
--   Developer mode is never shown to the user as part of the happy path; it is reachable but off by default.
--   **Target Developer IA follows the program-first pipeline**, rather than permanently preserving the historic `Conn/WS/Tabs/Rec/Play/Flow/ER/Agent/Log` matrix: **Program** (DSL + Procedure graph/input), **Semantics** (Page Knowledge + resolved bindings), **Execution** (Step IR + trace), **Transaction** (effects, World revisions, savepoints/rollback), **Runtime** (workspace/tabs/connection/logs). Migration may adapt the old panel incrementally.
-
-## 11. Notifications and attention
-
-| Situation                                                  | Product behavior                                                                                                                                                                         |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Panel open, state changes                                  | No notifications; surfaces update in place                                                                                                                                               |
-| Panel collapsed, task needs interaction (waiting_for_user) | Launcher badge (count 1) + amber pulse + ARIA live announce. Optional browser notification if the user has opted in (requires adding the `notifications` permission — manifest gap, §19) |
-| Panel collapsed, task completed                            | Non-intrusive launcher badge (no pulse) + optional toast on next open; **no** auto-open                                                                                                  |
-| Critical approval (irreversible)                           | **Auto-open** only if the user explicitly opted into the critical-approval alert (default **off**). Even then, auto-open does not steal focus (§4.5)                                     |
-| Any auto-open                                              | Focus stays on the page; panel is display-only until the user clicks in                                                                                                                  |
-
--   Badges/toasts carry `data-rpa-snapshot-ignore`; toasts auto-dismiss after ~5s, reduced-motion aware, and never stack more than one.
--   Badge counts are capped at "1+" (one active interaction at most per workspace).
-
-## 12. Reconnect / offline
-
-```
-┌──────────────────────────────────────────────┐
-│ ● Disconnected                               │
-│ Showing last known state. Nothing changed    │
-│ while offline.            [ Retry ]          │
-└──────────────────────────────────────────────┘
+```text
+permanent chrome   -> symbol-heavy
+document identity -> short text
+temporary panel   -> information-rich
+details           -> progressive disclosure
 ```
 
--   Connection state = derived from WS/poll health (existing bridge). On loss: keep the last-known snapshot in place; show the `ConnectionBanner` at the top of the panel body; **no spinner-forever** — reattach attempts are bounded (e.g. 3 automatic attempts with backoff, then a static banner + manual Retry).
--   **While disconnected**: all mutating CTAs are disabled and visually marked (Start, Approve, Deny, Submit, Recovery options, Take Over, Return Control, Save Automation, Stop). Non-mutating reads (History, View Details) stay enabled. The banner text above is shown verbatim.
--   **Reattach Task**: when the backend reports a continuation exists for a running/waiting Task, the UI reattaches automatically and the banner clears.
--   **Extension reload during active Teach** is different: server recording state can survive in the same process but page recorder capture is not automatically re-armed. Render `Teaching interrupted` and offer **Stop & Review / Discard**; never resume the REC indicator as if actions were still being captured. A checkpoint `review` state can be re-read safely.
--   Annotator unsaved drafts may be restored from extension session storage when page identity matches; that is not equivalent to a persisted Page Knowledge save.
--   **Service restart**: active/waiting Task continuation and active structured Teach/checkpoint recording are not durable today → interrupted/non-resumable. Annotator may offer its page-identity-validated extension-session draft recovery if the browser session still has it, but must re-establish backend state before save; do not treat local draft as persisted Page Knowledge.
--   During takeover while disconnected: the persistent banner adds "offline" severity styling; Return Control is disabled until reconnect.
+不能以“侧栏太窄”为由直接删掉能力，也不能把所有能力同时常驻导致 editor 被挤压。
 
-## 13. Accessibility
+### 2.8 Resize / collapse / persistence
 
--   **Keyboard order**: launcher → header controls → body surface → footer → back. Natural DOM order.
--   **Escape semantics**: Escape collapses the panel to the launcher (never cancels the task, never resets a card); if a two-step Stop is armed, Escape disarms it; if a composer has text, Escape first blurs then collapses on second press.
--   **Focus trap**: product defines **no modal dialogs** (two-step inline confirms only), therefore no focus trap. If a true modal is ever added, it must implement a standard trap + return focus to the invoking control.
--   **Focus steal**: prohibited on state changes (§4.5). During takeover, agent commands must not move focus.
--   **ARIA live**: a single visually-hidden live region (`aria-live="polite"`) announces only: task started, interaction requested (kind + headline), task terminated (outcome), connection-state change, dev-override applied. The activity timeline itself is `role="list"` with `aria-live="off"` — no per-entry announcements (noisy-spam rule).
--   **Color-independent status**: every status is conveyed by icon + text, not color alone (§14 status conventions).
--   **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables pulsing dots, indeterminate-bar animation (replaced by a static "Working…" label), and toast slide-in.
--   Contrast: semantic token pairs must meet WCAG AA for text on surface.
+- Workbench resize 时只改变自身宽度，不触发 active document 重建；Monaco 使用 layout/reflow，cursor/selection 保持；
+- resize 过程中关闭重型动画和 tooltip，鼠标释放后再做最终 layout；
+- 左边缘 resize hit zone 约 6-10px，视觉 separator 仍可保持 1px；
+- 双击 resize edge 恢复用户默认宽度；
+- collapse 是“隐藏视图”而不是“卸载应用”：Chat stream、Run、draft、selection 都继续存在；
+- 再展开必须恢复原 tab、原 scroll、原 editor cursor；
+- launcher 只显示一个低噪声 IDE glyph；有 HITL / paused breakpoint 等确实需要用户注意时才出现 badge/state accent；
+- width、active tab、tab order、pinned docs、composer mode、draft 都应持久化；临时 hover/overlay 不持久化。
 
-## 14. Responsive / viewport
+### 2.9 Notifications / errors
 
-| Property                    | Value                                                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Target desktop              | browser width ≥ 1024px; panel default 400px on a 1440px viewport leaves ~1040px of page visible                      |
-| Min supported browser width | 480px (product remains functional; narrower degrades gracefully)                                                     |
-| Narrow viewport (< 640px)   | panel width = `min(default, 100vw)` full-height overlay; the page is never shrunk or reflowed (overlay policy holds) |
-| Mobile browsers             | not a target; no separate responsive layout — the overlay behavior is the only accommodation                         |
+不使用网页式 toast 洪水。反馈分三类：
 
-## 15. Visual language
+1. **local inline**：输入错误、diagnostic、tool failure，放在发生位置；
+2. **document state**：Run failed、Resource conflict，留在对应 tab/document；
+3. **global notification**：服务断线、凭据失效等跨 document 事件，才使用右下/顶部 compact notification。
 
-Product-grade, restrained; explicitly not a debug console. No dense tab bars, no monospace/JSON `pre` blocks in product surfaces (developer surface may use them).
+规则：
 
-| Token                                                            | Value (semantic, not brand)                                  |
-| ---------------------------------------------------------------- | ------------------------------------------------------------ |
-| `--rpa-surface` / `--rpa-surface-raised`                         | panel background, card background                            |
-| `--rpa-border`                                                   | hairline dividers                                            |
-| `--rpa-text` / `--rpa-text-muted`                                | body / secondary text                                        |
-| `--rpa-accent`                                                   | primary CTAs, active segmented control                       |
-| `--rpa-danger`                                                   | Stop / End-as-failed / destructive only                      |
-| `--rpa-success` / `--rpa-warning` / `--rpa-error` / `--rpa-info` | status accents (always with an icon)                         |
-| `--rpa-focus-ring`                                               | 2px keyboard focus ring, visible on all interactive elements |
+- 成功动作默认不弹 toast；视觉状态变化已经足够；
+- error notification 必须给明确 next action，例如 `Open Settings` / `Retry`，而不是只有 `Something went wrong`；
+- 相同断线错误聚合为一个 notification，不每次 heartbeat 都新增；
+- transient notification 不抢 keyboard focus；
+- 用户 dismiss 的 notification 在条件未变化前不重复弹出；
+- destructive action 使用 inline confirmation 或 command confirmation，不使用浏览器原生 `confirm()`。
 
--   Typography scale (system font stack, matching existing UI): 11px labels/hints, 13px body, 15px card/question headlines, 17px panel/section titles, 20px result outcome. One mono face reserved for the developer surface.
--   Spacing scale: 4/8/12/16/20/24 (4px base). Cards: 12px padding, 8px internal gaps.
--   Buttons hierarchy: one primary (accent, filled) per surface/card; secondary (ghost/outline); destructive (danger-styled) separated and never primary. Disabled: 45% opacity + `cursor:not-allowed`.
--   Status conventions (icon + text, color-independent):
+### 2.10 Context menu
 
-| Status                  | Icon                              | Text                                                    |
-| ----------------------- | --------------------------------- | ------------------------------------------------------- |
-| running                 | ● (pulse when reduced-motion off) | Running / planning / observing / executing / recovering |
-| waiting — approval      | ⚠                                 | Approval needed                                         |
-| waiting — clarification | ❓                                | Question                                                |
-| waiting — recovery      | ↻                                 | Recovery decision                                       |
-| waiting — takeover      | ✋                                | Manual control needed                                   |
-| completed               | ✓                                 | Task completed                                          |
-| failed                  | ✗                                 | Task failed                                             |
-| cancelled               | ⊘                                 | Task stopped                                            |
-| interrupted             | ⏸                                 | Task interrupted                                        |
-| disconnected            | ● (bar)                           | Disconnected                                            |
+右键菜单用于低频、对象相关命令，不把这些命令全部常驻到 toolbar：
 
-## 16. Component inventory
+- Tab：Close / Close Others / Pin / Copy Name；
+- Editor symbol：Run / Debug / Go to Definition / Find References / Rename；
+- Breakpoint：Enable / Disable / Edit Condition / Remove；
+- Tool Call：Copy / Copy Result / Open Details；
+- Resource：Open / Rename / Find References / Teach / Annotate（按类型提供）。
 
-Contract: components are thin views over the `AgentTaskView` projection (AgentProductInteraction §12.1) and the sanitized event stream (§12.2). "Projection-only" components render and never mutate; "trigger" components emit commands the controller dispatches to the agent backend.
+context menu 是 viewport 级 portal，靠近 pointer 但必须自动避开 viewport 边缘；Escape/click-outside 关闭并恢复 focus。
 
-| Component               | Props (projection-derived)                                                                                                                                    | Local state                                | Emits (commands)                                                                                                | Class                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| AgentLauncher           | hasActiveTask, waitingKind?, disconnected, devEnabled                                                                                                         | open/closed                                | `open`                                                                                                          | trigger (open only)                                          |
-| AgentPanelShell         | activeSurface, width, connection, devEnabled, activeTaskSummary, activeAuthoring?                                                                             | width, collapsed                           | `collapse`, `resize(width)`, `setSurface(surface)`, `openDev`                                                   | trigger                                                      |
-| TaskComposer            | prompt, activeActivity?, startError?, disconnected, workspaceOk, authOk                                                                                       | prompt, armed                              | `startTask(prompt)`, `openTeach`, `openAnnotate`, `openCurrentActivity`                                         | trigger                                                      |
-| TeachRecorderSurface    | teachKind(procedure/recovery/demonstration), phase, stepCount, Page Knowledge choices, checkpoint review summaries/mappings or sanitized demonstration review | setup choices, discardArmed                | `startTeach`, `stopTeach`, `saveTeach`, `cancelTeach`, `openAnnotate`                                           | trigger; structured path adapts existing checkpoint recorder |
-| AnnotateBridge          | annotatorStatus, savedSummary?, dirty?                                                                                                                        | —                                          | `openAnnotator`, `closeAnnotator`, `showLibraryItem`                                                            | trigger/bridge; editing stays in existing Annotator          |
-| WorkspaceLibrary        | automations[], procedures[], recoveries[], demonstrations[], pageKnowledge[], dependencies[] (high-level asset refs, no raw steps), reservation               | selection                                  | `replayDemonstration`, `editPageKnowledge`, `newTeach`, `newAnnotate` plus only backend-supported asset actions | trigger/read                                                 |
-| ActiveTaskHeader        | title, status, phase?, interactionKind?, devOverrideBanner?                                                                                                   | —                                          | `setSurface('history')`                                                                                         | trigger (nav)                                                |
-| TaskStatus/Phase        | status, phase?, disconnected                                                                                                                                  | —                                          | —                                                                                                               | projection-only                                              |
-| ActivityTimeline        | events[] (sanitized), running                                                                                                                                 | —                                          | —                                                                                                               | projection-only                                              |
-| InteractionCard (union) | interaction (kind union), disabled, decisionPending, stale                                                                                                    | —                                          | dispatches to kind card                                                                                         | trigger                                                      |
-| ApprovalCard            | actionSummary, risk, evidence?, interactionToken, disabled                                                                                                    | denyOpen, denyReason, requestedAlternative | `approve`, `deny{reason,requestedAlternative?}`, `stopTask`                                                     | trigger                                                      |
-| ClarificationCard       | question, schema, interactionToken, disabled, validationError                                                                                                 | value, touched                             | `answerClarification(value)`, `stopTask`                                                                        | trigger                                                      |
-| RecoveryCard            | failureSummary, evidence, options[{id,kind,label,eligible?,block?}], recommendedOptionId?, concurrencyToken, disabled                                         | selectedOptionId                           | `chooseRecovery(optionId)`, `stopTask`                                                                          | trigger                                                      |
-| TakeoverCard            | reason, scope, guidanceModes[], concurrencyToken, activeMode?, disabled                                                                                       | —                                          | `beginHumanGuidance(mode)`, `returnControl`, `stopTask`                                                         | trigger                                                      |
-| TaskResult              | outcome, output, errorMessage, effectsCount, reportAvailable, saveEligible, resumable                                                                         | —                                          | `newTask`, `retry`, `saveAutomation`, `viewDetails`                                                             | trigger                                                      |
-| TaskHistory             | terminalTasks[], activeTask?, selectedTaskId                                                                                                                  | —                                          | `select(taskId)`, `newTask`                                                                                     | trigger                                                      |
-| ConnectionBanner        | connection, lastKnownAt, backoff                                                                                                                              | —                                          | `reconnect`                                                                                                     | trigger                                                      |
-| DeveloperDisclosure     | devEnabled, appliedOverride                                                                                                                                   | confirmOpen                                | `enableDev`, `disableDev`, `applyDevOverride{provider?,model?,executionMode?}`                                  | trigger                                                      |
+### 2.11 Browser World interaction boundary
 
-Command contract (controller -> backend): every trigger above maps 1:1 to the interaction/action contracts of AgentProductInteraction §13; the controller is the only component that knows raw RPC names (which therefore never appear in product components).
+Workbench 与 Browser World 同处一个 viewport，必须明确 pointer ownership：
 
-## 17. State-by-state rendering matrix
+- Workbench 展开时只拦截自身矩形范围内 pointer；网页其余部分保持完全正常；
+- Global overlay 的 backdrop 才临时接管整个 viewport；
+- Entity highlight 四角装饰 `pointer-events: none`，绝不能挡网页点击；
+- Teach / Annotate 需要接管网页 pointer 时，进入明确 authoring state，并用 cursor/overlay 提示当前点击会被工具捕获；
+- Escape 优先退出当前 authoring/overlay capture，再处理 Workbench collapse；
+- overlay 关闭后网页 hover/focus 不应留下透明遮罩或 stale pointer capture。
 
-Rows: lifecycle × connection × interaction subtype. Columns: surface, body, primary CTA, secondary, mutating disabled?.
+### 2.12 Motion / accessibility
 
-| Lifecycle           | Connection | Interaction               | Body renders                                                    | Primary CTA                                          | Secondary                                | Mutating disabled?       |
-| ------------------- | ---------- | ------------------------- | --------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------- | ------------------------ |
-| (idle) draft        | ok         | —                         | Composer                                                        | Start Task                                           | —                                        | no                       |
-| (idle) draft        | off        | —                         | Composer + banner                                               | (Start/Teach/Annotate disabled)                      | Retry                                    | yes                      |
-| standalone Teach    | ok         | —                         | structured Teaching dock / review (or Basic Demonstration dock) | Stop & Review                                        | Discard in review                        | Task/Annotate disabled   |
-| standalone Annotate | ok         | —                         | existing Annotator Canvas                                       | Save in Annotator                                    | Exit/discard per Annotator               | Task/Teach disabled      |
-| running             | ok         | —                         | Header + Timeline                                               | — (no primary)                                       | Stop (two-step)                          | no                       |
-| running             | off        | —                         | Header + Timeline (last known) + banner                         | —                                                    | Stop disabled                            | yes (Stop too)           |
-| waiting_for_user    | ok         | approval                  | ApprovalCard                                                    | Approve                                              | Deny, Stop                               | no                       |
-| waiting_for_user    | off        | approval                  | Card frozen + banner                                            | —                                                    | —                                        | yes (all)                |
-| waiting_for_user    | ok         | clarification             | ClarificationCard                                               | Submit Answer                                        | Stop                                     | no                       |
-| waiting_for_user    | ok         | recovery                  | RecoveryCard                                                    | recommended option (if marked) else option selection | End-as-failed option (if supplied), Stop | no                       |
-| waiting_for_user    | ok         | takeover offered          | TakeoverCard with backend guidanceModes                         | selected mode                                        | Stop                                     | no                       |
-| waiting_for_user    | ok         | takeover active(manual)   | persistent human-control banner                                 | Return Control                                       | Stop                                     | Agent mutations disabled |
-| waiting_for_user    | ok         | takeover active(teach)    | REC pill / linked review                                        | Return Control after review                          | Stop                                     | Agent mutations disabled |
-| waiting_for_user    | ok         | takeover active(annotate) | existing Annotator Canvas                                       | Return Control after exit/save                       | Stop                                     | Agent mutations disabled |
-| completed           | any        | —                         | Result                                                          | New Task                                             | Retry, Save Automation\*, View Details   | \*eligibility            |
-| failed              | any        | —                         | Result                                                          | New Task                                             | Retry, View Details                      | —                        |
-| cancelled           | any        | —                         | Result                                                          | New Task                                             | View Details                             | —                        |
-| interrupted         | any        | —                         | Result (non-resumable)                                          | New Task                                             | View Details                             | —                        |
+- 所有主要状态变化在 80-160ms 内完成，避免 SaaS 式长动画；
+- 遵守 `prefers-reduced-motion`，debug/current-line 等状态不依赖动画才能辨认；
+- focus ring 必须可见，不能因为暗色主题完全去掉 outline；
+- icon-only control 都有 `aria-label` 和 tooltip；
+- error/warning/success 不只靠颜色，也使用 glyph/underline pattern；
+- Quick Pick、tabs、Tool Call disclosure、debug toolbar 都可完整键盘操作；
+- 最小对比度按常规 IDE 可读性执行，secondary text 不能灰到不可读。
 
-**Impossible / transient combinations and how the UI handles them:**
+禁止把下列内容常驻 header：
 
-| Combination                                                 | Why impossible                                                                                             | Handling                                                                                                         |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| waiting_for_user with no `interaction` payload              | backend never emitted `interaction_requested` (incomplete wait)                                            | transient "Preparing…" body, no card, no CTAs; must not persist as a stable state (AgentProductInteraction §2.1) |
-| interrupted with `resumable=true`                           | contract defines interrupted as non-resumable today                                                        | never render a Resume; if a backend change makes it resumable, a new explicit "Resume" appears only then         |
-| running while an old resolved interaction is still rendered | resolution moves the card to the timeline                                                                  | card freezes with resolution, timeline entry `interaction_resolved`, surface resumes running                     |
-| denial submitted but lifecycle still waiting                | stale/mid-transition                                                                                       | card shows "Decision sent…" then resolves; on stale/concurrency response reload projection (§7)                  |
-| `draft` + waiting / `draft` + running                       | draft is local-only                                                                                        | composer never shows any task state                                                                              |
-| two active workspace activities                             | target WorkspaceActivityReservation forbids it; current backend does not fully enforce across paused Tasks | conflict guard §5.2; treat occurrence as backend correctness defect, not a UI state to merge                     |
-| take-over while disconnected                                | mutating                                                                                                   | Take Over disabled; banner                                                                                       |
-| recovery option that is not backend-provided                | I7                                                                                                         | never rendered, even if a stale projection would include it                                                      |
+- provider/model；
+- task/session/run id；
+- token usage；
+- elapsed time；
+- tool count；
+- fake progress。
 
-**Stale events/revisions:** the stream is monotonic by `(taskId, seq)`; UI drops any event ≤ last applied seq (idempotent, AgentProductInteraction §12.2). Cards carry an opaque interaction concurrency token/version (not rendered); a resolution for an interaction that is no longer pending is ignored. A new `interaction_requested` for the same task supersedes the previous card (previous goes to timeline). No stale approval/takeover replay (I8).
+---
 
-## 18. End-to-end UX flows
+## 3. Document Tabs
 
-1. **Ordinary successful Task.** Home → prompt → Start → truthful Running/activity → completed Result. No provider/model/session ids.
-2. **Irreversible approve.** ApprovalCard → Approve → exact retained execution barrier continues → Task completes.
-3. **Deny then alternative.** ApprovalCard → Deny + reason → denied effect never runs → Agent control continuation replans/asks/ultimately fails if no compliant route; Task is not cancelled.
-4. **Clarification.** Schema-driven answer validates → same Task control continuation resumes.
-5. **Recovery.** RecoveryCard renders exact backend options (`retry/repair/rollback/rewind/terminate` as supplied) with block reasons → choice executes; `terminate` means failed, Stop means cancelled.
-6. **Manual takeover.** TakeoverCard → manual → user changes page → Return Control → fresh observe + semantic refresh + replan; no stale effect replay.
-7. **Standalone Structured Teach.** Home → Teach → choose Procedure/Recovery + Page Knowledge → checkpoint recording → human actions → Stop & Review → semantic mappings → explicit Save → Library Procedure/Recovery. If Page Knowledge is missing, Annotate first then return to setup. A separate Basic Demonstration flow covers generic Recording + Replay/Test.
-8. **Standalone Annotate.** Home → Annotate → existing Canvas `scope/recognize/review/edit/check/save` → explicit save → Library/Page Knowledge summary.
-9. **Task asks for Teach.** Waiting takeover request includes `teach` + teachKind → linked structured checkpoint recording (or explicit demonstration kind) → user reviews/saves or discards → Return Control → same Task receives opaque guidance result, refreshes World/semantics, replans.
-10. **Task asks for Annotate.** Waiting takeover request includes `annotate` → existing Annotator → save/exit → Return Control → same Task refreshes PageSession/SemanticBindings and replans.
-11. **Workspace conflict.** Active Task/Teach/Annotate prevents a second standalone activity; UI opens current activity or offers correct stop/exit semantics; no queue.
-12. **User stop.** Explicit Stop during Task running/waiting → `cancelled`; history retained. Teach uses Stop & Review/Discard instead, Annotate uses its own exit semantics.
-13. **Service restart.** Active Task becomes interrupted/non-resumable until durable continuation lands; active human authoring rehydrates only if its own subsystem can prove state, otherwise shows interrupted authoring recovery rather than pretending.
-14. **Extension reload.** Projection/event snapshot reattaches to current Task. Active Teach recording becomes `Teaching interrupted` unless capture is explicitly re-armed (v1 chooses Stop & Review/Discard); checkpoint review may restore from backend. Annotator may recover its page-identity-validated session draft.
-15. **Completed → Save Automation.** Explicit save only; Library/Automations receives entry.
-16. **Failed → Retry.** New Task draft with same prompt; old history preserved.
+顶部 tabs 表示**当前打开的工作对象**，不是 SaaS 页面导航。
 
-## 19. Current-vs-target gap table (verified against source)
+常见 tab：
 
-Severity: **BLOCKER** product correctness/deliverability; **HIGH** missing end-to-end product capability; **MEDIUM** UX/projection gap.
+```text
+[</> Script] [◌ Chat] [▶ Run] [ƒ LoginSupplier] [◇ Orders]
+```
 
-| #   | Current implementation                                                                                                                                                              | Target                                                                                                                                                        | Severity |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 1   | Existing 420px `Conn/WS/Tabs/Rec/Play/Flow/ER/Agent/Log` panel is a developer surface; Agent tab exposes provider/model/executionMode/internal actions                              | New product shell; old surface moves behind Developer Mode                                                                                                    | BLOCKER  |
-| 2   | Coarse `recording/playing/executing` workspace exclusivity already exists, but no Task-level reservation spans paused/waiting, generic review, or standalone Annotate orchestration | WorkspaceActivityReservation composes above existing states/leases and covers Task + authoring/replay lifecycle; linked guidance stays under Task reservation | BLOCKER  |
-| 3   | Current continuation is deterministic DSL/debug continuation; no retained Agent control continuation for denial/clarification/guidance input                                        | Split execution vs Agent-control continuation                                                                                                                 | BLOCKER  |
-| 4   | Deny cancels session today                                                                                                                                                          | Deny returns structured feedback before denied effect and never cancels                                                                                       | BLOCKER  |
-| 5   | Only irreversible approval is end-to-end; other interaction kinds mostly type-level                                                                                                 | Clarification/recovery/takeover human-guidance end-to-end                                                                                                     | HIGH     |
-| 6   | `paused` can exist with no pending interaction/control path; no truthful phase/event projection                                                                                     | Stable product waits always have a resolvable interaction/control path; event phases are explicit                                                             | HIGH     |
-| 7   | `checkpoint_recorder_ui` already implements structured procedure/recovery setup, recording, review, Entity Rule mappings, save/cancel                                               | Make it the primary Teach flow and integrate with Task/Library instead of rewriting it                                                                        | HIGH     |
-| 8   | Generic Recording is durable/replayable, but `record.get` is raw, `record.load` is unsupported, stop-review returns workspace to idle, and save leaves unsaved buffer populated     | Secondary Demonstration flow with sanitized review, protected review reservation, save/clear discipline, and bounded Agent Guidance Catalog/load              | HIGH     |
-| 9   | Entity Rules Annotator is substantial and runtime SemanticBindings are consumed by execution                                                                                        | Promote to first-class Annotate/Page Knowledge + Library + linked Task return-control refresh                                                                 | HIGH     |
-| 10  | No unified product Library for saved Program/Checkpoint/Recording/Entity Rules                                                                                                      | Library presents Automations/Procedures-Recovery/Demonstrations/Page Knowledge                                                                                | HIGH     |
-| 11  | UI polls session list every 2.5s; no product snapshot+seq event projection                                                                                                          | Sanitized Task/workspace projection/event stream with reconnect/gap recovery                                                                                  | HIGH     |
-| 12  | Interaction deadlines have no timer-driven expiry/control feedback                                                                                                                  | Product expiry scheduler + typed timeout input                                                                                                                | MEDIUM   |
-| 13  | Restart continuation is in-memory only                                                                                                                                              | Durable Task/control/execution/interaction continuation image                                                                                                 | BLOCKER  |
-| 14  | Program save is already explicit (`agent.save_program`); completion does not auto-save                                                                                              | Preserve invariant; expose product-level Save Automation command                                                                                              | MEDIUM   |
-| 15  | Reports/history persist but product view exposes/internalizes report fields in developer panel                                                                                      | Sanitized Result/History; raw report Developer Mode                                                                                                           | MEDIUM   |
-| 16  | No optional browser notification permission/badge integration                                                                                                                       | Optional attention notification; launcher status is sufficient baseline                                                                                       | MEDIUM   |
-| 17  | Annotator does not expose Entity Rule effect reversibility even though runtime consumes it                                                                                          | Product Annotate captures plain-language action safety for HITL/rollback semantics                                                                            | HIGH     |
-| 18  | Workflow Recovery auto-selection works in ordinary `runSteps`, not retained Agent Program/debug execution                                                                           | Taught Recovery integrates into retained Agent recovery and is represented truthfully in Library capability state                                             | HIGH     |
-| 19  | Library has no validated dependency-health projection/background index                                                                                                              | Contract/dependency view with evidence-backed Ready/Needs review/Broken state; unknown when not freshly validated                                             | HIGH     |
+tab 采用 `symbol + short identity`；空间不足时优先缩短/省略 secondary text，而不是新增第二行或压缩 document body。inactive tab 可在极窄宽度退化为 icon + tooltip，active tab 保留 identity。
 
-## 20. Implementation slices (after this spec; no implementation now)
+### 3.1 Tab 类型
 
-1. **Backend product correctness:** WorkspaceActivityReservation, Agent-control continuation, denial-before-effect semantics, no stable orphan pause.
-2. **Projection/commands/events:** `AgentTaskView`, task commands, interaction aliases/tokens, sanitized sequence stream and reconnect.
-3. **Product shell + existing human authoring integration:** launcher/Home/Task/Library/History; make existing checkpoint recorder the primary Structured Teach surface, retain generic Recording as Demonstration, and reuse existing Annotator without rewriting these specialized editors.
-4. **Interaction cards + linked human guidance:** approval, clarification, exact recovery options, takeover modes manual/teach/annotate and Return Control refresh/replan.
-5. **Guidance reuse:** Library projections and bounded Procedure/Recovery/Demonstration Guidance Catalog/load seam; Page Knowledge refresh/application; explicit Save Automation.
-6. **Attention/reconnect + Developer Mode migration:** old dev panel content behind disclosure, optional notifications, truthful interrupted state.
-7. **Durable continuation + browser visual E2E:** restart rehydration and all flows in §18 against real backend/browser.
+#### Script
 
-## 21. Acceptance checklist — "deliverable" product UI
+当前 Automation 的 canonical DSL Source。
 
-A normal user with no developer knowledge can:
+- 默认固定在左侧第一项；
+- 一个 Workbench 同时有一个 active Automation；
+- 切换 Automation 时 Script tab 切换其 document identity；
+- 未打开 Automation 时仍然是**真实空 editor buffer**：标题为 `Untitled`，直接可输入；
+- `Untitled` 只出现在 tab identity / Quick Open 中，不在 editor 底部重复显示；
+- 不显示 `Open an automation`、`New draft`、Automation card/list 等中间界面；
+- 切换 Automation 使用 Quick Open 或 symbol navigation。
 
-1. Install/open the extension and see one product launcher, not the old debug tab matrix.
-2. Run one natural-language Task without provider/model/execution-mode fields.
-3. Observe truthful Running/activity with no chain-of-thought, raw tool names, ids, or fake progress.
-4. Approve or deny an irreversible effect; denial does not execute the effect and does not cancel the Task.
-5. Answer clarification and choose only real backend recovery options.
-6. Take over manually and return control with fresh observe/replan.
-7. From Home, **Teach a workflow** using existing structured Procedure/Recovery recording, semantic review/mapping and explicit save; if business semantics are missing, flow into Annotate and return. A secondary Basic Demonstration path can save/replay generic Recording.
-8. From Home, **Annotate this page** using the existing annotator, check/save Page Knowledge, and find it in Library.
-9. Complete a Task-linked Teach request and return its Demonstration result to the same Task; complete a Task-linked Annotate request and resume with refreshed SemanticBindings.
-10. Browse Library sections for Automations, Procedures/Recovery, Demonstrations, and Page Knowledge without seeing raw DSL/YAML/selectors/step JSON unless Developer Mode is enabled.
-11. Stop a Task explicitly and distinguish that from ending/discarding Teach or exiting Annotate.
-12. Browse terminal Task history/results and explicitly Save Automation only when eligible.
-13. Reconnect safely after extension/network interruption and see truthful non-resumable interruption after service restart until durable continuation exists.
-14. Never start a second Task/Teach/Annotate/playback over an active workspace reservation; no fake queue.
-15. Never see provider/model/executionMode, session/run/continuation ids, raw report/trace, internal action names, Recording step JSON, or Entity Rules raw artifacts unless Developer Mode is explicitly enabled.
+#### Chat
 
-## 22. Cross-references
+Agent/Build 共用的 Codex 式 transcript。
 
--   Interaction contract authority: [AgentProductInteraction.md](./AgentProductInteraction.md) (§2 lifecycle/phase, §3 actions, §4 denial, §5 approval, §6 clarification, §7 recovery, §8 takeover/human guidance, §9 result/history, §10 workspace activity reservation, §11 connectivity, §12 projection/stream, §13 interaction union, §14 developer mode, §16 gap table, §17 implementation order, §18 invariants).
--   Backend sources cited for gap table §19: `extension/src/content/floating_ui.ts`, `extension/src/content/agent_session_ui.ts`, `agent/src/agent/service/session/{types,store,manager}.ts`, `agent/src/agent/interaction/contracts.ts`, `agent/src/agent/execution/types.ts`, `extension/manifest.json`.
+- 默认固定在 Script 之后；
+- Ask/Act、Build 修改、HITL、semantic Browser Action 均进入这里；
+- Chat 不承担 Run 的结构化进度显示。
+
+#### Run
+
+一个具体 Run Instance。
+
+- 每次正式运行可以打开一个 `Run: <name>` tab；
+- 多个历史/并行可观察 Run 可以保留为多个 tab；
+- 正在运行的实例 tab 带低噪声状态点；
+- 关闭 tab 不等于 Stop Run。
+
+#### Resource
+
+按需打开的 Automation resource：
+
+- Procedure；
+- Recovery；
+- Page Knowledge；
+- Demonstration / Example（若需要人工查看）；
+- 未来其它 DSL module/symbol resource。
+
+这些是 IDE document，不是 Library card。
+
+### 3.2 Tab 行为
+
+- tabs 可水平滚动；
+- 支持关闭、固定、拖拽重排、最近访问顺序；
+- 关闭有 unsaved source 的 tab 必须先保存/丢弃；
+- active Run tab 关闭只关闭视图，不停止 runtime；
+- resource 可以通过 symbol Ctrl/Cmd+Click、Go to Definition、Agent link 或 `+` 打开；
+- `Ctrl/Cmd+P` 或等价 command palette 用于快速打开 Automation/resource/run，不另建 Library 页面。
+
+#### Tab microinteraction
+
+- active tab 用 background + foreground 高亮，不靠粗边框；
+- inactive tab 的 close glyph 默认隐藏；hover 当前 tab 时出现；dirty 时同一位置显示 dirty dot，hover 后切换为 close glyph；
+- middle click 关闭 tab；`Ctrl/Cmd+W` 关闭当前可关闭 document；
+- Script / Chat 核心 tab 不消失，只切换其 document identity；
+- 拖拽 tab 时显示 insertion indicator，不移动整个 Workbench；
+- 超出宽度时 active tab 始终保持可见，其余 tab 水平滚动/进入 overflow，绝不自动换成两行；
+- 鼠标滚轮停留在 tab strip 时转换为横向滚动；
+- 切换 tab 必须恢复该 document 上次 editor cursor、Chat scroll、Run selection、Resource expanded state。
+
+---
+
+## 4. Composer
+
+Composer 固定在 Workbench 底部，**不属于 Chat tab**。
+
+因此用户正在看 Script、Run 或 Resource 时仍可直接给 Agent 指令。
+
+```text
+┌──────────────────────────────────┐
+│ Ask, build, or run…             │
+│                                  │
+│ Agent   Build   Run         [↑] │
+└──────────────────────────────────┘
+```
+
+### 4.1 Interaction mode
+
+Mode 是稳定的三段 segmented control，不是下拉菜单：
+
+- **Agent**：Ask + Act，主要上下文是当前 Browser World；
+- **Build**：创建/修改当前 Script/Procedure/Recovery source；
+- **Run**：启动/控制当前 Script 的运行；输入文本解释为本次 Run input/context，而不是重新规划一个 Agent task。
+
+Mode 与 document tab 正交：切 mode 不强制切 tab。
+
+### 4.2 默认模式
+
+- 普通网页进入 Workbench：默认 `Agent`；
+- UI 不根据 tab 静默切 mode；
+- 保持用户最后明确选择的 mode。
+
+### 4.3 Composer 上下文
+
+发送一条指令时，系统可绑定：
+
+- 当前 browser tab / URL；
+- 当前 Workbench document；
+- Script selection / syntax node；
+- 当前 Entity；
+- 当前 Run Instance / Program node；
+- 当前 Resource symbol；
+- 用户显式添加的附件/页面范围。
+
+这些上下文以结构化引用进入 Agent，不通过把整个 UI 状态序列化成 JSON 展示给用户。
+
+### 4.4 Mutation guard
+
+- Agent/Build 有浏览器 effect 正在执行时，不允许无序地把新文本注入 transaction；
+- 在 Task Amendment 尚未实现前，Send 可以暂时 disabled，但 Composer 仍保持可见；
+- Run 占有 workspace mutation ownership 时，用户仍可 Ask 当前 Run，但新的 Agent/Build mutation 必须等待、暂停或停止 Run；
+- HITL resolution 具有比普通 composer 更明确的当前执行边界。
+
+### 4.5 Composer interaction details
+
+- Composer 在任何 document 下位置稳定，切 tab 不清空 draft；
+- `Enter` 发送，`Shift+Enter` 换行；IME composition 期间 Enter 不发送；
+- Agent / Build / Run 切 mode 不清空输入、不移动 focus、不重排 Composer；
+- mode 只改变 placeholder、context tokens 和提交语义；
+- textarea 自动增高到有限最大高度，超过后内部滚动，禁止无限向上侵占 editor；
+- 发送后清空当前 draft，但本地保留用户输入 history；空输入时 `ArrowUp` 可恢复上一条；
+- context 使用 compact token，例如 `@OrdersPage` / `#LoginSupplier`，不显示 URL、opaque id、selector；
+- paste 大段文本/文件时形成 attachment token，不直接把 Composer 撑满半个 Workbench；
+- pending/running 时同一 action slot 只切换为语义相关 control（Stop/Cancel 等），位置不跳动；
+- disabled 状态仍允许 selection/copy，并通过 tooltip 解释为什么暂不可发送。
+
+---
+
+# Part I — Script / Build
+
+## 5. Script 是 Automation 的一等公民
+
+Automation Agent 对应 Coding Agent 的 source file，是 **Automation DSL Source**。
+
+Build 不维护另一个隐藏的 JSON workflow 作为真实状态。
+
+```text
+Automation
+├── DSL Source              <- canonical, editable
+├── Syntax Tree             <- Tree-sitter / parser derived
+├── Symbols                 <- Entity / Procedure / Recovery / input / output
+├── Diagnostics             <- compile/link/validate
+├── Revision                <- versioned source
+└── Executable Program      <- derived by compile pipeline
+```
+
+关系：
+
+```text
+DSL Source
+   ↓ parse / Tree-sitter
+Syntax Tree
+   ↓ link / normalize / validate
+Executable Program
+   ↓ freeze revision
+Run Instance
+```
+
+### 5.1 Canonical state
+
+- Source 是 canonical state；
+- AST、Plan、Outline、Run graph 都是 source/program 的派生投影；
+- Agent 修改 Automation 必须最终落实为 source patch；
+- UI card/plan 不得成为无法回写 Source 的第二套真相；
+- 普通产品 UI 不使用 JSON editor 表达 Automation。
+
+---
+
+## 6. Script Editor
+
+Script tab 是真正的代码编辑器，视觉和交互直接参照 VS Code/Monaco，而不是 textarea + action buttons。
+
+### 6.1 Editor chrome
+
+编辑区从 tab strip 下方一直铺到 Composer 上方：
+
+```text
+     1  let page = query page info
+●    2  let title = page.title
+     3  output title = title
+       ~~~~~~~~~~~~~~~~~~~~  diagnostic underline
+```
+
+必须支持：
+
+- syntax highlight；
+- line number；
+- glyph margin；
+- click gutter breakpoint：可执行行显示红点；
+- current execution line highlight + current instruction arrow；
+- folding；
+- selection / multi-cursor / undo / redo；
+- inline diagnostics + hover message；
+- Agent/Build patch 直接作用于 editor model；
+- Run/debug state 直接回投到 editor decoration。
+
+Editor 不显示永久 `Untitled  ● valid  Ln 3, Col 12` 信息行。有效状态应尽量“无声”：没有 diagnostics 就是 valid；有问题才通过 underline/gutter/Problems panel 出现。
+
+### 6.2 Run / Debug glyph
+
+可执行 symbol 使用 editor glyph / CodeLens icon，而不是底部文字按钮：
+
+```text
+▶  ◉
+procedure LoginSupplier(vendor) {
+    ...
+}
+```
+
+`▶` = Run，debug icon = Debug；默认以 icon 呈现，hover 才显示文字 tooltip。至少在 Automation root、Procedure/Recovery root、可独立调试 entry 提供。
+
+- `Run` 使用当前 editor buffer；
+- `Debug` 同样冻结当前 buffer，但启用 breakpoint/pause semantics；
+- 点击后 Run tab 在后台创建/更新，Script 保持可见，除非用户显式切换。
+
+Debug active 时显示一个**浮动紧凑 icon toolbar**，覆盖 editor 顶部空白区而不是永久占一行：
+
+```text
+             ▶   ⏸   ↷   ↓   ↑   ↻   ■
+```
+
+实际实现使用对应 Codicon，不直接使用这些 Unicode。toolbar 只在 debug session 存在时出现；不可用动作 disabled/hidden，由 runtime capability 决定。
+
+#### Debug control state machine
+
+Toolbar 的位置和 icon 顺序稳定，只改变 enabled / disabled / visibility：
+
+```text
+running -> Pause | Stop
+paused  -> Continue | Step Over | Step Into | Step Out | Restart | Stop
+ending  -> disable completed controls; Stop only if runtime remains cancellable
+ended   -> toolbar fades out
+```
+
+- Pause 后 current instruction 必须落到明确 source line；
+- Step action 点击后立即 disabled，直到 runtime 返回新的 pause state，防止连续误触；
+- breakpoint 命中时 breakpoint glyph 与 current-instruction glyph 必须同时辨认，不能互相覆盖；
+- disabled / conditional breakpoint 用 glyph state 区分，不增加永久文字；
+- runtime 无法映射 source line 时不伪造 current line，改由 Run document 显示真实 runtime location。
+
+### 6.3 移除 action-button workflow
+
+主编辑器中禁止出现：
+
+- `Save`
+- `Validate`
+- `Reload`
+- `Test Run`
+
+替代语义：
+
+- **Validate**：editor model 变化后 debounce 编译，diagnostics 自动更新；
+- **Save**：编辑自动持久化 durable draft；`Ctrl/Cmd+S` 只用于显式创建/标记稳定 revision，不需要按钮；
+- **Reload**：由 undo/history/revision picker 处理，不做常驻按钮；
+- **Test Run**：由 CodeLens `Run / Debug` 或底部 `Run` mode 触发；
+- 每次 Run 自动冻结当前 Source 为不可变 run revision，因此不要求用户先 Save 才能运行，同时保留可复现性。
+
+### 6.4 Untitled / Automation identity
+
+- Script 永远有 editor model；未命名时标题显示 `Untitled`；
+- 第一次编辑/Build 立即形成 durable draft；
+- 不弹“请输入名字才能继续”；
+- 需要稳定 Automation identity 的时机（例如 pin revision / export / rename）使用 inline rename / `F2`；
+- Automation 切换通过 Quick Open，不清空 editor 再显示选择页。
+
+后续通过 Tree-sitter / language intelligence 增加：
+
+- incremental parse；
+- syntax-aware selection；
+- folding；
+- structural navigation；
+- go-to-definition；
+- find references；
+- rename symbol；
+- structural patch；
+- AST node identity / revision conflict handling。
+
+### 6.5 不把 AST 做成 JSON viewer
+
+Tree-sitter 的作用是提供编辑和语义基础设施，而不是展示：
+
+```text
+{"type":"for_statement","children":[...]}
+```
+
+普通用户看到的仍是 DSL Source。
+
+结构视图如需要，应是 source-aware outline/folding/navigation，不是 JSON dump。
+
+### 6.6 Agent patch
+
+Agent 在 Build 模式中的核心 effect 是修改真实 Source。
+
+例如：
+
+```diff
+ invoices = query InvoiceTable
+-download invoices
++for page in invoices.pages {
++    download page.invoices
++}
+```
+
+要求：
+
+- patch 对应明确 source revision；
+- apply 前检查 expected revision/node context；
+- 用户同时修改产生冲突时进入 source conflict，不静默覆盖；
+- patch 成功后立即 parse/link/validate；
+- Chat 中只显示 concise semantic change 和可展开 diff；
+- Script tab 是最终权威内容。
+
+---
+
+## 7. Program Outline
+
+大型 Automation 需要宏观结构，但不建立永久侧边树。
+
+Outline 是 Script 的派生辅助层，可在 editor 内折叠显示、顶部 breadcrumb 或临时 overlay 中出现。
+
+示例：
+
+```text
+月度发票处理
+
+prepare
+for vendor in vendors
+    login
+    collect invoices
+    download
+    reconcile
+report
+```
+
+### 7.1 Focus/Zoom
+
+在窄 Workbench 中，Outline 采用“聚焦当前 branch”而不是展开整个树：
+
+```text
+‹ 月度发票处理
+
+for vendor in vendors
+├─ login
+├─ collect invoices
+├─ download
+└─ reconcile
+```
+
+进一步聚焦：
+
+```text
+‹ for vendor
+
+download invoices
+
+Uses
+  Procedure  DownloadInvoice
+  Page       InvoiceTable
+Recovery
+  Relogin
+```
+
+### 7.2 Full overview
+
+完整 Automation graph 是**按需 overlay**，不是永久 pane。
+
+用户显式打开 Overview 时可覆盖左侧网页或 Workbench 主体，关闭后恢复原布局。
+
+Overview 适合：
+
+- 大型分支/循环结构；
+- Procedure dependencies；
+- Recovery edges；
+- HITL barrier；
+- inputs/outputs；
+- current Run node。
+
+---
+
+## 8. Build mode
+
+Build 是 Agent-assisted programming，不是另一张 Dashboard。
+
+用户在任何 tab 中通过 Composer 选择 `Build`：
+
+```text
+User
+把这个流程改成遍历所有供应商，并且失败后重新登录再试两次。
+
+Agent
+我会修改供应商循环和下载恢复路径。
+
+Program changed
++ 遍历 suppliers
++ download 失败 -> Recovery Relogin
++ retry = 2
+```
+
+真正修改发生在 Script/Resource source。
+
+### 8.1 无 Automation 时
+
+用户在 Build 模式首次描述目标：
+
+1. 创建 unsaved Automation Draft；
+2. Script tab 立即绑定该 Draft；
+3. Agent 开始生成 DSL Source；
+4. Source 流式/分批 patch 到真实 Script；
+5. parse/link/validate；
+6. 用户可直接编辑；
+7. 保存由用户显式触发。
+
+不进入“创建向导”或 Welcome page。
+
+### 8.2 Program before Act
+
+Build 的默认纪律：
+
+```text
+Goal
+  ↓
+write/modify Program
+  ↓
+validate Program
+  ↓
+Test Run
+  ↓
+inspect world/effects
+  ↓
+repair Program
+```
+
+Build 不以“先让 Agent 点网页，成功后再反推 Automation”为主要路径。
+
+Recording/Demonstration 只是一种输入证据。
+
+---
+
+## 9. Resources 是可引用代码对象
+
+Procedure / Recovery / Page Knowledge / Demonstration 不做成一个永久 Library 页面。
+
+它们通过 symbol/reference 成为 Automation 的 dependencies。
+
+### 9.1 Procedure
+
+DSL 中：
+
+```text
+use LoginSupplier(vendor)
+```
+
+用户可：
+
+- Ctrl/Cmd+Click -> `Procedure: LoginSupplier` tab；
+- Go to Definition；
+- Find References；
+- Agent 修改；
+- Teach / Record implementation。
+
+### 9.2 Recovery
+
+```text
+recover with Relogin
+```
+
+作为可打开、可编辑、可引用的 Recovery resource。
+
+### 9.3 Page Knowledge
+
+```text
+orders = query OrdersTable
+```
+
+`OrdersTable` 解析到 Page Knowledge/SemanticBindings。
+
+用户可以：
+
+- hover 查看 symbol 信息；
+- click -> 页面四角框定；
+- Go to Definition -> `Page: Orders` resource tab；
+- Annotate / repair binding。
+
+### 9.4 Teach / Annotate 的归位
+
+Teach / Annotate 是 resource authoring operation，不是产品 mode/tab hierarchy 的顶层入口。
+
+- **Teach Procedure**：用户通过网页演示来创建/修改 Procedure source；
+- **Teach Recovery**：演示已知失败状态的恢复程序；
+- **Annotate**：创建/修改 Page Knowledge symbol/binding；
+- **Demonstration**：保存的人类示例，可作为 Agent/Build 的 evidence/reference。
+
+它们最终都服务于可引用资源或 Program，不形成第四、第五个工作模式。
+
+---
+
+# Part II — Shared Chat / Agent Stream
+
+## 10. Chat tab
+
+Chat 是 Agent / Build / Run 共用的连续 transcript。消息和 Tool Call 自然流式排列，不使用一条内容一个大卡片。
+
+允许的普通 block：
+
+1. `UserMessage`
+2. `AssistantMessage`
+3. `ToolCall`
+4. `BrowserAction`
+5. `ProgramChange`
+6. `Interaction`
+7. `Artifact`
+8. `SystemNotice`
+
+### 10.1 Tool Call
+
+Tool Call **允许且应该显示**，但默认折叠并经过语义化/脱敏。
+
+Collapsed 采用 disclosure symbol + tool glyph + semantic summary + state glyph：
+
+```text
+›  ◇ browser.click   Submit order                       ✓
+```
+
+Expanded：
+
+```text
+⌄  ◇ browser.click   Submit order                       ✓
+  target    Submit order
+  page      Checkout
+  result    Clicked successfully
+```
+
+规则：
+
+- 默认 collapse；
+- 一行能看出 tool + semantic target + state；
+- 展开后显示脱敏后的 args/result；
+- 大结果按需 `Show more`，不直接塞 JSON dump；
+- selector、node id、credential、opaque token 不在普通模式出现；
+- Developer Mode 可展开 raw transport/tool diagnostics；
+- 连续 observation/read tools 可以合并为低噪声 group，但不能伪装成 Assistant text。
+
+#### Tool Call interaction
+
+- disclosure 的 hit target 覆盖整行，不要求精准点击箭头；
+- 展开/收起保持 transcript scroll anchor，不让当前阅读位置突然跳动；
+- running tool 原位置显示轻量 spinner；完成后原位置切 success/error glyph，不新增状态行；
+- tool failure 默认展开到能看到错误摘要，但仍不展开 raw payload；
+- grouped tools 展开后按发生顺序显示子项，收起恢复一行摘要；
+- `Copy` 默认复制 sanitized 内容；raw copy 只属于 Developer Mode；
+- keyboard focus 到达 tool row 后，`Enter/Space` toggle，左右方向键 collapse/expand。
+
+### 10.2 Streaming Assistant Message
+
+一个 Assistant Message 在 DOM 中持续增长：
+
+```text
+Agent
+我先确认当前订单，然后修改自动化里的提交条件……▌
+```
+
+text delta 不产生多个 timeline rows。
+
+Chat 自动滚动必须尊重阅读意图：
+
+- 用户位于 transcript 底部附近时 streaming 自动跟随；
+- 一旦用户向上滚动，立即停止自动跟随，不得被新 token 拉回底部；
+- 此时底部出现 compact `↓ New activity` affordance，点击才返回底部；
+- stream 完成不改变用户 scroll position；
+- 切回 Chat 恢复离开前位置，而不是无条件跳到底部。
+
+### 10.3 ProgramChange
+
+Build 中 Agent 改 source 后，Chat 显示轻量 change block：
+
+```text
+Program changed
+Invoice Automation
+
++ 遍历全部分页
++ 下载失败使用 Relogin
+
+[View diff] [Open Script]
+```
+
+这不是 source 的替代品。
+
+---
+
+## 11. Semantic Browser Action
+
+Agent/Build/Test Run 中，用户可见网页 effect 统一投影为语义动作：
+
+```text
+打开    [下载中心]
+填写    [搜索框]  “CatOS”
+选择    [配送方式]  “次日达”
+提交    [订单 #A19382]
+```
+
+Observation 默认以**折叠 Tool Call / grouped inspection** 表达，而不是完全静默，也不是逐 primitive 刷屏：
+
+- snapshot；
+- query/internal lookup；
+- get_page_info；
+- list_tabs；
+- DOM/a11y inspection；
+- target resolve；
+- candidate retry；
+- automatic verification reads。
+
+例如上述多个 read/inspect operation 可以显示成：
+
+```text
+›  ◉ Inspected current page · 5
+```
+
+展开后看到脱敏后的子 tool；Developer Mode 才允许 raw transport details。
+
+### 11.1 Action grouping
+
+一组内部 primitive 可以投影成一个业务动作：
+
+```text
+focus -> fill -> blur -> snapshot -> verify
+```
+
+只显示：
+
+```text
+填写 [配送地址]
+```
+
+同一 `presentationActionId` 从 started 到 finished 更新同一 block，不生成 start/finish 两行。
+
+### 11.2 Business semantic first
+
+优先级：
+
+```text
+Entity Rules / business symbol
+    > accessibility role/name
+    > visible page label
+    > generic element description
+```
+
+绝不默认回退到 selector/ref 作为产品文案。
+
+---
+
+## 12. Entity Reference
+
+Entity 是 Program / Chat / Run 与真实网页之间的公共锚点。
+
+Entity Reference 至少包含内部不可见 identity 和产品可见语义：
+
+```text
+label
+kind
+page/tab identity
+business context
+locatable state
+```
+
+用户看到的是：
+
+```text
+[订单 #A19382]
+[配送地址]
+[提交订单]
+```
+
+不是 runtime ref。
+
+---
+
+## 13. 页面高亮：四角框定
+
+Entity 定位采用 **corner brackets**，不使用整圈 outline、背景蒙层或大面积 halo。
+
+```text
+┌─                                      ─┐
+
+             page content
+
+└─                                      ─┘
+```
+
+四角短线包围目标 bounding box，中间完全透明。
+
+### 13.1 视觉要求
+
+- 4 个独立 corner；
+- 每角只沿水平/垂直延伸短距离；
+- 不覆盖正文；
+- 不填充背景；
+- 不改变目标元素 style；
+- 不触发 layout/reflow；
+- 不抢 focus；
+- 不拦截 pointer event；
+- highlight overlay 带 snapshot-ignore；
+- reduced-motion 下不做脉冲动画。
+
+### 13.2 Running action
+
+执行动作前：
+
+1. resolve Entity target；
+2. 必要时 scroll into view；
+3. 显示四角；
+4. 短暂定位；
+5. 执行 effect；
+6. 成功后短暂保持/淡出。
+
+默认时间可以参考现有 replay `highlightBeforeActionMs`，但视觉实现替换为 corner overlay。
+
+### 13.3 Transcript/Editor -> Page
+
+- hover Entity：临时四角框定，不滚动；
+- click Entity：允许切到对应 browser tab、scroll into view、四角框定；
+- click 绝不触发原页面 action；
+- stale Entity 保留文字，但显示“当前页面无法定位”。
+
+### 13.4 Page -> Program
+
+用户显式选择/检查网页 Entity 时可以看到：
+
+```text
+Used by current Automation
+  query OrdersTable
+  submit SubmitOrder
+```
+
+点击引用跳到 Script source range。
+
+---
+
+# Part III — Run
+
+## 14. Run 是 runtime document
+
+Run 不和 Agent/Build 对称为 composer mode。
+
+正式运行一个 Automation revision 时创建 Run Instance，并打开 Run tab：
+
+```text
+[Script] [Chat] [Run: Monthly Invoice]
+```
+
+Run 的一等上下文是：
+
+```text
+Automation revision + input + runtime state + effect journal
+```
+
+而不是 conversation。
+
+---
+
+## 15. Run tab
+
+Run tab 是结构化任务状态面板：
+
+```text
+Monthly Invoice
+revision 17 · Running
+
+Input
+  Month: 2026-08
+
+Execution
+✓ Prepare
+● Process vendors                       17 / 43
+    Current: Huawei
+    ✓ Login
+    ● Download invoices
+    ○ Reconcile
+○ Generate report
+
+Recovery
+  none active
+
+Outputs
+  128 files
+  3 exceptions
+
+[Pause] [Stop]
+```
+
+### 15.1 Run 显示真实 Program structure
+
+Run tree 必须来自编译后 Program 的可映射节点，而不是 tool call 列表。
+
+节点可以是：
+
+- sequence/stage；
+- loop/foreach；
+- branch；
+- parallel group；
+- Procedure call；
+- transaction；
+- Recovery；
+- HITL barrier；
+- output。
+
+### 15.2 真实进度
+
+只有存在真实 denominator 时显示：
+
+```text
+17 / 43 suppliers
+3 / 8 pages
+128 / 128 invoices
+```
+
+允许：
+
+- Program 已知静态节点完成度；
+- collection cardinality 已实际查询得到；
+- bounded retry count；
+- backend 明确产生的业务进度。
+
+禁止：
+
+- tool call count；
+- elapsed-time guess；
+- 模型估算百分比；
+- indeterminate progress bar 伪装进度。
+
+未知分母时只显示当前 Program node 和状态。
+
+### 15.3 Current object
+
+循环执行时 Run 明确显示当前业务对象：
+
+```text
+Process vendors  17 / 43
+Current: Huawei
+```
+
+如果对象可定位到当前页面，对应 Entity 使用四角框定。
+
+### 15.4 Run -> Script
+
+点击 Run node：
+
+- 打开/切换 Script；
+- 定位对应 DSL source range / Procedure definition；
+- 不改变 Run 状态。
+
+这相当于 runtime stack -> source navigation。
+
+### 15.5 Run controls
+
+- Pause：在安全 effect boundary 暂停；
+- Resume：从保留 runtime state 继续；
+- Stop：显式取消；
+- HITL：在当前阻塞 Program node 处呈现；
+- 关闭 Run tab 不等于 Stop。
+
+---
+
+## 16. Build Test Run vs Formal Run
+
+Build 中的 Test Run 用于验证未保存 Draft，不等于正式 Run。
+
+### Test Run
+
+- 绑定 Draft revision；
+- 目标是发现 Program/Entity/Recovery 问题；
+- 结果默认回到 Build repair loop；
+- 可以在 Chat 中产生 Browser Action/Validation；
+- 可打开临时 Test Run state，但不进入正式 Run History。
+
+### Formal Run
+
+- 必须绑定明确、冻结的 Automation revision；
+- 使用 Run tab；
+- 形成独立 Run Instance；
+- 保存 inputs/outcome/effect journal/report metadata；
+- 可以被历史重新打开观察。
+
+---
+
+## 17. HITL
+
+HITL 是执行边界，不是独立页面。
+
+### Agent / Build
+
+Interaction 作为 Chat inline block：
+
+- Approval；
+- Clarification；
+- Recovery decision；
+- Takeover / Teach / Annotate guidance。
+
+### Run
+
+Interaction 在 Run tab 当前阻塞 Program node 下突出显示，同时 Chat 可收到 attention notice。
+
+例如：
+
+```text
+● Submit order
+  ⚠ Approval required
+
+  Submit [Order #A19382]
+  This action cannot be undone.
+
+  [Approve] [Deny]
+```
+
+如果 interaction 绑定 Entity，则左侧网页持续四角框定 pending target。
+
+Deny 不等于 Stop。
+
+---
+
+## 18. Transaction / Recovery 的产品映射
+
+底层模型：
+
+```text
+query -> compute -> transact -> commit / rollback
+```
+
+普通 UI 不强制显示这些术语，但 Program/Run 能表达其真实结构。
+
+例如 DSL/Program：
+
+```text
+transact SubmitOrder
+├─ query current state
+├─ fill values
+├─ submit
+└─ verify
+
+recover with RestoreOrder
+```
+
+Run：
+
+```text
+Submit order
+  ✓ Prepare values
+  ● Submit
+  ○ Verify
+
+Recovery
+  Ready: RestoreOrder
+```
+
+发生恢复：
+
+```text
+↻ Restoring pre-submit state
+✓ Recovered
+● Retry Submit order
+```
+
+raw Step/effect trace 只在 Developer Mode。
+
+---
+
+## 19. No Welcome / No Library / No Result Page
+
+### 19.1 无 Welcome page
+
+第一次打开 Workbench：
+
+```text
+[Script] [Chat]
+```
+
+- Chat 为空，Composer 可立即输入；
+- Script 显示最小 `No automation open` editor state；
+- 不出现 hero、教程卡、New Task 页面。
+
+### 19.2 无 Library page
+
+资源通过：
+
+- command palette；
+- Open Resource；
+- symbol navigation；
+- Recent；
+- references；
+- Agent link
+
+打开成 document tab。
+
+### 19.3 无 Result page
+
+Agent turn 完成：final Assistant Message 留在 Chat，Composer 可继续输入。
+
+Build 完成：Script 保留，显示 saved/dirty/validation state。
+
+Run 完成：Run tab 原地变成 Completed/Failed/Stopped，保留结构、outputs、failure/recovery summary。
+
+不跳转到另一个 Result 页面。
+
+---
+
+## 20. History / Recent
+
+History 是 reopen 能力，不是主导航页。
+
+### Automation
+
+- Recent Automations；
+- revisions；
+- Script tab reopen。
+
+### Chat
+
+- 最近 Agent conversations/turns；
+- reopen 为 Chat transcript。
+
+### Run
+
+- Recent Run Instances；
+- reopen 为 read-only Run tab。
+
+入口：
+
+- command palette；
+- tab overflow/recent；
+- contextual `Open previous run`；
+- Developer Mode 可提供更完整索引。
+
+---
+
+## 21. Developer Mode
+
+Developer Mode 通过 `⋯` 显式进入。
+
+它可以打开额外 developer documents/panels：
+
+- raw DSL compile IR；
+- Step；
+- tool calls；
+- trace；
+- selector/ref；
+- effect journal；
+- checkpoint/savepoint；
+- session/run/continuation ids；
+- provider/model；
+- raw report/log。
+
+Developer Mode 不改变普通 Workbench 的 canonical state，也不让 raw JSON 渗入普通 Script/Chat/Run。
+
+---
+
+## 22. Keyboard / Focus
+
+建议基础快捷键：
+
+- `Ctrl/Cmd+P`：Open document/resource/automation/run；
+- `Ctrl/Cmd+1`：Script；
+- `Ctrl/Cmd+2`：Chat；
+- `Ctrl/Cmd+Enter`：从 Script Test Run / 在 Composer Send（按 focus context）；
+- `F12` 或产品定义快捷键：Go to Definition；
+- `Esc`：关闭临时 overlay/popover；再次 Esc 可 collapse Workbench，但绝不 Stop Run/Agent。
+
+Focus 原则：
+
+- streaming output 不抢 focus；
+- page highlight 不抢 focus；
+- Run/HITL attention 不自动把光标从网页输入框移走；
+- 用户显式打开 Script 时才把 focus 放到 editor。
+
+---
+
+## 23. Responsive / space policy
+
+Workbench 的空间优先级：
+
+1. Browser World 必须保持可读和可操作；
+2. Workbench 通过 tabs 复用空间；
+3. 高密度 Script 编辑由用户手工拖宽；
+4. 完整 Automation Overview 使用临时 overlay；
+5. 不增加第二永久 pane。
+
+窄 viewport 时 Workbench 可以覆盖更大比例页面，但仍维持 Page + Workbench 的二元模型。
+
+---
+
+## 24. Projection contract
+
+普通 UI 接受的主要 product projection：
+
+### Chat
+
+```text
+UserMessage
+AssistantMessageStarted / Delta / Finished
+BrowserActionStarted / Finished
+ProgramChange
+InteractionRequested / Resolved
+Artifact
+SystemNotice
+```
+
+### Script
+
+```text
+AutomationDocument
+sourceRevision
+savedRevision
+diagnostics
+symbols
+sourcePatch
+compileState
+```
+
+### Run
+
+```text
+RunInstance
+automationRevision
+status
+programNodes
+currentNode
+currentObject
+progress?
+interaction?
+recovery?
+outputs
+outcome?
+```
+
+### Entity
+
+```text
+EntityReference
+resolve/highlight/reveal capability
+page identity
+business semantics
+```
+
+Frontend 不从 raw tool names 猜 BrowserAction，也不从 Step 数量猜 Run progress。
+
+---
+
+## 25. 当前实现迁移
+
+当前产品仍存在这些与目标 Workbench 不一致的实现：
+
+1. task-centric Home/Task/History/Product surface 概念仍较重；
+2. 当前 task UI 可以暴露 tool-oriented timeline；
+3. Script 尚未成为产品主编辑器；
+4. Agent 修改 Program 尚未形成 source patch-first contract；
+5. DSL 缺专用 Tree-sitter/language intelligence；
+6. Entity highlight 当前 locator/replay 实现是整圈 outline，需要改为四角 overlay；
+7. Procedure/Recovery/Page Knowledge 仍主要通过独立 UI/Library 心智组织；
+8. Run 缺 Program-node-driven structured state projection；
+9. Build Test Run 与 Formal Run 产品边界尚未建立；
+10. Welcome/Home/Library/Result 等旧 IA 需要从产品 shell 移除。
+
+---
+
+## 26. 实施顺序
+
+1. **Workbench shell**：固定 Page + right Workbench，top document tabs + bottom shared composer；移除 Welcome/Home 顶层路径。
+2. **Script/Chat 基础**：Automation DSL Source editor 成为 canonical Build surface；Chat 改成 streaming Assistant + semantic BrowserAction。
+3. **Source patch loop**：Agent Build 修改真实 source，compile diagnostics、diff、revision、Test Run 闭环。
+4. **Entity bridge**：symbol/action/entity 统一引用；页面四角框定；Script/Chat/Run <-> Page 双向 reveal。
+5. **Run document**：formal revision -> Run Instance；Program node、真实 iteration progress、HITL、Recovery、outputs。
+6. **Resource documents**：Procedure/Recovery/Page Knowledge tabs；Teach/Annotate 归位为 resource authoring operation。
+7. **Language intelligence**：Tree-sitter、symbols、structural selection/patch、go-to-definition/find references。
+8. **Transaction debugger**：Developer Mode 中把 Program node、effect journal、checkpoint/rollback 与 source/page 联动。
+
+---
+
+## 27. 验收标准
+
+普通用户无需理解内部 runtime，即可：
+
+1. 打开任意网页后立即看到固定 Workbench，而不是 Welcome 页面；
+2. 在底部 Composer 直接 Ask/Act；
+3. 切 Chat 看到 Codex 式流式 Agent，而不是 Tool Timeline；
+4. 切 Script 直接阅读和编辑真实 Automation DSL Source；
+5. 用 Build 指令让 Agent 修改 Source，并在 Script 中看到真实 patch/diagnostics；
+6. Test Run Draft 后根据网页证据继续修改 Program；
+7. 点击 DSL Entity symbol 时左侧网页用四角框定目标；
+8. 点击 Chat/Run Entity 时定位真实页面但绝不误触业务动作；
+9. 从 Procedure/Recovery/Page Knowledge symbol 直接打开对应 resource tab；
+10. Teach/Annotate 只作为资源创建/修复手段出现；
+11. 正式运行 Automation revision 后自动出现 Run tab；
+12. Run 显示 Program structure、current object 和真实可度量进度；
+13. Run 节点可以跳回 Script source；
+14. HITL 明确绑定当前 Program node/Entity；
+15. 完成后 Chat/Script/Run 都原地保留，不跳 Result 页面；
+16. 普通模式从不出现 raw JSON/tool/Step/selector/ref/duration；
+17. 调试人员仍能从 Developer Mode 进入完整 trace/runtime 视图。
+
+---
+
+## 28. 核心不变量
+
+- **W1** 产品永久布局只有 Browser World + Workbench。
+- **W2** Workbench 用 document tabs 复用空间，不建立 IDE 三栏。
+- **W3** 没有 Welcome/Home/Library/Result 作为主产品页面。
+- **W4** Automation DSL Source 是 Build 的 canonical state。
+- **W5** Agent 修改 Automation 必须最终成为 Source patch。
+- **W6** Agent / Build 是 Composer interaction mode；Run 是 runtime document。
+- **W7** Script / Chat 是默认核心 document；Run/Resource 按需打开。
+- **W8** Procedure/Recovery/Page Knowledge 是可引用 resource，不是顶层模式。
+- **W9** Teach/Annotate 是 resource authoring operation，不是产品主导航。
+- **W10** Raw tool/JSON/Step/selector 不进入普通 UI。
+- **W11** Entity 是 Source/Chat/Run 与真实页面之间的公共锚点。
+- **W12** Entity 页面呈现只使用不遮挡内容的四角框定。
+- **W13** Run 进度只来自真实 Program/runtime denominator。
+- **W14** Formal Run 必须绑定冻结的 Automation revision。
+- **W15** Program before Act 是 Build 默认纪律。
+- **W16** 一个 workspace 同时只有一个 browser mutation owner。

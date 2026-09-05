@@ -31,6 +31,7 @@ const stubProduct = (overrides: Partial<Record<keyof ProductController, unknown>
         pauseTask: record('pauseTask', view),
         resumeTask: record('resumeTask', view),
         stopTask: record('stopTask', view),
+        retryTask: record('retryTask', view),
         saveAutomation: record('saveAutomation', {saved: true, name: 'saved'}),
         approveTask: record('approveTask', view),
         denyTask: record('denyTask', view),
@@ -61,8 +62,8 @@ test('parseProductCommand normalizes every registered verb', () => {
     assert.deepEqual(parseProductCommand({verb: 'workspaceView'}), {verb: 'workspaceView'});
     assert.deepEqual(parseProductCommand({verb: 'modelStatus'}), {verb: 'modelStatus'});
     assert.deepEqual(
-        parseProductCommand({verb: 'configureModel', provider: ' p ', model: ' m ', baseUrl: ' https://example.test/v1 ', apiKey: ' key '}),
-        {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: ' key '},
+        parseProductCommand({verb: 'configureModel', provider: ' p ', model: ' m ', baseUrl: ' https://example.test/v1 ', apiKey: ' key ', thinkingLevel: 'medium'}),
+        {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: ' key ', thinkingLevel: 'medium'},
     );
     assert.deepEqual(parseProductCommand({verb: 'listTasks'}), {verb: 'listTasks'});
     assert.deepEqual(parseProductCommand({verb: 'librarySummary'}), {verb: 'librarySummary'});
@@ -72,6 +73,7 @@ test('parseProductCommand normalizes every registered verb', () => {
     assert.deepEqual(parseProductCommand({verb: 'pauseTask', taskId: 't'}), {verb: 'pauseTask', taskId: 't'});
     assert.deepEqual(parseProductCommand({verb: 'resumeTask', taskId: 't'}), {verb: 'resumeTask', taskId: 't'});
     assert.deepEqual(parseProductCommand({verb: 'stopTask', taskId: 't'}), {verb: 'stopTask', taskId: 't'});
+    assert.deepEqual(parseProductCommand({verb: 'retryTask', taskId: 't'}), {verb: 'retryTask', taskId: 't'});
     assert.deepEqual(parseProductCommand({verb: 'saveAutomation', taskId: 't', name: ' saved '}),
         {verb: 'saveAutomation', taskId: 't', name: 'saved'});
     assert.deepEqual(parseProductCommand({verb: 'approve', taskId: 't', interactionToken: 'tok'}),
@@ -122,6 +124,16 @@ test('startTask carries prompt only and never accepts provider/model', () => {
     badArgs(() => parseProductCommand({verb: 'startTask', prompt: 'go', executionMode: 'react-baseline'}));
 });
 
+test('configureModel rejects unsupported thinking levels', () => {
+    badArgs(() => parseProductCommand({
+        verb: 'configureModel',
+        provider: 'p',
+        model: 'm',
+        baseUrl: 'https://example.test/v1',
+        thinkingLevel: 'ultra',
+    }));
+});
+
 test('parseProductCommand rejects unknown fields for every verb (additionalProperties false)', () => {
     const payloads: Array<Record<string, unknown>> = [
         {verb: 'workspaceView', sessionId: 'x'},
@@ -136,6 +148,7 @@ test('parseProductCommand rejects unknown fields for every verb (additionalPrope
         {verb: 'pauseTask', taskId: 't', internal: 1},
         {verb: 'resumeTask', taskId: 't', internal: 1},
         {verb: 'stopTask', taskId: 't', internal: 1},
+        {verb: 'retryTask', taskId: 't', internal: 1},
         {verb: 'saveAutomation', taskId: 't', name: 'x', internal: 1},
         {verb: 'approve', taskId: 't', interactionToken: 'tok', provider: 'p'},
         {verb: 'deny', taskId: 't', interactionToken: 'tok', reason: 'r', model: 'm'},
@@ -170,9 +183,9 @@ test('dispatchProductCommand routes each verb to exactly one controller method',
         {command: {verb: 'workspaceView'}, method: 'workspaceView', args: []},
         {command: {verb: 'modelStatus'}, method: 'modelStatus', args: []},
         {
-            command: {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'k'},
+            command: {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'k', thinkingLevel: 'high'},
             method: 'configureModel',
-            args: [{provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'k'}],
+            args: [{provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'k', thinkingLevel: 'high'}],
         },
         {command: {verb: 'listTasks'}, method: 'listTasks', args: []},
         {command: {verb: 'startTask', prompt: ' go '}, method: 'startTask', args: [{prompt: 'go'}]},
@@ -181,6 +194,7 @@ test('dispatchProductCommand routes each verb to exactly one controller method',
         {command: {verb: 'pauseTask', taskId: 't'}, method: 'pauseTask', args: [{taskId: 't'}]},
         {command: {verb: 'resumeTask', taskId: 't'}, method: 'resumeTask', args: [{taskId: 't'}]},
         {command: {verb: 'stopTask', taskId: 't'}, method: 'stopTask', args: [{taskId: 't'}]},
+        {command: {verb: 'retryTask', taskId: 't'}, method: 'retryTask', args: [{taskId: 't'}]},
         {command: {verb: 'saveAutomation', taskId: 't', name: 'saved'}, method: 'saveAutomation', args: [{taskId: 't', name: 'saved'}]},
         {command: {verb: 'approve', taskId: 't', interactionToken: 'tok'}, method: 'approveTask', args: [{taskId: 't', interactionToken: 'tok'}]},
         {command: {verb: 'deny', taskId: 't', interactionToken: 'tok', reason: 'r'}, method: 'denyTask', args: [{taskId: 't', interactionToken: 'tok', reason: 'r'}]},
@@ -226,5 +240,130 @@ test('dispatchProductCommand preserves controller product errors unchanged', asy
     await rejectsCode(
         dispatchProductCommand(conflict.product, {verb: 'beginAuthoring', activity: 'annotate'}),
         'ERR_ACTIVITY_CONFLICT',
+    );
+});
+
+
+test('Workbench commands are bounded and programClose fails closed on non-boolean discardChanges', () => {
+    assert.deepEqual(parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: 'hello', tabName: 'page-1'}), {verb: 'chatAppendUser', chatId: 'chat-1', text: 'hello', tabName: 'page-1'});
+    assert.deepEqual(parseProductCommand({verb: 'programClose', documentId: 'doc-1', discardChanges: true}), {verb: 'programClose', documentId: 'doc-1', discardChanges: true});
+    assert.deepEqual(parseProductCommand({verb: 'resourceRename', documentId: 'resource-1', newName: 'sign-in'}), {verb: 'resourceRename', documentId: 'resource-1', newName: 'sign-in'});
+    assert.throws(() => parseProductCommand({verb: 'programClose', documentId: 'doc-1', discardChanges: 'yes'}), /discardChanges must be a boolean/);
+    assert.throws(() => parseProductCommand({verb: 'resourceRename', documentId: 'resource-1', newName: 'sign-in', selector: '#hidden'}), /unexpected field 'selector'/);
+    assert.throws(() => parseProductCommand({verb: 'workbenchSnapshot', raw: true}), /unexpected field/);
+});
+
+test('chatAppendUser accepts bounded text/image attachments and rejects forged payload metadata', () => {
+    const textAttachment = {
+        attachmentId: 'notes-1',
+        name: 'notes.txt',
+        kind: 'text',
+        mediaType: 'text/plain',
+        size: 5,
+        text: 'hello',
+    } as const;
+    assert.deepEqual(
+        parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments: [textAttachment]}),
+        {verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments: [textAttachment]},
+    );
+    const imageAttachment = {
+        attachmentId: 'pixel-1',
+        name: 'pixel.png',
+        kind: 'image',
+        mediaType: 'image/png',
+        size: 1,
+        data: 'AA==',
+    } as const;
+    assert.deepEqual(
+        parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: 'inspect', attachments: [imageAttachment]}),
+        {verb: 'chatAppendUser', chatId: 'chat-1', text: 'inspect', attachments: [imageAttachment]},
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments: []}),
+        /include text or an attachment/,
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments: [{...textAttachment, size: 4}]}),
+        /size does not match text bytes/,
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments: [{...imageAttachment, data: 'not-base64'}]}),
+        /canonical base64/,
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'chatAppendUser', chatId: 'chat-1', text: '', attachments: [{...textAttachment, selector: '#secret'}]}),
+        /unsupported field: selector/,
+    );
+});
+
+
+test('Build propose/commit/discard commands are bounded around the current DSL source buffer', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'buildPropose', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'}),
+        {verb: 'buildPropose', chatId: 'default', source: 'output ok = input.ok', instruction: 'Add pagination.', programName: 'invoice'},
+    );
+    assert.deepEqual(
+        parseProductCommand({verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create an automation.'}),
+        {verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create an automation.'},
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'buildPropose', chatId: 'default', source: '', instruction: 'Create it.', documentId: 'hidden'}),
+        /unexpected field 'documentId'/,
+    );
+    assert.deepEqual(parseProductCommand({verb: 'buildCommit', proposalId: 'p1'}), {verb: 'buildCommit', proposalId: 'p1'});
+    assert.deepEqual(parseProductCommand({verb: 'buildDiscard', proposalId: 'p1', reason: 'editor changed'}), {verb: 'buildDiscard', proposalId: 'p1', reason: 'editor changed'});
+});
+
+test('entityReveal accepts only opaque target + hover/reveal presentation intent', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'hover', highlightMs: 750}),
+        {verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'hover', highlightMs: 750},
+    );
+    assert.throws(() => parseProductCommand({verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'click'}), /mode must be 'hover' or 'reveal'/);
+    assert.throws(() => parseProductCommand({verb: 'entityReveal', revealTarget: 'opaque-1', mode: 'reveal', selector: '#secret'}), /unexpected field 'selector'/);
+});
+
+test('programValidateSource accepts DSL source without requiring a persisted document', () => {
+    assert.deepEqual(
+        parseProductCommand({verb: 'programValidateSource', source: 'output ok = input.ok', programName: 'draft'}),
+        {verb: 'programValidateSource', source: 'output ok = input.ok', programName: 'draft'},
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'programValidateSource', source: 42}),
+        /source must be a string/,
+    );
+});
+
+test('Run Workbench commands are bounded and preserve exact revision/input', () => {
+    assert.deepEqual(
+        parseProductCommand({
+            verb: 'runStart',
+            automationName: 'invoice',
+            expectedRevision: 'rev-7',
+            input: {month: '2026-08'},
+            breakpoints: [{line: 4, condition: 'eq(input.month, "2026-08")'}, {line: 2}],
+        }),
+        {
+            verb: 'runStart',
+            automationName: 'invoice',
+            expectedRevision: 'rev-7',
+            input: {month: '2026-08'},
+            breakpoints: [{line: 2}, {line: 4, condition: 'eq(input.month, "2026-08")'}],
+        },
+    );
+    assert.deepEqual(parseProductCommand({verb: 'runStart', automationName: 'invoice'}), {
+        verb: 'runStart', automationName: 'invoice', input: {},
+    });
+    assert.deepEqual(parseProductCommand({verb: 'runResume', runId: 'run-1'}), {verb: 'runResume', runId: 'run-1'});
+    assert.deepEqual(parseProductCommand({verb: 'runRestart', runId: 'run-1'}), {verb: 'runRestart', runId: 'run-1'});
+    assert.throws(() => parseProductCommand({verb: 'runStart', automationName: 'invoice', input: []}), /input must be an object/);
+    assert.throws(() => parseProductCommand({verb: 'runStart', automationName: 'invoice', expectedRevision: '  '}), /expectedRevision must be a non-empty string/);
+    assert.throws(
+        () => parseProductCommand({verb: 'runStart', automationName: 'invoice', breakpoints: [{line: 2, condition: 'len(input.items)'}]}),
+        /condition must return boolean/,
+    );
+    assert.throws(
+        () => parseProductCommand({verb: 'runStart', automationName: 'invoice', breakpoints: [{line: 2}, {line: 2}]}),
+        /duplicate breakpoint line/,
     );
 });

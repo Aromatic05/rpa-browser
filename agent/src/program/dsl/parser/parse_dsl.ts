@@ -462,6 +462,15 @@ const parseLet = (statement: string, entityAliases: ReadonlySet<string>): LetStm
             expr: {kind: 'compute', expr: parseComputeExpression(computeMatch[2])},
         };
     }
+    const pageQuery = statement.match(/^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*query\s+page\s+(info|title|url|tab_id|tabs)$/);
+    if (pageQuery) {
+        return {
+            kind: 'let',
+            name: pageQuery[1],
+            expr: {kind: 'page_query', field: pageQuery[2] as 'info' | 'title' | 'url' | 'tab_id' | 'tabs'},
+        };
+    }
+
     const entityQuery = statement.match(/^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*query\s+([A-Za-z0-9_.()]+)$/);
     if (entityQuery) {
         const reference = parseEntityReference(entityQuery[2], entityAliases);

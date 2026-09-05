@@ -153,6 +153,22 @@ test('closeTab detaches the page and unbinds the returned tab', async () => {
     assert.equal(tabs.getActiveTab()?.name, 'second');
 });
 
+test('reset drops every runtime tab identity after the owning browser context is destroyed', () => {
+    const { tabs } = createTabs();
+    tabs.createTab({ tabName: 'first' });
+    tabs.bindPage('first', createStubPage({url: 'https://first.test'}));
+    tabs.createTab({ tabName: 'second' });
+    tabs.bindPage('second', createStubPage({url: 'https://second.test'}));
+    tabs.setActiveTab('second');
+
+    tabs.reset();
+
+    assert.deepEqual(tabs.listTabs(), []);
+    assert.equal(tabs.getActiveTab(), null);
+    assert.equal(tabs.hasTab('first'), false);
+    assert.equal(tabs.hasTab('second'), false);
+});
+
 test('tab.report keeps a stale tab stale and tab.list exposes deterministic binding', async () => {
     const { tabs } = createTabs();
     tabs.createTab({ tabName: 'stale-tab' });

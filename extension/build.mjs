@@ -20,6 +20,17 @@ await writeFile(
 );
 await copyFile(path.join(root, 'newtab.html'), path.join(distDir, 'newtab.html'));
 
+const productLanguageDir = path.join(distDir, 'product', 'language');
+await mkdir(productLanguageDir, {recursive: true});
+await copyFile(
+    path.join(root, 'node_modules', 'web-tree-sitter', 'web-tree-sitter.wasm'),
+    path.join(productLanguageDir, 'web-tree-sitter.wasm'),
+);
+await copyFile(
+    path.join(root, '..', 'agent', 'tree-sitter-rpa-dsl', 'tree-sitter-rpa-dsl.wasm'),
+    path.join(productLanguageDir, 'tree-sitter-rpa-dsl.wasm'),
+);
+
 const serviceWorkerPath = path.join(distDir, 'entry', 'sw.js');
 const serviceWorker = await readFile(serviceWorkerPath, 'utf8');
 await writeFile(serviceWorkerPath, `// rpa-extension-build:${buildId}\n${serviceWorker}`, 'utf8');

@@ -12,6 +12,7 @@ export type EffectSemanticSource = Readonly<{
     kind: 'entity_rules';
     profileName: string;
     entityKey: string;
+    entityLabel?: string;
     memberKind: 'field' | 'action' | 'rowAction';
     member: string;
 }>;

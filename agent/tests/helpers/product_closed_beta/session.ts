@@ -196,28 +196,29 @@ export const startClosedBetaSession = async (
             return result.data as T;
         },
         openTab: async (url) => {
-            const before = await dispatch(endpointValue, workspaceAction('tab.list', {}));
-            const beforeNames = new Set(
-                (((before.payload ?? {}) as {tabs?: Array<{tabName: string}>}).tabs ?? []).map((tab) => tab.tabName),
-            );
             const opened = await dispatch(endpointValue, workspaceAction('tab.open', {startUrl: url, source: 'e2e.closed-beta'}));
             if (opened.type !== 'tab.open.result') {
                 throw new Error(`tab.open failed (${opened.type}): ${JSON.stringify(opened.payload ?? {})}`);
             }
-            let tabName = '';
+            const tabName = typeof (opened.payload as {createId?: unknown} | undefined)?.createId === 'string'
+                ? ((opened.payload as {createId: string}).createId).trim()
+                : '';
+            if (!tabName) {
+                throw new Error('tab.open did not return createId');
+            }
             const openedDeadline = Date.now() + 30_000;
+            let discovered = false;
             while (Date.now() < openedDeadline) {
                 const listed = await dispatch(endpointValue, workspaceAction('tab.list', {}));
                 const tabs = ((listed.payload ?? {}) as {tabs?: Array<{tabName: string}>}).tabs ?? [];
-                const created = tabs.find((tab) => !beforeNames.has(tab.tabName));
-                if (created?.tabName) {
-                    tabName = created.tabName;
+                if (tabs.some((tab) => tab.tabName === tabName)) {
+                    discovered = true;
                     break;
                 }
                 await sleep(200);
             }
-            if (!tabName) {
-                throw new Error('opened closed-beta tab was not discovered');
+            if (!discovered) {
+                throw new Error(`opened closed-beta tab was not discovered: ${tabName}`);
             }
             const switched = await runStep(
                 endpointValue,

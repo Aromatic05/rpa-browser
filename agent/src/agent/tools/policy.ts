@@ -54,5 +54,16 @@ export const resolveAgentBrowserReadToolNames = (): Set<string> =>
         .filter((tool) => tool.classification === 'read')
         .map((tool) => tool.name));
 
+/**
+ * Planning controls may change only which already-open World is active; they
+ * must not mutate page/business state. `browser.switch_tab` is intentionally
+ * the sole member: opening/closing/navigating tabs remains transactional.
+ */
+export const resolveAgentBrowserPlanningControlToolNames = (): Set<string> =>
+    new Set(['browser.switch_tab']);
+
+export const resolveAgentBrowserToolExecutionMode = (name: string): 'parallel' | 'sequential' =>
+    getBrowserOperationStaticClassification(name) === 'read' ? 'parallel' : 'sequential';
+
 export const classifyAgentToolCall = (name: string, args: unknown): AgentToolClassification =>
     classifyBrowserOperation(name, args);

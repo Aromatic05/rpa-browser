@@ -40,10 +40,10 @@ export const deriveRecoveryAttempts = (trace: AgentTraceSnapshot): number => {
     let attempts = 0;
     let prevError = false;
     for (const tool of trace.tools) {
-        if (prevError && !(tool.isError ?? false)) {
+        if (prevError && tool.isError === false) {
             attempts += 1;
         }
-        prevError = tool.isError ?? false;
+        if (tool.isError !== undefined) {prevError = tool.isError;}
     }
     return attempts;
 };

@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { mountProductFromContent } from '../../content/product_mount.js';
+import { buildAuthoringBridge, mountProductFromContent } from '../../content/product_mount.js';
 import type { ProductMountHandle } from '../../content/product_mount.js';
 import {
     ProductTransportError,
     type BackendEventsResponse,
+    type BackendTaskDiagnostics,
     type BackendTaskList,
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
+import {mountProductUI, type ProductUIHandle} from '../shell/mount.js';
 
 type CallLog = { name: string; args: unknown[] };
 
@@ -23,6 +25,27 @@ const settle = async (): Promise<void> => {
         await Promise.resolve();
     }
 };
+
+test('Library asset bridge reuses the existing dsl.run and play.start execution actions', async () => {
+    const dispatched: Array<{type: string; payload: Record<string, unknown>}> = [];
+    const bridge = buildAuthoringBridge({
+        workspaceName: 'ws-1',
+        dispatchAction: (type, payload) => {
+            dispatched.push({type, payload: payload ?? {}});
+            return Promise.resolve({v: 1, id: 'reply', type: `${type}.result`, payload: {started: true}});
+        },
+    }, () => undefined);
+    try {
+        assert.equal(await bridge.runAutomation('weekly-report'), true);
+        assert.equal(await bridge.replayDemonstration('vendor-onboarding'), true);
+        assert.deepEqual(dispatched, [
+            {type: 'dsl.run', payload: {dslName: 'weekly-report'}},
+            {type: 'play.start', payload: {recordingName: 'vendor-onboarding'}},
+        ]);
+    } finally {
+        bridge.dispose();
+    }
+});
 
 const task = (overrides: Record<string, unknown> = {}): BackendTaskView => ({
     taskId: 'task-1',
@@ -92,6 +115,7 @@ const connectedClient = (): ProductBackendClient & { live: CallLog[] } => {
         resumeTask: async () => await Promise.resolve(future),
         saveAutomation: async (_taskId, name) => await Promise.resolve({saved: true, name}),
         stopTask: async () => await Promise.resolve(future),
+        retryTask: async () => await Promise.resolve(future),
         approve: async () => await Promise.resolve(future),
         deny: async () => await Promise.resolve(future),
         answer: async () => await Promise.resolve(future),
@@ -230,6 +254,98 @@ test('the ordinary product surface never renders internal identifiers', async ()
     }
 });
 
+test('Developer mode renders bounded session/context/cache diagnostics without raw runtime payloads', async () => {
+    const { restore } = setupDom();
+    try {
+        const client = connectedClient();
+        client.taskDiagnostics = async (): Promise<BackendTaskDiagnostics> => ({
+            taskId: 'task-1',
+            sessionId: 'session-dev-1',
+            state: 'completed',
+            resumable: false,
+            reportAvailable: true,
+            createdAt: 1,
+            startedAt: 2,
+            endedAt: 3,
+            run: {provider: 'bailian', model: 'deepseek-v4-flash', executionMode: 'program'},
+            context: {
+                lastChars: 4000,
+                lastBytes: 4600,
+                peakChars: 9000,
+                peakBytes: 9800,
+                exceededBudgetTurns: 1,
+                turns: [
+                    {turn: 1, chars: 4000, bytes: 4600, exceededBudget: false},
+                    {turn: 2, chars: 9000, bytes: 9800, exceededBudget: true},
+                ],
+            },
+            modelUsage: {
+                requests: 2,
+                inputTokens: 1000,
+                outputTokens: 200,
+                cacheReadTokens: 800,
+                cacheWriteTokens: 50,
+                totalTokens: 1200,
+                promptCacheReadRatio: 0.8,
+                costUsd: 0.012345,
+            },
+            toolMetrics: {
+                turns: 2,
+                toolCalls: 6,
+                readCalls: 3,
+                controlCalls: 1,
+                effectCalls: 2,
+                failedToolCalls: 1,
+                postErrorEffectCalls: 0,
+                repair: {rewindCalls: 1, rollbackCalls: 2, patchCalls: 3, recomputeCalls: 4, refreshCalls: 5},
+            },
+            rawPrompt: 'SECRET_PROMPT',
+            toolArgs: {selector: '#SECRET_SELECTOR'},
+            programSource: 'SECRET_PROGRAM_SOURCE',
+        } as BackendTaskDiagnostics);
+        const captured: {ui?: ProductUIHandle} = {};
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            dispatchAction: () => Promise.resolve({}),
+            client,
+            mountProductUIImpl: (options) => {
+                const ui = mountProductUI(options);
+                captured.ui = ui;
+                return ui;
+            },
+        });
+        try {
+            await settle();
+            assert.ok(captured.ui);
+            captured.ui.setDeveloperEnabled(true);
+            await settle();
+            const host = document.getElementById('rpa-product-panel') as HTMLElement;
+            const shadow = host.shadowRoot as ShadowRoot;
+            const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
+            const text = bodyText(shadow, panel);
+            for (const expected of [
+                'Developer mode',
+                'session-dev-1',
+                'bailian',
+                'deepseek-v4-flash',
+                'Cache read ratio80.0%',
+                'Over budget1',
+                'Rollback2',
+                'Recompute4',
+            ]) {
+                assert.equal(text.includes(expected), true, `${expected} is visible in Developer diagnostics`);
+            }
+            for (const secret of ['SECRET_PROMPT', 'SECRET_SELECTOR', 'SECRET_PROGRAM_SOURCE']) {
+                assert.equal(text.includes(secret), false, `${secret} must not render in Developer diagnostics`);
+            }
+        } finally {
+            handle.unmount();
+        }
+    } finally {
+        restore();
+    }
+});
+
 test('reconnecting restores the connected surface after an offline window', async () => {
     const { restore } = setupDom();
     try {
@@ -291,6 +407,7 @@ const authoringClient = (
     resumeTask: () => Promise.resolve({}),
     saveAutomation: (_taskId, name) => Promise.resolve({saved: true, name}),
     stopTask: () => Promise.resolve({}),
+    retryTask: () => Promise.resolve({}),
     approve: () => Promise.resolve({}),
     deny: () => Promise.resolve({}),
     answer: () => Promise.resolve({}),
@@ -341,10 +458,28 @@ const entityRulePayload = {
 const openTeachSurface = (shadow: ShadowRoot, panel: HTMLElement): void => {
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     launcher.click();
-    const teach = shadow.querySelector('[data-rpa-product-action="teach"]') as HTMLButtonElement;
-    assert.ok(teach, 'home offers the Teach entry');
+    const palette = shadow.querySelector('[data-rpa-product-action="open-palette"]') as HTMLButtonElement;
+    assert.ok(palette, 'the workbench offers the open-resource palette');
+    palette.click();
+    const filter = shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+    filter.value = '>';
+    filter.dispatchEvent(new window.Event('input', {bubbles: true}));
+    const teach = shadow.querySelector('[data-rpa-product-palette-item="command:teach-procedure"]') as HTMLButtonElement;
+    assert.ok(teach, 'the Command Palette offers the Teach authoring operation');
     teach.click();
     void panel;
+};
+
+const openAnnotateFromPalette = (shadow: ShadowRoot): void => {
+    const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
+    launcher.click();
+    (shadow.querySelector('[data-rpa-product-action="open-palette"]') as HTMLButtonElement).click();
+    const filter = shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+    filter.value = '>';
+    filter.dispatchEvent(new window.Event('input', {bubbles: true}));
+    const annotate = shadow.querySelector('[data-rpa-product-palette-item="command:annotate-page"]') as HTMLButtonElement;
+    assert.ok(annotate, 'the Command Palette offers the Annotate authoring operation');
+    annotate.click();
 };
 
 test('procedures start with the backend reservation, then open the existing recorder', async () => {
@@ -471,11 +606,16 @@ test('Annotate acquires the reservation and opens the existing canvas without du
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
             const shadow = host.shadowRoot as ShadowRoot;
-            (shadow.querySelector('[data-rpa-product-action="annotate"]') as HTMLButtonElement).click();
+            openAnnotateFromPalette(shadow);
             await settle();
 
             assert.deepEqual(live.find((entry) => entry.name === 'beginAuthoring')?.args, [{ activity: 'annotate' }]);
             assert.equal(opened, undefined, 'the existing annotator session controller received the open');
+            // Annotate capture takes over the page: the workbench auto-collapses…
+            const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
+            assert.equal(panel.hidden, true, 'the workbench yields the page to the annotator canvas');
+            // …and reopening it shows the truthful annotation activity state.
+            (shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement).click();
             const body = shadow.querySelector('.rpa-body') as HTMLElement;
             assert.equal(body.textContent.includes('Annotating on the page'), true);
         } finally {

@@ -29,6 +29,11 @@ export type TaskPhase = 'planning' | 'observing' | 'executing' | 'recovering' | 
 
 export type TaskOutcome = 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
+/** Client-visible control transition while the backend moves between durable
+ * task lifecycle states. These are not task outcomes and must never replace
+ * the authoritative backend status. */
+export type TaskControlTransition = 'pausing' | 'resuming' | 'stopping';
+
 export type TeachKind = 'procedure' | 'recovery' | 'demonstration';
 
 export type TeachPhase = 'setup' | 'recording' | 'review' | 'saving';
@@ -52,6 +57,23 @@ export type ActivityEvent =
     | { kind: 'task_created'; summary: string; at: number }
     | { kind: 'phase_changed'; phase: TaskPhase; at: number }
     | { kind: 'activity'; summary: string; at: number }
+    | { kind: 'assistant_output'; text: string; at: number }
+    | {
+          kind: 'tool_started';
+          callIndex: number;
+          toolName: string;
+          classification: 'read' | 'control' | 'effect';
+          argsSummary?: string;
+          at: number;
+      }
+    | {
+          kind: 'tool_finished';
+          callIndex: number;
+          toolName: string;
+          status: 'succeeded' | 'failed';
+          durationMs: number;
+          at: number;
+      }
     | { kind: 'interaction_requested'; summary: string; at: number }
     | { kind: 'interaction_resolved'; summary: string; at: number }
     | { kind: 'human_guidance_started'; mode: GuidanceMode; summary: string; at: number }
@@ -141,6 +163,13 @@ export type AutomationSaveState = {
     message?: string;
 };
 
+export type LibraryActionState = {
+    kind: 'automation' | 'demonstration';
+    name: string;
+    status: 'starting' | 'started' | 'failed';
+    message?: string;
+};
+
 /** Sanitized AgentTaskView (AgentProductInteraction §12.1). */
 export type AgentTaskView = {
     taskId: string;
@@ -197,9 +226,9 @@ export type AnnotateView = {
 
 export type AutomationSummary = { name: string; description?: string; status?: string; health?: LibraryHealth };
 
-export type ProcedureSummary = { name: string; health?: LibraryHealth };
+export type ProcedureSummary = { name: string; label?: string; health?: LibraryHealth };
 
-export type RecoverySummary = { name: string; health?: LibraryHealth };
+export type RecoverySummary = { name: string; label?: string; health?: LibraryHealth };
 
 export type DemonstrationSummary = { name: string; stepCount: number; health?: LibraryHealth };
 
@@ -243,6 +272,8 @@ export type WorkspaceProductView = {
     reservationTeachKind?: TeachKind;
     connection: ConnectionState;
     activeTask?: AgentTaskView;
+    taskControl?: TaskControlTransition;
+    historyDetail?: AgentTaskView;
     authoring?: { teach?: TeachView; annotate?: AnnotateView };
     librarySummary: LibrarySummary;
     /** True when the backend reports no real Library projection is available;
@@ -250,6 +281,7 @@ export type WorkspaceProductView = {
     libraryUnavailable?: boolean;
     history: TaskHistoryEntry[];
     automationSave?: AutomationSaveState;
+    libraryAction?: LibraryActionState;
     startError?: StartError;
     reconnectAttempts?: number;
     lastKnownAt?: number;
@@ -266,6 +298,9 @@ export type CommandPort = {
     pauseTask(): void;
     resumeTask(): void;
     stopTask(): void;
+    retryTask(taskId: string): void;
+    openHistoryTask(taskId: string): void;
+    closeHistoryTask(): void;
     openTeach(): void;
     openAnnotate(): void;
     closeAnnotate(): void;
@@ -276,6 +311,8 @@ export type CommandPort = {
     discardTeach(): void;
     newTask(): void;
     saveAutomation(name: string): void;
+    runAutomation(name: string): void;
+    replayDemonstration(name: string): void;
     editPageKnowledge(ref: PageKnowledgeRef): void;
     approve(): void;
     deny(reason: string, requestedAlternative?: string): void;
@@ -284,6 +321,7 @@ export type CommandPort = {
     beginHumanGuidance(mode: GuidanceMode): void;
     returnControl(): void;
     reconnect(): void;
+    openModelSettings(): void;
     navigate(surface: ProductSurface): void;
     collapse(): void;
     openDeveloper(): void;

@@ -1,0 +1,155 @@
+/**
+ * Shared context handed to every Workbench document renderer. Documents are
+ * projection-only views over the sanitized `WorkspaceProductView` plus the
+ * local workbench state; every mutation goes through the typed `actions`
+ * (which the shell maps onto the legacy `CommandPort`) — documents never call
+ * backend RPCs directly.
+ */
+import type { AgentTaskView, CommandPort, WorkspaceProductView } from '../model/contracts.js';
+import type { ResourceKind, WorkbenchDocumentsState } from '../model/documents.js';
+import type { ProgramDocumentService, ProgramDocumentState } from '../model/programDocument.js';
+import type { WorkbenchActiveTurn, WorkbenchAutomationRun, WorkbenchChatDocument } from '../model/workbenchDocuments.js';
+import type { WorkbenchResourceDocument } from '../model/workbenchDocuments.js';
+import type { UiState } from '../components/common.js';
+import type { RpaLanguageService } from '../language/contracts.js';
+import type {ChatTurnMachine} from '../model/chatMachine.js';
+import type {WorkbenchKeybindings} from '../keybindings.js';
+
+/**
+ * Persistent Chat document state. `disabled` means no Workbench document
+ * service is wired and the Chat tab falls back to the legacy task-timeline
+ * projection.
+ */
+export type WorkbenchChatState =
+    | Readonly<{ status: 'disabled' }>
+    | Readonly<{ status: 'loading' }>
+    | Readonly<{ status: 'ready'; chat: WorkbenchChatDocument }>
+    | Readonly<{ status: 'error'; message: string }>;
+
+export type WorkbenchResourceState =
+    | Readonly<{status: 'loading'}>
+    | Readonly<{status: 'ready'; document: WorkbenchResourceDocument; savedSource?: string; busy: 'validating' | 'saving' | 'reloading' | 'renaming' | null; error?: string}>
+    | Readonly<{status: 'error'; message: string}>;
+
+export type WorkbenchActions = {
+    activateDocument(id: string): void;
+    closeDocument(id: string): void;
+    togglePin(id: string): void;
+    openPalette(): void;
+    closePalette(): void;
+    openAutomation(name: string): void;
+    openResource(kind: ResourceKind, name: string): void;
+    editResourceSource(id: string, source: string): void;
+    validateResource(id: string): void;
+    saveResource(id: string): void;
+    validateResourceDraft(id: string, source: string): Promise<WorkbenchResourceDocument | null>;
+    saveResourceDraft(id: string, source: string): Promise<WorkbenchResourceDocument | null>;
+    renameResource(id: string, newName: string): void;
+    reloadResource(id: string): void;
+    openRecentRun(taskId: string): void;
+    editScriptSource(source: string): void;
+    setScriptSelection(selection: Readonly<{startLine: number; endLine: number}> | null): void;
+    toggleScriptBreakpoint(line: number, enabled: boolean): void;
+    setScriptBreakpointEnabled(line: number, enabled: boolean): void;
+    setScriptBreakpointCondition(line: number, condition: string | null): void;
+    undoBuildChange(): void;
+    validateScript(): void;
+    saveScript(): void;
+    /** Reload the persisted source for a saved automation, discarding edits. */
+    reloadScript(): void;
+    discardScriptDraft(): void;
+    createDraft(): void;
+    runAutomation(name: string): void;
+    runScriptBuffer(): void;
+    revealScriptLocation(
+        location: Readonly<{line: number; column: number; endLine: number; endColumn: number}>,
+        automationName?: string,
+    ): void;
+    replayDemonstration(name: string): void;
+    /** Real Run controls; each goes through the Workbench document service. */
+    pauseRun(runId: string): void;
+    resumeRun(runId: string): void;
+    stepIntoRun(runId: string): void;
+    stepOverRun(runId: string): void;
+    stepOutRun(runId: string): void;
+    restartRun(runId: string): void;
+    stopRun(runId: string): void;
+    setRunCompareTarget(runId: string, targetRunId: string | null): void;
+    /** Start a NEW run from the failed run's automation name + pinned revision. */
+    retryRun(runId: string): void;
+    createChat(): void;
+    switchChat(chatId: string): void;
+    renameChat(title: string): void;
+    archiveChat(): void;
+    branchChatTurn(turnId: string): void;
+    selectChatBranch(branchId: string): void;
+    editChatTurn(turnId: string, text: string): void;
+    regenerateChatTurn(turnId: string): void;
+    pauseChatTurn(): void;
+    resumeChatTurn(): void;
+    stopChatTurn(): void;
+    followChat(): void;
+    revealEntity(revealTarget: string, mode: 'hover' | 'reveal'): void;
+};
+
+export type DocumentContext = {
+    view: WorkspaceProductView;
+    commands: CommandPort;
+    ui: UiState;
+    now: () => number;
+    rerender: () => void;
+    documents: WorkbenchDocumentsState;
+    /** The open Script editor buffer, if any. */
+    script: ProgramDocumentState | null;
+    keybindings: WorkbenchKeybindings;
+    scriptDebug: Readonly<{
+        currentLine?: number;
+        breakpointLines: readonly number[];
+        disabledBreakpointLines: readonly number[];
+        conditionalBreakpoints: readonly Readonly<{line: number; condition: string}>[];
+    }>;
+    scriptBuild: Readonly<{
+        summary: string;
+        baseSource: string;
+        appliedSource: string;
+        firstChangedLine: number;
+        undoable: boolean;
+    }> | null;
+    programDocuments: ProgramDocumentService;
+    languageService?: Promise<RpaLanguageService>;
+    scriptBusy: 'saving' | 'validating' | 'reloading' | null;
+    scriptError: string | null;
+    /** Persistent Chat document state (disabled → legacy projection). */
+    workbenchChat: WorkbenchChatState;
+    chatId: string | null;
+    chatIds: readonly string[];
+    activeChatTurn?: WorkbenchActiveTurn;
+    chatTurnMachine: ChatTurnMachine;
+    chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;
+    chatNewActivity: boolean;
+    resourceDocuments: ReadonlyMap<string, WorkbenchResourceState>;
+    serviceRuns: readonly WorkbenchAutomationRun[];
+    runCompareTargets: ReadonlyMap<string, string>;
+    entityNotice: string | null;
+    actions: WorkbenchActions;
+};
+
+/**
+ * Persistent document view (spec §4.1): one stable DOM root per open document
+ * plus an in-place `update`. Normal state updates re-render content inside the
+ * root without destroying it, so editor handles, cursor/selection/scroll,
+ * disclosure and focus survive streaming, validation, tab switches and
+ * collapse. Run views receive their per-update task/run binding directly.
+ */
+type PersistentDocumentView = Readonly<{root: HTMLElement; destroy?: () => void}>;
+
+export type DocumentView = PersistentDocumentView & (
+    | { kind: 'script'; update(ctx: DocumentContext): void }
+    | { kind: 'chat'; update(ctx: DocumentContext): void }
+    | { kind: 'resource'; update(ctx: DocumentContext, resourceKind: ResourceKind, name: string): void }
+    | { kind: 'run'; update(ctx: DocumentContext, task: AgentTaskView | undefined, readOnly: boolean): void }
+    | {
+          kind: 'service-run';
+          update(ctx: DocumentContext, run: WorkbenchAutomationRun | undefined, title: string): void;
+      }
+);

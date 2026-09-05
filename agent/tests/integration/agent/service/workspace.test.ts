@@ -77,6 +77,36 @@ test('workspace rejects an invalid structured program before starting retained e
     assert.equal(workspace.state, 'idle');
 });
 
+test('workspace classifies missing runtime input refs as compile-invalid before retained execution', async () => {
+    const {registry} = createWorkspaceHarness({
+        pluginHost: {getExecutors: () => stepExecutors} as any,
+        agentModelRuntime: {resolve: () => null},
+    });
+    const workspaceName = `agent-input-invalid-${crypto.randomUUID()}`;
+    const workspace = registry.createWorkspace(workspaceName, createWorkflowOnFs(workspaceName));
+    const result = await workspace.router.handle({
+        v: 1,
+        id: crypto.randomUUID(),
+        type: 'agent.run',
+        workspaceName,
+        payload: {
+            prompt: 'Run the supplied program.',
+            provider: 'unused',
+            model: 'unused',
+            source: 'click input.target\noutput ok = input.ok',
+            input: {target: {nodeId: 'sync', ok: 'nested-wrongly'}},
+        },
+    }, workspace, registry);
+    const payload = result.reply.payload as any;
+
+    assert.equal(payload.executionMode, 'program');
+    assert.equal(payload.programs.length, 1);
+    assert.equal(payload.programs[0].status, 'invalid');
+    assert.equal(payload.programs[0].error.code, 'ERR_DSL_VALIDATION');
+    assert.equal(payload.programs[0].error.details[0].code, 'ERR_DSL_INPUT_REF_NOT_FOUND');
+    assert.equal(workspace.state, 'idle');
+});
+
 test('workspace executes a pure structured program without requiring a debugger model', async () => {
     const {registry} = createWorkspaceHarness({
         pluginHost: {getExecutors: () => stepExecutors} as any,

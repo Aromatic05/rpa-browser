@@ -38,6 +38,24 @@ export const createPausedDslDebugAgentTools = (
     execution: DslDebugExecutionSession,
     initialPause: PausedDslDebugExecution,
 ): PausedDslDebugAgentTools => {
+    const parallelReadTools = new Set([
+        'debug.execution',
+        'debug.scope',
+        'debug.catalog',
+        'debug.program',
+        'debug.patches',
+        'debug.history',
+        'debug.explain',
+        'debug.recompute',
+        'debug.effects',
+        'debug.diff',
+        'debug.transaction',
+        'debug.transaction_diff',
+        'debug.rewind_plan',
+        'debug.world',
+        'debug.query',
+        'debug.compute',
+    ]);
     let pause: PausedDslDebugExecution | null = initialPause;
     let terminal: Extract<DslDebugAdvanceResult, {status: 'completed' | 'failed' | 'aborted'}> | null = null;
 
@@ -494,7 +512,10 @@ export const createPausedDslDebugAgentTools = (
     ];
 
     return {
-        tools,
+        tools: tools.map((tool) => ({
+            ...tool,
+            executionMode: parallelReadTools.has(tool.name) ? 'parallel' : 'sequential',
+        })),
         readWorldRevision: () => pause ? {
             pageEpoch: pause.world.revision.pageEpoch,
             captureRevision: pause.world.revision.captureRevision,

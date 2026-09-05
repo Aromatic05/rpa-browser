@@ -41,6 +41,7 @@ export type EntityRuleExportEntry = {
     profileName: string;
     entityKey: string;
     businessTag: string;
+    label?: string;
     kind: EntityRulePageKind;
     fields: readonly EntityRuleExportField[];
     actions: readonly EntityRuleExportAction[];
@@ -136,6 +137,7 @@ const buildEntry = (
         profileName: profile.name,
         entityKey,
         businessTag,
+        ...(text(root.displayName) || text(root.businessName) ? {label: text(root.displayName) ?? text(root.businessName)!} : {}),
         kind,
         fields,
         actions,

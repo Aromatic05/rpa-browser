@@ -50,7 +50,10 @@ export const runDslSource = async (
         source,
         ctx.entityRulesResolver,
         ctx.resolveResolver,
-        {allowFailureRoot: ctx.failure !== undefined},
+        {
+            allowFailureRoot: ctx.failure !== undefined,
+            input: ctx.resume?.scope.input ?? ctx.input ?? {},
+        },
     );
     await ctx.debugPort?.onProgram?.(Object.freeze({
         programId: ctx.debugProgramId ?? 'main',
@@ -73,7 +76,7 @@ export const compileDslSource = (
     source: string,
     entityRulesResolver?: DslEntityRulesResolver,
     resolveResolver?: DslResolveResolver,
-    options: {allowFailureRoot?: boolean} = {},
+    options: {allowFailureRoot?: boolean; input?: Readonly<Record<string, unknown>>} = {},
 ): CompiledDslSource => {
     const parsed = parseDslDocument(source);
     const linked = linkDsl(parsed.program, entityRulesResolver, resolveResolver);

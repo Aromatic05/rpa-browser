@@ -1,0 +1,673 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../../debug/execution/contracts';
+import type {DslDebugPort} from '../../../../automation/dsl/debug/contracts';
+import type {AgentProgram, AgentProgramExecutionStart} from '../../../execution/program/contracts';
+import type {AgentLoadedProgram} from '../../../execution/program/library';
+import type {RunExecutionPort} from '../contracts';
+import {createAutomationRunCoordinator} from '../service';
+import type {SavedAutomationRunCoordinatorFactory} from './contracts';
+import {createSavedAutomationRunService} from './service';
+
+const loadedProgram = (
+    source = 'output result = input.value',
+    artifactRevision = 'sha256:v1',
+): AgentLoadedProgram => ({
+    name: 'invoice',
+    source,
+    artifactRevision,
+    resolveSymbols: [],
+});
+
+const completed = (
+    program: AgentProgram,
+    output: Readonly<Record<string, unknown>> = {ok: true},
+): AgentProgramExecutionStart => ({
+    summary: {
+        source: program.source,
+        input: program.input,
+        status: 'completed',
+        text: JSON.stringify(output),
+        effects: [],
+    },
+});
+
+const failed = (program: AgentProgram): AgentProgramExecutionStart => ({
+    summary: {
+        source: program.source,
+        input: program.input,
+        status: 'failed',
+        text: 'selector disappeared',
+        error: {code: 'ERR_STEP_FAILED', message: 'selector disappeared'},
+        effects: [],
+    },
+});
+
+const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((complete) => {resolve = complete;});
+    return {promise, resolve};
+};
+
+const afterCallbacks = async (): Promise<void> => {
+    await new Promise<void>((resolve) => {setImmediate(resolve);});
+};
+
+const recordingCoordinator = (
+    starts: string[],
+    now: () => number,
+): SavedAutomationRunCoordinatorFactory => (execution: RunExecutionPort) => {
+    const delegate = createAutomationRunCoordinator({execution, now});
+    return {
+        ...delegate,
+        start: async (input) => {
+            starts.push(input.runId ?? 'generated');
+            return await delegate.start(input);
+        },
+    };
+};
+
+test('checks expected revision before coordinator start or Program execution', async () => {
+    const executorCalls: AgentProgram[] = [];
+    const coordinatorStarts: string[] = [];
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => {
+            executorCalls.push(program);
+            return completed(program);
+        },
+        coordinatorFactory: recordingCoordinator(coordinatorStarts, () => 10),
+        createRunId: () => 'run-conflict',
+        now: () => 10,
+    });
+
+    const result = await service.start({
+        automationName: 'invoice',
+        expectedRevision: 'sha256:stale',
+        input: {value: 4},
+    });
+
+    assert.deepEqual(result, {
+        status: 'conflict',
+        automationName: 'invoice',
+        expectedRevision: 'sha256:stale',
+        actualRevision: 'sha256:v1',
+    });
+    assert.deepEqual(coordinatorStarts, []);
+    assert.deepEqual(executorCalls, []);
+    assert.deepEqual(service.events('run-conflict'), []);
+});
+
+test('pins source and identity to the observed revision across a later saved edit', async () => {
+    let persisted = loadedProgram('output result = "v1"', 'sha256:v1');
+    const pending = deferred<AgentProgramExecutionStart>();
+    const executed: AgentProgram[] = [];
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: persisted})},
+        executor: async (program) => {
+            executed.push(structuredClone(program));
+            return await pending.promise;
+        },
+        createRunId: () => 'run-pinned',
+        now: () => 20,
+    });
+
+    const started = await service.start({automationName: 'invoice', input: {value: 1}});
+    assert.equal(started.status, 'started');
+    persisted = loadedProgram('output result = "v2"', 'sha256:v2');
+    assert.equal(executed.length, 1);
+    pending.resolve(completed(executed[0], {version: 1}));
+    await afterCallbacks();
+
+    assert.equal(executed[0].source, 'output result = "v1"');
+    assert.equal(service.get('run-pinned')?.automation.revision, 'sha256:v1');
+    assert.deepEqual(service.get('run-pinned')?.output, {version: 1});
+    assert.ok(service.events('run-pinned').every((event) =>
+        event.automationRevision === undefined || event.automationRevision === 'sha256:v1'));
+});
+
+test('projects Program completion and failure into terminal Run events', async () => {
+    let nextRun = 0;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => program.input.fail ? failed(program) : completed(program, {count: 3}),
+        createRunId: () => `run-terminal-${nextRun += 1}`,
+        now: () => 30,
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    await service.start({automationName: 'invoice', input: {fail: true}});
+    await afterCallbacks();
+
+    assert.equal(service.get('run-terminal-1')?.status, 'completed');
+    assert.deepEqual(service.get('run-terminal-1')?.output, {count: 3});
+    assert.equal(service.get('run-terminal-2')?.status, 'failed');
+    assert.equal(service.get('run-terminal-2')?.failure?.code, 'ERR_STEP_FAILED');
+});
+
+test('rejects a concurrent duplicate run identity before loading or execution twice', async () => {
+    const load = deferred<{status: 'loaded'; program: AgentLoadedProgram}>();
+    let loadCalls = 0;
+    let executorCalls = 0;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => {
+            loadCalls += 1;
+            return await load.promise;
+        }},
+        executor: async (program) => {
+            executorCalls += 1;
+            return completed(program);
+        },
+        createRunId: () => 'run-duplicate',
+    });
+
+    const first = service.start({automationName: 'invoice', input: {}});
+    const duplicate = await service.start({automationName: 'invoice', input: {}});
+    assert.deepEqual(duplicate, {status: 'duplicate', runId: 'run-duplicate'});
+    assert.equal(loadCalls, 1);
+    load.resolve({status: 'loaded', program: loadedProgram()});
+    assert.equal((await first).status, 'started');
+    await afterCallbacks();
+    assert.equal(executorCalls, 1);
+});
+
+test('startFrozen executes the exact unsaved source with a content-derived immutable revision', async () => {
+    const executed: AgentProgram[] = [];
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => {throw new Error('frozen run must not load a persisted automation');}},
+        executor: async (program) => {
+            executed.push(structuredClone(program));
+            return completed(program);
+        },
+        createRunId: () => 'run-frozen',
+        now: () => 25,
+    });
+    const source = 'output result = "unsaved"\n';
+    const result = await service.startFrozen({source, automationName: 'invoice', input: {value: 7}});
+    assert.equal(result.status, 'started');
+    assert.equal(result.run.automation.name, 'invoice');
+    assert.match(result.run.automation.revision, /^sha256:[0-9a-f]{64}$/u);
+    await afterCallbacks();
+    assert.deepEqual(executed, [{source, input: {value: 7}}]);
+    assert.equal(service.get('run-frozen')?.automation.revision, result.run.automation.revision);
+});
+
+const statementPause = (): PausedDslDebugExecution => ({
+    reason: 'statement',
+    continuationId: 'continue-1',
+    location: {
+        programId: 'main',
+        path: 'body.0.body.0',
+        kind: 'act',
+        loops: [{path: 'body.0', iteration: 6}],
+        callStack: [],
+    },
+    scope: {input: {}, vars: {}, output: {}},
+    world: {
+        workspaceName: 'workspace',
+        tabName: 'tab-1',
+        pageUrl: 'https://example.test',
+        revision: {pageEpoch: 'page-1', captureRevision: 1},
+    },
+    statement: {kind: 'act', action: 'snapshot'},
+});
+
+test('exposes only retained resume control and does not manufacture loop progress', async () => {
+    const pause = statementPause();
+    const session = {
+        advance: async () => ({status: 'completed' as const, output: {resumed: true}}),
+    } as unknown as DslDebugExecutionSession;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => ({
+            summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+            debug: {session, pause},
+        }),
+        createRunId: () => 'run-paused',
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    await afterCallbacks();
+    const run = service.get('run-paused');
+    assert.ok(run);
+    assert.equal(run.status, 'paused');
+    assert.equal(run.location?.path, 'body.0.body.0');
+    assert.equal(run.progress, undefined);
+    assert.deepEqual(run.loops, []);
+    assert.equal(run.controls.pause.supported, false);
+    assert.equal(run.controls.resume.supported, true);
+    assert.equal(run.controls.stop.supported, false);
+    assert.equal((await service.pause('run-paused')).ok, false);
+    assert.equal((await service.stop('run-paused')).ok, false);
+    const resumed = await service.resume('run-paused');
+    assert.equal(resumed.ok, true);
+    assert.ok(resumed.ok);
+    assert.equal(resumed.run.status, 'running');
+    await afterCallbacks();
+    assert.equal(service.get('run-paused')?.status, 'completed');
+    assert.deepEqual(service.get('run-paused')?.output, {resumed: true});
+    assert.deepEqual(service.events('run-paused').map((event) => event.kind), [
+        'run_started',
+        'run_paused',
+        'run_resumed',
+        'run_completed',
+    ]);
+});
+
+test('live observed runs expose cooperative Pause and retain the concrete debugger pause', async () => {
+    const pending = deferred<AgentProgramExecutionStart>();
+    const pause = statementPause();
+    let pauseRequests = 0;
+    const session = {
+        requestPause: () => {
+            pauseRequests += 1;
+            pending.resolve({
+                summary: {source: loadedProgram().source, input: {}, status: 'paused', effects: []},
+                debug: {session, pause},
+            });
+        },
+        requestAbort: () => undefined,
+    } as unknown as DslDebugExecutionSession;
+    const executor = Object.assign(
+        async (program: AgentProgram) => completed(program),
+        {
+            executeObserved: async (
+                _program: AgentProgram,
+                _observer: DslDebugPort,
+                onSession?: (value: DslDebugExecutionSession) => void,
+            ) => {
+                onSession?.(session);
+                return await pending.promise;
+            },
+        },
+    );
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor,
+        createRunId: () => 'run-live-pause',
+    });
+
+    const started = await service.start({automationName: 'invoice', input: {}});
+    assert.equal(started.status, 'started');
+    assert.equal(started.run.controls.pause.supported, true);
+    assert.equal(started.run.controls.stop.supported, true);
+    const requested = await service.pause('run-live-pause');
+    assert.equal(requested.ok, true);
+    assert.equal(requested.run.status, 'running', 'Pause is not claimed until a concrete retained boundary exists');
+    await afterCallbacks();
+
+    assert.equal(pauseRequests, 1);
+    const paused = service.get('run-live-pause');
+    assert.ok(paused);
+    assert.equal(paused.status, 'paused');
+    assert.equal(paused.location?.path, pause.location.path);
+    assert.equal(paused.controls.resume.supported, true);
+    assert.equal(paused.controls.stop.supported, true);
+});
+
+test('live observed Stop aborts the retained execution and settles only after it quiesces', async () => {
+    const pending = deferred<AgentProgramExecutionStart>();
+    let abortRequests = 0;
+    const session = {
+        requestPause: () => undefined,
+        requestAbort: () => {
+            abortRequests += 1;
+            pending.resolve({
+                summary: {
+                    source: loadedProgram().source,
+                    input: {},
+                    status: 'aborted',
+                    text: 'program execution was aborted',
+                    effects: [],
+                },
+            });
+        },
+    } as unknown as DslDebugExecutionSession;
+    const executor = Object.assign(
+        async (program: AgentProgram) => completed(program),
+        {
+            executeObserved: async (
+                _program: AgentProgram,
+                _observer: DslDebugPort,
+                onSession?: (value: DslDebugExecutionSession) => void,
+            ) => {
+                onSession?.(session);
+                return await pending.promise;
+            },
+        },
+    );
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor,
+        createRunId: () => 'run-live-stop',
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    const stopped = await service.stop('run-live-stop', 'user stopped');
+    assert.equal(stopped.ok, true);
+    assert.equal(abortRequests, 1);
+    assert.equal(stopped.run.status, 'stopped');
+    const terminal = service.get('run-live-stop');
+    assert.ok(terminal);
+    assert.equal(terminal.status, 'stopped');
+    assert.equal(service.events('run-live-stop').filter((event) => event.kind === 'run_stopped').length, 1);
+});
+
+test('statement pauses expose Step Into, Step Over and Step Out through the retained session', async () => {
+    const modes: string[] = [];
+    let pauseIndex = 0;
+    const makePause = (): PausedDslDebugExecution => ({
+        ...statementPause(),
+        continuationId: `continue-${String(++pauseIndex)}`,
+    });
+    const firstPause = makePause();
+    const session = {
+        advance: async (_continuationId: string, mode: string) => {
+            modes.push(mode);
+            return {status: 'paused' as const, pause: makePause()};
+        },
+    } as unknown as DslDebugExecutionSession;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => ({
+            summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+            debug: {session, pause: firstPause},
+        }),
+        createRunId: () => 'run-step-controls',
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    await afterCallbacks();
+    const initial = service.get('run-step-controls');
+    assert.ok(initial);
+    assert.equal(initial.controls.stepInto.supported, true);
+    assert.equal(initial.controls.stepOver.supported, true);
+    assert.equal(initial.controls.stepOut.supported, true);
+
+    for (const [action, expected] of [
+        [service.stepInto, 'step'],
+        [service.stepOver, 'step-over'],
+        [service.stepOut, 'step-out'],
+    ] as const) {
+        const result = await action('run-step-controls');
+        assert.equal(result.ok, true);
+        assert.equal(result.run.status, 'running');
+        await afterCallbacks();
+        assert.equal(service.get('run-step-controls')?.status, 'paused');
+        assert.equal(modes.at(-1), expected);
+    }
+});
+
+test('Run start freezes requested breakpoints into the exact Program execution', async () => {
+    const observed: AgentProgram[] = [];
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram('output first = 1\noutput second = 2\n')})},
+        executor: async (program) => {
+            observed.push(structuredClone(program));
+            return completed(program);
+        },
+        createRunId: () => 'run-breakpoints',
+    });
+
+    const started = await service.start({
+        automationName: 'invoice',
+        input: {},
+        breakpoints: [{line: 2, condition: 'eq(input.ready, true)'}],
+    });
+    assert.equal(started.status, 'started');
+    await afterCallbacks();
+    assert.deepEqual(observed[0]?.debug, {breakpoints: [{line: 2, condition: 'eq(input.ready, true)'}]});
+});
+
+test('Restart clones the exact frozen launch spec without reloading a saved Automation', async () => {
+    let persisted = loadedProgram('output result = input.value', 'sha256:v1');
+    let loadCalls = 0;
+    let nextRun = 0;
+    const executed: AgentProgram[] = [];
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => {
+            loadCalls += 1;
+            return {status: 'loaded', program: persisted};
+        }},
+        executor: async (program) => {
+            executed.push(structuredClone(program));
+            return completed(program, {value: program.input.value});
+        },
+        createRunId: () => `run-restart-terminal-${String(++nextRun)}`,
+    });
+
+    const first = await service.start({
+        automationName: 'invoice',
+        input: {value: 7},
+        breakpoints: [{line: 2}, {line: 4, condition: 'exists(input.value)'}],
+    });
+    assert.equal(first.status, 'started');
+    await afterCallbacks();
+    const original = service.get('run-restart-terminal-1');
+    assert.ok(original);
+    assert.equal(original.status, 'completed');
+    assert.equal(original.controls.restart.supported, true);
+
+    persisted = loadedProgram('output result = "new saved source"', 'sha256:v2');
+    const restarted = await service.restart('run-restart-terminal-1');
+    assert.equal(restarted.ok, true);
+    assert.ok(restarted.ok);
+    assert.equal(restarted.previousRun.runId, 'run-restart-terminal-1');
+    assert.equal(restarted.run.runId, 'run-restart-terminal-2');
+    assert.equal(restarted.run.automation.revision, 'sha256:v1');
+    await afterCallbacks();
+
+    assert.equal(loadCalls, 1, 'Restart never reloads the potentially changed saved Automation');
+    assert.deepEqual(executed, [
+        {source: 'output result = input.value', input: {value: 7}, debug: {breakpoints: [{line: 2}, {line: 4, condition: 'exists(input.value)'}]}},
+        {source: 'output result = input.value', input: {value: 7}, debug: {breakpoints: [{line: 2}, {line: 4, condition: 'exists(input.value)'}]}},
+    ]);
+});
+
+test('Restart of a live observed Run stops the old execution before starting a new runId', async () => {
+    let nextRun = 0;
+    let loadCalls = 0;
+    const observed: AgentProgram[] = [];
+    const pending: Array<ReturnType<typeof deferred<AgentProgramExecutionStart>>> = [];
+    const executor = Object.assign(
+        async (program: AgentProgram) => completed(program),
+        {
+            executeObserved: async (
+                program: AgentProgram,
+                _observer: DslDebugPort,
+                onSession?: (value: DslDebugExecutionSession) => void,
+            ) => {
+                const current = deferred<AgentProgramExecutionStart>();
+                pending.push(current);
+                observed.push(structuredClone(program));
+                const session = {
+                    requestPause: () => undefined,
+                    requestAbort: () => {current.resolve({
+                        summary: {source: program.source, input: program.input, status: 'aborted', effects: []},
+                    });},
+                } as unknown as DslDebugExecutionSession;
+                onSession?.(session);
+                return await current.promise;
+            },
+        },
+    );
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => {
+            loadCalls += 1;
+            return {status: 'loaded', program: loadedProgram('output result = input.value', 'sha256:live')};
+        }},
+        executor,
+        createRunId: () => `run-restart-live-${String(++nextRun)}`,
+    });
+
+    const first = await service.start({
+        automationName: 'invoice',
+        input: {value: 9},
+        breakpoints: [{line: 1, condition: 'eq(input.value, 9)'}],
+    });
+    assert.equal(first.status, 'started');
+    assert.equal(first.run.controls.restart.supported, true);
+    await afterCallbacks();
+
+    const restarted = await service.restart('run-restart-live-1');
+    assert.equal(restarted.ok, true);
+    assert.ok(restarted.ok);
+    assert.equal(restarted.previousRun.status, 'stopped');
+    assert.equal(restarted.run.runId, 'run-restart-live-2');
+    assert.equal(restarted.run.status, 'running');
+    await afterCallbacks();
+
+    assert.equal(loadCalls, 1);
+    assert.equal(service.get('run-restart-live-1')?.status, 'stopped');
+    assert.equal(service.events('run-restart-live-1').filter((event) => event.kind === 'run_stopped').length, 1);
+    assert.deepEqual(observed, [
+        {source: 'output result = input.value', input: {value: 9}, debug: {breakpoints: [{line: 1, condition: 'eq(input.value, 9)'}]}},
+        {source: 'output result = input.value', input: {value: 9}, debug: {breakpoints: [{line: 1, condition: 'eq(input.value, 9)'}]}},
+    ]);
+    pending[1]?.resolve(completed(observed[1], {done: true}));
+    await afterCallbacks();
+});
+
+test('projects only the observable start of an effect pause', async () => {
+    const pause: PausedDslDebugExecution = {
+        ...statementPause(),
+        reason: 'barrier',
+        effect: {
+            stepId: 'effect-7',
+            stepName: 'browser.click',
+            args: {selector: '#private-selector'},
+            semantics: {
+                reversibility: 'irreversible',
+                source: {
+                    kind: 'entity_rules',
+                    profileName: 'invoice-page',
+                    entityKey: 'invoice',
+                    memberKind: 'action',
+                    member: 'submit',
+                },
+            },
+        },
+    };
+    const session = {} as DslDebugExecutionSession;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => ({
+            summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+            debug: {session, pause},
+        }),
+        semanticAction: () => ({
+            verb: 'submit invoice',
+            entity: {
+                id: 'entity-invoice',
+                kind: 'form',
+                label: 'Invoice',
+                pageOrTab: 'tab-invoice',
+                revealTarget: 'reveal-invoice',
+                resolvable: true,
+            },
+        }),
+        createRunId: () => 'run-effect',
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    await afterCallbacks();
+
+    assert.deepEqual(service.events('run-effect').map((event) => event.kind), [
+        'run_started',
+        'browser_action_started',
+        'run_paused',
+    ]);
+    assert.equal(service.get('run-effect')?.action?.id, 'effect-7');
+    assert.equal(service.get('run-effect')?.action?.verb, 'submit invoice');
+    assert.equal(service.get('run-effect')?.action?.risk, 'irreversible');
+    assert.equal(service.get('run-effect')?.action?.entity?.revealTarget, 'reveal-invoice');
+    assert.equal(service.get('run-effect')?.entity?.resolvable, true);
+    assert.equal('args' in (service.get('run-effect')?.action ?? {}), false);
+});
+
+test('resume explicitly crosses a retained commit barrier instead of looping on debug.continue', async () => {
+    const pause: PausedDslDebugExecution = {
+        ...statementPause(),
+        reason: 'barrier',
+        effect: {
+            stepId: 'effect-commit',
+            stepName: 'browser.click',
+            args: {selector: '#private-selector'},
+            semantics: {reversibility: 'unknown'},
+        },
+    };
+    const calls: string[] = [];
+    const session = {
+        advance: async () => {
+            calls.push('advance');
+            return {status: 'barrier' as const, pause};
+        },
+        crossBarrier: async () => {
+            calls.push('crossBarrier');
+            return {status: 'completed' as const, output: {clicked: true}};
+        },
+    } as unknown as DslDebugExecutionSession;
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor: async (program) => ({
+            summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+            debug: {session, pause},
+        }),
+        createRunId: () => 'run-barrier',
+    });
+
+    await service.start({automationName: 'invoice', input: {}});
+    await afterCallbacks();
+    assert.equal(service.get('run-barrier')?.status, 'paused');
+    const resumed = await service.resume('run-barrier');
+    assert.equal(resumed.ok, true);
+    await afterCallbacks();
+    assert.deepEqual(calls, ['crossBarrier']);
+    assert.equal(service.get('run-barrier')?.status, 'completed');
+    assert.deepEqual(service.get('run-barrier')?.output, {clicked: true});
+});
+
+test('streams truthful loop cardinality from an observed Program executor before completion', async () => {
+    const pending = deferred<AgentProgramExecutionStart>();
+    const execute = async (_program: AgentProgram): Promise<AgentProgramExecutionStart> => await pending.promise;
+    const executor = Object.assign(execute, {
+        executeObserved: async (program: AgentProgram, observer: DslDebugPort) => {
+            await observer.beforeStatement({
+                location: {programId: 'main', path: 'body.0.body.0', kind: 'output', loops: [{path: 'body.0', iteration: 2}], callStack: []},
+                scope: {input: program.input, vars: {}, output: {}},
+                statement: {kind: 'output', name: 'current', expr: {kind: 'ref', ref: 'input.value'}},
+                frames: [{
+                    kind: 'for',
+                    statementPath: 'body.0',
+                    parentBlockPath: 'body',
+                    statementIndex: 0,
+                    parentScope: {input: program.input, vars: {}, output: {}},
+                    item: 'invoice',
+                    items: ['a', 'b', 'c', 'd'],
+                    iteration: 2,
+                    loops: [],
+                }],
+            });
+            return await pending.promise;
+        },
+    });
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+        executor,
+        createRunId: () => 'run-live-loop',
+        now: () => 80,
+    });
+
+    const started = await service.start({automationName: 'invoice', input: {value: 3}});
+    assert.equal(started.status, 'started');
+    await afterCallbacks();
+    const live = service.get('run-live-loop');
+    assert.ok(live);
+    assert.equal(live.status, 'running');
+    assert.deepEqual(live.progress, {completed: 3, total: 4});
+    assert.deepEqual(live.loops, [{path: 'body.0', item: 'invoice', iteration: 2, total: 4}]);
+
+    pending.resolve(completed({source: loadedProgram().source, input: {value: 3}}, {count: 4}));
+    await afterCallbacks();
+    assert.equal(service.get('run-live-loop')?.status, 'completed');
+});
