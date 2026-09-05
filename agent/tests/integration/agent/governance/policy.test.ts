@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGovernancePolicy, SAFE_UNATTENDED_POLICY} from '../../../../src/agent/governance/policy';
+import {createGovernancePolicy, SAFE_UNATTENDED_POLICY} from '@rpa/harness/governance';
 
 test('safe unattended policy carries typed non-zero defaults', () => {
     assert.equal(SAFE_UNATTENDED_POLICY.maxTurns, 50);

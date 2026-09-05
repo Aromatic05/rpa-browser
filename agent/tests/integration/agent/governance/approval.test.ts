@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {AgentTraceSnapshot} from '../../../../src/agent/trace/collector';
-import {createGovernancePolicy} from '../../../../src/agent/governance/policy';
-import {createGovernanceState, withPendingIrreversible, clearPendingIrreversible} from '../../../../src/agent/governance/accounting';
-import {evaluateGovernance} from '../../../../src/agent/governance/decisions';
+import type {AgentTraceSnapshot} from '@rpa/harness/trace';
+import {createGovernancePolicy} from '@rpa/harness/governance';
+import {createGovernanceState, withPendingIrreversible, clearPendingIrreversible} from '@rpa/harness/governance';
+import {evaluateGovernance} from '@rpa/harness/governance';
 
 const emptyTrace = (): AgentTraceSnapshot => ({
     metrics: {turns: 0, toolCalls: 0, readCalls: 0, controlCalls: 0, effectCalls: 0, failedToolCalls: 0, postErrorEffectCalls: 0},

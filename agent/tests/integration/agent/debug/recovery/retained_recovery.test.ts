@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/execution/dsl_session';
-import {createPausedDslDebugAgentTools} from '../../../../../src/agent/debug/execution/agent_tools';
-import {tryRetainedRecovery} from '../../../../../src/agent/debug/recovery/retained_recovery';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
+import {createPausedDslDebugAgentTools} from '@rpa/harness/debug';
+import {tryRetainedRecovery} from '@rpa/harness/debug';
 import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
 import type {DslCheckpointProvider} from '@rpa/executor/language';
 import type {DslEntityRulesResolver} from '@rpa/executor/language';
@@ -10,7 +10,7 @@ import type {StepExecutionPort} from '@rpa/executor/language';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
 import type {StepResolve, StepUnion} from '@rpa/executor/steps';
-import type {WorldView} from '../../../../../src/agent/worldview/contracts';
+import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 

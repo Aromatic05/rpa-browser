@@ -1,12 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    InteractionConcurrencyError,
-    InteractionStateError,
-    type InteractionEvent,
-    type InteractionPayload,
-} from '../../../../src/agent/interaction/contracts';
-import {createInteractionRepository} from '../../../../src/agent/interaction/repository';
+import {InteractionConcurrencyError, InteractionStateError, type InteractionEvent, type InteractionPayload} from '@rpa/harness/interaction';
+import {createInteractionRepository} from '@rpa/harness/interaction';
 
 const approvalPayload: InteractionPayload = {
     kind: 'approval',

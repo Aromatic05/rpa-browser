@@ -1,10 +1,6 @@
-import {createSeededRandom} from '../../src/agent/execution/eval/seed';
-import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '../../src/agent/execution/eval/world';
-import type {
-    AgentEvalFixtureSpec,
-    AgentEvalWorld,
-    AgentEvalWorldHandle,
-} from '../../src/agent/execution/eval/world';
+import {createSeededRandom} from '@rpa/harness/execution';
+import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '@rpa/harness/execution';
+import type {AgentEvalFixtureSpec, AgentEvalWorld, AgentEvalWorldHandle} from '@rpa/harness/execution';
 
 type FakeNode = {token: number; value: string};
 

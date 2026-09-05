@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/execution/dsl_session';
-import type {WorldView, WorldViewSource} from '../../../../../src/agent/worldview/contracts';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
+import type {WorldView, WorldViewSource} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';

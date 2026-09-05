@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAgentExecutionRouter} from '../../../../src/agent/execution/router';
-import type {AgentRunner} from '../../../../src/agent/execution/types';
+import {createAgentExecutionRouter} from '@rpa/harness/execution';
+import type {AgentRunner} from '@rpa/harness/execution';
 
 const emptyTrace = () => ({
     metrics: {

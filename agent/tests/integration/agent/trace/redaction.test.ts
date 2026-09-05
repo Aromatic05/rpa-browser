@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {AgentEvent} from '@earendil-works/pi-agent-core';
-import {createAgentTraceCollector} from '../../../../src/agent/trace/collector';
-import {mergeAgentTraceSnapshots} from '../../../../src/agent/trace/merge';
-import {buildAgentRunReport} from '../../../../src/agent/report/builder';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import {createAgentTraceCollector} from '@rpa/harness/trace';
+import {mergeAgentTraceSnapshots} from '@rpa/harness/trace';
+import {buildAgentRunReport} from '@rpa/harness/report';
+import type {AgentRunResult} from '@rpa/harness/execution';
 import {createRedactionPolicy} from '@rpa/platform/security';
 
 const SECRET = 's3cr3t-combo';

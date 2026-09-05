@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDslDocument} from '@rpa/script/syntax';
-import {materializeDebugProgramSource} from '../../../../../src/agent/debug/program/materialize';
-import {buildDebugProgramView} from '../../../../../src/agent/debug/program/view';
-import type {DebugProgramPatch} from '../../../../../src/agent/debug/program/patches';
+import {materializeDebugProgramSource} from '@rpa/harness/debug';
+import {buildDebugProgramView} from '@rpa/harness/debug';
+import type {DebugProgramPatch} from '@rpa/harness/debug';
 
 const view = (source: string) => {
     const parsed = parseDslDocument(source);

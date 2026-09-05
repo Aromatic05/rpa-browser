@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {AgentEvent} from '@earendil-works/pi-agent-core';
-import {createAgentTraceCollector} from '../../../../src/agent/trace/collector';
-import type {AgentRunActivityEvent} from '../../../../src/agent/execution/types';
+import {createAgentTraceCollector} from '@rpa/harness/trace';
+import type {AgentRunActivityEvent} from '@rpa/harness/execution';
 
 const start = (toolCallId: string, toolName: string): AgentEvent => ({
     type: 'tool_execution_start', toolCallId, toolName, args: {},

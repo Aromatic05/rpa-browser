@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import type {AgentProgram} from '../../../../src/agent/execution/program/contracts';
-import type {AgentProgramSaveRequest} from '../../../../src/agent/execution/program/persistence';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import type {AgentProgram} from '@rpa/harness/execution';
+import type {AgentProgramSaveRequest} from '@rpa/harness/execution';
 
 const runtime = (faux: ReturnType<typeof createFauxCore>) => ({
     resolve: (provider: string, model: string) => provider === 'faux-load' && model === 'load'

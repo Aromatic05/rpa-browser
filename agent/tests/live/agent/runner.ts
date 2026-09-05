@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import {chromium, type Page} from 'playwright';
-import {createOpenAICompatibleAgentModelRuntime} from '../../../src/agent/model/runtime';
-import {runAgentEvalScenario} from '../../../src/agent/execution/eval/harness';
-import type {AgentEvalScenarioReport} from '../../../src/agent/execution/eval/harness';
-import type {AgentEvalScenario} from '../../../src/agent/execution/eval/contracts';
-import type {AgentRunResult, AgentRunner} from '../../../src/agent/execution/types';
-import type {AgentEvalWorld} from '../../../src/agent/execution/eval/world';
+import {createOpenAICompatibleAgentModelRuntime} from '@rpa/harness/model';
+import {runAgentEvalScenario} from '@rpa/harness/execution';
+import type {AgentEvalScenarioReport} from '@rpa/harness/execution';
+import type {AgentEvalScenario} from '@rpa/harness/execution';
+import type {AgentRunResult, AgentRunner} from '@rpa/harness/execution';
+import type {AgentEvalWorld} from '@rpa/harness/execution';
 import {createWorkflowOnFs} from '@rpa/executor/workflow';
 import {stepExecutors, type ExecutorFn} from '@rpa/executor/steps';
 import {createWorkspaceHarness} from '../../helpers/workspace_harness';

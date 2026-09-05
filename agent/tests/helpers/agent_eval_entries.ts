@@ -1,16 +1,10 @@
-import type {AgentEvalMode, AgentEvalScenario} from '../../src/agent/execution/eval/contracts';
-import type {AgentRunner} from '../../src/agent/execution/types';
-import type {AgentEvalCorpus, AgentEvalCorpusEntry} from '../../src/agent/execution/eval/corpus';
-import type {
-    AgentEvalBenchmarkScenarioKind,
-    AgentEvalWorldAccessor,
-} from '../../src/agent/execution/eval/benchmark';
-import {
-    BENCHMARK_SCENARIO_KINDS,
-    createAgentEvalBenchmarkScenario,
-} from '../../src/agent/execution/eval/benchmark';
-import {DEFAULT_AGENT_EVAL_SEED} from '../../src/agent/execution/eval/seed';
-import type {AgentEvalWorld} from '../../src/agent/execution/eval/world';
+import type {AgentEvalMode, AgentEvalScenario} from '@rpa/harness/execution';
+import type {AgentRunner} from '@rpa/harness/execution';
+import type {AgentEvalCorpus, AgentEvalCorpusEntry} from '@rpa/harness/execution';
+import type {AgentEvalBenchmarkScenarioKind, AgentEvalWorldAccessor} from '@rpa/harness/execution';
+import {BENCHMARK_SCENARIO_KINDS, createAgentEvalBenchmarkScenario} from '@rpa/harness/execution';
+import {DEFAULT_AGENT_EVAL_SEED} from '@rpa/harness/execution';
+import type {AgentEvalWorld} from '@rpa/harness/execution';
 import {createFakeAgentEvalWorld} from './agent_eval_fake_world';
 import {
     AGENT_EVAL_SIMULATED_MODEL,

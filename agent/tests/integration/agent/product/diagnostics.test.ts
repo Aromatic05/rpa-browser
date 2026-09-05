@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {AgentRunReport} from '../../../../src/agent/report/contracts';
-import type {SessionSnapshot} from '../../../../src/agent/service/session/types';
-import {projectTaskDiagnostics} from '../../../../src/agent/product/diagnostics';
+import type {AgentRunReport} from '@rpa/harness/report';
+import type {SessionSnapshot} from '@rpa/harness/service';
+import {projectTaskDiagnostics} from '@rpa/harness/product';
 
 const snapshot = (): SessionSnapshot => ({
     sessionId: 'session-1',

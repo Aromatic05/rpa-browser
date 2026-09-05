@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    DEFAULT_TOOL_RESULT_ERROR_MAX_VISIBLE_CHARS,
-    DEFAULT_TOOL_RESULT_SIZES,
-    serializeAgentToolError,
-    serializeAgentToolResult,
-} from '../../../../src/agent/tools/context/limit';
+import {DEFAULT_TOOL_RESULT_ERROR_MAX_VISIBLE_CHARS, DEFAULT_TOOL_RESULT_SIZES, serializeAgentToolError, serializeAgentToolResult} from '@rpa/harness/tools';
 
 const snapshotNode = (id: string, children: unknown[] = []): Record<string, unknown> => ({
     nodeId: id,

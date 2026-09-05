@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import YAML from 'yaml';
 import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
 import {workflowManifestPath} from '@rpa/executor/workflow';
-import {createWorkbenchResourceService} from '../../../src/agent/workbench/resource';
+import {createWorkbenchResourceService} from '@rpa/harness/workbench';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 const cleanup = (name: string) => {try {deleteWorkflowFromFs(name);} catch {}}

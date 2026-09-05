@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createPausedDslDebugAgentRunner} from '../../../../../src/agent/debug/execution/agent_runner';
-import type {WorldView} from '../../../../../src/agent/worldview/contracts';
+import {createPausedDslDebugAgentRunner} from '@rpa/harness/debug';
+import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';

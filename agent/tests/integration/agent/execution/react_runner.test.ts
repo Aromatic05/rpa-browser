@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxThinking, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {createReactAgentRunner} from '../../../../src/agent/execution/react_runner';
-import {createAgentConversationStore} from '../../../../src/agent/conversation';
-import type {AgentRunLiveControl} from '../../../../src/agent/execution/types';
+import {createReactAgentRunner} from '@rpa/harness/execution';
+import {createAgentConversationStore} from '@rpa/harness/conversation';
+import type {AgentRunLiveControl} from '@rpa/harness/execution';
 
 const listTabsTool: AgentTool = {
     name: 'browser.list_tabs',

@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describeWorldView} from '../../../../../src/agent/worldview/descriptor';
-import type {WorldView, WorldViewDescriptor} from '../../../../../src/agent/worldview/contracts';
+import {describeWorldView} from '@rpa/harness/observation';
+import type {WorldView, WorldViewDescriptor} from '@rpa/harness/observation';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
-import type {DebugSavepoint} from '../../../../../src/agent/debug/transaction/contracts';
+import type {DebugSavepoint} from '@rpa/harness/debug';
 import type {DslFailureDescriptor} from '@rpa/executor/debug';
-import type {PausedDslDebugExecution} from '../../../../../src/agent/debug/execution/contracts';
-import type {RecoveryOption} from '../../../../../src/agent/debug/recovery/contracts';
-import {createRecoveryBudgetStore, DEFAULT_RECOVERY_BUDGET_LIMITS} from '../../../../../src/agent/debug/recovery/budget';
-import {recoveryBudgetKey} from '../../../../../src/agent/debug/recovery/key';
-import {assessFailureRecovery} from '../../../../../src/agent/debug/recovery/options';
+import type {PausedDslDebugExecution} from '@rpa/harness/debug';
+import type {RecoveryOption} from '@rpa/harness/debug';
+import {createRecoveryBudgetStore, DEFAULT_RECOVERY_BUDGET_LIMITS} from '@rpa/harness/debug';
+import {recoveryBudgetKey} from '@rpa/harness/debug';
+import {assessFailureRecovery} from '@rpa/harness/debug';
 
 const worldView = (pageEpoch: string): WorldView => Object.freeze({
     workspaceName: 'ws-recovery-budget',

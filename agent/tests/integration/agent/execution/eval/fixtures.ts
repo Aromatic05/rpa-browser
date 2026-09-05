@@ -1,12 +1,5 @@
-import type {
-    AgentEvalScenario,
-    AgentEvalVerification,
-} from '../../../../../src/agent/execution/eval/contracts';
-import type {
-    AgentExecutionMode,
-    AgentRunResult,
-    AgentRunner,
-} from '../../../../../src/agent/execution/types';
+import type {AgentEvalScenario, AgentEvalVerification} from '@rpa/harness/execution';
+import type {AgentExecutionMode, AgentRunResult, AgentRunner} from '@rpa/harness/execution';
 
 export const fixtureProvider = 'fixture';
 export const fixtureModel = 'deterministic';

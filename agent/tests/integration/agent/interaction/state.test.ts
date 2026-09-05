@@ -1,13 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    type InteractionCreatedEvent,
-    type InteractionDecidedEvent,
-    type InteractionEvent,
-    type InteractionPayload,
-    type InteractionRecord,
-} from '../../../../src/agent/interaction/contracts';
-import {applyEvent, isTerminal, projectRecord, TERMINAL_STATUSES} from '../../../../src/agent/interaction/state';
+import {type InteractionCreatedEvent, type InteractionDecidedEvent, type InteractionEvent, type InteractionPayload, type InteractionRecord} from '@rpa/harness/interaction';
+import {applyEvent, isTerminal, projectRecord, TERMINAL_STATUSES} from '@rpa/harness/interaction';
 
 const approvalPayload: InteractionPayload = {
     kind: 'approval',

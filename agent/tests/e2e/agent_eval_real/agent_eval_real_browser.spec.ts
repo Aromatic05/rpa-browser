@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
-import {
-    runAgentEvalCorpus,
-    toAgentEvalCorpusJson,
-} from '../../../src/agent/execution/eval/corpus';
-import { analyzeAgentEvalCorpus } from '../../../src/agent/execution/eval/analysis/analyze';
-import type { AgentEvalRun } from '../../../src/agent/execution/eval/contracts';
-import type { AgentFaultWorld } from '../../../src/agent/execution/eval/faults/contracts';
-import type { AgentFaultKind } from '../../../src/agent/execution/eval/faults/contracts';
+import {runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/execution';
+import {analyzeAgentEvalCorpus} from '@rpa/harness/execution';
+import type {AgentEvalRun} from '@rpa/harness/execution';
+import type {AgentFaultWorld} from '@rpa/harness/execution';
+import type {AgentFaultKind} from '@rpa/harness/execution';
 import { createPageFaultWorld } from '../../helpers/agent_fault_world';
 import { createRealAgentFaultCorpus } from '../../helpers/agent_eval_real_corpus';
 import { openLiveAgentEvalSession } from '../../live/agent/runner';

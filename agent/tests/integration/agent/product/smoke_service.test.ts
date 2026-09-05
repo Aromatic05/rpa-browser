@@ -5,7 +5,7 @@ import {createScriptedModelRuntime, planFormProgramScript, assistant} from '../.
 import {startFixtureServer} from '../../../helpers/server';
 import {passEntry, failEntry} from '../../../helpers/agent_product_matrix';
 import {createAuthSecurity} from '../../../helpers/agent_security_composition';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import type {AgentRunResult} from '@rpa/harness/execution';
 
 const CUSTOMER_PROFILE = '/step_actions/customer_profile.html';
 

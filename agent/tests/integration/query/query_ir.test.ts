@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileBrowserQuery} from '@rpa/script/query';
 import {queryIrJsonSchema} from '@rpa/script/query';
-import {debugQueryJsonSchema} from '../../../src/agent/debug/tools/schemas';
+import {debugQueryJsonSchema} from '@rpa/harness/debug';
 import {executePageSessionQueryIR} from '@rpa/executor/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../helpers/v2_business_page';

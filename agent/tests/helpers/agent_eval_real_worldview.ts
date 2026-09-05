@@ -6,9 +6,9 @@ import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
-import type { WorldView, WorldViewSource } from '../../src/agent/worldview/contracts';
-import type { AgentEvalFixtureSpec } from '../../src/agent/execution/eval/world';
-import type { AgentFaultWorld } from '../../src/agent/execution/eval/faults/contracts';
+import type {WorldView, WorldViewSource} from '@rpa/harness/observation';
+import type {AgentEvalFixtureSpec} from '@rpa/harness/execution';
+import type {AgentFaultWorld} from '@rpa/harness/execution';
 
 /**
  * Fabricated Snapshot V2 WorldView over the committed fault world port. The

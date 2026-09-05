@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxThinking, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
-import {createAgentConversationStore} from '../../../../src/agent/conversation';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import type {AgentProgramExecutor} from '@rpa/harness/execution';
+import {createAgentConversationStore} from '@rpa/harness/conversation';
 
 const runtime = (faux: ReturnType<typeof createFauxCore>) => ({
     resolve: (provider: string, model: string) => provider === 'faux' && model === 'planner'

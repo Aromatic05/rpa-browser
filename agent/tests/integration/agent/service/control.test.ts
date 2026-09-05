@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {ActionError} from '@rpa/control/actions';
-import {createAgentControl} from '../../../../src/agent/service/control';
-import type {WorkspaceAgentService} from '../../../../src/agent/service/runtime';
-import {createSessionManager} from '../../../../src/agent/service/session/manager';
-import type {SessionManagerOptions} from '../../../../src/agent/service/session';
-import {createProductController} from '../../../../src/agent/product';
-import type {AgentRunner, AgentRunResult} from '../../../../src/agent/execution/types';
+import {createAgentControl} from '@rpa/harness/service';
+import type {WorkspaceAgentService} from '@rpa/harness/service';
+import {createSessionManager} from '@rpa/harness/service';
+import type {SessionManagerOptions} from '@rpa/harness/service';
+import {createProductController} from '@rpa/harness/product';
+import type {AgentRunner, AgentRunResult} from '@rpa/harness/execution';
 
 const runResult: AgentRunResult = {
     provider: 'p',

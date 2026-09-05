@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
-import type {WorldView} from '../../../../src/agent/worldview/contracts';
+import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
+import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';

@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {AgentProgramEffectSummary} from '../../../../../../src/agent/execution/types';
-import type {AgentFaultEvent} from '../../../../../../src/agent/execution/eval/faults/contracts';
-import {
-    analyzeFaultTrial,
-    faultRecoverySuccess,
-} from '../../../../../../src/agent/execution/eval/faults/semantics';
+import type {AgentProgramEffectSummary} from '@rpa/harness/execution';
+import type {AgentFaultEvent} from '@rpa/harness/execution';
+import {analyzeFaultTrial, faultRecoverySuccess} from '@rpa/harness/execution';
 
 const BASE = {name: 'Before'};
 

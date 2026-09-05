@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
-import type {AgentProgramSaveRequest} from '../../../../src/agent/execution/program/persistence';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import type {AgentProgramExecutor} from '@rpa/harness/execution';
+import type {AgentProgramSaveRequest} from '@rpa/harness/execution';
 
 const source = 'output ok = input.ok';
 

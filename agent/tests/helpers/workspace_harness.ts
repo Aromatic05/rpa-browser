@@ -12,8 +12,8 @@ import {createPortAllocator} from '@rpa/executor/runtime';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/browser/registry';
 import type {WorkspaceBrowserSession} from '@rpa/executor/browser';
-import type { AgentModelRuntime } from '../../src/agent/model/runtime';
-import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '../../src/agent/workspace/factory';
+import type {AgentModelRuntime} from '@rpa/harness/model';
+import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '@rpa/harness/workspace';
 
 export type WorkspaceHarnessOptions = {
     recordingState?: RecordingState;

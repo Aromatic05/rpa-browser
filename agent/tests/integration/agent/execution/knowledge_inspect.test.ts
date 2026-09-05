@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {EntityRulesRuntime} from '@rpa/executor/rules';
-import {inspectKnowledgeAsset} from '../../../../src/agent/execution/knowledge/inspect';
-import type {KnowledgeSeamDeps} from '../../../../src/agent/execution/knowledge';
+import {inspectKnowledgeAsset} from '@rpa/harness/execution';
+import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
 import {
     createLibraryHarness,
     NESTED_CHECK_PROCEDURE,

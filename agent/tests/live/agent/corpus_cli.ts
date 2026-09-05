@@ -1,7 +1,7 @@
-import type {AgentEvalMode} from '../../../src/agent/execution/eval/contracts';
-import type {AgentEvalBenchmarkScenarioKind} from '../../../src/agent/execution/eval/benchmark';
-import type {AgentEvalCorpusReport, RunAgentEvalCorpusOptions} from '../../../src/agent/execution/eval/corpus';
-import {runAgentEvalCorpus} from '../../../src/agent/execution/eval/corpus';
+import type {AgentEvalMode} from '@rpa/harness/execution';
+import type {AgentEvalBenchmarkScenarioKind} from '@rpa/harness/execution';
+import type {AgentEvalCorpusReport, RunAgentEvalCorpusOptions} from '@rpa/harness/execution';
+import {runAgentEvalCorpus} from '@rpa/harness/execution';
 import type {ExecutorFn} from '@rpa/executor/steps';
 import {createAgentEvalBenchmarkCorpus} from '../../helpers/agent_eval_entries';
 import {openLiveAgentEvalSession} from './runner';

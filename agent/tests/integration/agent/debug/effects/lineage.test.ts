@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    proveTransactionLocalWorldLineage,
-    worldConflictStepResult,
-} from '../../../../../src/agent/debug/effects/lineage';
-import type {DebugEffectRecord} from '../../../../../src/agent/debug/effects/contracts';
-import type {WorldView} from '../../../../../src/agent/worldview/contracts';
+import {proveTransactionLocalWorldLineage, worldConflictStepResult} from '@rpa/harness/debug';
+import type {DebugEffectRecord} from '@rpa/harness/debug';
+import type {WorldView} from '@rpa/harness/observation';
 import type {StepUnion} from '@rpa/executor/steps';
 import type {DslStatementLocation} from '@rpa/executor/debug';
 

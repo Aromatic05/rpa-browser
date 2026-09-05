@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool, PrepareNextTurnContext} from '@earendil-works/pi-agent-core';
-import {createReactAgentRunner} from '../../../../src/agent/execution/react_runner';
-import {AgentContextBudgetExceededError} from '../../../../src/agent/tools/context/budget';
+import {createReactAgentRunner} from '@rpa/harness/execution';
+import {AgentContextBudgetExceededError} from '@rpa/harness/tools';
 
 const fauxModelRuntime = (faux: ReturnType<typeof createFauxCore>) => ({
     resolve: (provider: string, model: string) => provider === 'faux' && model === 'baseline'

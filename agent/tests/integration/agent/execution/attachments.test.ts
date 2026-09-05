@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {materializeAgentUserInput} from '../../../../src/agent/execution/attachments';
+import {materializeAgentUserInput} from '@rpa/harness/execution';
 
 test('Agent attachment seam materializes text into user content and images into native Pi image input', () => {
     const input = materializeAgentUserInput({

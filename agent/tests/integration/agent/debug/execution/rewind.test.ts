@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/execution/dsl_session';
-import {createPausedDslDebugAgentTools} from '../../../../../src/agent/debug/execution/agent_tools';
-import {classifyPausedDslDebugToolCall} from '../../../../../src/agent/debug/execution/tool_policy';
-import type {WorldView} from '../../../../../src/agent/worldview/contracts';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
+import {createPausedDslDebugAgentTools} from '@rpa/harness/debug';
+import {classifyPausedDslDebugToolCall} from '@rpa/harness/debug';
+import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';

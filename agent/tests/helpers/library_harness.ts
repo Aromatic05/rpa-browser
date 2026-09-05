@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import {createWorkspaceHarness} from './workspace_harness';
 import {createWorkflowOnFs, type Workflow, type WorkflowEntityRules, type WorkflowRecording} from '@rpa/executor/workflow';
 import type {StepUnion} from '@rpa/executor/steps';
-import {createWorkspaceLibrary} from '../../src/agent/library/workspace';
-import type {Library} from '../../src/agent/library/contracts';
+import {createWorkspaceLibrary} from '@rpa/harness/library';
+import type {Library} from '@rpa/harness/library';
 
 export const unique = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`;
 

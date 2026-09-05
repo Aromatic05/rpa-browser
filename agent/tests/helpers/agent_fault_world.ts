@@ -1,8 +1,8 @@
 import type {Page} from 'playwright';
 import {createFakeAgentEvalWorld} from './agent_eval_fake_world';
 import {createAgentEvalPageWorld} from './agent_eval_page_world';
-import {createFaultInjectingWorld} from '../../src/agent/execution/eval/faults/fault_world';
-import type {AgentFaultWorld} from '../../src/agent/execution/eval/faults/contracts';
+import {createFaultInjectingWorld} from '@rpa/harness/execution';
+import type {AgentFaultWorld} from '@rpa/harness/execution';
 
 /**
  * Fault-injecting world over the deterministic in-memory eval world. The

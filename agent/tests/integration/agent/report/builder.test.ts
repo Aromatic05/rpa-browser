@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAgentRunReport} from '../../../../src/agent/report/builder';
-import {serializeAgentRunReport} from '../../../../src/agent/report/serialization';
+import {buildAgentRunReport} from '@rpa/harness/report';
+import {serializeAgentRunReport} from '@rpa/harness/report';
 import {
     baselineResult,
     compileInvalidResult,

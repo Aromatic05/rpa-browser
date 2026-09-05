@@ -71,7 +71,8 @@
         "@rpa/browser": "workspace:*",
         "@rpa/snapshot": "workspace:*",
         "@rpa/semantics": "workspace:*",
-        "@rpa/executor": "workspace:*"
+        "@rpa/executor": "workspace:*",
+        "@rpa/harness": "workspace:*"
     },
     "devDependencies": {
         "@playwright/test": "^1.57.0",

@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentService} from '../../../../src/agent/service/runtime';
-import {createFileSystemSessionStorage} from '../../../../src/agent/service/session/storage';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import {createWorkspaceAgentService} from '@rpa/harness/service';
+import {createFileSystemSessionStorage} from '@rpa/harness/service';
+import type {AgentRunResult} from '@rpa/harness/execution';
 import {deferred, flush, makeResult, makeResultWithSecret, makeRequest} from './session/helpers';
 
 const result: AgentRunResult = {

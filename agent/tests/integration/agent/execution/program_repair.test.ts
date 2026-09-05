@@ -6,12 +6,12 @@ import {
     fauxToolCall,
 } from '@earendil-works/pi-ai';
 import type {StreamFn} from '@earendil-works/pi-agent-core';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
-import type {AgentProgramSaveRequest} from '../../../../src/agent/execution/program/persistence';
-import {createDslDebugExecutionSession} from '../../../../src/agent/debug/execution/dsl_session';
-import type {DslDebugExecutionSession} from '../../../../src/agent/debug/execution/contracts';
-import type {WorldView} from '../../../../src/agent/worldview/contracts';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import type {AgentProgramExecutor} from '@rpa/harness/execution';
+import type {AgentProgramSaveRequest} from '@rpa/harness/execution';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
+import type {DslDebugExecutionSession} from '@rpa/harness/debug';
+import type {WorldView} from '@rpa/harness/observation';
 import type {DslEntityRulesProfile, DslEntityRulesResolver} from '@rpa/executor/language';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';

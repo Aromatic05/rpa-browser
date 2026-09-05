@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAgentTraceCollector} from '../../../../src/agent/trace/collector';
-import {mergeAgentTraceSnapshots} from '../../../../src/agent/trace/merge';
-import {createAgentContextAccountant} from '../../../../src/agent/tools/context/budget';
+import {createAgentTraceCollector} from '@rpa/harness/trace';
+import {mergeAgentTraceSnapshots} from '@rpa/harness/trace';
+import {createAgentContextAccountant} from '@rpa/harness/tools';
 
 const collectorWithAccountant = (maxChars: number) => {
     const accountant = createAgentContextAccountant({maxChars});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
-import type {WorldView} from '../../../../src/agent/worldview/contracts';
+import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
+import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
@@ -12,7 +12,7 @@ import {
 } from '@rpa/platform/security';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
-import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../../../src/agent/debug/execution/contracts';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '@rpa/harness/debug';
 
 type StubCall = {
     name: string;

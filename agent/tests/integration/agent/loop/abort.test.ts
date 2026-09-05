@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {createPiAgentSession} from '../../../../src/agent/loop/pi_session';
+import {createPiAgentSession} from '@rpa/harness/loop';
 
 const probeTool = (onCall: () => void): AgentTool => ({
     name: 'probe',

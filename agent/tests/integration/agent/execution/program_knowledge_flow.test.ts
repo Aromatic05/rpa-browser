@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import {createLibraryHarness, NESTED_CHECK_PROCEDURE, ORDERS_PAGE_PROFILE} from '../../../helpers/library_harness';
-import type {KnowledgeSeamDeps} from '../../../../src/agent/execution/knowledge';
+import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
 
 const knowledgeOf = (harness: ReturnType<typeof createLibraryHarness>): KnowledgeSeamDeps => {
     const runtime = harness.runStepsDeps.resolveWorkspace(harness.workspaceName).entityRules;

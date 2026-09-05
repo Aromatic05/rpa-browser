@@ -1,16 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    InteractionConcurrencyError,
-    InteractionStateError,
-    InteractionValidationError,
-    validateInteractionPayload,
-    validateModelRequestedInteraction,
-    type InteractionEvent,
-    type InteractionPayload,
-} from '../../../../src/agent/interaction/contracts';
-import {createInteractionRepository} from '../../../../src/agent/interaction/repository';
-import {createInteractionService} from '../../../../src/agent/interaction/service';
+import {InteractionConcurrencyError, InteractionStateError, InteractionValidationError, validateInteractionPayload, validateModelRequestedInteraction, type InteractionEvent, type InteractionPayload} from '@rpa/harness/interaction';
+import {createInteractionRepository} from '@rpa/harness/interaction';
+import {createInteractionService} from '@rpa/harness/interaction';
 
 const NOW = 1000;
 

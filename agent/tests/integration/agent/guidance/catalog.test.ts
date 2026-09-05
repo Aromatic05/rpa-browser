@@ -9,8 +9,8 @@ import {
     RENEW_SESSION_RECOVERY,
     SUBMIT_REPORT_AUTOMATION,
 } from '../../../helpers/library_harness';
-import {createGuidanceCatalog} from '../../../../src/agent/guidance/catalog';
-import type {CatalogEntry} from '../../../../src/agent/guidance/contracts';
+import {createGuidanceCatalog} from '@rpa/harness/guidance';
+import type {CatalogEntry} from '@rpa/harness/guidance';
 
 const catalogId = {kind: 'automation', name: SUBMIT_REPORT_AUTOMATION} as const;
 

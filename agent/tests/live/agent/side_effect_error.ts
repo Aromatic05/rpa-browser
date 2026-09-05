@@ -1,4 +1,4 @@
-import {agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '../../../src/agent/execution/eval/corpus';
+import {agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '@rpa/harness/execution';
 import {stepExecutors, type ExecutorFn} from '@rpa/executor/steps';
 import {runLiveBenchmark} from './corpus_cli';
 

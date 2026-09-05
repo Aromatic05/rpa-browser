@@ -1,5 +1,5 @@
-import type {AgentRunRequest, AgentRunResult} from '../../../../../src/agent/execution/types';
-import type {AgentToolTrace} from '../../../../../src/agent/trace/collector';
+import type {AgentRunRequest, AgentRunResult} from '@rpa/harness/execution';
+import type {AgentToolTrace} from '@rpa/harness/trace';
 
 export type Deferred<T> = {
     promise: Promise<T>;

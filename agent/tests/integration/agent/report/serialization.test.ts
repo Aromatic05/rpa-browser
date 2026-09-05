@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAgentRunReport} from '../../../../src/agent/report/builder';
-import {parseAgentRunReport, serializeAgentRunReport} from '../../../../src/agent/report/serialization';
-import {createAgentContextAccountant} from '../../../../src/agent/tools/context/budget';
+import {buildAgentRunReport} from '@rpa/harness/report';
+import {parseAgentRunReport, serializeAgentRunReport} from '@rpa/harness/report';
+import {createAgentContextAccountant} from '@rpa/harness/tools';
 import {baselineResult, successResult} from './fixtures';
 
 test('report serialization round-trips through the validation boundary', () => {

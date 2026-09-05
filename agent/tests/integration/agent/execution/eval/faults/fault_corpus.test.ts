@@ -1,32 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {AgentEvalRun} from '../../../../../../src/agent/execution/eval/contracts';
-import type {AgentRunRequest, AgentRunResult} from '../../../../../../src/agent/execution/types';
-import {
-    agentEvalCorpusExitCode,
-    runAgentEvalCorpus,
-    serializeAgentEvalCorpusReport,
-    toAgentEvalCorpusJson,
-} from '../../../../../../src/agent/execution/eval/corpus';
-import {deriveTrialSeed} from '../../../../../../src/agent/execution/eval/seed';
-import type {AgentEvalScenarioReport} from '../../../../../../src/agent/execution/eval/harness';
-import type {
-    AgentFaultEvent,
-    AgentFaultKind,
-} from '../../../../../../src/agent/execution/eval/faults/contracts';
-import {AgentFaultWorldError} from '../../../../../../src/agent/execution/eval/faults/contracts';
-import {createAgentEvalFaultScenario} from '../../../../../../src/agent/execution/eval/faults/scenarios';
-import {AGENT_FAULT_SCENARIO_ID_PREFIX} from '../../../../../../src/agent/execution/eval/faults/scenarios';
-import {
-    buildAgentFaultMatrix,
-    type AgentFaultMatrixCell,
-} from '../../../../../../src/agent/execution/eval/faults/matrix';
+import type {AgentEvalRun} from '@rpa/harness/execution';
+import type {AgentRunRequest, AgentRunResult} from '@rpa/harness/execution';
+import {agentEvalCorpusExitCode, runAgentEvalCorpus, serializeAgentEvalCorpusReport, toAgentEvalCorpusJson} from '@rpa/harness/execution';
+import {deriveTrialSeed} from '@rpa/harness/execution';
+import type {AgentEvalScenarioReport} from '@rpa/harness/execution';
+import type {AgentFaultEvent, AgentFaultKind} from '@rpa/harness/execution';
+import {AgentFaultWorldError} from '@rpa/harness/execution';
+import {createAgentEvalFaultScenario} from '@rpa/harness/execution';
+import {AGENT_FAULT_SCENARIO_ID_PREFIX} from '@rpa/harness/execution';
+import {buildAgentFaultMatrix, type AgentFaultMatrixCell} from '@rpa/harness/execution';
 import {createFakeFaultWorld} from '../../../../../helpers/agent_fault_world';
 import {createAgentFaultCorpus} from '../../../../../helpers/agent_fault_entries';
-import {
-    AGENT_FAULT_SIMULATED_MODEL,
-    AGENT_FAULT_SIMULATED_PROVIDER,
-} from '../../../../../../src/agent/execution/eval/faults/policy_runner';
+import {AGENT_FAULT_SIMULATED_MODEL, AGENT_FAULT_SIMULATED_PROVIDER} from '@rpa/harness/execution';
 
 const FAULT_SEED = 90210;
 const FAULT_TRIALS = 2;

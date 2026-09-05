@@ -2,12 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Usage} from '@earendil-works/pi-ai';
 import type {AgentMessage} from '@earendil-works/pi-agent-core';
-import {
-    measureProviderVisibleContext,
-    measureTextSize,
-    projectProviderVisibleContext,
-    serializeProviderVisibleContext,
-} from '../../../../src/agent/tools/context/measure';
+import {measureProviderVisibleContext, measureTextSize, projectProviderVisibleContext, serializeProviderVisibleContext} from '@rpa/harness/tools';
 
 const user = (text: string): AgentMessage => ({role: 'user', content: [{type: 'text', text}], timestamp: 1});
 const assistant = (text: string): AgentMessage => ({

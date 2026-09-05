@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import type {AgentProgramExecutor} from '@rpa/harness/execution';
 import {createCredentialRef, serializeCredentialRef} from '@rpa/platform/security';
-import type {AgentProgramSaveRequest} from '../../../../src/agent/execution/program/persistence';
+import type {AgentProgramSaveRequest} from '@rpa/harness/execution';
 import {isCredentialRefString} from '@rpa/executor/language';
 
 const CANARY = 'tok_canary_3f9a2c_d0e1f2';

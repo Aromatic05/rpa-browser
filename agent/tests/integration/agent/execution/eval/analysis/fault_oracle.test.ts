@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeAgentEvalCorpus} from '../../../../../../src/agent/execution/eval/analysis/analyze';
-import {analysisToMarkdown, analysisToStableJson} from '../../../../../../src/agent/execution/eval/analysis/render';
-import {AGENT_FAULT_KINDS} from '../../../../../../src/agent/execution/eval/faults/contracts';
+import {analyzeAgentEvalCorpus} from '@rpa/harness/execution';
+import {analysisToMarkdown, analysisToStableJson} from '@rpa/harness/execution';
+import {AGENT_FAULT_KINDS} from '@rpa/harness/execution';
 import {
     agent_eval_analysis_faultCorpusReport,
     agent_eval_analysis_makeCorpusReport,
     agent_eval_analysis_makeRun,
     agent_eval_analysis_makeScenarioReport,
 } from '../../../../../helpers/agent_eval_analysis_fixtures';
-import type {AgentEvalCorpusReport} from '../../../../../../src/agent/execution/eval/corpus';
+import type {AgentEvalCorpusReport} from '@rpa/harness/execution';
 
 test('fault semantic-oracle corpus: react-baseline journal metrics stay unknown, never zero', async () => {
     const report = await agent_eval_analysis_faultCorpusReport();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileStatementPatch} from '../../../../../src/agent/debug/execution/patch_statement';
+import {compileStatementPatch} from '@rpa/harness/debug';
 import type {DslEntityRulesProfile, DslEntityRulesResolver, DslResolveResolver} from '@rpa/executor/language';
 
 const profile: DslEntityRulesProfile = {

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {AgentToolTrace} from '../../../../src/agent/trace/collector';
-import {createGovernancePolicy} from '../../../../src/agent/governance/policy';
-import {createGovernanceState, deriveRecoveryAttempts} from '../../../../src/agent/governance/accounting';
-import {evaluateGovernance} from '../../../../src/agent/governance/decisions';
+import type {AgentToolTrace} from '@rpa/harness/trace';
+import {createGovernancePolicy} from '@rpa/harness/governance';
+import {createGovernanceState, deriveRecoveryAttempts} from '@rpa/harness/governance';
+import {evaluateGovernance} from '@rpa/harness/governance';
 import {traceWith, tool, emptyTrace} from './fixtures';
 
 const attemptsOf = (tools: AgentToolTrace[]): number => deriveRecoveryAttempts(traceWith({tools}));

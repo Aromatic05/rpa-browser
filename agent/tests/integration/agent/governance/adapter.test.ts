@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGovernanceController} from '../../../../src/agent/governance/adapter';
-import {createGovernancePolicy} from '../../../../src/agent/governance/policy';
+import {createGovernanceController} from '@rpa/harness/governance';
+import {createGovernancePolicy} from '@rpa/harness/governance';
 import {traceWith, tool} from './fixtures';
 
 test('controller evaluates continue before any trace is recorded', () => {

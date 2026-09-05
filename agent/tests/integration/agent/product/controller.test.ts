@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSessionManager, ActivityConflictError} from '../../../../src/agent/service/session/manager';
-import {createProductController, ProductCommandError} from '../../../../src/agent/product/controller';
-import {createProductEventLog} from '../../../../src/agent/product/events';
-import {encodeInteractionToken} from '../../../../src/agent/product/token';
-import {createWorkspaceActivityReservation} from '../../../../src/agent/product/reservation';
-import type {ProductInteractionCard} from '../../../../src/agent/product/types';
-import type {ModelRequestedInteraction} from '../../../../src/agent/interaction/contracts';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import {createSessionManager, ActivityConflictError} from '@rpa/harness/service';
+import {createProductController, ProductCommandError} from '@rpa/harness/product';
+import {createProductEventLog} from '@rpa/harness/product';
+import {encodeInteractionToken} from '@rpa/harness/product';
+import {createWorkspaceActivityReservation} from '@rpa/harness/product';
+import type {ProductInteractionCard} from '@rpa/harness/product';
+import type {ModelRequestedInteraction} from '@rpa/harness/interaction';
+import type {AgentRunResult} from '@rpa/harness/execution';
 import {flush, makeRequest, makeResult} from '../service/session/helpers';
 
 const approvalPause = {reason: 'barrier', continuationId: 'cont-1', stepName: 'browser.submit', risk: 'irreversible'} as const;

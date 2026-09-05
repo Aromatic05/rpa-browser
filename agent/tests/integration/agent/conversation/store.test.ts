@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createAgentConversationStore} from '../../../../src/agent/conversation';
+import {createAgentConversationStore} from '@rpa/harness/conversation';
 
 test('structured Chat conversation survives store reconstruction without transcript replay', async () => {
     fs.mkdirSync(path.join(process.cwd(), '.artifacts'), {recursive: true});

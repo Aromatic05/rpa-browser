@@ -3,12 +3,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {buildAgentRunReport} from '../../../../../src/agent/report/builder';
-import {
-    createFileSystemSessionStorage,
-    createInMemorySessionStorage,
-} from '../../../../../src/agent/service/session/storage';
-import type {StoredSessionMetadata} from '../../../../../src/agent/service/session/storage';
+import {buildAgentRunReport} from '@rpa/harness/report';
+import {createFileSystemSessionStorage, createInMemorySessionStorage} from '@rpa/harness/service';
+import type {StoredSessionMetadata} from '@rpa/harness/service';
 import {makeResult, makeResultWithSecret} from './helpers';
 
 const baseMetadata = (overrides: Partial<StoredSessionMetadata> = {}): StoredSessionMetadata => ({

@@ -1,21 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describeWorldView} from '../../../../../src/agent/worldview/descriptor';
-import type {WorldView, WorldViewDescriptor} from '../../../../../src/agent/worldview/contracts';
+import {describeWorldView} from '@rpa/harness/observation';
+import type {WorldView, WorldViewDescriptor} from '@rpa/harness/observation';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
-import type {WorldViewDiffResult} from '../../../../../src/agent/worldview/diff';
+import type {WorldViewDiffResult} from '@rpa/harness/observation';
 import type {SnapshotProjectionDiffResult} from '@rpa/executor/projection';
-import {createDebugTransaction} from '../../../../../src/agent/debug/transaction/state';
-import type {DebugSavepoint} from '../../../../../src/agent/debug/transaction/contracts';
-import type {DebugRollbackResult} from '../../../../../src/agent/debug/transaction/contracts';
-import type {DebugEffectRecord} from '../../../../../src/agent/debug/effects/contracts';
+import {createDebugTransaction} from '@rpa/harness/debug';
+import type {DebugSavepoint} from '@rpa/harness/debug';
+import type {DebugRollbackResult} from '@rpa/harness/debug';
+import type {DebugEffectRecord} from '@rpa/harness/debug';
 import type {DslEffectDescriptor, DslFailureDescriptor} from '@rpa/executor/debug';
-import type {PausedDslDebugExecution} from '../../../../../src/agent/debug/execution/contracts';
-import type {RecoveryOption} from '../../../../../src/agent/debug/recovery/contracts';
-import {
-    assessFailureRecovery,
-    recommendRecoveryAfterRollback,
-} from '../../../../../src/agent/debug/recovery/options';
+import type {PausedDslDebugExecution} from '@rpa/harness/debug';
+import type {RecoveryOption} from '@rpa/harness/debug';
+import {assessFailureRecovery, recommendRecoveryAfterRollback} from '@rpa/harness/debug';
 
 const view: WorldView = Object.freeze({
     workspaceName: 'ws-recovery-options',

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {createAgentModelSettings} from '../../../../src/agent/model/settings';
+import {createAgentModelSettings} from '@rpa/harness/model';
 import {createSecretRefResolver, envOf, nodeFileSystem} from '@rpa/platform/security';
 
 const emptyModel = {

@@ -1,5 +1,5 @@
-import type {AgentToolTrace, AgentTraceSnapshot} from '../../../../src/agent/trace/collector';
-import {makeToolTrace} from '../../../../src/agent/governance/accounting';
+import type {AgentToolTrace, AgentTraceSnapshot} from '@rpa/harness/trace';
+import {makeToolTrace} from '@rpa/harness/governance';
 
 export const metrics = (
     overrides: Partial<AgentTraceSnapshot['metrics']> = {},

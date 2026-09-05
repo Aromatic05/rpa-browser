@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runAgentEvalCorpus} from '../../../../../../src/agent/execution/eval/corpus';
-import {
-    buildAgentFaultMatrix,
-    faultMatrixToJson,
-    faultMatrixToMarkdown,
-} from '../../../../../../src/agent/execution/eval/faults/matrix';
+import {runAgentEvalCorpus} from '@rpa/harness/execution';
+import {buildAgentFaultMatrix, faultMatrixToJson, faultMatrixToMarkdown} from '@rpa/harness/execution';
 import {createAgentFaultCorpus} from '../../../../../helpers/agent_fault_entries';
 
 const MATRIX_SEED = 555;

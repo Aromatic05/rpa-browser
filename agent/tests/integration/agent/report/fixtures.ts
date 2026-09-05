@@ -1,9 +1,5 @@
-import type {
-    AgentProgramEffectSummary,
-    AgentProgramExecutionSummary,
-    AgentRunResult,
-} from '../../../../src/agent/execution/types';
-import type {AgentToolTrace, AgentTraceSnapshot} from '../../../../src/agent/trace/collector';
+import type {AgentProgramEffectSummary, AgentProgramExecutionSummary, AgentRunResult} from '@rpa/harness/execution';
+import type {AgentToolTrace, AgentTraceSnapshot} from '@rpa/harness/trace';
 
 export const tool = (
     base: Pick<AgentToolTrace, 'toolCallId' | 'toolName' | 'classification' | 'startedAt'>,

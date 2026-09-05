@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {DslEffectDescriptor, DslFailureDescriptor} from '@rpa/executor/debug';
-import type {DebugEffectRecord} from '../../../../../src/agent/debug/effects/contracts';
-import type {WorldViewDescriptor} from '../../../../../src/agent/worldview/contracts';
-import {
-    classifyFailure,
-    aggregateEffectRisk,
-    compensatedEffectSequences,
-    effectsToUndoSince,
-} from '../../../../../src/agent/debug/recovery/semantics';
+import type {DebugEffectRecord} from '@rpa/harness/debug';
+import type {WorldViewDescriptor} from '@rpa/harness/observation';
+import {classifyFailure, aggregateEffectRisk, compensatedEffectSequences, effectsToUndoSince} from '@rpa/harness/debug';
 
 const world: WorldViewDescriptor = Object.freeze({
     workspaceName: 'ws-recovery',

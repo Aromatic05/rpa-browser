@@ -1,7 +1,7 @@
 import { createFauxCore, fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai';
-import type { AgentModelRuntime } from '../../src/agent/model/runtime';
-import type { AgentFaultKind } from '../../src/agent/execution/eval/faults/contracts';
-import type { AgentEvalMode } from '../../src/agent/execution/eval/contracts';
+import type {AgentModelRuntime} from '@rpa/harness/model';
+import type {AgentFaultKind} from '@rpa/harness/execution';
+import type {AgentEvalMode} from '@rpa/harness/execution';
 import type { AgentEvalRealFixtureTargets } from './agent_eval_real_worldview';
 
 /**

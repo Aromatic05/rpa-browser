@@ -6,7 +6,7 @@ import type {RunStepsDeps} from '@rpa/executor/runner';
 import type { RunnerConfig } from '@rpa/platform/config';
 import type {WorkspaceAgentFactoryDeps} from '@rpa/executor/workspace';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import type { AgentModelRuntime } from '../../src/agent/model/runtime';
+import type {AgentModelRuntime} from '@rpa/harness/model';
 import type { Action } from '@rpa/control/actions';
 import {
     createFauxCore,

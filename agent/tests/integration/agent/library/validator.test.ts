@@ -7,7 +7,7 @@ import {
     ORDERS_PAGE_PROFILE,
     SUBMIT_REPORT_AUTOMATION,
 } from '../../../helpers/library_harness';
-import {createWorkspaceLibrary} from '../../../../src/agent/library/workspace';
+import {createWorkspaceLibrary} from '@rpa/harness/library';
 
 const automationId = {kind: 'automation', name: SUBMIT_REPORT_AUTOMATION} as const;
 const procedureId = {kind: 'procedure', name: NESTED_CHECK_PROCEDURE} as const;

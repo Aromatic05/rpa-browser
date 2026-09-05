@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    AGENT_BROWSER_TOOLS,
-    classifyAgentToolCall,
-    resolveAgentBrowserReadToolNames,
-    resolveAgentBrowserToolNames,
-} from '../../../../src/agent/tools/policy';
+import {AGENT_BROWSER_TOOLS, classifyAgentToolCall, resolveAgentBrowserReadToolNames, resolveAgentBrowserToolNames} from '@rpa/harness/tools';
 
 test('baseline agent surface excludes unrestricted evaluation and low-level mouse', () => {
     const tools = resolveAgentBrowserToolNames();

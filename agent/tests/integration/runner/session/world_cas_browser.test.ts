@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, type Page } from 'playwright';
 import { createWorkspaceHarness } from '../../../helpers/workspace_harness';
-import { createWorkspaceProgramExecutor } from '../../../../src/agent/workspace/program_executor';
+import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
 import {stepExecutors} from '@rpa/executor/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';

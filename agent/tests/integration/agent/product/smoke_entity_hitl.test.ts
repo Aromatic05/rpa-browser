@@ -4,7 +4,7 @@ import {openProductSmokeSession, fixtureUrl, httpBase, bearerHeaders} from '../.
 import {createScriptedModelRuntime, silentModelScript} from '../../../helpers/agent_product_faux';
 import {startFixtureServer} from '../../../helpers/server';
 import {passEntry, failEntry} from '../../../helpers/agent_product_matrix';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import type {AgentRunResult} from '@rpa/harness/execution';
 import type {EntityRuleMatchArtifact, EntityRuleAnnotationArtifact} from '@rpa/executor/workflow';
 
 const LOGIN_PAGE = '/dsl_order_workflow.html';

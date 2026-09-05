@@ -1,17 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    analysisBootstrapSeed,
-    cohensDz,
-    cohensH,
-    pairedMeanDeltaCI,
-    pairedRateDeltaCI,
-} from '../../../../../../src/agent/execution/eval/analysis/bootstrap';
-import {
-    analyzeAgentEvalCorpus,
-    analyzeAgentEvalScenario,
-} from '../../../../../../src/agent/execution/eval/analysis/analyze';
-import {analysisToMarkdown} from '../../../../../../src/agent/execution/eval/analysis/render';
+import {analysisBootstrapSeed, cohensDz, cohensH, pairedMeanDeltaCI, pairedRateDeltaCI} from '@rpa/harness/execution';
+import {analyzeAgentEvalCorpus, analyzeAgentEvalScenario} from '@rpa/harness/execution';
+import {analysisToMarkdown} from '@rpa/harness/execution';
 import {
     agent_eval_analysis_makeCorpusReport,
     agent_eval_analysis_makeRun,

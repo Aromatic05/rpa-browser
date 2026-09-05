@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {computeAgentEvalAggregates} from '../../../../../src/agent/execution/eval/aggregate';
-import type {AgentEvalMetrics, AgentEvalRun} from '../../../../../src/agent/execution/eval/contracts';
+import {computeAgentEvalAggregates} from '@rpa/harness/execution';
+import type {AgentEvalMetrics, AgentEvalRun} from '@rpa/harness/execution';
 
 const makeRun = (
     mode: 'program' | 'react-baseline',

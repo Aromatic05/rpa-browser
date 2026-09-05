@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {corpusRunOptions, parseAgentEvalCliArgs, runAgentEvalCli} from '../../../../../src/agent/execution/eval/cli';
-import type {AgentEvalCorpus} from '../../../../../src/agent/execution/eval/corpus';
-import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from '../../../../../src/agent/execution/eval/corpus';
-import {deriveTrialSeed} from '../../../../../src/agent/execution/eval/seed';
+import {corpusRunOptions, parseAgentEvalCliArgs, runAgentEvalCli} from '@rpa/harness/execution';
+import type {AgentEvalCorpus} from '@rpa/harness/execution';
+import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/execution';
+import {deriveTrialSeed} from '@rpa/harness/execution';
 import {
     fixtureScenarios,
     successScenario,

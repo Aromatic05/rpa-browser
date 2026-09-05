@@ -8,7 +8,7 @@ import {
     Type,
 } from '@earendil-works/pi-ai';
 import type {AgentEvent, AgentTool} from '@earendil-works/pi-agent-core';
-import {createPiAgentSession} from '../../../../src/agent/loop/pi_session';
+import {createPiAgentSession} from '@rpa/harness/loop';
 
 test('react loop delegates tool execution across turns to pi-agent-core', async () => {
     const faux = createFauxCore({provider: 'test', models: [{id: 'test-model'}]});

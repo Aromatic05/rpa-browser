@@ -1,10 +1,10 @@
 import path from 'node:path';
-import type {AgentModelRuntime} from '../../agent/model/runtime';
-import {createAgentModelSettings, type AgentModelSettings} from '../../agent/model/settings';
-import {createGovernancePolicy, type GovernancePolicy} from '../../agent/governance';
-import {createWorkspaceAgentFactory} from '../../agent/workspace/factory';
+import type {AgentModelRuntime} from '@rpa/harness/model';
+import {createAgentModelSettings, type AgentModelSettings} from '@rpa/harness/model';
+import {createGovernancePolicy, type GovernancePolicy} from '@rpa/harness/governance';
+import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
 import type {WorkspaceAgentFactory} from '@rpa/executor/workspace';
-import type {AgentServiceSecurityOptions} from '../../agent/service/security/contracts';
+import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
 import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
 import type {CredentialResolver, SecretValue} from '@rpa/platform/security';
 import type {Principal} from '@rpa/platform/security';

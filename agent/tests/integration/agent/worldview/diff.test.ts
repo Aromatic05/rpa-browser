@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diffWorldViews} from '../../../../src/agent/worldview/diff';
-import type {WorldView} from '../../../../src/agent/worldview/contracts';
+import {diffWorldViews} from '@rpa/harness/observation';
+import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 

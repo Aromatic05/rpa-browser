@@ -1,11 +1,7 @@
 import type {ElementHandle, Page} from 'playwright';
-import {createSeededRandom} from '../../src/agent/execution/eval/seed';
-import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '../../src/agent/execution/eval/world';
-import type {
-    AgentEvalFixtureSpec,
-    AgentEvalWorld,
-    AgentEvalWorldHandle,
-} from '../../src/agent/execution/eval/world';
+import {createSeededRandom} from '@rpa/harness/execution';
+import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '@rpa/harness/execution';
+import type {AgentEvalFixtureSpec, AgentEvalWorld, AgentEvalWorldHandle} from '@rpa/harness/execution';
 
 const capitalize = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1);
 

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {EntityRulesRuntime} from '@rpa/executor/rules';
-import type {Library} from '../../../../src/agent/library/contracts';
+import type {Library} from '@rpa/harness/library';
 import type {Workflow} from '@rpa/executor/workflow';
-import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL, type KnowledgeSeamDeps} from '../../../../src/agent/execution/knowledge';
-import {queryKnowledgeCatalog} from '../../../../src/agent/execution/knowledge/catalog';
-import {PROGRAM_FIRST_SYSTEM_PROMPT} from '../../../../src/agent/execution/program/runner';
+import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL, type KnowledgeSeamDeps} from '@rpa/harness/execution';
+import {queryKnowledgeCatalog} from '@rpa/harness/execution';
+import {PROGRAM_FIRST_SYSTEM_PROMPT} from '@rpa/harness/execution';
 import {
     createLibraryHarness,
     ENSURE_LOGIN_PROCEDURE,

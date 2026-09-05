@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateAgentTask} from '../../../../../src/agent/execution/eval/evaluator';
-import type {AgentRunner} from '../../../../../src/agent/execution/types';
+import {evaluateAgentTask} from '@rpa/harness/execution';
+import type {AgentRunner} from '@rpa/harness/execution';
 
 const trace = (mode: 'program' | 'react-baseline') => ({
     metrics: {

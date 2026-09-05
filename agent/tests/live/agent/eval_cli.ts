@@ -1,6 +1,6 @@
-import {runAgentEvalCli} from '../../../src/agent/execution/eval/cli';
-import type {ParsedAgentEvalCliArgs} from '../../../src/agent/execution/eval/cli';
-import type {AgentEvalCorpus} from '../../../src/agent/execution/eval/corpus';
+import {runAgentEvalCli} from '@rpa/harness/execution';
+import type {ParsedAgentEvalCliArgs} from '@rpa/harness/execution';
+import type {AgentEvalCorpus} from '@rpa/harness/execution';
 import {createAgentEvalBenchmarkCorpus} from '../../helpers/agent_eval_entries';
 import type {AgentEvalBenchmarkBackend} from '../../helpers/agent_eval_entries';
 import {openLiveAgentEvalSession} from './runner';

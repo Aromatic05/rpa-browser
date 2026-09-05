@@ -1,16 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/execution/dsl_session';
-import {
-    compactDebuggerSystemPromptForPause,
-    debuggerSystemPromptForPause,
-} from '../../../../../src/agent/debug/execution/agent_surface';
-import type {WorldView} from '../../../../../src/agent/worldview/contracts';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
+import {compactDebuggerSystemPromptForPause, debuggerSystemPromptForPause} from '@rpa/harness/debug';
+import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
-import {createRecoveryBudgetStore} from '../../../../../src/agent/debug/recovery/budget';
-import {recoveryBudgetKey} from '../../../../../src/agent/debug/recovery/key';
+import {createRecoveryBudgetStore} from '@rpa/harness/debug';
+import {recoveryBudgetKey} from '@rpa/harness/debug';
 
 const deps = {} as RunStepsDeps;
 

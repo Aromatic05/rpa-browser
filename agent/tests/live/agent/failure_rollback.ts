@@ -1,7 +1,7 @@
 import type {Page} from 'playwright';
 import {runLiveAgentScenario} from './runner';
-import {agentEvalReportToJson, allModesPassed} from '../../../src/agent/execution/eval/report';
-import type {AgentEvalScenario} from '../../../src/agent/execution/eval/contracts';
+import {agentEvalReportToJson, allModesPassed} from '@rpa/harness/execution';
+import type {AgentEvalScenario} from '@rpa/harness/execution';
 import {resolveLiveModelConfig} from './model_config';
 
 const fixtureHtml = (): string => `<!doctype html>

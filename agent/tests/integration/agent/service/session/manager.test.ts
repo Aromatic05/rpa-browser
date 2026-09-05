@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSessionManager, SessionCancelledError, ActivityConflictError} from '../../../../../src/agent/service/session/manager';
-import type {AgentRunResult} from '../../../../../src/agent/execution/types';
+import {createSessionManager, SessionCancelledError, ActivityConflictError} from '@rpa/harness/service';
+import type {AgentRunResult} from '@rpa/harness/execution';
 import {deferred, flush, makeRequest, makeResult} from './helpers';
 
 const pausedResult = (): AgentRunResult => makeResult({

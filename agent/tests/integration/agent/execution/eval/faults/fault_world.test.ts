@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '../../../../../../src/agent/execution/eval/world';
-import {AGENT_FAULT_ERROR_CODES, AgentFaultWorldError} from '../../../../../../src/agent/execution/eval/faults/contracts';
-import type {AgentFaultEvent} from '../../../../../../src/agent/execution/eval/faults/contracts';
+import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '@rpa/harness/execution';
+import {AGENT_FAULT_ERROR_CODES, AgentFaultWorldError} from '@rpa/harness/execution';
+import type {AgentFaultEvent} from '@rpa/harness/execution';
 import {createFakeFaultWorld} from '../../../../../helpers/agent_fault_world';
 
 const FORM = {page: 'fault-form', fields: {name: 'Before'}, buttons: ['submit']} as const;

@@ -1,18 +1,15 @@
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepExecutionPort} from '@rpa/executor/language';
 import {compileDslSource} from '@rpa/executor/language';
-import { createDslDebugExecutionSession } from '../../src/agent/debug/execution/dsl_session';
-import type { PausedDslDebugExecution } from '../../src/agent/debug/execution/contracts';
-import type {
-    AgentProgram,
-    AgentProgramExecutor,
-} from '../../src/agent/execution/program/contracts';
-import type { AgentProgramEffectSummary } from '../../src/agent/execution/types';
-import type { AgentFaultWorld } from '../../src/agent/execution/eval/faults/contracts';
-import type { AgentEvalFixtureSpec } from '../../src/agent/execution/eval/world';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
+import type {PausedDslDebugExecution} from '@rpa/harness/debug';
+import type {AgentProgram, AgentProgramExecutor} from '@rpa/harness/execution';
+import type {AgentProgramEffectSummary} from '@rpa/harness/execution';
+import type {AgentFaultWorld} from '@rpa/harness/execution';
+import type {AgentEvalFixtureSpec} from '@rpa/harness/execution';
 import type { AgentEvalRealFixtureTargets } from './agent_eval_real_worldview';
 import { createFixtureWorldViewSource, fixtureNodeTargets } from './agent_eval_real_worldview';
-import { AgentFaultWorldError } from '../../src/agent/execution/eval/faults/contracts';
+import {AgentFaultWorldError} from '@rpa/harness/execution';
 
 const faultErrorCode = (error: unknown): string =>
     error instanceof AgentFaultWorldError

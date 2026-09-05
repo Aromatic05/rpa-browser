@@ -4,7 +4,7 @@ import {openProductSmokeSession, fixtureUrl, httpBase, bearerHeaders, st, newSte
 import {createScriptedModelRuntime, crossBarrierScript} from '../../../helpers/agent_product_faux';
 import {startFixtureServer} from '../../../helpers/server';
 import {passEntry, failEntry} from '../../../helpers/agent_product_matrix';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import type {AgentRunResult} from '@rpa/harness/execution';
 
 const CUSTOMER_PROFILE = '/step_actions/customer_profile.html';
 const ANNOTATOR_PAGE = '/entity_rules/annotator_form.html';

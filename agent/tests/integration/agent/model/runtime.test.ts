@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    createEnvironmentAgentModelRuntime,
-    createOpenAICompatibleAgentModelRuntime,
-    createOpenAICompatibleAgentModelRuntimeWithCredential,
-    ModelCredentialError,
-} from '../../../../src/agent/model/runtime';
+import {createEnvironmentAgentModelRuntime, createOpenAICompatibleAgentModelRuntime, createOpenAICompatibleAgentModelRuntimeWithCredential, ModelCredentialError} from '@rpa/harness/model';
 
 const AGENT_ENV_KEYS = [
     'RPA_AGENT_PROVIDER',

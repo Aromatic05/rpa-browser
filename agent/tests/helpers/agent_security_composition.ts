@@ -9,10 +9,10 @@ import type {WorkspaceAgentFactoryDeps} from '@rpa/executor/workspace';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/executor/workflow';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentFactory} from '../../src/agent/workspace/factory';
-import type {WorkspaceAgentService} from '../../src/agent/service/runtime';
-import {createAgentServiceSecurity} from '../../src/agent/service/security';
-import type {AgentServiceSecurityOptions} from '../../src/agent/service/security/contracts';
+import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
+import type {WorkspaceAgentService} from '@rpa/harness/service';
+import {createAgentServiceSecurity} from '@rpa/harness/service';
+import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
 import {
     CAPABILITIES,
     createBearerAuthenticator,
@@ -27,7 +27,7 @@ import {completeRunStepsDeps} from './run_steps_workspace';
 import {createV2BusinessPage} from './v2_business_page';
 import {createFauxAgentModelRuntime} from './agent_factory_harness';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import type {AgentModelRuntime} from '../../src/agent/model/runtime';
+import type {AgentModelRuntime} from '@rpa/harness/model';
 
 export const SECURITY_CANARY = 'tok_security_e2e_canary_7f2a9c';
 

@@ -6,8 +6,8 @@
  * page. `createProductHttpClient` remains only as a direct/external utility
  * for tests and tooling that speak the `/agent/product` HTTP surface.
  *
- * Route authority: agent/src/agent/service/server.ts (`/agent/product`) and
- * agent/src/agent/service/control.ts (`agent.product` Action dispatch).
+ * Route authority: packages/harness/src/service/server.ts (`/agent/product`) and
+ * packages/harness/src/service/control.ts (`agent.product` Action dispatch).
  */
 
 import { MSG } from './protocol.js';

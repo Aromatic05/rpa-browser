@@ -9,14 +9,8 @@ import {
     RENEW_SESSION_RECOVERY,
     SUBMIT_REPORT_AUTOMATION,
 } from '../../../helpers/library_harness';
-import {LIBRARY_ASSET_KINDS} from '../../../../src/agent/library/contracts';
-import type {
-    AutomationSummary,
-    DemonstrationSummary,
-    PageKnowledgeSummary,
-    ProcedureSummary,
-    RecoverySummary,
-} from '../../../../src/agent/library/contracts';
+import {LIBRARY_ASSET_KINDS} from '@rpa/harness/library';
+import type {AutomationSummary, DemonstrationSummary, PageKnowledgeSummary, ProcedureSummary, RecoverySummary} from '@rpa/harness/library';
 
 const automationId = {kind: 'automation', name: SUBMIT_REPORT_AUTOMATION} as const;
 

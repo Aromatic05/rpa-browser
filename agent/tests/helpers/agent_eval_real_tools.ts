@@ -1,7 +1,7 @@
 import { Type } from '@earendil-works/pi-ai';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
-import type { AgentFaultWorld } from '../../src/agent/execution/eval/faults/contracts';
-import type { AgentEvalFixtureSpec } from '../../src/agent/execution/eval/world';
+import type {AgentFaultWorld} from '@rpa/harness/execution';
+import type {AgentEvalFixtureSpec} from '@rpa/harness/execution';
 import type { AgentEvalRealFixtureTargets } from './agent_eval_real_worldview';
 import { fixtureNodeTargets, readFixtureValues } from './agent_eval_real_worldview';
 

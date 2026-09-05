@@ -26,7 +26,7 @@ import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import {createRecordingSnapshotPort} from '@rpa/executor/recording';
 import {composeWorkspaceAgentDependencies} from './composition';
-import {redactSecretValues} from '../../agent/report/privacy';
+import {redactSecretValues} from '@rpa/harness/report';
 
 const TAB_NAME_KEY = '__rpa_tab_name';
 const TAB_PING_TIMEOUT_MS = 45000;

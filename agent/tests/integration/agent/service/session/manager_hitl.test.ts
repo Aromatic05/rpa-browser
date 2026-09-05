@@ -1,16 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    InteractionConcurrencyError,
-    InteractionStateError,
-    type ModelRequestedInteraction,
-} from '../../../../../src/agent/interaction/contracts';
-import {createSessionManager, ActivityConflictError} from '../../../../../src/agent/service/session/manager';
-import type {
-    AgentControlInput,
-    AgentProgramPause,
-    AgentRunResult,
-} from '../../../../../src/agent/execution/types';
+import {InteractionConcurrencyError, InteractionStateError, type ModelRequestedInteraction} from '@rpa/harness/interaction';
+import {createSessionManager, ActivityConflictError} from '@rpa/harness/service';
+import type {AgentControlInput, AgentProgramPause, AgentRunResult} from '@rpa/harness/execution';
 import {makeRequest, makeResult} from './helpers';
 
 const approvalPause = (continuationId = 'cont-1'): AgentProgramPause => ({

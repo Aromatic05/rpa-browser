@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createAgentHttpServer} from '../../../../src/agent/service/server';
-import {createSessionManager} from '../../../../src/agent/service/session/manager';
-import {createProductController} from '../../../../src/agent/product';
-import {encodeInteractionToken} from '../../../../src/agent/product/token';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import {createAgentHttpServer} from '@rpa/harness/service';
+import {createSessionManager} from '@rpa/harness/service';
+import {createProductController} from '@rpa/harness/product';
+import {encodeInteractionToken} from '@rpa/harness/product';
+import type {AgentRunResult} from '@rpa/harness/execution';
 
 const baseTrace = {
     metrics: {

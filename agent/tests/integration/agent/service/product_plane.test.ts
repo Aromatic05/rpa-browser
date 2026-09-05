@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentService} from '../../../../src/agent/service/runtime';
-import {createAgentControl} from '../../../../src/agent/service/control';
-import type {AgentRunResult} from '../../../../src/agent/execution/types';
+import {createWorkspaceAgentService} from '@rpa/harness/service';
+import {createAgentControl} from '@rpa/harness/service';
+import type {AgentRunResult} from '@rpa/harness/execution';
 
 const baseTrace = {
     metrics: {

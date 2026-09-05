@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
-import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
-import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
-import type {WorldView} from '../../../../src/agent/worldview/contracts';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
+import type {AgentProgramExecutor} from '@rpa/harness/execution';
+import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
 import type {Checkpoint} from '@rpa/executor/checkpoint';

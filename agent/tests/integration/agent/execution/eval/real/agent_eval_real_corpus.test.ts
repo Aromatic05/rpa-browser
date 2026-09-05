@@ -1,20 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    agentEvalCorpusExitCode,
-    runAgentEvalCorpus,
-    toAgentEvalCorpusJson,
-} from '../../../../../../src/agent/execution/eval/corpus';
-import type { AgentEvalRun } from '../../../../../../src/agent/execution/eval/contracts';
-import type { AgentEvalScenarioReport } from '../../../../../../src/agent/execution/eval/harness';
-import { analyzeAgentEvalCorpus } from '../../../../../../src/agent/execution/eval/analysis/analyze';
-import {
-    buildAgentFaultMatrix,
-    type AgentFaultMatrixCell,
-} from '../../../../../../src/agent/execution/eval/faults/matrix';
-import { AGENT_FAULT_SCENARIO_ID_PREFIX } from '../../../../../../src/agent/execution/eval/faults/scenarios';
-import type { AgentFaultKind } from '../../../../../../src/agent/execution/eval/faults/contracts';
-import { AGENT_FAULT_KINDS } from '../../../../../../src/agent/execution/eval/faults/contracts';
+import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/execution';
+import type {AgentEvalRun} from '@rpa/harness/execution';
+import type {AgentEvalScenarioReport} from '@rpa/harness/execution';
+import {analyzeAgentEvalCorpus} from '@rpa/harness/execution';
+import {buildAgentFaultMatrix, type AgentFaultMatrixCell} from '@rpa/harness/execution';
+import {AGENT_FAULT_SCENARIO_ID_PREFIX} from '@rpa/harness/execution';
+import type {AgentFaultKind} from '@rpa/harness/execution';
+import {AGENT_FAULT_KINDS} from '@rpa/harness/execution';
 import { createFakeFaultWorld } from '../../../../../helpers/agent_fault_world';
 import { createRealAgentFaultCorpus } from '../../../../../helpers/agent_eval_real_corpus';
 

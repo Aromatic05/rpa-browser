@@ -1,5 +1,5 @@
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import type {AgentModelRuntime} from '../../src/agent/model/runtime';
+import type {AgentModelRuntime} from '@rpa/harness/model';
 
 /**
  * Deterministic scripted model runtime for the product smoke suite.

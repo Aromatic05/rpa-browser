@@ -4,10 +4,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {createWorkspaceAgentFactory} from '../../../../src/agent/workspace/factory';
-import type {WorkspaceAgentService} from '../../../../src/agent/service/runtime';
-import type {GovernedAgentRunResult} from '../../../../src/agent/execution/react_runner';
-import {createGovernancePolicy, type GovernanceController} from '../../../../src/agent/governance';
+import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
+import type {WorkspaceAgentService} from '@rpa/harness/service';
+import type {GovernedAgentRunResult} from '@rpa/harness/execution';
+import {createGovernancePolicy, type GovernanceController} from '@rpa/harness/governance';
 import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
 import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '@rpa/platform/security';
 import {createPortAllocator} from '@rpa/executor/runtime';
@@ -19,11 +19,11 @@ import {
 } from '../../../helpers/agent_factory_harness';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
-import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
+import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
-import type {WorldView} from '../../../../src/agent/worldview/contracts';
+import type {WorldView} from '@rpa/harness/observation';
 
 const unique = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`;
 

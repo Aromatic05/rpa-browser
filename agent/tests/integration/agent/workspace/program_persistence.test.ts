@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {createWorkspaceHarness} from '../../../helpers/workspace_harness';
 import {createWorkflowOnFs} from '@rpa/executor/workflow';
-import {createWorkspaceProgramSaver} from '../../../../src/agent/workspace/program_persistence';
-import {createWorkspaceProgramLibrary} from '../../../../src/agent/workspace/program_library';
+import {createWorkspaceProgramSaver} from '@rpa/harness/workspace';
+import {createWorkspaceProgramLibrary} from '@rpa/harness/workspace';
 
 const unique = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`;
 

@@ -4,13 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const sourceRoot = path.resolve(import.meta.dirname, '../../../src');
-const contexts = ['agent', 'app'] as const;
+const contexts = ['app'] as const;
 type Context = typeof contexts[number];
-
-const allowedDependencies: Record<Context, ReadonlySet<Context>> = {
-    agent: new Set(),
-    app: new Set(['agent']),
-};
 
 const walkTypescript = (directory: string): string[] => fs
     .readdirSync(directory, {withFileTypes: true})
@@ -58,11 +53,11 @@ test('bounded context imports preserve the architectural dependency direction', 
             const targetFile = resolveImport(sourceFile, match[2]);
             if (!targetFile || !targetFile.startsWith(sourceRoot + path.sep)) {continue;}
             const targetContext = contextOf(targetFile);
-            if (!targetContext || targetContext === sourceContext) {continue;}
+            if (!targetContext) {continue;}
             assert.equal(
-                allowedDependencies[sourceContext].has(targetContext),
-                true,
-                `${sourceContext} must not depend on ${targetContext}: ${path.relative(sourceRoot, sourceFile)} -> ${path.relative(sourceRoot, targetFile)}`,
+                targetContext,
+                sourceContext,
+                `${sourceContext} must not use a relative import across source contexts: ${path.relative(sourceRoot, sourceFile)} -> ${path.relative(sourceRoot, targetFile)}`,
             );
         }
     }

@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    createAgentToolsFromHandlers,
-    createWorkspaceAgentPlanningControlTools,
-    createWorkspaceAgentReadTools,
-} from '../../../../src/agent/tools/adapter';
-import {DEFAULT_TOOL_RESULT_SIZES} from '../../../../src/agent/tools/context/limit';
+import {createAgentToolsFromHandlers, createWorkspaceAgentPlanningControlTools, createWorkspaceAgentReadTools} from '@rpa/harness/tools';
+import {DEFAULT_TOOL_RESULT_SIZES} from '@rpa/harness/tools';
 
 test('agent tool adapter preserves schema/description and delegates execution', async () => {
     const calls: unknown[] = [];

@@ -1,19 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describeWorldView} from '../../../../../src/agent/worldview/descriptor';
-import type {WorldView, WorldViewDescriptor} from '../../../../../src/agent/worldview/contracts';
+import {describeWorldView} from '@rpa/harness/observation';
+import type {WorldView, WorldViewDescriptor} from '@rpa/harness/observation';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {DslEffectDescriptor, DslFailureDescriptor} from '@rpa/executor/debug';
-import type {PausedDslDebugExecution} from '../../../../../src/agent/debug/execution/contracts';
+import type {PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {QueryIR} from '@rpa/script/query';
-import {createRecoveryBudgetStore} from '../../../../../src/agent/debug/recovery/budget';
-import {recoveryBudgetKey} from '../../../../../src/agent/debug/recovery/key';
-import {
-    nextActionGuidanceForBarrier,
-    nextActionGuidanceForFailure,
-    renderBarrierRecoveryGuidance,
-    renderFailureRecoveryGuidance,
-} from '../../../../../src/agent/debug/recovery/guidance';
+import {createRecoveryBudgetStore} from '@rpa/harness/debug';
+import {recoveryBudgetKey} from '@rpa/harness/debug';
+import {nextActionGuidanceForBarrier, nextActionGuidanceForFailure, renderBarrierRecoveryGuidance, renderFailureRecoveryGuidance} from '@rpa/harness/debug';
 
 const view: WorldView = Object.freeze({
     workspaceName: 'ws-recovery-guidance',

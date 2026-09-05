@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {readFile, writeFile} from 'node:fs/promises';
-import {runAgentEvalCorpus, agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '../../../src/agent/execution/eval/corpus';
+import {runAgentEvalCorpus, agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '@rpa/harness/execution';
 import {createAgentEvalBenchmarkCorpus} from '../../helpers/agent_eval_entries';
 import {openLiveAgentEvalSession} from '../../live/agent/runner';
 

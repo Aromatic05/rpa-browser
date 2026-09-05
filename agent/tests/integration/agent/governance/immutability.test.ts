@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGovernanceState, withTrace, withPendingIrreversible, clearPendingIrreversible, snapshotState} from '../../../../src/agent/governance/accounting';
-import {evaluateGovernance} from '../../../../src/agent/governance/decisions';
-import {createGovernancePolicy} from '../../../../src/agent/governance/policy';
+import {createGovernanceState, withTrace, withPendingIrreversible, clearPendingIrreversible, snapshotState} from '@rpa/harness/governance';
+import {evaluateGovernance} from '@rpa/harness/governance';
+import {createGovernancePolicy} from '@rpa/harness/governance';
 import {traceWith, tool, emptyTrace} from './fixtures';
 
 test('createGovernanceState clones the initial trace (no shared mutable reference)', () => {

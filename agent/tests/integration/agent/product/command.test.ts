@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    dispatchProductCommand,
-    parseProductCommand,
-    ProductCommandError,
-    type ProductController,
-} from '../../../../src/agent/product';
+import {dispatchProductCommand, parseProductCommand, ProductCommandError, type ProductController} from '@rpa/harness/product';
 
 type Stub = {
     product: ProductController;
