@@ -55,7 +55,6 @@
         "snapshot:v2:stage45-perf-baseline": "tsx scripts/snapshot_v2_stage45_performance_baseline.ts"
     },
     "dependencies": {
-        "@axe-core/playwright": "^4.10.2",
         "@earendil-works/pi-agent-core": "0.83.0",
         "@earendil-works/pi-ai": "0.83.0",
         "@earendil-works/pi-coding-agent": "0.83.0",

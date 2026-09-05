@@ -44,9 +44,6 @@ importers:
 
   app/agent:
     dependencies:
-      '@axe-core/playwright':
-        specifier: ^4.10.2
-        version: 4.11.0(playwright-core@1.58.0)
       '@earendil-works/pi-agent-core':
         specifier: 0.83.0
         version: 0.83.0(@modelcontextprotocol/sdk@1.0.0)(ws@8.19.0)(zod@3.23.8)
@@ -236,6 +233,9 @@ importers:
 
   packages/executor:
     dependencies:
+      '@axe-core/playwright':
+        specifier: ^4.10.2
+        version: 4.11.0(playwright-core@1.58.0)
       '@rpa/browser':
         specifier: workspace:*
         version: link:../browser
