@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {buildAgentRunReport} from '../../../../../src/agent/report/builder';
 import {createSessionManager} from '../../../../../src/agent/service/session/manager';
-import {createFileSystemSessionStorage} from '../../../../../src/agent/service/session/storage';
+import {createFileSystemSessionStorage, createInMemorySessionStorage} from '../../../../../src/agent/service/session/storage';
 import type {StoredSessionMetadata} from '../../../../../src/agent/service/session/storage';
 import type {AgentRunResult} from '../../../../../src/agent/execution/types';
 import {deferred, flush, makeRequest, makeResult, makeResultWithSecret} from './helpers';
@@ -107,6 +107,52 @@ test('paused snapshots survive restart but are not resumable', async () => {
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }
+});
+
+test('durable continuation restoration starts only at the explicit ready lifecycle boundary', async () => {
+    const storage = createInMemorySessionStorage();
+    const paused: AgentRunResult = {
+        ...makeResult({
+            programs: [{
+                source: 'output ok = input.ok',
+                input: {},
+                status: 'paused',
+                pause: {reason: 'barrier', continuationId: 'cont-ready', stepName: 'browser.click', risk: 'unknown'},
+            }],
+        }),
+        continuation: {
+            resume: async () => makeResult({text: 'resumed'}),
+            exportImage: () => ({version: 1, marker: 'durable'}),
+        },
+        control: {control: async () => makeResult({text: 'controlled'})},
+    };
+    const first = createSessionManager({runner: {run: async () => paused}, storage});
+    const {sessionId} = await first.runTracked(makeRequest());
+    assert.equal(first.status(sessionId)?.state, 'paused');
+
+    let restoreCalls = 0;
+    const restored: AgentRunResult = {
+        ...paused,
+        continuation: {resume: async () => makeResult({text: 'restored-resume'})},
+        control: {control: async () => makeResult({text: 'restored-control'})},
+    };
+    const second = createSessionManager({
+        runner: {run: async () => makeResult()},
+        storage,
+        continuationRestorer: async (_request, image) => {
+            restoreCalls += 1;
+            assert.deepEqual(image, {version: 1, marker: 'durable'});
+            return {ok: true, result: restored};
+        },
+    });
+
+    await flush();
+    assert.equal(restoreCalls, 0, 'construction must not race continuation restore against workspace registration');
+    await Promise.all([second.ready(), second.ready()]);
+    assert.equal(restoreCalls, 1, 'ready is idempotent and restores each durable pause once');
+    assert.equal(second.status(sessionId)?.state, 'paused');
+    assert.equal(second.status(sessionId)?.resumable, true);
+    assert.equal(second.listInteractions(sessionId)?.filter((interaction) => interaction.status === 'pending').length, 1);
 });
 
 test('prune removes sessions by age and count while preserving running sessions', async () => {

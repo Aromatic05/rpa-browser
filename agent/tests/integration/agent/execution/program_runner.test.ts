@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
+import {createFauxCore, fauxAssistantMessage, fauxThinking, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
 import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
@@ -49,6 +49,59 @@ test('program-first runner makes program execution the only mutation control', a
     }]);
     assert.equal(result.trace.metrics.controlCalls, 1);
     assert.equal(result.trace.metrics.effectCalls, 0);
+});
+
+test('program-first runner continues the same Pi session after a length-only assistant response', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
+    const observedRoles: string[][] = [];
+    const streamFn: typeof faux.streamSimple = (model, context, options) => {
+        observedRoles.push(context.messages.map((message) => message.role));
+        return faux.streamSimple(model, context, options);
+    };
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('agent.execute_program', {
+            source: 'output clicked = input.clicked',
+            input: {clicked: true},
+        })),
+        fauxAssistantMessage(fauxThinking('Planning the remaining user task.'), {stopReason: 'length'}),
+        fauxAssistantMessage('Recovered from the output limit and completed the user task.'),
+    ]);
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: async (program) => ({summary: {...program, status: 'completed', text: '{"clicked":true}'}}),
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'planner'
+                ? {model: faux.getModel(), streamFn}
+                : null,
+        },
+    });
+
+    const result = await runner.run({prompt: 'Finish the entire task.', provider: 'faux', model: 'planner'});
+
+    assert.equal(result.text, 'Recovered from the output limit and completed the user task.');
+    assert.equal(result.programs?.length, 1);
+    assert.equal(observedRoles.length, 3, 'length recovery must continue rather than falsely settling after two model requests');
+    assert.equal(result.trace.modelUsage?.requests, 3);
+});
+
+test('program-first runner fails closed when repeated length responses cannot recover', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxThinking('still planning 1'), {stopReason: 'length'}),
+        fauxAssistantMessage(fauxThinking('still planning 2'), {stopReason: 'length'}),
+        fauxAssistantMessage(fauxThinking('still planning 3'), {stopReason: 'length'}),
+        fauxAssistantMessage(fauxThinking('still planning 4'), {stopReason: 'length'}),
+    ]);
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: async (program) => ({summary: {...program, status: 'completed', text: 'unexpected'}}),
+        modelRuntime: runtime(faux),
+    });
+
+    await assert.rejects(
+        () => runner.run({prompt: 'Finish the entire task.', provider: 'faux', model: 'planner'}),
+        (error: unknown) => error instanceof Error && error.message.includes('output limit'),
+    );
 });
 
 test('program-first Chat turns reuse structured history across separate execution sessions', async () => {
@@ -330,6 +383,40 @@ test('program-first runner rejects model request failures instead of returning a
         },
     );
     assert.equal(executed, false);
+});
+
+test('program-first runner does not promote a runtime-aborted model turn to completed', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
+    faux.setResponses([
+        fauxAssistantMessage([], {stopReason: 'aborted'}),
+    ]);
+    let aborted = false;
+    const signal = {
+        get aborted() {return aborted;},
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    } as unknown as AbortSignal;
+    const streamFn: typeof faux.streamSimple = (model, context, options) => {
+        aborted = true;
+        return faux.streamSimple(model, context, options);
+    };
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: async (program) => ({summary: {...program, status: 'completed', text: 'unexpected'}}),
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'planner'
+                ? {model: faux.getModel(), streamFn}
+                : null,
+        },
+    });
+
+    await assert.rejects(
+        () => runner.run(
+            {prompt: 'Finish the task.', provider: 'faux', model: 'planner'},
+            {signal},
+        ),
+        (error: unknown) => (error as {code?: string}).code === 'ERR_AGENT_MODEL_REQUEST_FAILED',
+    );
 });
 
 test('program-first runner controls a retained barrier in the same ReAct session', async () => {

@@ -79,6 +79,23 @@ test('a failed latest Program makes the final session state failed after an earl
     assert.equal(session.state, 'failed');
 });
 
+test('a governance stop fails the Task even when the latest Program completed', async () => {
+    const result = makeResult({
+        text: '',
+        governance: {stopReason: 'max-recovery-attempts'},
+        programs: [{source: 'output ok = true', input: {}, status: 'completed', text: '{"ok":true}'}],
+    });
+    const manager = createSessionManager({runner: {run: async () => result}});
+    await manager.run(makeRequest());
+
+    const [session] = manager.list();
+    assert.equal(session.state, 'failed');
+    assert.deepEqual(session.error, {
+        code: 'ERR_AGENT_GOVERNANCE_STOP',
+        message: 'agent stopped by governance: max-recovery-attempts',
+    });
+});
+
 test('run rethrows runner errors and retains a failed session with the error code', async () => {
     const manager = createSessionManager({
         runner: {run: async () => {throw Object.assign(new Error('boom'), {code: 'ERR_BOOM'});}},

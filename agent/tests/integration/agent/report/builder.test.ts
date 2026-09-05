@@ -173,6 +173,20 @@ test('report builder keeps baseline runs honest when no effect journal exists', 
     assert.equal(report.context, undefined);
 });
 
+test('report builder never promotes a governance stop to completed from the latest Program output', () => {
+    const result = successResult();
+    result.governance = {stopReason: 'max-recovery-attempts'};
+    const report = buildAgentRunReport(result);
+
+    assert.deepEqual(report.terminal, {
+        status: 'aborted',
+        error: {
+            code: 'ERR_AGENT_GOVERNANCE_STOP',
+            message: 'agent stopped by governance: max-recovery-attempts',
+        },
+    });
+});
+
 test('report builder surfaces verified rewind repair through repair metrics and terminal state', () => {
     const report = buildAgentRunReport(verifiedRewindRepairResult());
 

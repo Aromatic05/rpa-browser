@@ -7,7 +7,7 @@ import type {
     PrepareNextTurnContext,
 } from '@earendil-works/pi-agent-core';
 import {REACT_BASELINE_SYSTEM_PROMPT} from '../loop/react';
-import {createPiAgentSession, type PiAgentSession} from '../loop/pi_session';
+import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../loop/pi_session';
 import type {AgentConversationStore} from '../conversation';
 import {getDefaultAgentModelRuntime, type AgentModelRuntime} from '../model/runtime';
 import {throwIfAgentModelRequestFailed} from '../model/failure';
@@ -28,7 +28,7 @@ import {
     type RunnerContextBudget,
 } from '../tools/context/budget';
 import {measureProviderVisibleContext} from '../tools/context/measure';
-import type {AgentRunControl, AgentRunRequest, AgentRunResult} from './types';
+import type {AgentRunControl, AgentRunGovernanceOutcome, AgentRunRequest, AgentRunResult} from './types';
 import {emitVisibleAgentActivity} from './activity';
 import {createAgentPauseBoundary} from './pause_boundary';
 import {materializeAgentUserInput} from './attachments';
@@ -52,10 +52,7 @@ export type ReactRunnerGovernanceOptions = {
     onBeforeTool?: (toolName: string, args: unknown) => void;
 };
 
-export type GovernedRunOutcome = Readonly<{
-    stopReason?: GovernanceStopReason;
-    pendingApproval?: GovernanceApprovalRequest;
-}>;
+export type GovernedRunOutcome = AgentRunGovernanceOutcome;
 
 export type GovernedAgentRunResult = AgentRunResult & {
     governance?: GovernedRunOutcome;
@@ -244,16 +241,23 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
             followUp: async (text) => {await session.followUp(text);},
             abort: async () => {await session.abort();},
         });
+        const semanticControlledStopActive = (): boolean => outcome.stopReason !== undefined
+            || outcome.pendingApproval !== undefined
+            || pausedByUser;
+        const controlledStopActive = (): boolean => semanticControlledStopActive()
+            || runControl?.signal?.aborted === true
+            || deps.signal?.aborted === true;
+        const recoverOutputLimit = async (): Promise<void> => {
+            await continuePiAgentAfterOutputLimit(session, {
+                canContinue: () => !controlledStopActive(),
+            });
+        };
         const projectResult = (): GovernedAgentRunResult => {
             if (conversation) {
                 if (request.conversationTurnId) {conversation.completeTurn(request.conversationTurnId);}
                 else {conversation.syncHead();}
             }
-            const controlledStop = outcome.stopReason !== undefined
-                || outcome.pendingApproval !== undefined
-                || pausedByUser
-                || runControl?.signal?.aborted === true
-                || deps.signal?.aborted === true;
+            const controlledStop = semanticControlledStopActive();
             throwIfAgentModelRequestFailed({
                 messages: session.messages,
                 stateErrorMessage: session.state.errorMessage,
@@ -279,6 +283,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                                     display: false,
                                     details: {kind: 'resume'},
                                 }, {triggerTurn: true});
+                                await recoverOutputLimit();
                                 return projectResult();
                             },
                         },
@@ -287,6 +292,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
             };
         };
         await session.prompt(userInput.text, userInput.images.length > 0 ? {images: [...userInput.images]} : undefined);
+        await recoverOutputLimit();
         const overflow = accountant.overflow();
         if (overflow) {
             throw new AgentContextBudgetExceededError(

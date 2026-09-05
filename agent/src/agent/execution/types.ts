@@ -1,5 +1,6 @@
 import type {AgentTraceSnapshot} from '../trace/collector';
 import type {ModelRequestedInteraction} from '../interaction/contracts';
+import type {GovernanceApprovalRequest, GovernanceStopReason} from '../governance/contracts';
 
 export type AgentExecutionMode = 'program' | 'react-baseline';
 
@@ -178,6 +179,11 @@ export type AgentProgramSavedArtifact = Readonly<{
     artifactRevision: string;
 }>;
 
+export type AgentRunGovernanceOutcome = Readonly<{
+    stopReason?: GovernanceStopReason;
+    pendingApproval?: GovernanceApprovalRequest;
+}>;
+
 export type AgentRunResult = {
     provider: string;
     model: string;
@@ -186,6 +192,7 @@ export type AgentRunResult = {
     executionMode?: AgentExecutionMode;
     programs?: readonly AgentProgramExecutionSummary[];
     savedPrograms?: readonly AgentProgramSavedArtifact[];
+    governance?: AgentRunGovernanceOutcome;
     continuation?: AgentRunContinuation;
     control?: AgentControlContinuation;
     /** Typed interaction the retained Agent control loop requested: the run

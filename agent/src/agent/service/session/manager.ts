@@ -63,6 +63,8 @@ const errorCode = (error: unknown): string => {
 const deriveState = (result: AgentRunResult): Exclude<SessionState, 'running'> => {
     if (result.pausedByUser) {return 'paused';}
     if (result.requestedInteraction) {return 'paused';}
+    if (result.governance?.pendingApproval) {return 'paused';}
+    if (result.governance?.stopReason) {return 'failed';}
     const programs = result.programs ?? [];
     const latestProgram = programs.at(-1);
     if (latestProgram?.status === 'paused') {return 'paused';}
@@ -72,6 +74,21 @@ const deriveState = (result: AgentRunResult): Exclude<SessionState, 'running'> =
         || latestProgram?.status === 'invalid'
     ) {return 'failed';}
     return 'completed';
+};
+
+const failureFromResult = (result: AgentRunResult): SessionSnapshot['error'] => {
+    const governanceReason = result.governance?.stopReason;
+    if (governanceReason) {
+        return {
+            code: 'ERR_AGENT_GOVERNANCE_STOP',
+            message: `agent stopped by governance: ${governanceReason}`,
+        };
+    }
+    const latestProgram = (result.programs ?? []).at(-1);
+    if (latestProgram?.error) {
+        return {code: latestProgram.error.code, message: latestProgram.error.message};
+    }
+    return null;
 };
 
 const TERMINAL_STATES: ReadonlySet<SessionState> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
@@ -408,7 +425,8 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.log?.('agent session report build failed', sessionId, reportError);
             }
         }
-        store.settle(sessionId, {state, result, error, report});
+        const terminalError = error ?? (state === 'failed' && result !== null ? failureFromResult(result) : null);
+        store.settle(sessionId, {state, result, error: terminalError, report});
         if (options.storage) {
             // A persisted continuation always replaces the previous pause image.
             // Never leave an older barrier behind when the current pause is not
@@ -595,7 +613,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         return {sessionId: snapshot.sessionId, result};
     };
 
-    const readyPromise: Promise<void> = (async () => {
+    const restoreDurableContinuations = async (): Promise<void> => {
         if (!options.storage || !options.continuationRestorer) {return;}
         const paused = store.list().filter((snapshot) => snapshot.state === 'paused');
         for (const snapshot of paused) {
@@ -654,10 +672,15 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 releaseTask(snapshot.sessionId);
             }
         }
-    })();
+    };
+    let readyPromise: Promise<void> | null = null;
+    const ready = (): Promise<void> => {
+        readyPromise ??= restoreDurableContinuations();
+        return readyPromise;
+    };
 
     return {
-        ready: () => readyPromise,
+        ready,
         subscribeActivity: (listener) => {
             activityListeners.add(listener);
             return () => {activityListeners.delete(listener);};

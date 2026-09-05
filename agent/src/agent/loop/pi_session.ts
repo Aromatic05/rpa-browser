@@ -16,6 +16,7 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import type {Api, Model} from '@earendil-works/pi-ai';
 import type {AgentModelBinding} from '../model/runtime';
+import {AgentModelOutputLimitError} from '../model/failure';
 import type {AgentConversation} from '../conversation';
 import {REACT_BASELINE_SYSTEM_PROMPT} from './react';
 
@@ -32,6 +33,44 @@ export type PiAgentSessionOptions = Readonly<{
 }>;
 
 export type PiAgentSession = AgentSession;
+
+export const PI_OUTPUT_LIMIT_CONTINUATION_LIMIT = 3;
+
+const latestAssistantStopReason = (messages: readonly unknown[]): string | undefined => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const message = messages[index];
+        if (typeof message !== 'object' || message === null) {continue;}
+        const candidate = message as {role?: unknown; stopReason?: unknown};
+        if (candidate.role !== 'assistant') {continue;}
+        return typeof candidate.stopReason === 'string' ? candidate.stopReason : undefined;
+    }
+    return undefined;
+};
+
+export const continuePiAgentAfterOutputLimit = async (
+    session: PiAgentSession,
+    options: Readonly<{
+        canContinue?: () => boolean;
+        maxContinuations?: number;
+    }> = {},
+): Promise<number> => {
+    const maxContinuations = options.maxContinuations ?? PI_OUTPUT_LIMIT_CONTINUATION_LIMIT;
+    let continuations = 0;
+    while (latestAssistantStopReason(session.messages) === 'length') {
+        if (options.canContinue?.() === false) {return continuations;}
+        if (continuations >= maxContinuations) {
+            throw new AgentModelOutputLimitError(continuations);
+        }
+        continuations += 1;
+        await session.sendCustomMessage({
+            customType: 'rpa-browser.output-limit-continuation',
+            content: 'The previous assistant response reached the model output limit. Continue the same user task from the current conversation state. Preserve completed work and do not restart the task.',
+            display: false,
+            details: {kind: 'output-limit-continuation', attempt: continuations},
+        }, {triggerTurn: true});
+    }
+    return continuations;
+};
 
 const providerModel = (model: Model<Api>) => ({
     id: model.id,

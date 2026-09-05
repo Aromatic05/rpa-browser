@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
+import {createFauxCore, fauxAssistantMessage, fauxThinking, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createReactAgentRunner} from '../../../../src/agent/execution/react_runner';
 import {createAgentConversationStore} from '../../../../src/agent/conversation';
@@ -192,6 +192,28 @@ test('one long-horizon run reuses its growing prompt prefix instead of issuing i
     assert.equal(usage.costUsd, 0, 'faux acceptance must never spend a real provider budget');
 });
 
+test('react runner continues the same Pi session after a length-only assistant response', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'baseline'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.list_tabs', {})),
+        fauxAssistantMessage(fauxThinking('Planning the rest of the browser task.'), {stopReason: 'length'}),
+        fauxAssistantMessage('Recovered and completed the browser task.'),
+    ]);
+    const runner = createReactAgentRunner({
+        tools: [listTabsTool],
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'baseline'
+                ? {model: faux.getModel(), streamFn: faux.streamSimple}
+                : null,
+        },
+    });
+
+    const result = await runner.run({prompt: 'Inspect and finish.', provider: 'faux', model: 'baseline'});
+
+    assert.equal(result.text, 'Recovered and completed the browser task.');
+    assert.equal(result.trace.modelUsage?.requests, 3);
+});
+
 test('react runner rejects unknown model', async () => {
     const runner = createReactAgentRunner({
         tools: [],
@@ -228,5 +250,38 @@ test('react runner rejects model request failures instead of returning an empty 
             assert.match(failure.message ?? '', /ECONNREFUSED/);
             return true;
         },
+    );
+});
+
+test('react runner does not promote a runtime-aborted model turn to completed', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'baseline'}]});
+    faux.setResponses([
+        fauxAssistantMessage([], {stopReason: 'aborted'}),
+    ]);
+    let aborted = false;
+    const signal = {
+        get aborted() {return aborted;},
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    } as unknown as AbortSignal;
+    const streamFn: typeof faux.streamSimple = (model, context, options) => {
+        aborted = true;
+        return faux.streamSimple(model, context, options);
+    };
+    const runner = createReactAgentRunner({
+        tools: [],
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'baseline'
+                ? {model: faux.getModel(), streamFn}
+                : null,
+        },
+    });
+
+    await assert.rejects(
+        () => runner.run(
+            {prompt: 'Finish the task.', provider: 'faux', model: 'baseline'},
+            {signal},
+        ),
+        (error: unknown) => (error as {code?: string}).code === 'ERR_AGENT_MODEL_REQUEST_FAILED',
     );
 });

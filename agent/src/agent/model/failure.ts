@@ -13,6 +13,17 @@ export class AgentModelRequestError extends Error {
     }
 }
 
+export class AgentModelOutputLimitError extends Error {
+    readonly code = 'ERR_AGENT_MODEL_OUTPUT_LIMIT';
+    readonly continuations: number;
+
+    constructor(continuations = 0) {
+        super(`agent model output limit prevented task completion after ${String(continuations)} continuation attempt${continuations === 1 ? '' : 's'}`);
+        this.name = 'AgentModelOutputLimitError';
+        this.continuations = continuations;
+    }
+}
+
 const latestAssistant = (messages: readonly unknown[]): AssistantTermination | null => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
         const message = messages[index];
@@ -48,6 +59,9 @@ export const throwIfAgentModelRequestFailed = (input: Readonly<{
     }
     if (stopReason === 'aborted' && !input.controlledStop) {
         throw new AgentModelRequestError(message);
+    }
+    if (stopReason === 'length' && !input.controlledStop) {
+        throw new AgentModelOutputLimitError();
     }
     if (!latest && errorText(input.stateErrorMessage) && !input.controlledStop) {
         throw new AgentModelRequestError(message);

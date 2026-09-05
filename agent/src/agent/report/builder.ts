@@ -175,6 +175,18 @@ const terminalOf = (
     result: AgentRunResult,
     programs: readonly AgentProgramExecutionSummary[],
 ): AgentReportTerminal => {
+    if (result.governance?.stopReason) {
+        return Object.freeze({
+            status: 'aborted' as const,
+            error: Object.freeze({
+                code: 'ERR_AGENT_GOVERNANCE_STOP',
+                message: `agent stopped by governance: ${result.governance.stopReason}`,
+            }),
+        });
+    }
+    if (result.governance?.pendingApproval) {
+        return Object.freeze({status: 'paused' as const});
+    }
     const latest = programs.at(-1);
     if (!latest) {
         return Object.freeze({

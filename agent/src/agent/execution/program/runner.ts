@@ -8,7 +8,7 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import {contentText, Type, type ToolResultMessage} from '@earendil-works/pi-ai';
 import type {createReactAgentRunner, GovernedAgentRunResult} from '../react_runner';
-import {createPiAgentSession, type PiAgentSession} from '../../loop/pi_session';
+import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../../loop/pi_session';
 import type {AgentConversation, AgentConversationStore} from '../../conversation';
 import {validateModelRequestedInteraction, type ModelRequestedInteraction} from '../../interaction';
 import type {AgentModelRuntime} from '../../model/runtime';
@@ -622,17 +622,26 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
         return session;
     };
 
+    const semanticControlledStopActive = (): boolean => outcome.stopReason !== undefined
+        || outcome.pendingApproval !== undefined
+        || outcome.requestedInteraction !== undefined
+        || outcome.pausedByUser === true;
+    const controlledStopActive = (): boolean => semanticControlledStopActive()
+        || deps.runControl?.signal?.aborted === true
+        || deps.signal?.aborted === true;
+
+    const recoverOutputLimit = async (reactSession: PiAgentSession): Promise<void> => {
+        await continuePiAgentAfterOutputLimit(reactSession, {
+            canContinue: () => !controlledStopActive(),
+        });
+    };
+
     const settleRun = (request: AgentRunRequest): ProgramFirstAgentRunResult => {
         if (conversation) {
             if (request.conversationTurnId) {conversation.completeTurn(request.conversationTurnId);}
             else {conversation.syncHead();}
         }
-        const controlledStop = outcome.stopReason !== undefined
-            || outcome.pendingApproval !== undefined
-            || outcome.requestedInteraction !== undefined
-            || outcome.pausedByUser === true
-            || deps.runControl?.signal?.aborted === true
-            || deps.signal?.aborted === true;
+        const controlledStop = semanticControlledStopActive();
         throwIfAgentModelRequestFailed({
             messages: session?.messages ?? [],
             stateErrorMessage: session?.state.errorMessage,
@@ -669,6 +678,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             const reactSession = await ensureSession(request, userInput.message);
             activeRequest = request;
             await reactSession.prompt(userInput.text, userInput.images.length > 0 ? {images: [...userInput.images]} : undefined);
+            await recoverOutputLimit(reactSession);
             const overflow = accountant.overflow();
             if (overflow) {
                 throw new AgentContextBudgetExceededError(
@@ -694,6 +704,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
                 display: false,
                 details: {kind: 'resume'},
             }, {triggerTurn: true});
+            await recoverOutputLimit(session);
             return settleRun(activeRequest);
         },
         control: async (input) => {
@@ -704,6 +715,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             const message = controlMessageFromInput(input);
             const reactSession = await ensureSession(activeRequest, message);
             await reactSession.prompt(contentText(message.content));
+            await recoverOutputLimit(reactSession);
             const overflow = accountant.overflow();
             if (overflow) {
                 throw new AgentContextBudgetExceededError(
