@@ -3,10 +3,12 @@ import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules
 /**
  * Persistent Chat Document domain contracts.
  *
- * A Chat is a continuous Codex-style transcript. One Chat contains multiple
- * turns; each turn may link to an existing Agent Session / task lifecycle. The
- * Session is NOT the Chat document — it remains the single-turn execution
- * lifecycle, and the Chat is the durable multi-turn transcript on top.
+ * A Chat is the product-facing projection of a persistent model conversation.
+ * One Chat contains multiple turns. Every turn may link to a distinct Agent
+ * execution Session for pause/resume/stop/HITL, while all turns on the same
+ * branch reuse one structured pi conversation (roles, tool calls/results and
+ * provider cache session identity). The sanitized Chat projection is never
+ * replayed as model context.
  *
  * Durability is event-sourced: every append is an immutable, ordered event with
  * a monotonic sequence. The stored events are the source of truth; the Chat
@@ -16,9 +18,24 @@ import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules
  */
 
 export type ChatId = string;
+export type BranchId = string;
 export type TurnId = string;
 export type MessageId = string;
 export type SessionId = string;
+
+export type ChatAttachment = Readonly<{
+    attachmentId: string;
+    name: string;
+    kind: 'text' | 'image';
+    mediaType: string;
+    size: number;
+}>;
+
+export type ChatAttachmentPayload =
+    | Readonly<ChatAttachment & {kind: 'text'; text: string}>
+    | Readonly<ChatAttachment & {kind: 'image'; data: string}>;
+
+export const MAIN_CHAT_BRANCH_ID: BranchId = 'main';
 
 export type ChatEntityRef = Readonly<{
     entityId: string;
@@ -35,9 +52,9 @@ export type EffectReversibility = 'unknown' | 'reversible' | 'compensatable' | '
 export type ChatRole = 'user' | 'assistant' | 'system';
 
 /**
- * One user -> assistant exchange. A turn may link to the Agent Session / task
- * lifecycle that executed it. Multiple assistant turns can reference distinct
- * sessions across the life of a single Chat.
+ * One user -> assistant exchange. A turn may link to the execution Session that
+ * ran it. Multiple turns can reference distinct execution Sessions while still
+ * belonging to the same persistent model conversation.
  */
 export type ChatTurn = Readonly<{
     turnId: TurnId;
@@ -45,6 +62,15 @@ export type ChatTurn = Readonly<{
     userMessageId: MessageId;
     assistantMessageId: MessageId;
     createdAt: number;
+}>;
+
+export type ChatBranch = Readonly<{
+    branchId: BranchId;
+    parentBranchId?: BranchId;
+    forkedFromTurnId?: TurnId;
+    createdAt: number;
+    turns: ReadonlyArray<ChatTurn>;
+    blocks: ReadonlyArray<ChatBlock>;
 }>;
 
 /**
@@ -63,6 +89,24 @@ export type BrowserAction = Readonly<{
     state: 'started' | 'finished';
     sourceLocation?: Readonly<{source: string; line?: number}>;
     status?: 'succeeded' | 'failed';
+}>;
+
+export type ToolPresentationField = Readonly<{label: string; value: string}>;
+
+export type ToolCallPresentation = Readonly<{
+    toolCallId: string;
+    toolName: string;
+    classification: 'read' | 'control' | 'effect';
+    title: string;
+    status: 'running' | 'succeeded' | 'failed';
+    fields: ReadonlyArray<ToolPresentationField>;
+}>;
+
+export type ToolOutputPresentation = Readonly<{
+    toolCallId: string;
+    toolName: string;
+    status: 'pending' | 'streaming' | 'complete' | 'failed';
+    summary: string;
 }>;
 
 /**
@@ -98,6 +142,7 @@ export type ChatBlock =
         kind: 'user_message';
         blockId: MessageId;
         text: string;
+        attachments?: ReadonlyArray<ChatAttachment>;
         createdAt: number;
     }>
     | Readonly<{
@@ -108,6 +153,26 @@ export type ChatBlock =
         startedAt: number;
         finishedAt?: number;
         error?: Readonly<{code: string; message: string}>;
+    }>
+    | Readonly<{
+        kind: 'thinking';
+        blockId: string;
+        text: string;
+        status: 'streaming' | 'complete';
+        startedAt: number;
+        finishedAt?: number;
+    }>
+    | Readonly<{
+        kind: 'tool_call';
+        blockId: string;
+        call: ToolCallPresentation;
+        at: number;
+    }>
+    | Readonly<{
+        kind: 'tool_output';
+        blockId: string;
+        output: ToolOutputPresentation;
+        at: number;
     }>
     | Readonly<{
         kind: 'browser_action';
@@ -136,8 +201,12 @@ export type ChatBlock =
 export type ChatDocument = Readonly<{
     chatId: ChatId;
     title: string;
+    archived: boolean;
     createdAt: number;
     updatedAt: number;
+    activeBranchId: BranchId;
+    branches: ReadonlyArray<ChatBranch>;
+    /** Active-branch aliases retained for document/rendering consumers. */
     turns: ReadonlyArray<ChatTurn>;
     blocks: ReadonlyArray<ChatBlock>;
     /** Monotonic sequence of the last applied event. Used for reconnect/replay. */
@@ -155,7 +224,19 @@ export type ChatDocumentView = Readonly<{
     createdAt: number;
     updatedAt: number;
     lastSeq: number;
-    turns: ReadonlyArray<Readonly<{turnId: TurnId}>>;
+    activeBranchId: BranchId;
+    branches: ReadonlyArray<Readonly<{
+        branchId: BranchId;
+        parentBranchId?: BranchId;
+        forkedFromTurnId?: TurnId;
+        createdAt: number;
+        turnCount: number;
+    }>>;
+    turns: ReadonlyArray<Readonly<{
+        turnId: TurnId;
+        userMessageId: MessageId;
+        assistantMessageId: MessageId;
+    }>>;
     blocks: ReadonlyArray<ChatBlock>;
 }>;
 
@@ -166,30 +247,54 @@ export type ChatDocumentView = Readonly<{
  */
 export type ChatEvent =
     | Readonly<{seq: number; kind: 'chat_created'; chatId: ChatId; title: string; createdAt: number}>
+    | Readonly<{seq: number; kind: 'chat_renamed'; chatId: ChatId; title: string; at: number}>
+    | Readonly<{seq: number; kind: 'chat_archived'; chatId: ChatId; at: number}>
+    | Readonly<{
+        seq: number;
+        kind: 'chat_branch_created';
+        chatId: ChatId;
+        branchId: BranchId;
+        parentBranchId: BranchId;
+        forkedFromTurnId: TurnId;
+        turns: ReadonlyArray<ChatTurn>;
+        blocks: ReadonlyArray<ChatBlock>;
+        createdAt: number;
+    }>
+    | Readonly<{
+        seq: number;
+        kind: 'chat_branch_selected';
+        chatId: ChatId;
+        branchId: BranchId;
+        at: number;
+    }>
     | Readonly<{
         seq: number;
         kind: 'user_message_added';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: MessageId;
         turnId: TurnId;
         sessionId?: SessionId;
         /** Stable assistant block reserved for this turn. Older logs may omit it. */
         assistantMessageId?: MessageId;
         text: string;
+        attachments?: ReadonlyArray<ChatAttachmentPayload>;
         createdAt: number;
     }>
     | Readonly<{
         seq: number;
         kind: 'assistant_message_started';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: MessageId;
         startedAt: number;
     }>
-    | Readonly<{seq: number; kind: 'assistant_message_delta'; chatId: ChatId; blockId: MessageId; delta: string}>
+    | Readonly<{seq: number; kind: 'assistant_message_delta'; chatId: ChatId; branchId?: BranchId; blockId: MessageId; delta: string}>
     | Readonly<{
         seq: number;
         kind: 'assistant_message_finished';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: MessageId;
         finishedAt: number;
     }>
@@ -197,14 +302,69 @@ export type ChatEvent =
         seq: number;
         kind: 'assistant_message_failed';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: MessageId;
         error: Readonly<{code: string; message: string}>;
         finishedAt: number;
     }>
     | Readonly<{
         seq: number;
+        kind: 'thinking_started';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: string;
+        startedAt: number;
+    }>
+    | Readonly<{seq: number; kind: 'thinking_delta'; chatId: ChatId; branchId?: BranchId; blockId: string; delta: string}>
+    | Readonly<{
+        seq: number;
+        kind: 'thinking_finished';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: string;
+        finishedAt: number;
+    }>
+    | Readonly<{
+        seq: number;
+        kind: 'tool_call_added';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: string;
+        call: ToolCallPresentation;
+        at: number;
+    }>
+    | Readonly<{
+        seq: number;
+        kind: 'tool_call_updated';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: string;
+        call: ToolCallPresentation;
+        at: number;
+    }>
+    | Readonly<{
+        seq: number;
+        kind: 'tool_output_added';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: string;
+        output: ToolOutputPresentation;
+        at: number;
+    }>
+    | Readonly<{
+        seq: number;
+        kind: 'tool_output_updated';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: string;
+        output: ToolOutputPresentation;
+        at: number;
+    }>
+    | Readonly<{
+        seq: number;
         kind: 'browser_action_added';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: string;
         action: BrowserAction;
         at: number;
@@ -213,15 +373,17 @@ export type ChatEvent =
         seq: number;
         kind: 'browser_action_updated';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: string;
         action: BrowserAction;
         at: number;
     }>
-    | Readonly<{seq: number; kind: 'program_change_added'; chatId: ChatId; blockId: string; change: ProgramChange}>
+    | Readonly<{seq: number; kind: 'program_change_added'; chatId: ChatId; branchId?: BranchId; blockId: string; change: ProgramChange}>
     | Readonly<{
         seq: number;
         kind: 'interaction_added';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: string;
         interaction: Interaction;
     }>
@@ -229,6 +391,7 @@ export type ChatEvent =
         seq: number;
         kind: 'interaction_resolved';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: string;
         interaction: Interaction;
     }>
@@ -236,6 +399,7 @@ export type ChatEvent =
         seq: number;
         kind: 'system_notice_added';
         chatId: ChatId;
+        branchId?: BranchId;
         blockId: string;
         text: string;
         level: 'info' | 'warning' | 'error';

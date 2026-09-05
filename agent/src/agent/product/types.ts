@@ -95,6 +95,56 @@ export type AgentTaskView = Readonly<{
     lastSeq: number;
 }>;
 
+export type ProductTaskDiagnostics = Readonly<{
+    taskId: string;
+    sessionId: string;
+    state: AgentTaskStatus;
+    resumable: boolean;
+    reportAvailable: boolean;
+    createdAt: number;
+    startedAt: number;
+    endedAt: number | null;
+    run: Readonly<{
+        provider: string;
+        model: string;
+        executionMode: 'program' | 'react-baseline' | 'unknown';
+    }>;
+    context?: Readonly<{
+        lastChars: number;
+        lastBytes: number;
+        peakChars: number;
+        peakBytes: number;
+        exceededBudgetTurns: number;
+        turns: readonly Readonly<{turn: number; chars: number; bytes: number; exceededBudget: boolean}>[];
+    }>;
+    modelUsage?: Readonly<{
+        requests: number;
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens: number;
+        cacheWriteTokens: number;
+        totalTokens: number;
+        promptCacheReadRatio: number;
+        costUsd: number;
+    }>;
+    toolMetrics?: Readonly<{
+        turns: number;
+        toolCalls: number;
+        readCalls: number;
+        controlCalls: number;
+        effectCalls: number;
+        failedToolCalls: number;
+        postErrorEffectCalls: number;
+        repair: Readonly<{
+            rewindCalls: number;
+            rollbackCalls: number;
+            patchCalls: number;
+            recomputeCalls: number;
+            refreshCalls: number;
+        }>;
+    }>;
+}>;
+
 export type WorkspaceProductReservationView = Readonly<{
     owner: ActivityOwnerKind;
     ownerTaskId?: string;

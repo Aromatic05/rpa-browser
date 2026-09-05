@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkbenchEntityService} from './service';
+import {createWorkbenchEntityService, selectEntityRootLocatorId} from './service';
 
 const inertDeps = {
     config: {waitPolicy: {pageReadyTimeoutMs: 500}},
@@ -59,4 +59,16 @@ test('expired reveal handle stays a historical label boundary instead of guessin
     const result = await service.reveal('missing-handle', 'reveal');
     assert.equal(result.status, 'stale');
     assert.equal(result.entity.resolvable, false);
+});
+
+test('Entity reveal locator selection is anchored to the Entity root, never its action member control', () => {
+    const selected = selectEntityRootLocatorId(
+        [{businessTag: 'order.form', nodeId: 'root-node'}],
+        {
+            'root-node': ['locator-root'],
+            'submit-button-node': ['locator-action-member'],
+        },
+        'order.form',
+    );
+    assert.deepEqual(selected, {status: 'resolved', locatorId: 'locator-root'});
 });

@@ -6,14 +6,26 @@ import type {AgentModelSettings} from '../../model/settings';
 import type {AgentModelRuntime} from '../../model/runtime';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import type {KnowledgeSeamDeps} from '../../execution/knowledge';
-import {createChatService, createFileSystemChatStorage, type ChatService} from '../chat';
+import {
+    MAIN_CHAT_BRANCH_ID,
+    createChatService,
+    createFileSystemChatStorage,
+    normalizeChatAttachments,
+    presentToolFinish,
+    presentToolOutput,
+    presentToolStart,
+    type BranchId,
+    type ChatService,
+    type ToolCallPresentation,
+} from '../chat';
+import type {AgentConversationStore} from '../../conversation';
 import {createProgramDocumentService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchEntityService} from '../entity';
 import type {WorkbenchResourceService} from '../resource';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
-import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatTurnControlState} from './contracts';
+import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
     workspace: string;
@@ -23,6 +35,7 @@ export type WorkbenchFacadeOptions = Readonly<{
     modelConfigured?: () => boolean;
     modelSettings?: AgentModelSettings;
     modelRuntime?: AgentModelRuntime;
+    conversationStore?: AgentConversationStore;
     buildReadTools?: readonly AgentTool[];
     buildKnowledge?: KnowledgeSeamDeps;
     activateTaskTab?: (tabName: string) => boolean;
@@ -71,6 +84,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         const modelRuntime = options.modelSettings?.runtime ?? options.modelRuntime;
         buildAuthoring = createBuildAuthoringService({
             ...(modelRuntime ? {modelRuntime} : {}),
+            ...(options.conversationStore ? {conversationStore: options.conversationStore} : {}),
             readTools: options.buildReadTools,
             knowledge: options.buildKnowledge,
             validateSource: (source, programName) => {
@@ -87,53 +101,123 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         return buildAuthoring;
     };
     const activeBuildChats = new Set<string>();
-    const buildProposals = new Map<string, Readonly<{chatId: string; assistantMessageId: string; programName?: string; summary: string; changed: boolean}>>();
+    const buildProposals = new Map<string, Readonly<{chatId: string; branchId: BranchId; assistantMessageId: string; programName?: string; summary: string; changed: boolean}>>();
     const fallbackRuns: AutomationRunCoordinator = createAutomationRunCoordinator({now});
     const runIds = new Set<string>();
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
     const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
-    const sessionChats = new Map<string, {chatId: string; messageId: string}>();
+    const sessionChats = new Map<string, {chatId: string; branchId: BranchId; messageId: string}>();
     const actionEntityRefs = new Map<string, ReturnType<NonNullable<WorkbenchFacadeOptions['entityService']>['register']>>();
+    const activeThinkingBlocks = new Map<string, string>();
+    const sessionToolCalls = new Map<string, ToolCallPresentation>();
     for (const link of chat.sessionLinks()) {
         if (link.assistantStatus === 'streaming') {
-            sessionChats.set(link.sessionId, {chatId: link.chatId, messageId: link.assistantMessageId});
+            sessionChats.set(link.sessionId, {chatId: link.chatId, branchId: link.branchId, messageId: link.assistantMessageId});
         }
     }
     options.manager.subscribeActivity((sessionId, event) => {
         const linked = sessionChats.get(sessionId);
         if (!linked) {return;}
         if (event.kind === 'assistant_output') {
-            if (event.text) {chat.streamAssistant(linked.chatId, linked.messageId, event.text);}
+            if (event.text) {chat.streamAssistant(linked.chatId, linked.messageId, event.text, linked.branchId);}
             return;
         }
-        if (event.kind === 'browser_action') {
-            const actionKey = `${sessionId}:${event.action.presentationActionId}`;
-            let entityRef = actionEntityRefs.get(actionKey);
-            if (!entityRef && event.action.entityBinding && options.entityService) {
-                entityRef = options.entityService.register({
-                    ...event.action.entityBinding,
-                    ...(options.currentTabName?.() ? {tabName: options.currentTabName()} : {}),
-                });
-                actionEntityRefs.set(actionKey, entityRef);
-            }
-            const {entityBinding: _entityBinding, ...publicAction} = event.action;
-            chat.upsertBrowserAction(linked.chatId, {
-                ...publicAction,
-                ...(entityRef ? {
-                    entityRef: {
-                        entityId: entityRef.entityId,
-                        label: entityRef.label,
-                        kind: entityRef.kind,
-                        ...(entityRef.pageOrTab ? {pageOrTab: entityRef.pageOrTab} : {}),
-                        ...(entityRef.revealTarget ? {revealTarget: entityRef.revealTarget} : {}),
-                        resolvable: entityRef.resolvable,
-                    },
-                } : {}),
-                // Step ids are stable only inside one Agent session. Prefix the
-                // session so separate turns never coalesce into one Chat block.
-                presentationActionId: actionKey,
-            }, now());
+        if (event.kind === 'assistant_thinking_started') {
+            const blockId = `thinking:${sessionId}:${crypto.randomUUID()}`;
+            activeThinkingBlocks.set(sessionId, blockId);
+            chat.beginThinking(linked.chatId, blockId, now(), linked.branchId);
+            return;
         }
+        if (event.kind === 'assistant_thinking_output') {
+            let blockId = activeThinkingBlocks.get(sessionId);
+            if (!blockId) {
+                blockId = `thinking:${sessionId}:${crypto.randomUUID()}`;
+                activeThinkingBlocks.set(sessionId, blockId);
+                chat.beginThinking(linked.chatId, blockId, now(), linked.branchId);
+            }
+            if (event.text) {chat.streamThinking(linked.chatId, blockId, event.text, linked.branchId);}
+            return;
+        }
+        if (event.kind === 'assistant_thinking_end') {
+            const blockId = activeThinkingBlocks.get(sessionId);
+            if (blockId) {
+                chat.endThinking(linked.chatId, blockId, now(), linked.branchId);
+                activeThinkingBlocks.delete(sessionId);
+            }
+            return;
+        }
+        if (event.kind === 'tool_started') {
+            const key = `${sessionId}:${event.toolCallId}`;
+            const call = presentToolStart(event);
+            sessionToolCalls.set(key, call);
+            chat.addToolCall(linked.chatId, `tool:${key}`, call, event.startedAt, linked.branchId);
+            chat.addToolOutput(
+                linked.chatId,
+                `output:${key}`,
+                presentToolOutput(event.toolCallId, event.toolName, 'pending'),
+                event.startedAt,
+                linked.branchId,
+            );
+            return;
+        }
+        if (event.kind === 'tool_output_update') {
+            const key = `${sessionId}:${event.toolCallId}`;
+            chat.updateToolOutput(
+                linked.chatId,
+                `output:${key}`,
+                presentToolOutput(event.toolCallId, event.toolName, 'streaming'),
+                now(),
+                linked.branchId,
+            );
+            return;
+        }
+        if (event.kind === 'tool_finished') {
+            const key = `${sessionId}:${event.toolCallId}`;
+            const existing = sessionToolCalls.get(key);
+            const call = existing ?? presentToolStart({...event, args: undefined});
+            const finished = presentToolFinish(call, event.isError);
+            if (existing) {
+                chat.updateToolCall(linked.chatId, `tool:${key}`, finished, now(), linked.branchId);
+            } else {
+                chat.addToolCall(linked.chatId, `tool:${key}`, finished, now(), linked.branchId);
+            }
+            chat.updateToolOutput(
+                linked.chatId,
+                `output:${key}`,
+                presentToolOutput(event.toolCallId, event.toolName, event.isError ? 'failed' : 'complete'),
+                now(),
+                linked.branchId,
+            );
+            sessionToolCalls.delete(key);
+            return;
+        }
+        const actionKey = `${sessionId}:${event.action.presentationActionId}`;
+        let entityRef = actionEntityRefs.get(actionKey);
+        if (!entityRef && event.action.entityBinding && options.entityService) {
+            const tabName = options.currentTabName?.();
+            entityRef = options.entityService.register({
+                ...event.action.entityBinding,
+                ...(tabName ? {tabName} : {}),
+            });
+            actionEntityRefs.set(actionKey, entityRef);
+        }
+        const {entityBinding: _entityBinding, ...publicAction} = event.action;
+        chat.upsertBrowserAction(linked.chatId, {
+            ...publicAction,
+            ...(entityRef ? {
+                entityRef: {
+                    entityId: entityRef.entityId,
+                    label: entityRef.label,
+                    kind: entityRef.kind,
+                    ...(entityRef.pageOrTab ? {pageOrTab: entityRef.pageOrTab} : {}),
+                    ...(entityRef.revealTarget ? {revealTarget: entityRef.revealTarget} : {}),
+                    resolvable: entityRef.resolvable,
+                },
+            } : {}),
+            // Step ids are stable only inside one Agent session. Prefix the
+            // session so separate turns never coalesce into one Chat block.
+            presentationActionId: actionKey,
+        }, now(), linked.branchId);
     });
 
     /** Reconcile durable Chat turns with the authoritative SessionManager only
@@ -142,13 +226,17 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         for (const [sessionId, linked] of sessionChats) {
             const status = options.manager.status(sessionId);
             if (status?.state === 'running' || status?.state === 'paused') {continue;}
+            activeThinkingBlocks.delete(sessionId);
+            for (const key of sessionToolCalls.keys()) {
+                if (key.startsWith(`${sessionId}:`)) {sessionToolCalls.delete(key);}
+            }
             if (status?.state === 'completed') {
-                chat.endAssistant(linked.chatId, linked.messageId, now());
+                chat.endAssistant(linked.chatId, linked.messageId, now(), linked.branchId);
             } else {
                 chat.failAssistant(linked.chatId, linked.messageId, {
                     code: status?.error?.code ?? 'ERR_SESSION_NOT_FOUND',
                     message: status?.error?.message ?? 'linked Agent session is no longer available',
-                }, now());
+                }, now(), linked.branchId);
             }
             sessionChats.delete(sessionId);
         }
@@ -164,25 +252,111 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         if (!value) {throw new Error(`chat not found: ${chatId}`);}
         return value;
     };
+    const conversationIdFor = (chatId: string, branchId: BranchId): string =>
+        branchId === MAIN_CHAT_BRANCH_ID ? chatId : `${chatId}:branch:${branchId}`;
+    const hasActiveAgentTurn = (chatId: string): boolean =>
+        [...sessionChats.entries()].some(([sessionId, linked]) =>
+            linked.chatId === chatId && controlState(sessionId) !== null);
+    const requireIdleChat = (chatId: string): void => {
+        reconcileSessions();
+        if (hasActiveAgentTurn(chatId) || activeBuildChats.has(chatId)) {
+            const error = new Error('Chat history cannot branch while an execution or Build turn is active') as Error & {code: string};
+            error.code = 'ERR_CHAT_BRANCH_ACTIVE';
+            throw error;
+        }
+    };
+    const userInputForTurn = (chatId: string, turnId: string) => {
+        const document = requireChat(chatId);
+        const turn = document.turns.find((candidate) => candidate.turnId === turnId);
+        if (!turn) {throw new Error(`chat turn not found: ${turnId}`);}
+        const user = document.blocks.find((block) => block.blockId === turn.userMessageId);
+        if (user?.kind !== 'user_message') {throw new Error(`chat user message not found for turn: ${turnId}`);}
+        return Object.freeze({
+            text: user.text,
+            attachments: chat.userAttachments(chatId, turn.userMessageId),
+        });
+    };
+    const forkBranch = async (input: ChatBranchInput, keepSelectedTurn: boolean) => {
+        requireIdleChat(input.chatId);
+        const conversations = options.conversationStore;
+        if (!conversations) {throw new Error('agent conversation store is unavailable');}
+        const document = requireChat(input.chatId);
+        const turnIndex = document.turns.findIndex((turn) => turn.turnId === input.turnId);
+        if (turnIndex < 0) {throw new Error(`chat turn not found: ${input.turnId}`);}
+        const keepCount = keepSelectedTurn ? turnIndex + 1 : turnIndex;
+        const nextTurn = document.turns.at(keepCount);
+        const prefixTurns = document.turns.slice(0, keepCount).map((turn) => {
+            const user = document.blocks.find((block) => block.blockId === turn.userMessageId);
+            if (user?.kind !== 'user_message') {throw new Error(`chat user message not found for turn: ${turn.turnId}`);}
+            return Object.freeze({
+                turnId: turn.turnId,
+                userMessageId: turn.userMessageId,
+                assistantMessageId: turn.assistantMessageId,
+                createdAt: user.createdAt,
+            });
+        });
+        const blockEnd = nextTurn === undefined
+            ? document.blocks.length
+            : document.blocks.findIndex((block) => block.blockId === nextTurn.userMessageId);
+        if (blockEnd < 0) {throw new Error(`chat branch boundary block not found: ${nextTurn?.userMessageId ?? ''}`);}
+        const branchId = crypto.randomUUID();
+        await conversations.fork({
+            sourceConversationId: conversationIdFor(input.chatId, document.activeBranchId),
+            targetConversationId: conversationIdFor(input.chatId, branchId),
+            ...(keepSelectedTurn
+                ? {throughTurnId: input.turnId}
+                : {beforeTurnId: input.turnId}),
+        });
+        return chat.createBranch(input.chatId, {
+            branchId,
+            parentBranchId: document.activeBranchId,
+            forkedFromTurnId: input.turnId,
+            turns: prefixTurns,
+            blocks: document.blocks.slice(0, blockEnd),
+            createdAt: now(),
+        });
+    };
     if (chat.list().length === 0) {
         chat.create({chatId: 'default', title: 'Chat'});
     }
     const appendUser = (input: ChatAppendInput): ChatAppendResult => {
         reconcileSessions();
         const text = input.text.trim();
-        if (!text) {throw new Error('chat text must not be empty');}
-        requireChat(input.chatId);
+        const attachments = normalizeChatAttachments(input.attachments);
+        if (!text && attachments.length === 0) {throw new Error('chat message must include text or an attachment');}
+        const document = requireChat(input.chatId);
+        if (hasActiveAgentTurn(input.chatId) || activeBuildChats.has(input.chatId)) {
+            const error = new Error('this Chat already has an active turn') as Error & {code: string};
+            error.code = 'ERR_CHAT_ACTIVE';
+            throw error;
+        }
         if (input.tabName && options.activateTaskTab && !options.activateTaskTab(input.tabName)) {
             throw new Error('the page that started this chat turn is no longer available');
         }
         const configured = options.modelSettings?.defaults();
         const defaults = configured ?? options.defaults;
         if (!defaults?.provider || !defaults.model) {throw new Error('provider/model defaults are not configured');}
-        const session = options.manager.start({prompt: text, provider: defaults.provider, model: defaults.model, ...(options.defaults?.executionMode ? {executionMode: options.defaults.executionMode} : {})});
+        const turnId = crypto.randomUUID();
+        const branchId = document.activeBranchId;
+        const session = options.manager.start({
+            prompt: text,
+            ...(attachments.length ? {attachments: structuredClone(attachments)} : {}),
+            conversationId: conversationIdFor(input.chatId, branchId),
+            conversationTurnId: turnId,
+            provider: defaults.provider,
+            model: defaults.model,
+            ...(options.defaults?.executionMode ? {executionMode: options.defaults.executionMode} : {}),
+        });
         try {
-            const turn = chat.appendUserMessage(input.chatId, {text, sessionId: session.sessionId});
-            const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId);
-            sessionChats.set(session.sessionId, {chatId: input.chatId, messageId: assistantMessageId});
+            const turn = chat.appendUserMessage(input.chatId, {
+                text,
+                ...(attachments.length ? {attachments: structuredClone(attachments)} : {}),
+                branchId,
+                turnId,
+                sessionId: session.sessionId,
+            });
+            const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId, branchId);
+            sessionChats.set(session.sessionId, {chatId: input.chatId, branchId, messageId: assistantMessageId});
             return {chat: requireChat(input.chatId), turn, assistantMessageId, sessionId: session.sessionId};
         } catch (error) {
             options.manager.cancel(session.sessionId);
@@ -193,8 +367,8 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         reconcileSessions();
         const instruction = input.instruction.trim();
         if (!instruction) {throw new Error('build instruction must not be empty');}
-        requireChat(input.chatId);
-        if (activeBuildChats.has(input.chatId)) {
+        const document = requireChat(input.chatId);
+        if (hasActiveAgentTurn(input.chatId) || activeBuildChats.has(input.chatId)) {
             const error = new Error('this Chat already has an active Build authoring turn') as Error & {code: string};
             error.code = 'ERR_BUILD_CONFLICT';
             throw error;
@@ -203,8 +377,10 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         const defaults = configured ?? options.defaults;
         if (!defaults?.provider || !defaults.model) {throw new Error('provider/model defaults are not configured');}
 
-        const turn = chat.appendUserMessage(input.chatId, {text: instruction});
-        const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId);
+        const branchId = document.activeBranchId;
+        const turnId = crypto.randomUUID();
+        const turn = chat.appendUserMessage(input.chatId, {text: instruction, branchId, turnId});
+        const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId, branchId);
         activeBuildChats.add(input.chatId);
         try {
             const authored = await buildService().author({
@@ -212,12 +388,15 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 instruction,
                 provider: defaults.provider,
                 model: defaults.model,
+                conversationId: conversationIdFor(input.chatId, branchId),
+                conversationTurnId: turnId,
                 ...(input.programName ? {programName: input.programName} : {}),
             });
             const changed = authored.source !== input.source;
             const proposalId = crypto.randomUUID();
             buildProposals.set(proposalId, Object.freeze({
                 chatId: input.chatId,
+                branchId,
                 assistantMessageId,
                 ...(input.programName ? {programName: input.programName} : {}),
                 summary: authored.semanticChangeSummary,
@@ -238,7 +417,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                     ? (error as Error & {code: string}).code
                     : 'ERR_BUILD_FAILED',
                 message: error instanceof Error ? error.message : String(error),
-            }, now());
+            }, now(), branchId);
             throw error;
         } finally {
             activeBuildChats.delete(input.chatId);
@@ -271,21 +450,58 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         },
         chatOpen: (chatId) => {reconcileSessions(); return requireChat(chatId);},
         chatCreate: (title) => chat.create({title}),
+        chatRename: (chatId, title) => chat.rename(chatId, title),
+        chatArchive: (chatId) => {
+            reconcileSessions();
+            if (chat.list().length <= 1) {return false;}
+            const active = [...sessionChats.entries()].some(([sessionId, linked]) =>
+                linked.chatId === chatId && controlState(sessionId) !== null);
+            if (active) {return false;}
+            chat.archive(chatId);
+            return true;
+        },
         chatGet: (chatId) => {reconcileSessions(); return requireChat(chatId);},
         chatAppendUser: appendUser,
+        chatBranch: async (input) => await forkBranch(input, true),
+        chatSelectBranch: (chatId, branchId) => {
+            requireIdleChat(chatId);
+            return chat.selectBranch(chatId, branchId);
+        },
+        chatEditUser: async (input: ChatEditInput) => {
+            const text = input.text.trim();
+            const previous = userInputForTurn(input.chatId, input.turnId);
+            if (!text && previous.attachments.length === 0) {throw new Error('chat message must include text or an attachment');}
+            await forkBranch({chatId: input.chatId, turnId: input.turnId}, false);
+            return appendUser({
+                chatId: input.chatId,
+                text,
+                ...(previous.attachments.length ? {attachments: previous.attachments} : {}),
+                ...(input.tabName === undefined ? {} : {tabName: input.tabName}),
+            });
+        },
+        chatRegenerate: async (input: ChatRegenerateInput) => {
+            const previous = userInputForTurn(input.chatId, input.turnId);
+            await forkBranch({chatId: input.chatId, turnId: input.turnId}, false);
+            return appendUser({
+                chatId: input.chatId,
+                text: previous.text,
+                ...(previous.attachments.length ? {attachments: previous.attachments} : {}),
+                ...(input.tabName === undefined ? {} : {tabName: input.tabName}),
+            });
+        },
         buildPropose: proposeBuild,
         buildCommit: (proposalId) => {
             const proposal = buildProposals.get(proposalId);
             if (!proposal) {throw new Error(`Build proposal not found: ${proposalId}`);}
-            chat.streamAssistant(proposal.chatId, proposal.assistantMessageId, proposal.summary);
-            chat.endAssistant(proposal.chatId, proposal.assistantMessageId, now());
+            chat.streamAssistant(proposal.chatId, proposal.assistantMessageId, proposal.summary, proposal.branchId);
+            chat.endAssistant(proposal.chatId, proposal.assistantMessageId, now(), proposal.branchId);
             if (proposal.changed) {
                 chat.addProgramChange(proposal.chatId, {
                     assetKind: 'automation',
                     ...(proposal.programName ? {assetName: proposal.programName} : {}),
                     summary: proposal.summary,
                     at: now(),
-                });
+                }, proposal.branchId);
             }
             buildProposals.delete(proposalId);
             return requireChat(proposal.chatId);
@@ -296,7 +512,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             chat.failAssistant(proposal.chatId, proposal.assistantMessageId, {
                 code: 'ERR_BUILD_NOT_APPLIED',
                 message: reason?.trim() || 'the proposed Automation source change was not applied',
-            }, now());
+            }, now(), proposal.branchId);
             buildProposals.delete(proposalId);
             return requireChat(proposal.chatId);
         },
@@ -309,6 +525,16 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             if (result.status === 'started') {runIds.add(result.run.runId);}
             return result;
         },
+        runStartSource: async (input) => {
+            if (!options.runService) {throw new Error('Automation Run service is unavailable');}
+            const validation = programService().validateSource(input.source, input.automationName);
+            if (!validation.valid) {
+                throw new Error(validation.diagnostics[0].message);
+            }
+            const result = await options.runService.startFrozen(input);
+            if (result.status === 'started') {runIds.add(result.run.runId);}
+            return result;
+        },
         runGet,
         runEvents,
         runPause: async (runId) => {
@@ -318,6 +544,24 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         runResume: async (runId) => {
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
             return await options.runService.resume(runId);
+        },
+        runStepInto: async (runId) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.stepInto(runId);
+        },
+        runStepOver: async (runId) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.stepOver(runId);
+        },
+        runStepOut: async (runId) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.stepOut(runId);
+        },
+        runRestart: async (runId) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            const result = await options.runService.restart(runId);
+            if (result.ok) {runIds.add(result.run.runId);}
+            return result;
         },
         runStop: async (runId, reason) => {
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
@@ -338,6 +582,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         resourceUpdateDraft: (documentId, source) => resourceService().updateDraft(documentId, source),
         resourceValidate: async (documentId) => await resourceService().validate(documentId),
         resourceSave: async (documentId) => await resourceService().save(documentId),
+        resourceRename: (documentId, newName) => resourceService().rename(documentId, newName),
         resourceReload: (documentId) => resourceService().reload(documentId),
         resourceClose: (documentId, discardChanges) => resourceService().close(documentId, {discardChanges}),
         entityReveal: async (revealTarget, mode, highlightMs) => {

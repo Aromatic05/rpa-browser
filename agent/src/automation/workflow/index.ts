@@ -1,5 +1,15 @@
 export { createWorkflowOnFs, deleteWorkflowFromFs, ensureWorkflowOnFs, listWorkflowNames, loadWorkflowFromFs, renameWorkflowAfterPreparationOnFs, renameWorkflowOnFs, validateWorkflowRenameOnFs, copyWorkflowOnFs } from './workflow';
-export type { Workflow, WorkflowArtifact, WorkflowCatalogItem, WorkflowDummy, WorkflowManifest, WorkflowMutationOptions } from './workflow';
+export type {
+    Workflow,
+    WorkflowArtifact,
+    WorkflowArtifactKind,
+    WorkflowBatchMutation,
+    WorkflowCatalogItem,
+    WorkflowDummy,
+    WorkflowInventoryItem,
+    WorkflowManifest,
+    WorkflowMutationOptions,
+} from './workflow';
 export type { WorkflowRecording } from './recording';
 export type { WorkflowCheckpoint } from './checkpoint';
 export type { WorkflowDsl } from './dsl';

@@ -4,6 +4,7 @@ import type {
     RunEvent,
     RunLocation,
     RunLoopFrame,
+    RunPause,
     RunProgramNode,
     RunProgramProjection,
 } from './contracts';
@@ -13,6 +14,10 @@ import type {DslStmt} from '../../../program/dsl/ast/types';
 const unsupportedControls: AutomationRunControls = Object.freeze({
     pause: Object.freeze({supported: false, reason: 'no execution control port configured'}),
     resume: Object.freeze({supported: false, reason: 'no execution control port configured'}),
+    stepInto: Object.freeze({supported: false, reason: 'no execution control port configured'}),
+    stepOver: Object.freeze({supported: false, reason: 'no execution control port configured'}),
+    stepOut: Object.freeze({supported: false, reason: 'no execution control port configured'}),
+    restart: Object.freeze({supported: false, reason: 'frozen launch spec unavailable'}),
     stop: Object.freeze({supported: false, reason: 'no execution control port configured'}),
 });
 
@@ -152,7 +157,11 @@ const settleSuccessfulProgram = (program: RunProgramProjection | undefined): Run
         ? clone({...program, nodes: program.nodes.map((node) => node.lifecycle === 'pending' ? {...node, lifecycle: 'skipped' as const} : node)})
         : undefined;
 
-const controlsForStatus = (controls: AutomationRunControls, status: AutomationRun['status']): AutomationRunControls => {
+const controlsForStatus = (
+    controls: AutomationRunControls,
+    status: AutomationRun['status'],
+    pause?: RunPause,
+): AutomationRunControls => {
     const gate = (capability: AutomationRunControls[keyof AutomationRunControls], enabled: boolean) => {
         // State gating is temporary. A capability that was disabled only by a
         // previous state transition must become available again when the Run
@@ -167,6 +176,10 @@ const controlsForStatus = (controls: AutomationRunControls, status: AutomationRu
     return Object.freeze({
         pause: gate(controls.pause, status === 'running'),
         resume: gate(controls.resume, status === 'paused' || status === 'waiting_for_user'),
+        stepInto: gate(controls.stepInto, status === 'paused' && pause?.reason === 'statement'),
+        stepOver: gate(controls.stepOver, status === 'paused' && pause?.reason === 'statement'),
+        stepOut: gate(controls.stepOut, status === 'paused' && pause?.reason === 'statement'),
+        restart: controls.restart,
         stop: gate(controls.stop, !isTerminal(status) && status !== 'stopping'),
     });
 };
@@ -241,11 +254,11 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
         case 'recovery_finished':
             return freeze({...base, recovery: {...base.recovery, active: undefined, lastOutcome: event.outcome}});
         case 'run_paused': {
-            return freeze({...base, status: 'paused', controls: controlsForStatus(run.controls, 'paused'), location: locationOf(event.pause.location), callStack: [...event.pause.location.callStack], ...(event.pause.failure ? {failure: clone(event.pause.failure)} : {})});
+            return freeze({...base, status: 'paused', pause: clone(event.pause), controls: controlsForStatus(run.controls, 'paused', event.pause), location: locationOf(event.pause.location), callStack: [...event.pause.location.callStack], ...(event.pause.failure ? {failure: clone(event.pause.failure)} : {})});
         }
         case 'run_resumed':
             requireStatus(run, ['paused', 'waiting_for_user'], event.kind);
-            return freeze({...base, status: 'running', controls: controlsForStatus(run.controls, 'running')});
+            return freeze({...base, status: 'running', pause: undefined, controls: controlsForStatus(run.controls, 'running')});
         case 'run_stop_requested':
             requireStatus(run, ['running', 'paused', 'waiting_for_user'], event.kind);
             return freeze({...base, status: 'stopping', controls: controlsForStatus(run.controls, 'stopping')});

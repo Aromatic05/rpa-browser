@@ -25,6 +25,10 @@ const control = (supported: boolean, reason?: string) => Object.freeze({
 const controlsFor = (port: RunExecutionPort): AutomationRunControls => Object.freeze({
     pause: control(Boolean(port.pause), port.pause ? undefined : 'pause port unavailable'),
     resume: control(Boolean(port.resume), port.resume ? undefined : 'resume port unavailable'),
+    stepInto: control(Boolean(port.stepInto), port.stepInto ? undefined : 'step-into port unavailable'),
+    stepOver: control(Boolean(port.stepOver), port.stepOver ? undefined : 'step-over port unavailable'),
+    stepOut: control(Boolean(port.stepOut), port.stepOut ? undefined : 'step-out port unavailable'),
+    restart: control(false, 'restart is owned by the frozen Run service'),
     stop: control(Boolean(port.stop), port.stop ? undefined : 'stop port unavailable'),
 });
 
@@ -44,6 +48,9 @@ export type AutomationRunCoordinator = RunEventStore & Readonly<{
     start: (input: CreateRunInput) => Promise<AutomationRun>;
     pause: (runId: string) => Promise<RunControlResult>;
     resume: (runId: string) => Promise<RunControlResult>;
+    stepInto: (runId: string) => Promise<RunControlResult>;
+    stepOver: (runId: string) => Promise<RunControlResult>;
+    stepOut: (runId: string) => Promise<RunControlResult>;
     stop: (runId: string, reason?: string) => Promise<RunControlResult>;
 }>;
 
@@ -92,7 +99,11 @@ export const createAutomationRunCoordinator = (options: Readonly<{execution?: Ru
         return run;
     };
 
-    const controlRun = async (runId: string, kind: 'pause' | 'resume' | 'stop', reason?: string): Promise<RunControlResult> => {
+    const controlRun = async (
+        runId: string,
+        kind: 'pause' | 'resume' | 'stepInto' | 'stepOver' | 'stepOut' | 'stop',
+        reason?: string,
+    ): Promise<RunControlResult> => {
         const run = read(runId);
         if (!run) {return {ok: false, run: null, reason: 'run not found'};}
         if (run.status === 'completed' || run.status === 'failed' || run.status === 'stopped') {return {ok: false, run, reason: `run is terminal (${run.status})`};}
@@ -104,14 +115,33 @@ export const createAutomationRunCoordinator = (options: Readonly<{execution?: Ru
             const message = error instanceof Error ? error.message : String(error);
             return {ok: false, run, reason: message};
         }
-        if (kind === 'resume') {return {ok: true, run: append({runId, kind: 'run_resumed', occurredAt: now()})};}
-        if (kind === 'stop') {return {ok: true, run: append({runId, kind: 'run_stopped', occurredAt: now(), reason})};}
+        if (kind === 'resume' || kind === 'stepInto' || kind === 'stepOver' || kind === 'stepOut') {
+            return {ok: true, run: append({runId, kind: 'run_resumed', occurredAt: now()})};
+        }
+        if (kind === 'stop') {
+            const settled = read(runId);
+            if (settled && (settled.status === 'completed' || settled.status === 'failed' || settled.status === 'stopped')) {
+                return {ok: true, run: settled};
+            }
+            return {ok: true, run: append({runId, kind: 'run_stopped', occurredAt: now(), reason})};
+        }
         // Pausing is acknowledged by the debug adapter once it has a concrete
         // PausedDslExecution. Until then the coordinator must not claim paused.
         return {ok: true, run: read(runId)!};
     };
 
-    return {append, read, events, start, pause: (id) => controlRun(id, 'pause'), resume: (id) => controlRun(id, 'resume'), stop: (id, reason) => controlRun(id, 'stop', reason)};
+    return {
+        append,
+        read,
+        events,
+        start,
+        pause: (id) => controlRun(id, 'pause'),
+        resume: (id) => controlRun(id, 'resume'),
+        stepInto: (id) => controlRun(id, 'stepInto'),
+        stepOver: (id) => controlRun(id, 'stepOver'),
+        stepOut: (id) => controlRun(id, 'stepOut'),
+        stop: (id, reason) => controlRun(id, 'stop', reason),
+    };
 };
 
 export {projectRunEvents};

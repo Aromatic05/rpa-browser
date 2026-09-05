@@ -1,5 +1,6 @@
 import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '../../../execution/program/contracts';
-import type {DslDebugPort} from '../../../../automation/dsl/debug/contracts';
+import type {DslBreakpoint, DslDebugPort} from '../../../../automation/dsl/debug/contracts';
+import type {DslDebugExecutionSession} from '../../../debug/execution/contracts';
 import type {AgentProgramLibrary} from '../../../execution/program/library';
 import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';
 import type {
@@ -10,7 +11,11 @@ import type {
 export type SavedAutomationLoaderPort = Pick<AgentProgramLibrary, 'load'>;
 
 export type SavedAutomationExecutorPort = AgentProgramExecutor & Readonly<{
-    executeObserved?: (program: AgentProgram, observer: DslDebugPort) => Promise<AgentProgramExecutionStart>;
+    executeObserved?: (
+        program: AgentProgram,
+        observer: DslDebugPort,
+        onSession?: (session: DslDebugExecutionSession) => void,
+    ) => Promise<AgentProgramExecutionStart>;
 }>;
 
 export type SavedAutomationRunCoordinatorFactory = (
@@ -21,6 +26,14 @@ export type StartSavedAutomationRunInput = Readonly<{
     automationName: string;
     expectedRevision?: string;
     input: Readonly<Record<string, unknown>>;
+    breakpoints?: readonly DslBreakpoint[];
+}>;
+
+export type StartFrozenAutomationRunInput = Readonly<{
+    source: string;
+    automationName?: string;
+    input: Readonly<Record<string, unknown>>;
+    breakpoints?: readonly DslBreakpoint[];
 }>;
 
 export type StartSavedAutomationRunResult =
@@ -34,12 +47,21 @@ export type StartSavedAutomationRunResult =
     }>
     | Readonly<{status: 'duplicate'; runId: string}>;
 
+export type RestartAutomationRunResult =
+    | Readonly<{ok: true; previousRun: AutomationRun; run: AutomationRun}>
+    | Readonly<{ok: false; run: AutomationRun | null; reason: string}>;
+
 export type SavedAutomationRunService = Readonly<{
     start: (input: StartSavedAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
+    startFrozen: (input: StartFrozenAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
     get: (runId: string) => AutomationRun | null;
     events: (runId: string) => readonly RunEvent[];
     pause: (runId: string) => Promise<RunControlResult>;
     resume: (runId: string) => Promise<RunControlResult>;
+    stepInto: (runId: string) => Promise<RunControlResult>;
+    stepOver: (runId: string) => Promise<RunControlResult>;
+    stepOut: (runId: string) => Promise<RunControlResult>;
+    restart: (runId: string) => Promise<RestartAutomationRunResult>;
     stop: (runId: string, reason?: string) => Promise<RunControlResult>;
 }>;
 

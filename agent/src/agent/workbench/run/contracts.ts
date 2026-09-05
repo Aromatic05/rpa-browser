@@ -140,6 +140,12 @@ export type RunControlCapability = Readonly<{
 export type AutomationRunControls = Readonly<{
     pause: RunControlCapability;
     resume: RunControlCapability;
+    stepInto: RunControlCapability;
+    stepOver: RunControlCapability;
+    stepOut: RunControlCapability;
+    /** Restart is a Run-service capability rather than a continuation action:
+     *  it creates a new runId from the original frozen launch spec. */
+    restart: RunControlCapability;
     stop: RunControlCapability;
 }>;
 
@@ -162,6 +168,7 @@ export type AutomationRun = Readonly<{
     hitl: RunHitlState;
     recovery: RunRecoveryState;
     failure?: RunFailure;
+    pause?: RunPause;
     provenance: FrozenRunProvenance;
     controls: AutomationRunControls;
     eventSequence: number;
@@ -203,6 +210,9 @@ export type RunExecutionPort = Readonly<{
     start?: (run: AutomationRun) => Promise<void> | void;
     pause?: (run: AutomationRun) => Promise<void> | void;
     resume?: (run: AutomationRun) => Promise<void> | void;
+    stepInto?: (run: AutomationRun) => Promise<void> | void;
+    stepOver?: (run: AutomationRun) => Promise<void> | void;
+    stepOut?: (run: AutomationRun) => Promise<void> | void;
     stop?: (run: AutomationRun) => Promise<void> | void;
 }>;
 

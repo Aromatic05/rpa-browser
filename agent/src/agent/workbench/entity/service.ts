@@ -64,6 +64,22 @@ const entityKindFromRules = (
 
 const activeTabName = (tabs: WorkspaceTabs): string | null => tabs.getActiveTab()?.name ?? null;
 
+export const selectEntityRootLocatorId = (
+    entities: readonly Readonly<{businessTag?: string; nodeId: string}>[],
+    byNodeId: Readonly<Record<string, readonly string[]>>,
+    businessTag: string,
+):
+    | Readonly<{status: 'resolved'; locatorId: string}>
+    | Readonly<{status: 'missing'}>
+    | Readonly<{status: 'ambiguous'}>
+    | Readonly<{status: 'unresolved'}> => {
+    const roots = entities.filter((entity) => entity.businessTag === businessTag);
+    if (roots.length === 0) {return {status: 'missing'};}
+    if (roots.length > 1) {return {status: 'ambiguous'};}
+    const locatorId = byNodeId[roots[0].nodeId][0];
+    return locatorId ? {status: 'resolved', locatorId} : {status: 'unresolved'};
+};
+
 const resolvePage = async (
     stored: StoredEntity,
     mode: EntityRevealMode,
@@ -131,25 +147,25 @@ export const createWorkbenchEntityService = (
             entityRules: {selection: 'explicit', profiles: [stored.input.profileName]},
             entityRulesProvider: options.runStepsDeps.resolveEntityRulesProvider?.(options.workspaceName) ?? undefined,
         });
-        const roots = buildPageSessionEntityView(entry).entities
-            .filter((entity) => entity.businessTag === stored.input.businessTag);
-        if (roots.length === 0) {
+        const rootLocator = selectEntityRootLocatorId(
+            buildPageSessionEntityView(entry).entities,
+            entry.capture.control.locators.byNodeId,
+            stored.input.businessTag,
+        );
+        if (rootLocator.status === 'missing') {
             return {status: 'stale', entity: publicRef(stored, false), message: 'entity root is not present in the current page'};
         }
-        if (roots.length > 1) {
+        if (rootLocator.status === 'ambiguous') {
             return {status: 'ambiguous', entity: publicRef(stored, false), message: 'entity root matched multiple page entities'};
         }
-        const nodeId = roots[0].nodeId;
-        const locatorIds = entry.capture.control.locators.byNodeId[nodeId];
-        const locatorId = locatorIds?.[0];
-        if (!locatorId) {
+        if (rootLocator.status === 'unresolved') {
             return {status: 'unresolved', entity: publicRef(stored, false), message: 'entity root has no resolvable page locator'};
         }
         const located = await resolveExecutableLocator(
             pageTarget.page,
             entry.capture.control.observation,
             entry.capture.control.locators,
-            locatorId,
+            rootLocator.locatorId,
         );
         if (located.status !== 'resolved') {
             const status = located.status === 'ambiguous' ? 'ambiguous' : located.status === 'stale' ? 'stale' : 'unresolved';

@@ -5,6 +5,7 @@ import type {GuidanceMode, InteractionRecord} from '../interaction/contracts';
 import type {LibraryAssetSummary} from '../library/contracts';
 import type {SessionManager} from '../service/session/manager';
 import {promptSummaryFrom, projectAgentTaskView} from './projection';
+import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog, type ProductEventSink} from './events';
 import {librarySummaryFrom} from './library';
 import {decodeInteractionToken} from './token';
@@ -28,6 +29,7 @@ import type {
     ProductSaveAutomationResult,
     ProductStartTaskInput,
     ProductStopTaskInput,
+    ProductTaskDiagnostics,
     WorkspaceLibrarySummary,
     WorkspaceProductView,
 } from './types';
@@ -82,6 +84,7 @@ export type ProductController = Readonly<{
     configureModel: (input: ProductConfigureModelInput) => Promise<ProductModelSetupStatus>;
     startTask: (input: ProductStartTaskInput) => AgentTaskView;
     taskView: (taskId: string) => AgentTaskView | null;
+    taskDiagnostics: (taskId: string) => ProductTaskDiagnostics | null;
     listTasks: () => ProductTaskList;
     pauseTask: (input: ProductPauseTaskInput) => AgentTaskView | null;
     resumeTask: (input: ProductResumeTaskInput) => Promise<AgentTaskView | null>;
@@ -206,6 +209,15 @@ export const createProductController = (options: ProductControllerOptions): Prod
             // must not translate them back into raw tool/timeline rows.
             return;
         }
+        if (
+            activity.kind === 'assistant_thinking_started'
+            || activity.kind === 'assistant_thinking_output'
+            || activity.kind === 'assistant_thinking_end'
+        ) {
+            // The compatibility Task projection has no reasoning block model.
+            // Persistent Workbench Chat owns Pi thinking/tool state.
+            return;
+        }
         if (activity.kind === 'tool_started') {
             const callIndex = tracker.nextToolCallIndex++;
             tracker.toolCalls.set(activity.toolCallId, callIndex);
@@ -217,6 +229,11 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 classification: activity.classification,
                 ...(argsSummary === undefined ? {} : {argsSummary}),
             });
+            return;
+        }
+        if (activity.kind === 'tool_output_update') {
+            // Legacy Task projection has no stable ToolOutput block. The
+            // persistent Workbench Chat projection owns this streaming state.
             return;
         }
         const callIndex = tracker.toolCalls.get(activity.toolCallId) ?? tracker.nextToolCallIndex++;
@@ -462,6 +479,12 @@ export const createProductController = (options: ProductControllerOptions): Prod
         taskView: (taskId) => {
             sync();
             return viewFor(taskId);
+        },
+        taskDiagnostics: (taskId) => {
+            sync();
+            const snapshot = manager.status(taskId);
+            if (snapshot === null) {return null;}
+            return projectTaskDiagnostics(snapshot, manager.report(taskId)?.report ?? null);
         },
         listTasks: () => {
             sync();

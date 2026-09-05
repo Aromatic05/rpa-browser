@@ -4,6 +4,7 @@ import {createReactAgentRunner} from '../../execution/react_runner';
 import {PROGRAM_DSL_AUTHORING_GUIDE} from '../../execution/program/authoring';
 import {createKnowledgeTools, type KnowledgeSeamDeps} from '../../execution/knowledge';
 import type {AgentModelRuntime} from '../../model/runtime';
+import type {AgentConversationStore} from '../../conversation';
 
 export const BUILD_UPDATE_SOURCE_TOOL = 'workbench.build.update_source';
 
@@ -33,6 +34,8 @@ export type BuildAuthoringRequest = Readonly<{
     instruction: string;
     provider: string;
     model: string;
+    conversationId?: string;
+    conversationTurnId?: string;
     programName?: string;
     signal?: AbortSignal;
 }>;
@@ -48,6 +51,7 @@ export type BuildAuthoringService = Readonly<{
 
 export type BuildAuthoringServiceOptions = Readonly<{
     modelRuntime?: AgentModelRuntime;
+    conversationStore?: AgentConversationStore;
     validateSource: (source: string, programName?: string) => BuildSourceValidation | Promise<BuildSourceValidation>;
     readTools?: readonly AgentTool[];
     knowledge?: KnowledgeSeamDeps;
@@ -143,6 +147,7 @@ export const createBuildAuthoringService = (
         const runner = createReactAgentRunner({
             tools: [...readTools, ...knowledgeTools, updateSource],
             modelRuntime: options.modelRuntime,
+            conversationStore: options.conversationStore,
             classifyToolCall: (toolName) => toolName === BUILD_UPDATE_SOURCE_TOOL ? 'control' : 'read',
             signal: request.signal,
         });
@@ -150,6 +155,8 @@ export const createBuildAuthoringService = (
             prompt: promptFor(request),
             provider: request.provider,
             model: request.model,
+            ...(request.conversationId === undefined ? {} : {conversationId: request.conversationId}),
+            ...(request.conversationTurnId === undefined ? {} : {conversationTurnId: request.conversationTurnId}),
             systemPrompt: BUILD_AUTHORING_SYSTEM_PROMPT,
         });
         if (accepted.candidate === undefined) {

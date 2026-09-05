@@ -7,16 +7,21 @@
  * cursors stay coherent regardless of which transport issued the command.
  */
 import type {GuidanceMode, TeachKind} from '../interaction/contracts';
+import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {ProductCommandError, type ProductController} from './controller';
 import type {WorkbenchFacade} from '../workbench/facade';
+import {normalizeChatAttachments, type ChatAttachmentPayload} from '../workbench/chat';
+import type {DslBreakpoint} from '../../automation/dsl/debug/contracts';
+import {compileDslBreakpoint} from '../../automation/dsl/debug/breakpoints';
 
 export type ProductCommand =
     | {verb: 'workspaceView'}
     | {verb: 'modelStatus'}
-    | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string}
+    | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ThinkingLevel}
     | {verb: 'listTasks'}
     | {verb: 'startTask'; prompt: string; tabName?: string}
     | {verb: 'taskView'; taskId: string}
+    | {verb: 'taskDiagnostics'; taskId: string}
     | {verb: 'events'; taskId: string; afterSeq: number}
     | {verb: 'pauseTask'; taskId: string}
     | {verb: 'resumeTask'; taskId: string}
@@ -38,8 +43,14 @@ export type WorkbenchDocumentCommand =
     | {verb: 'workbenchSnapshot'}
     | {verb: 'chatOpen'; chatId: string}
     | {verb: 'chatCreate'; title?: string}
+    | {verb: 'chatRename'; chatId: string; title: string}
+    | {verb: 'chatArchive'; chatId: string}
     | {verb: 'chatGet'; chatId: string}
-    | {verb: 'chatAppendUser'; chatId: string; text: string; tabName?: string}
+    | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly ChatAttachmentPayload[]; tabName?: string}
+    | {verb: 'chatBranch'; chatId: string; turnId: string}
+    | {verb: 'chatSelectBranch'; chatId: string; branchId: string}
+    | {verb: 'chatEditUser'; chatId: string; turnId: string; text: string; tabName?: string}
+    | {verb: 'chatRegenerate'; chatId: string; turnId: string; tabName?: string}
     | {verb: 'chatPause'; sessionId: string}
     | {verb: 'chatResume'; sessionId: string}
     | {verb: 'chatStop'; sessionId: string}
@@ -61,15 +72,21 @@ export type WorkbenchDocumentCommand =
     | {verb: 'resourceUpdateDraft'; documentId: string; source: string}
     | {verb: 'resourceValidate'; documentId: string}
     | {verb: 'resourceSave'; documentId: string}
+    | {verb: 'resourceRename'; documentId: string; newName: string}
     | {verb: 'resourceReload'; documentId: string}
     | {verb: 'resourceClose'; documentId: string; discardChanges?: boolean}
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number};
 export type WorkbenchRunCommand =
-    | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>}
+    | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
+    | {verb: 'runStartSource'; source: string; automationName?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
     | {verb: 'runGet'; runId: string}
     | {verb: 'runEvents'; runId: string}
     | {verb: 'runPause'; runId: string}
     | {verb: 'runResume'; runId: string}
+    | {verb: 'runStepInto'; runId: string}
+    | {verb: 'runStepOver'; runId: string}
+    | {verb: 'runStepOut'; runId: string}
+    | {verb: 'runRestart'; runId: string}
     | {verb: 'runStop'; runId: string; reason?: string};
 export type WorkbenchProductCommand = WorkbenchDocumentCommand | WorkbenchRunCommand;
 
@@ -78,16 +95,18 @@ export type ProductCommandEnvelope = ProductCommand | WorkbenchProductCommand;
 const GUIDANCE_MODES = new Set<string>(['manual', 'teach', 'annotate']);
 const TEACH_KINDS = new Set<string>(['procedure', 'recovery', 'demonstration']);
 const AUTHORING_OUTCOMES = new Set<string>(['saved', 'discarded']);
+const THINKING_LEVELS = new Set<ThinkingLevel>(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
 /** additionalProperties:false for the wire envelope: every verb declares its
  *  exact accepted fields; anything else fails closed. */
 const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>> = {
     workspaceView: new Set(['verb']),
     modelStatus: new Set(['verb']),
-    configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey']),
+    configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey', 'thinkingLevel']),
     listTasks: new Set(['verb']),
     startTask: new Set(['verb', 'prompt', 'tabName']),
     taskView: new Set(['verb', 'taskId']),
+    taskDiagnostics: new Set(['verb', 'taskId']),
     events: new Set(['verb', 'taskId', 'afterSeq']),
     pauseTask: new Set(['verb', 'taskId']),
     resumeTask: new Set(['verb', 'taskId']),
@@ -109,8 +128,14 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     workbenchSnapshot: new Set(['verb']),
     chatOpen: new Set(['verb', 'chatId']),
     chatCreate: new Set(['verb', 'title']),
+    chatRename: new Set(['verb', 'chatId', 'title']),
+    chatArchive: new Set(['verb', 'chatId']),
     chatGet: new Set(['verb', 'chatId']),
-    chatAppendUser: new Set(['verb', 'chatId', 'text', 'tabName']),
+    chatAppendUser: new Set(['verb', 'chatId', 'text', 'attachments', 'tabName']),
+    chatBranch: new Set(['verb', 'chatId', 'turnId']),
+    chatSelectBranch: new Set(['verb', 'chatId', 'branchId']),
+    chatEditUser: new Set(['verb', 'chatId', 'turnId', 'text', 'tabName']),
+    chatRegenerate: new Set(['verb', 'chatId', 'turnId', 'tabName']),
     chatPause: new Set(['verb', 'sessionId']),
     chatResume: new Set(['verb', 'sessionId']),
     chatStop: new Set(['verb', 'sessionId']),
@@ -132,14 +157,20 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     resourceUpdateDraft: new Set(['verb', 'documentId', 'source']),
     resourceValidate: new Set(['verb', 'documentId']),
     resourceSave: new Set(['verb', 'documentId']),
+    resourceRename: new Set(['verb', 'documentId', 'newName']),
     resourceReload: new Set(['verb', 'documentId']),
     resourceClose: new Set(['verb', 'documentId', 'discardChanges']),
     entityReveal: new Set(['verb', 'revealTarget', 'mode', 'highlightMs']),
-    runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input']),
+    runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input', 'breakpoints']),
+    runStartSource: new Set(['verb', 'source', 'automationName', 'input', 'breakpoints']),
     runGet: new Set(['verb', 'runId']),
     runEvents: new Set(['verb', 'runId']),
     runPause: new Set(['verb', 'runId']),
     runResume: new Set(['verb', 'runId']),
+    runStepInto: new Set(['verb', 'runId']),
+    runStepOver: new Set(['verb', 'runId']),
+    runStepOut: new Set(['verb', 'runId']),
+    runRestart: new Set(['verb', 'runId']),
     runStop: new Set(['verb', 'runId', 'reason']),
 };
 
@@ -178,6 +209,31 @@ function optionalText(record: Record<string, unknown>, field: string): string | 
     return raw;
 }
 
+function stringField(record: Record<string, unknown>, field: string): string {
+    const raw = record[field];
+    if (typeof raw !== 'string') {reject(`${field} must be a string`);}
+    return raw;
+}
+
+function optionalChatAttachments(record: Record<string, unknown>): readonly ChatAttachmentPayload[] | undefined {
+    if (record.attachments === undefined) {return undefined;}
+    try {
+        const attachments = normalizeChatAttachments(record.attachments);
+        return attachments.length > 0 ? attachments : undefined;
+    } catch (error) {
+        reject(error instanceof Error ? error.message : 'attachments are invalid');
+    }
+}
+
+function optionalThinkingLevel(record: Record<string, unknown>): ThinkingLevel | undefined {
+    const raw = record.thinkingLevel;
+    if (raw === undefined) {return undefined;}
+    if (typeof raw !== 'string' || !THINKING_LEVELS.has(raw as ThinkingLevel)) {
+        reject('thinkingLevel must be one of off|minimal|low|medium|high|xhigh|max');
+    }
+    return raw as ThinkingLevel;
+}
+
 function optionalObject(record: Record<string, unknown>, field: string): Record<string, unknown> | undefined {
     const raw = record[field];
     if (raw === undefined) {return undefined;}
@@ -185,6 +241,42 @@ function optionalObject(record: Record<string, unknown>, field: string): Record<
         reject(`${field} must be an object`);
     }
     return structuredClone(raw as Record<string, unknown>);
+}
+
+function optionalBreakpoints(record: Record<string, unknown>): DslBreakpoint[] | undefined {
+    const raw = record.breakpoints;
+    if (raw === undefined) {return undefined;}
+    if (!Array.isArray(raw)) {reject('breakpoints must be an array');}
+    const seenLines = new Set<number>();
+    const breakpoints = raw.map((entry, index): DslBreakpoint => {
+        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+            reject(`breakpoints[${String(index)}] must be an object`);
+        }
+        const candidate = entry as Record<string, unknown>;
+        for (const key of Object.keys(candidate)) {
+            if (key !== 'line' && key !== 'condition') {
+                reject(`breakpoints[${String(index)}] contains unsupported field: ${key}`);
+            }
+        }
+        if (typeof candidate.line !== 'number' || !Number.isInteger(candidate.line) || candidate.line < 1) {
+            reject(`breakpoints[${String(index)}].line must be a positive integer`);
+        }
+        if (seenLines.has(candidate.line)) {reject(`duplicate breakpoint line: ${String(candidate.line)}`);}
+        seenLines.add(candidate.line);
+        const condition = candidate.condition;
+        if (condition !== undefined && (typeof condition !== 'string' || condition.trim().length === 0)) {
+            reject(`breakpoints[${String(index)}].condition must be a non-empty string when provided`);
+        }
+        const breakpoint: DslBreakpoint = condition === undefined
+            ? {line: candidate.line}
+            : {line: candidate.line, condition: (condition).trim()};
+        try {compileDslBreakpoint(breakpoint);}
+        catch (error) {
+            reject(`breakpoints[${String(index)}] is invalid: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        return breakpoint;
+    });
+    return breakpoints.sort((a, b) => a.line - b.line);
 }
 
 function requireGuidanceMode(record: Record<string, unknown>): GuidanceMode {
@@ -201,7 +293,24 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'chatOpen': return {verb, chatId: text('chatId')};
         case 'chatGet': return {verb, chatId: text('chatId')};
         case 'chatCreate': return {verb, ...(record.title === undefined ? {} : {title: text('title')})};
-        case 'chatAppendUser': return {verb, chatId: text('chatId'), text: text('text'), ...(record.tabName === undefined ? {} : {tabName: text('tabName')})};
+        case 'chatRename': return {verb, chatId: text('chatId'), title: text('title')};
+        case 'chatArchive': return {verb, chatId: text('chatId')};
+        case 'chatAppendUser': {
+            const attachments = optionalChatAttachments(record);
+            const message = stringField(record, 'text');
+            if (message.trim().length === 0 && attachments === undefined) {reject('chat message must include text or an attachment');}
+            return {
+                verb,
+                chatId: text('chatId'),
+                text: message,
+                ...(attachments === undefined ? {} : {attachments}),
+                ...(record.tabName === undefined ? {} : {tabName: text('tabName')}),
+            };
+        }
+        case 'chatBranch': return {verb, chatId: text('chatId'), turnId: text('turnId')};
+        case 'chatSelectBranch': return {verb, chatId: text('chatId'), branchId: text('branchId')};
+        case 'chatEditUser': return {verb, chatId: text('chatId'), turnId: text('turnId'), text: text('text'), ...(record.tabName === undefined ? {} : {tabName: text('tabName')})};
+        case 'chatRegenerate': return {verb, chatId: text('chatId'), turnId: text('turnId'), ...(record.tabName === undefined ? {} : {tabName: text('tabName')})};
         case 'chatPause': return {verb, sessionId: text('sessionId')};
         case 'chatResume': return {verb, sessionId: text('sessionId')};
         case 'chatStop': return {verb, sessionId: text('sessionId')};
@@ -242,6 +351,7 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'resourceUpdateDraft': return {verb, documentId: text('documentId'), source: typeof record.source === 'string' ? record.source : reject('source must be a string')};
         case 'resourceValidate': return {verb, documentId: text('documentId')};
         case 'resourceSave': return {verb, documentId: text('documentId')};
+        case 'resourceRename': return {verb, documentId: text('documentId'), newName: text('newName')};
         case 'resourceReload': return {verb, documentId: text('documentId')};
         case 'resourceClose': {
             if (record.discardChanges !== undefined && typeof record.discardChanges !== 'boolean') {reject('discardChanges must be a boolean when provided');}
@@ -264,17 +374,33 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'runStart': {
             const expectedRevision = optionalText(record, 'expectedRevision')?.trim();
             if (expectedRevision?.length === 0) {reject('expectedRevision must be a non-empty string when provided');}
+            const breakpoints = optionalBreakpoints(record);
             return {
                 verb,
                 automationName: text('automationName'),
                 ...(expectedRevision === undefined ? {} : {expectedRevision}),
                 input: optionalObject(record, 'input') ?? {},
+                ...(breakpoints === undefined ? {} : {breakpoints}),
+            };
+        }
+        case 'runStartSource': {
+            const breakpoints = optionalBreakpoints(record);
+            return {
+                verb,
+                source: typeof record.source === 'string' ? record.source : reject('source must be a string'),
+                ...(record.automationName === undefined ? {} : {automationName: text('automationName')}),
+                input: optionalObject(record, 'input') ?? {},
+                ...(breakpoints === undefined ? {} : {breakpoints}),
             };
         }
         case 'runGet': return {verb, runId: text('runId')};
         case 'runEvents': return {verb, runId: text('runId')};
         case 'runPause': return {verb, runId: text('runId')};
         case 'runResume': return {verb, runId: text('runId')};
+        case 'runStepInto': return {verb, runId: text('runId')};
+        case 'runStepOver': return {verb, runId: text('runId')};
+        case 'runStepOut': return {verb, runId: text('runId')};
+        case 'runRestart': return {verb, runId: text('runId')};
         case 'runStop': return {verb, runId: text('runId'), ...(record.reason === undefined ? {} : {reason: text('reason')})};
     }
 };
@@ -301,12 +427,14 @@ export const parseProductCommand = (value: unknown): ProductCommandEnvelope => {
             return {verb: 'modelStatus'};
         case 'configureModel': {
             const apiKey = optionalText(record, 'apiKey');
+            const thinkingLevel = optionalThinkingLevel(record);
             return {
                 verb: 'configureModel',
                 provider: requireText(record, 'provider'),
                 model: requireText(record, 'model'),
                 baseUrl: requireText(record, 'baseUrl'),
                 ...(apiKey === undefined ? {} : {apiKey}),
+                ...(thinkingLevel === undefined ? {} : {thinkingLevel}),
             };
         }
         case 'listTasks':
@@ -327,6 +455,8 @@ export const parseProductCommand = (value: unknown): ProductCommandEnvelope => {
         }
         case 'taskView':
             return {verb: 'taskView', taskId: requireText(record, 'taskId')};
+        case 'taskDiagnostics':
+            return {verb: 'taskDiagnostics', taskId: requireText(record, 'taskId')};
         case 'pauseTask':
             return {verb: 'pauseTask', taskId: requireText(record, 'taskId')};
         case 'resumeTask':
@@ -429,8 +559,14 @@ export const dispatchProductCommand = async (
             case 'workbenchSnapshot': return workbench.snapshot();
             case 'chatOpen': return workbench.chatOpen(parsed.chatId);
             case 'chatCreate': return workbench.chatCreate(parsed.title);
+            case 'chatRename': return workbench.chatRename(parsed.chatId, parsed.title);
+            case 'chatArchive': return workbench.chatArchive(parsed.chatId);
             case 'chatGet': return workbench.chatGet(parsed.chatId);
             case 'chatAppendUser': return workbench.chatAppendUser(parsed);
+            case 'chatBranch': return await workbench.chatBranch(parsed);
+            case 'chatSelectBranch': return workbench.chatSelectBranch(parsed.chatId, parsed.branchId);
+            case 'chatEditUser': return await workbench.chatEditUser(parsed);
+            case 'chatRegenerate': return await workbench.chatRegenerate(parsed);
             case 'chatPause': return workbench.pauseTurn(parsed.sessionId);
             case 'chatResume': return workbench.resumeTurn(parsed.sessionId);
             case 'chatStop': return workbench.stopTurn(parsed.sessionId);
@@ -452,14 +588,20 @@ export const dispatchProductCommand = async (
             case 'resourceUpdateDraft': return workbench.resourceUpdateDraft(parsed.documentId, parsed.source);
             case 'resourceValidate': return await workbench.resourceValidate(parsed.documentId);
             case 'resourceSave': return await workbench.resourceSave(parsed.documentId);
+            case 'resourceRename': return workbench.resourceRename(parsed.documentId, parsed.newName);
             case 'resourceReload': return workbench.resourceReload(parsed.documentId);
             case 'resourceClose': return workbench.resourceClose(parsed.documentId, parsed.discardChanges);
             case 'entityReveal': return await workbench.entityReveal(parsed.revealTarget, parsed.mode, parsed.highlightMs);
             case 'runStart': return await workbench.runStart(parsed);
+            case 'runStartSource': return await workbench.runStartSource(parsed);
             case 'runGet': return workbench.runGet(parsed.runId);
             case 'runEvents': return workbench.runEvents(parsed.runId);
             case 'runPause': return await workbench.runPause(parsed.runId);
             case 'runResume': return await workbench.runResume(parsed.runId);
+            case 'runStepInto': return await workbench.runStepInto(parsed.runId);
+            case 'runStepOver': return await workbench.runStepOver(parsed.runId);
+            case 'runStepOut': return await workbench.runStepOut(parsed.runId);
+            case 'runRestart': return await workbench.runRestart(parsed.runId);
             case 'runStop': return await workbench.runStop(parsed.runId, parsed.reason);
             }
         } catch (error) {
@@ -471,7 +613,7 @@ export const dispatchProductCommand = async (
                 throw new ProductCommandError('ERR_NOT_FOUND', message);
             }
             if (code === 'ERR_CONFLICT' || code === 'ERR_BUILD_CONFLICT') {throw new ProductCommandError('ERR_CONFLICT', message);}
-            if (code === 'ERR_ACTIVITY_CONFLICT' || code === 'ERR_BAD_STATE') {
+            if (code === 'ERR_ACTIVITY_CONFLICT' || code === 'ERR_CHAT_ACTIVE' || code === 'ERR_BAD_STATE') {
                 throw new ProductCommandError('ERR_BAD_STATE', message);
             }
             throw new ProductCommandError('ERR_BAD_ARGS', message);
@@ -488,6 +630,7 @@ export const dispatchProductCommand = async (
                 model: parsed.model,
                 baseUrl: parsed.baseUrl,
                 ...(parsed.apiKey === undefined ? {} : {apiKey: parsed.apiKey}),
+                ...(parsed.thinkingLevel === undefined ? {} : {thinkingLevel: parsed.thinkingLevel}),
             });
         case 'listTasks':
             return product.listTasks();
@@ -498,6 +641,8 @@ export const dispatchProductCommand = async (
             }), 'new task');
         case 'taskView':
             return requireTaskView(product.taskView(parsed.taskId), parsed.taskId);
+        case 'taskDiagnostics':
+            return requireTaskView(product.taskDiagnostics(parsed.taskId), parsed.taskId);
         case 'events':
             return product.events(parsed.taskId, parsed.afterSeq);
         case 'pauseTask':

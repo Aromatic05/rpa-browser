@@ -1,13 +1,20 @@
-export {ChatError} from './contracts';
+export {ChatError, MAIN_CHAT_BRANCH_ID} from './contracts';
 export type {
+    ChatAttachment,
+    ChatAttachmentPayload,
     ChatId,
+    BranchId,
     TurnId,
     MessageId,
     SessionId,
     EffectReversibility,
     ChatRole,
     ChatTurn,
+    ChatBranch,
     BrowserAction,
+    ToolPresentationField,
+    ToolCallPresentation,
+    ToolOutputPresentation,
     ProgramChange,
     Interaction,
     ChatBlock,
@@ -15,6 +22,8 @@ export type {
     ChatDocumentView,
     ChatEvent,
 } from './contracts';
+export {CHAT_ATTACHMENT_LIMITS, ChatAttachmentValidationError, normalizeChatAttachments} from './attachments';
+export {presentToolStart, presentToolFinish, presentToolOutput, toolTitle} from './tool_presentation';
 export {projectChat, applyEvent, emptyChat, assistantTextOf} from './state';
 export type {MutableChat} from './state';
 export {
@@ -31,6 +40,7 @@ export type {
     ChatRepository,
     ChatRepositoryOptions,
     CreateChatInput,
+    CreateChatBranchInput,
     UserMessageInput,
 } from './repository';
 export {createChatService, toChatView} from './service';

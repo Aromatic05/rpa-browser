@@ -19,7 +19,15 @@ test('repository: a turn links to the agent session lifecycle and survives reloa
     const repo = createChatRepository({storage, now: () => 100});
     repo.create({chatId: 'chat-1', title: 'Invoice work', createdAt: 1});
 
-    const turn = repo.appendUserMessage('chat-1', {text: 'process invoice A', sessionId: 'session-a'});
+    const attachment = {
+        attachmentId: 'notes-1',
+        name: 'notes.txt',
+        kind: 'text' as const,
+        mediaType: 'text/plain',
+        size: 5,
+        text: 'hello',
+    };
+    const turn = repo.appendUserMessage('chat-1', {text: 'process invoice A', attachments: [attachment], sessionId: 'session-a'});
     const chat = repo.get('chat-1');
     assert.ok(chat);
     assert.equal(chat.turns.length, 1);
@@ -33,6 +41,11 @@ test('repository: a turn links to the agent session lifecycle and survives reloa
     assert.equal(reloaded.turns.length, 1);
     assert.equal(reloaded.turns[0].sessionId, 'session-a');
     assert.equal(reloaded.lastSeq, 2);
+    const user = reloaded.blocks.find((block) => block.kind === 'user_message');
+    assert.deepEqual(user?.kind === 'user_message' ? user.attachments : undefined, [{
+        attachmentId: 'notes-1', name: 'notes.txt', kind: 'text', mediaType: 'text/plain', size: 5,
+    }]);
+    assert.deepEqual(repo2.userAttachments('chat-1', turn.userMessageId), [attachment]);
 });
 
 test('repository: assistant streaming keeps one stable message across reloads', () => {
@@ -136,7 +149,7 @@ test('service: process restart marks unbound streaming Build assistants as inter
     assert.ok(assistant);
     assert.equal(assistant.status, 'failed');
     assert.equal(assistant.error?.code, 'ERR_BUILD_INTERRUPTED');
-    assert.match(assistant.error?.message ?? '', /interrupted/i);
+    assert.match(assistant.error.message, /interrupted/i);
     assert.equal(serviceB.recoverInterruptedUnboundAssistants(), 0, 'recovery is idempotent');
 });
 
@@ -176,8 +189,14 @@ test('service: sanitized public view excludes raw tool internals', () => {
     assert.ok(assistant);
     assert.equal(assistant.text, 'I will open the download center.');
     assert.equal(assistant.status, 'complete');
-    // Public turns carry only the opaque turn id, never internal linkage.
-    assert.deepEqual(updated.turns, [{turnId: updated.turns[0].turnId}]);
+    // Public turns expose message linkage for product actions, never the
+    // internal execution Session id.
+    assert.deepEqual(updated.turns, [{
+        turnId: updated.turns[0].turnId,
+        userMessageId: updated.turns[0].userMessageId,
+        assistantMessageId: updated.turns[0].assistantMessageId,
+    }]);
+    assert.equal('sessionId' in updated.turns[0], false);
 });
 
 test('service: full ChatEvent transcript for a rich turn (spec §13.1)', () => {
@@ -284,6 +303,25 @@ test('service: prune bounds persistence and list reflects retained chats', () =>
     assert.equal(view.lastSeq, 3);
 });
 
+test('service: rename and archive are durable events; archive hides from active list without deleting history', () => {
+    const storage = createInMemoryChatStorage();
+    const serviceA = createChatService({storage, now: () => 100});
+    serviceA.create({chatId: 'chat-1', title: 'Primary'});
+    serviceA.create({chatId: 'chat-2', title: 'Secondary'});
+    serviceA.appendUserMessage('chat-2', {text: 'keep this transcript'});
+    const renamed = serviceA.rename('chat-2', 'Renamed');
+    assert.equal(renamed.title, 'Renamed');
+    serviceA.archive('chat-2');
+    assert.deepEqual(serviceA.list(), ['chat-1']);
+
+    const serviceB = createChatService({storage, now: () => 200});
+    assert.deepEqual(serviceB.list(), ['chat-1'], 'archived Chat stays out of the active list after restart');
+    const archived = serviceB.get('chat-2');
+    assert.ok(archived, 'archive never deletes the durable transcript');
+    assert.equal(archived.title, 'Renamed');
+    assert.equal(archived.blocks[0]?.kind, 'user_message');
+});
+
 test('service: missing chat is rejected by stream operations', () => {
     const service = createChatService({storage: createInMemoryChatStorage()});
     assert.throws(() => service.beginAssistant('nope'), /does not exist/);
@@ -321,6 +359,7 @@ test('a turn reserves a distinct stable assistant message id and exposes durable
     assert.equal(messageId, turn.assistantMessageId);
     assert.deepEqual(service.sessionLinks(), [{
         chatId: 'chat-links',
+        branchId: 'main',
         turnId: turn.turnId,
         sessionId: 'session-links',
         assistantMessageId: turn.assistantMessageId,

@@ -369,6 +369,14 @@ export const createAgentHttpServer = async (
                     writeJsonSafe(res, 200, view);
                     return;
                 }
+                if (req.method === 'GET' && productRoute.verb === 'diagnostics') {
+                    const principal = await requireAuthz('sessionList');
+                    if (!principal) {return;}
+                    const diagnostics = product.taskDiagnostics(productRoute.taskId);
+                    if (!diagnostics) {writeJsonSafe(res, 404, {error: 'task not found'}); return;}
+                    writeJsonSafe(res, 200, diagnostics);
+                    return;
+                }
                 if (req.method === 'GET' && productRoute.verb === 'events') {
                     const principal = await requireAuthz('sessionList');
                     if (!principal) {return;}

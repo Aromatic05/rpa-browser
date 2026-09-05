@@ -232,3 +232,42 @@ test('interaction added then resolved keeps one block', () => {
     assert.equal(blocks[0].interaction.status, 'resolved');
     assert.equal(blocks[0].interaction.resolvedAt, 3);
 });
+
+test('branch projection keeps independent transcripts and selects the new branch', () => {
+    const prefixTurn = {
+        turnId: 'turn-1',
+        userMessageId: 'user-1',
+        assistantMessageId: 'assistant-1',
+        createdAt: 2,
+    } as const;
+    const prefixBlocks = [
+        {kind: 'user_message', blockId: 'user-1', text: 'first', createdAt: 2} as const,
+        {kind: 'assistant_message', blockId: 'assistant-1', text: 'answer one', status: 'complete', startedAt: 3, finishedAt: 4} as const,
+    ];
+    const events: ChatEvent[] = [
+        {seq: 1, kind: 'chat_created', chatId: 'chat-1', title: 't', createdAt: 1},
+        {seq: 2, kind: 'user_message_added', chatId: 'chat-1', blockId: 'user-1', turnId: 'turn-1', assistantMessageId: 'assistant-1', text: 'first', createdAt: 2},
+        {seq: 3, kind: 'assistant_message_started', chatId: 'chat-1', blockId: 'assistant-1', startedAt: 3},
+        {seq: 4, kind: 'assistant_message_delta', chatId: 'chat-1', blockId: 'assistant-1', delta: 'answer one'},
+        {seq: 5, kind: 'assistant_message_finished', chatId: 'chat-1', blockId: 'assistant-1', finishedAt: 4},
+        {
+            seq: 6,
+            kind: 'chat_branch_created',
+            chatId: 'chat-1',
+            branchId: 'branch-b',
+            parentBranchId: 'main',
+            forkedFromTurnId: 'turn-1',
+            turns: [prefixTurn],
+            blocks: prefixBlocks,
+            createdAt: 6,
+        },
+        {seq: 7, kind: 'user_message_added', chatId: 'chat-1', branchId: 'branch-b', blockId: 'user-2b', turnId: 'turn-2b', assistantMessageId: 'assistant-2b', text: 'alternate', createdAt: 7},
+    ];
+
+    const chat = projectChat(events);
+    assert.equal(chat.activeBranchId, 'branch-b');
+    assert.equal(chat.branches.length, 2);
+    assert.equal(chat.branches.find((branch) => branch.branchId === 'main')?.turns.length, 1);
+    assert.deepEqual(chat.turns.map((turn) => turn.turnId), ['turn-1', 'turn-2b']);
+    assert.equal(chat.blocks.at(-1)?.kind, 'user_message');
+});

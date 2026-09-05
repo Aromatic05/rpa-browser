@@ -46,6 +46,19 @@ export type ResourceSaveResult =
     | Readonly<{ok: true; document: ResourceDocument}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: ResourceDocument}>;
 
+export type ResourceRenameResult =
+    | Readonly<{
+          ok: true;
+          document: ResourceDocument;
+          referencesChanged: number;
+          artifactsChanged: number;
+      }>
+    | Readonly<{
+          ok: false;
+          code: 'ERR_RESOURCE_DIRTY' | 'ERR_RESOURCE_CONFLICT' | 'ERR_RESOURCE_INVALID';
+          document: ResourceDocument;
+      }>;
+
 export type ResourceCloseResult =
     | Readonly<{ok: true}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY'}>;

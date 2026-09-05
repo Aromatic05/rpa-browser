@@ -133,6 +133,15 @@ test('product HTTP surface starts a task, projects it, and exposes the workspace
         const listBody = await listed.json() as any;
         assert.equal(listBody.active.length, 1);
         assert.equal(listBody.history.length, 0);
+
+        const diagnosticsRes = await fetch(`${harness.baseUrl}/agent/product/tasks/${view.taskId}/diagnostics`);
+        assert.equal(diagnosticsRes.status, 200);
+        const diagnostics = await diagnosticsRes.json() as any;
+        assert.equal(diagnostics.sessionId, view.taskId);
+        assert.deepEqual(diagnostics.run, {provider: 'p', model: 'm', executionMode: 'unknown'});
+        const serializedDiagnostics = JSON.stringify(diagnostics);
+        assert.equal(serializedDiagnostics.includes('fill the order form'), false, 'diagnostics never include prompt text');
+        assert.equal(serializedDiagnostics.includes('output s = input.secret'), false, 'diagnostics never include Program source');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
