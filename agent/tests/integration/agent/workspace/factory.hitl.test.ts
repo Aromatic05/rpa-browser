@@ -243,6 +243,9 @@ test('production approve resumes the SAME retained transaction and executes the 
         assert.equal(snapshot.result?.programs?.[0].pause?.reason, 'barrier');
         assert.equal(snapshot.result?.programs?.[0].pause?.risk, 'irreversible');
         assert.deepEqual(clickCalls, [], 'the irreversible effect must not run before approval');
+        const continuationImage = snapshot.result?.continuation?.exportImage?.();
+        assert.ok(continuationImage, 'a production approval barrier must expose a durable continuation image');
+        assert.doesNotThrow(() => JSON.stringify(continuationImage));
 
         const interactions = service.sessions.listInteractions(sessionId)!;
         assert.equal(interactions.length, 1);

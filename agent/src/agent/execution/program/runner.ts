@@ -282,9 +282,10 @@ const retainedContinuation = (
     request: AgentRunRequest,
 ): AgentRunContinuation => ({
     // Export lazily at Session settle time so the image always describes the
-    // current pause. Unsupported pauses return undefined and are deliberately
-    // non-durable rather than capturing an older barrier.
-    exportImage: () => safeExportContinuation(execution),
+    // current pause. SessionManager owns the durable-storage failure boundary;
+    // swallowing exporter errors here would create a healthy-looking live pause
+    // with no restart image and no diagnostic.
+    exportImage: () => execution.exportContinuationImage(),
     resume: async () => {
         const outcome = await execution.continuePaused();
         const base = {
@@ -313,10 +314,6 @@ const retainedContinuation = (
         return withContinuation(base, execution, request);
     },
 });
-
-const safeExportContinuation = (execution: ProgramExecutionToolController): unknown => {
-    try { return execution.exportContinuationImage(); } catch { return undefined; }
-};
 
 const withContinuation = (
     base: ProgramFirstAgentRunResult,

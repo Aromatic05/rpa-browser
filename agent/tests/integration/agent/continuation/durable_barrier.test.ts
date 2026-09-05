@@ -56,6 +56,7 @@ const actionResolver = (actions: readonly string[]): DslEntityRulesResolver => {
         entities: [{
             entityKey: 'form',
             businessTag: 'durable.form',
+            label: 'Durable actions',
             kind: 'form',
             fields: [],
             actions: actions.map((actionIntent) => ({

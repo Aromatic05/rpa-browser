@@ -319,6 +319,34 @@ test('agent control operates on the service-owned product controller itself', ()
     assert.equal(control.product, service.product);
 });
 
+test('agent.product waits for durable session hydration before dispatching product state', async () => {
+    const {control, input, service} = createHarness(
+        {run: async () => runResult},
+        {},
+        {provider: 'p', model: 'm'},
+    );
+    const originalReady = service.sessions.ready;
+    const gate = deferred<void>();
+    let readyCalls = 0;
+    (service.sessions as {ready: () => Promise<void>}).ready = async () => {
+        readyCalls += 1;
+        await gate.promise;
+        await originalReady();
+    };
+
+    let settled = false;
+    const command = control.handle(input('agent.product', {verb: 'workspaceView'})).then((result) => {
+        settled = true;
+        return result;
+    });
+    await flush();
+    assert.equal(readyCalls, 1);
+    assert.equal(settled, false, 'product dispatch must wait for durable hydration');
+    gate.resolve();
+    const result = await command;
+    assert.equal(result.reply.type, 'agent.product.result');
+});
+
 test('agent.product starts a task from workspace defaults and completes it through the same controller', async () => {
     let resumeCalls = 0;
     const {control, input} = createHarness(

@@ -148,6 +148,8 @@ test('durable continuation restoration starts only at the explicit ready lifecyc
 
     await flush();
     assert.equal(restoreCalls, 0, 'construction must not race continuation restore against workspace registration');
+    assert.equal(second.sweepOrphans(), 0, 'unhydrated durable pauses are not orphans before ready');
+    assert.equal(second.status(sessionId)?.state, 'paused');
     await Promise.all([second.ready(), second.ready()]);
     assert.equal(restoreCalls, 1, 'ready is idempotent and restores each durable pause once');
     assert.equal(second.status(sessionId)?.state, 'paused');

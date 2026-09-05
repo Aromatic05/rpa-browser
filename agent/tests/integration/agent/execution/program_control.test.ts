@@ -9,6 +9,8 @@ import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
 import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
 import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
 import {createProgramFirstAgentRunner, requestInteractionTool, requestInteractionSchema} from '../../../../src/agent/execution/program/runner';
+import {createSessionManager} from '../../../../src/agent/service/session/manager';
+import {createInMemorySessionStorage} from '../../../../src/agent/service/session/storage';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 import {createScriptedModelRuntime, assistant, tool, lastToolResult, parseExecuteProgramOutcome, type ModelScript} from '../../../helpers/agent_product_faux';
@@ -214,6 +216,78 @@ test('retained Agent-control continuation re-enters the SAME execution with no s
     assert.equal(controlled.programs?.[0]?.status, 'paused', 'the denied barrier stays paused; it was never crossed');
     assert.deepEqual(clickCalls, [], 'the denied effect must never execute');
     assert.ok(faux.requestCount() > 1, 'the model was invoked again through the control continuation');
+});
+
+test('a model-proposed approval barrier preserves the workspace durable continuation exporter', async () => {
+    const clickCalls: string[] = [];
+    const executor = createWorkspaceProgramExecutor(await buildExecutorOptions(clickCalls));
+    const faux = createScriptedModelRuntime(defaultScript);
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: executor,
+        modelRuntime: faux.runtime,
+    });
+
+    const result = await runner.run({
+        prompt: 'approve the irreversible effect',
+        provider: faux.provider,
+        model: faux.model,
+    });
+
+    assert.equal(result.programs?.[0]?.pause?.reason, 'barrier');
+    assert.deepEqual(clickCalls, []);
+    const image = result.continuation?.exportImage?.();
+    assert.ok(image, 'model-proposed Program barriers must remain durably exportable');
+    assert.doesNotThrow(() => JSON.stringify(image));
+});
+
+test('observed model-proposed approval barriers remain durably exportable', async () => {
+    const clickCalls: string[] = [];
+    const executor = createWorkspaceProgramExecutor(await buildExecutorOptions(clickCalls));
+    const faux = createScriptedModelRuntime(defaultScript);
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: executor,
+        modelRuntime: faux.runtime,
+    });
+
+    const result = await runner.run({
+        prompt: 'approve the irreversible effect',
+        provider: faux.provider,
+        model: faux.model,
+    }, {onActivity: () => {}});
+
+    assert.equal(result.programs?.[0]?.pause?.reason, 'barrier');
+    const image = result.continuation?.exportImage?.();
+    assert.ok(image, 'the activity-observed Program path must preserve durable continuation state');
+    assert.doesNotThrow(() => JSON.stringify(image));
+    assert.deepEqual(clickCalls, []);
+});
+
+test('session settle persists a model-proposed approval continuation image', async () => {
+    const clickCalls: string[] = [];
+    const executor = createWorkspaceProgramExecutor(await buildExecutorOptions(clickCalls));
+    const faux = createScriptedModelRuntime(defaultScript);
+    const runner = createProgramFirstAgentRunner({
+        readTools: [],
+        executeProgram: executor,
+        modelRuntime: faux.runtime,
+    });
+    const storage = createInMemorySessionStorage();
+    const manager = createSessionManager({runner, storage});
+
+    const {sessionId} = await manager.runTracked({
+        prompt: 'approve the irreversible effect',
+        provider: faux.provider,
+        model: faux.model,
+    });
+
+    assert.equal(manager.status(sessionId)?.state, 'paused');
+    assert.equal(manager.listInteractions(sessionId)?.[0]?.kind, 'approval');
+    const image = storage.loadContinuation(sessionId);
+    assert.ok(image, 'SessionManager must persist the model-proposed Program barrier image');
+    assert.doesNotThrow(() => JSON.stringify(image));
+    assert.deepEqual(clickCalls, []);
 });
 
 test('approval fast path stays on the exact retained execution barrier and crosses once', async () => {

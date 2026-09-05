@@ -444,7 +444,10 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                         options.storage.saveContinuation(sessionId, JSON.parse(JSON.stringify(image)));
                     }
                 } catch (exportError) {
-                    options.log?.('agent continuation export failed', sessionId, exportError);
+                    options.log?.('agent continuation export failed', sessionId, {
+                        code: errorCode(exportError),
+                        message: errorMessage(exportError),
+                    });
                 }
             }
         }
@@ -674,8 +677,11 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         }
     };
     let readyPromise: Promise<void> | null = null;
+    let readyCompleted = options.storage === undefined;
     const ready = (): Promise<void> => {
-        readyPromise ??= restoreDurableContinuations();
+        readyPromise ??= restoreDurableContinuations().then(() => {
+            readyCompleted = true;
+        });
         return readyPromise;
     };
 
@@ -885,6 +891,12 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             return expired;
         },
         sweepOrphans: () => {
+            // Persisted paused sessions are loaded before their opaque
+            // continuation images can be restored. Until ready() has finished,
+            // an empty in-memory InteractionService means "not hydrated yet",
+            // not "orphaned". Destructive orphan classification is therefore
+            // valid only after the durable restoration boundary.
+            if (!readyCompleted) {return 0;}
             let swept = 0;
             for (const snapshot of store.list()) {
                 if (snapshot.state !== 'paused') {continue;}

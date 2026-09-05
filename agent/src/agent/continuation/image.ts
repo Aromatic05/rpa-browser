@@ -172,10 +172,11 @@ const isSemantics = (value: unknown): boolean => {
     }
     if (value.source === undefined) {return true;}
     return isRecord(value.source)
-        && exactKeys(value.source, ['kind', 'profileName', 'entityKey', 'memberKind', 'member'])
+        && exactKeys(value.source, ['kind', 'profileName', 'entityKey', 'memberKind', 'member'], ['entityLabel'])
         && value.source.kind === 'entity_rules'
         && typeof value.source.profileName === 'string'
         && typeof value.source.entityKey === 'string'
+        && (value.source.entityLabel === undefined || typeof value.source.entityLabel === 'string')
         && (value.source.memberKind === 'field' || value.source.memberKind === 'action' || value.source.memberKind === 'rowAction')
         && typeof value.source.member === 'string';
 };
