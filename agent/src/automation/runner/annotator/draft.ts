@@ -3,16 +3,7 @@ import type {
     AnnotatorDraft,
     AnnotatorValidation,
 } from '../../snapshot/annotator';
-import {
-    buildSemanticLayer,
-    compileEntityRuleQueryPlan,
-    executeEntityRuleQueryPlan,
-    inferEntityRuleProfileDomain,
-    type PageSnapshotSessionEntry,
-    type SemanticBindings,
-    type SemanticLayer,
-    type SemanticSuggestions,
-} from '../../snapshot';
+import {buildSemanticLayer, compileEntityRuleQueryPlan, executeEntityRuleQueryPlan, inferEntityRuleProfileDomain, type PageSnapshotSessionEntry, type SemanticBindings, type SemanticLayer, type SemanticSuggestions} from '../../snapshot';
 import {
     validateWorkflowEntityRules,
     type WorkflowEntityRules,

@@ -2,17 +2,11 @@ import { performance } from 'node:perf_hooks';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    createCompactFormFixtures,
-    validateFormFixtureTruth,
-    type FormFixture,
-    type FormSnapshot,
-} from '../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot, createCompactFormFixtures, validateFormFixtureTruth, type FormFixture, type FormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
 
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryDirectory = path.resolve(agentDirectory, '..');

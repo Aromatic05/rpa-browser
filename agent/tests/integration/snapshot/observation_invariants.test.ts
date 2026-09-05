@@ -1,13 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    analyzePageObservation,
-    buildPageObservation,
-    validateObservationAnalysis,
-    type PageObservation,
-    type RawPageCapture,
-    type RelationIndex,
-} from '../../../src/automation/snapshot';
+import {analyzePageObservation, validateObservationAnalysis} from '@rpa/snapshot/analysis';
+import {buildPageObservation, type PageObservation, type RawPageCapture} from '@rpa/snapshot/model';
+import {type RelationIndex} from '@rpa/snapshot/relation';
 
 test('validator rejects broken scope forests and cross-scope DOM parent links', () => {
     const valid = buildPageObservation(baseCapture());

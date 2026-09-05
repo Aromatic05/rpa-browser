@@ -1,4 +1,5 @@
-import type {PageObservation, PageSnapshotSessionEntry} from '../../snapshot';
+import type {PageObservation} from '@rpa/snapshot/model';
+import type {PageSnapshotSessionEntry} from '../../snapshot';
 import {compileBrowserQuery} from '@rpa/script/query';
 import type {BrowserQueryResult, StepArgsMap} from '../steps/types';
 import {buildPageSessionEntityView} from './entity_view';

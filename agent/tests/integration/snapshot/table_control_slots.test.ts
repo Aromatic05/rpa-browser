@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildControlSlots} from '../../../src/automation/snapshot/components/table/assembly/control_slots';
-import type {ControlIndex} from '../../../src/automation/snapshot/components/control/model/contracts';
-import type {PageObservation} from '../../../src/automation/snapshot/observation/model/contracts';
-import type {TableCell, TableRow} from '../../../src/automation/snapshot/components/table/model/contracts';
+import {buildControlSlots} from '@rpa/snapshot/table';
+import type {ControlIndex} from '@rpa/snapshot/control';
+import type {PageObservation} from '@rpa/snapshot/model';
+import type {TableCell, TableRow} from '@rpa/snapshot/table';
 
 const control = (id: string, nodeId: string) => ({
     id,

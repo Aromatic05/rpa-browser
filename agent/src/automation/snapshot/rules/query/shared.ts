@@ -1,8 +1,5 @@
-import type {
-    ObservationNodeId,
-    PageObservation,
-} from '../../observation/model/contracts';
-import { resolveSemanticRole } from '../../observation/model/semantic';
+import type {ObservationNodeId, PageObservation} from '@rpa/snapshot/model';
+import {resolveSemanticRole} from '@rpa/snapshot/model';
 import type {
     EntityRuleQueryBinding,
     EntityRuleQueryPlanStep,

@@ -1,9 +1,5 @@
-import type { SemanticSuggestion } from '../../components/shared/contracts';
-import type {
-    AnalysisDiagnostic,
-    Evidence,
-    ObservationNodeId,
-} from '../../observation/model/contracts';
+import type {SemanticSuggestion} from '@rpa/snapshot/model';
+import type {AnalysisDiagnostic, Evidence, ObservationNodeId} from '@rpa/snapshot/model';
 import type {
     EntityRuleQueryDomain,
     EntityRuleQueryExecutionResult,

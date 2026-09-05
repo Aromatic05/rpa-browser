@@ -2,7 +2,7 @@ import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
-import { resolveAtomicActionTarget, withSnapshotIgnoredHitTestPassThrough } from '../../../snapshot';
+import {resolveAtomicActionTarget, withSnapshotIgnoredHitTestPassThrough} from '@rpa/snapshot/control';
 
 export const executeBrowserDragAndDrop = async (
     step: Step<'browser.drag_and_drop'>,

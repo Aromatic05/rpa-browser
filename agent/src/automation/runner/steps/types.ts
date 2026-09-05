@@ -7,7 +7,7 @@
  * - 通过强类型映射约束 name 与 args 的对应关系
  */
 
-import type { Rect } from '../../snapshot/observation/model/contracts';
+import type {Rect} from '@rpa/snapshot/model';
 import type { SelectOptionKind } from './executors/select_option/types';
 import type { StepEntityRulesControl } from '../../snapshot/rules/model';
 import type { SnapshotProjectionViewMode } from '../../snapshot/projection';

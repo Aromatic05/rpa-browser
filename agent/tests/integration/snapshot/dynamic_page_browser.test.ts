@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {
-    buildSnapshotProjection,
-    diffSnapshotProjection,
-} from '../../../src/automation/snapshot';
+import {buildSnapshotProjection, diffSnapshotProjection} from '../../../src/automation/snapshot';
 import {ensureFreshPageSession} from '../../../src/automation/runner/session/capture';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 

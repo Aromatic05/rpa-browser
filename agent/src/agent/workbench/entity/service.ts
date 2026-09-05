@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type {Page} from 'playwright';
 import type {RunStepsDeps} from '../../../automation/runner/run_steps_types';
 import {buildPageSessionEntityView, ensurePageSessionForPage} from '../../../automation/runner/session';
-import {resolveExecutableLocator} from '../../../automation/snapshot/indexes/locator/execute';
+import {resolveExecutableLocator} from '@rpa/snapshot/locator';
 import {highlightElementFourCorners} from '../../../automation/runner/trace/highlight/four_corner';
 import type {WorkspaceTabs} from '../../../automation/runtime/workspace/tabs';
 import type {EntityKind, EntityRef} from '../presentation/contracts';

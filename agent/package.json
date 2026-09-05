@@ -68,7 +68,8 @@
         "@rpa/platform": "workspace:*",
         "@rpa/control": "workspace:*",
         "@rpa/script": "workspace:*",
-        "@rpa/browser": "workspace:*"
+        "@rpa/browser": "workspace:*",
+        "@rpa/snapshot": "workspace:*"
     },
     "devDependencies": {
         "@playwright/test": "^1.57.0",

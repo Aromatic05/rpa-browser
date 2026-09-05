@@ -6,7 +6,7 @@ import type {DebugEffectJournalEntry} from '../../../../../../src/agent/debug/ef
 import type {WorldView} from '../../../../../../src/agent/worldview/contracts';
 import {describeWorldView} from '../../../../../../src/agent/worldview/descriptor';
 import {PageSnapshotSessionStore} from '../../../../../../src/automation/snapshot';
-import type {RuntimeStateRecord} from '../../../../../../src/automation/snapshot/observation/model/contracts';
+import type {RuntimeStateRecord} from '@rpa/snapshot/model';
 import {createV2BusinessPage} from '../../../../../helpers/v2_business_page';
 
 const createView = async (): Promise<WorldView> => {

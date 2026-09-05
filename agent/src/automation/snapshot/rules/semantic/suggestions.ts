@@ -1,4 +1,4 @@
-import type { SemanticSuggestion } from '../../components/shared/contracts';
+import type {SemanticSuggestion} from '@rpa/snapshot/model';
 import type { QueryPlanSnapshots } from '../query/contracts';
 import type { SemanticSuggestionRecord, SemanticSuggestions } from './contracts';
 

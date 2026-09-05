@@ -1,9 +1,5 @@
-import {
-    resolveSemanticRole,
-    type ObservationNodeId,
-    type PageSnapshotSessionEntry,
-    type SemanticBusinessBinding,
-} from '../../../snapshot';
+import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
+import {type PageSnapshotSessionEntry, type SemanticBusinessBinding} from '../../../snapshot';
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps';
 import {
     buildPageSessionEntityView,

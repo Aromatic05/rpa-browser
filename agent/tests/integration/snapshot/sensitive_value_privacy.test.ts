@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {captureRawPage} from '../../../src/automation/snapshot';
+import {captureRawPage} from '@rpa/snapshot/capture';
 
 const SECRETS = [
     'dom-password-canary',

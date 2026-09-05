@@ -2,14 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {getDomTree, type DomTreeNode} from '../../../src/automation/runner/trace/dom/getDomTree';
-import {
-    PageSnapshotSessionStore,
-    buildEntityRuleComponentSnapshots,
-    buildSnapshotProjection,
-    captureControlSnapshot,
-    resolveSnapshotContentRef,
-    type SnapshotProjectionNode,
-} from '../../../src/automation/snapshot';
+import {captureControlSnapshot} from '@rpa/snapshot/control';
+import {PageSnapshotSessionStore, buildEntityRuleComponentSnapshots, buildSnapshotProjection, resolveSnapshotContentRef, type SnapshotProjectionNode} from '../../../src/automation/snapshot';
 
 const COMPLEX_HTML = `
 <!doctype html>

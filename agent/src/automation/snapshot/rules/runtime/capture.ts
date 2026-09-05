@@ -1,10 +1,10 @@
 import type { Page } from 'playwright';
-import type { BrowserObservationCaptureOptions } from '../../observation/capture/browser';
-import type { ObservationNodeId } from '../../observation/model/contracts';
-import { captureControlSnapshot } from '../../components/control/capture/browser';
-import type { ControlSnapshot } from '../../components/control/model/contracts';
-import { buildFormSnapshot } from '../../components/form/assembly/build';
-import { buildTableSnapshot } from '../../components/table/assembly/build';
+import type {BrowserObservationCaptureOptions} from '@rpa/snapshot/capture';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
+import {captureControlSnapshot} from '@rpa/snapshot/control';
+import type {ControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {
     executeEntityRules,
     type EntityRuleComponentSnapshots,

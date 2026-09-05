@@ -1,22 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    PageSnapshotSessionStore,
-    buildControlSnapshot,
-    buildSemanticLayer,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    buildTableSnapshot,
-    type EntityRuleQueryBinding,
-    type EntityRuleQueryExecutionResult,
-    type EntityRulesExecutionResult,
-    type ObservationIdentity,
-    type RawCapturedNode,
-    type RawPageCapture,
-    type SemanticAnnotationRecord,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type ObservationIdentity, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
+import {PageSnapshotSessionStore, buildSemanticLayer, type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult, type EntityRulesExecutionResult, type SemanticAnnotationRecord} from '../../../src/automation/snapshot';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});
 

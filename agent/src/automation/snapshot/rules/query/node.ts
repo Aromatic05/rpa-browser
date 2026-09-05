@@ -1,5 +1,5 @@
-import type {ControlSnapshot} from '../../components/control/model/contracts';
-import type {ObservationNodeId} from '../../observation/model/contracts';
+import type {ControlSnapshot} from '@rpa/snapshot/control';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {
     EntityRuleQueryBinding,
     EntityRuleQueryPlan,
@@ -16,7 +16,7 @@ import {
     orderedNodeIds,
     unique,
 } from './shared';
-import {resolveSemanticRole} from '../../observation/model/semantic';
+import {resolveSemanticRole} from '@rpa/snapshot/model';
 
 export const executeNodeQueryPlan = (
     plan: EntityRuleQueryPlan,

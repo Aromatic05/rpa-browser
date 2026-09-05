@@ -3,7 +3,7 @@ import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
-import { resolveAtomicActionTarget } from '../../../snapshot';
+import {resolveAtomicActionTarget} from '@rpa/snapshot/control';
 
 export const executeBrowserScroll = async (
     step: Step<'browser.scroll'>,

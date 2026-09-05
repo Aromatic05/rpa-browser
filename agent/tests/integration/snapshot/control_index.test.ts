@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildControlSnapshot,
-    buildPageObservation,
-    buildRelationIndex,
-    buildLocatorIndex,
-    resolveControlRef,
-    type RawCapturedNode,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot, resolveControlRef} from '@rpa/snapshot/control';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
 
 const active = () => ({
     hiddenByStyle: false,
@@ -252,7 +247,7 @@ test('ambiguous popup ownership and incomplete facts suppress executable capabil
 });
 
 test('control collector registry has deterministic order and rejects duplicate collector ids', async () => {
-    const { ControlCollectorRegistry, createDefaultControlCollectorRegistry } = await import('../../../src/automation/snapshot');
+    const { ControlCollectorRegistry, createDefaultControlCollectorRegistry } = await import('@rpa/snapshot/control');
     assert.deepEqual(createDefaultControlCollectorRegistry().list(), [
         'radio-groups',
         'checkbox-groups',

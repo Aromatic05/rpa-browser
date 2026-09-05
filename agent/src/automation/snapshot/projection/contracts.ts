@@ -1,14 +1,4 @@
-import type {
-    ActivityFacts,
-    AnalysisDiagnostic,
-    Evidence,
-    GeometryRecord,
-    ObservationCompleteness,
-    ObservationNodeId,
-    RuntimeStateRecord,
-    TreeScopeKind,
-    TreeScopeStatus,
-} from '../observation/model/contracts';
+import type {ActivityFacts, AnalysisDiagnostic, Evidence, GeometryRecord, ObservationCompleteness, ObservationNodeId, RuntimeStateRecord, TreeScopeKind, TreeScopeStatus} from '@rpa/snapshot/model';
 import type {PageSessionRefreshReason, PageSnapshotSessionEntry} from '../session/contracts';
 
 export type SnapshotProjectionViewMode = 'overview' | 'interaction' | 'annotation' | 'debug' | 'full';

@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    validateFormComponentIndex,
-    type RawCapturedNode,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot, validateFormComponentIndex} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
 
 const active = () => ({ hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true });
 

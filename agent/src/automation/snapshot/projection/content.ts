@@ -1,4 +1,4 @@
-import type {ObservationNodeId, PageObservation} from '../observation/model/contracts';
+import type {ObservationNodeId, PageObservation} from '@rpa/snapshot/model';
 import type {PageSnapshotSessionEntry} from '../session/contracts';
 
 const CONTENT_REF_PREFIX = 'v2-content';

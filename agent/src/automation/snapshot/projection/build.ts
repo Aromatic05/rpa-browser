@@ -1,8 +1,8 @@
-import type {ControlComponent} from '../components/control/model/contracts';
-import type {FormComponent} from '../components/form/model/contracts';
-import type {TableComponent, TableRow} from '../components/table/model/contracts';
-import type {GeometryRecord, ObservationNodeId, PageObservation} from '../observation/model/contracts';
-import {resolveSemanticRole} from '../observation/model/semantic';
+import type {ControlComponent} from '@rpa/snapshot/control';
+import type {FormComponent} from '@rpa/snapshot/form';
+import type {TableComponent, TableRow} from '@rpa/snapshot/table';
+import type {GeometryRecord, ObservationNodeId, PageObservation} from '@rpa/snapshot/model';
+import {resolveSemanticRole} from '@rpa/snapshot/model';
 import type {PageSnapshotSessionEntry} from '../session/contracts';
 import {buildSnapshotContentRef} from './content';
 import type {

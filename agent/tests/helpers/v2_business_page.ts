@@ -1,20 +1,10 @@
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    buildSemanticLayer,
-    buildTableSnapshot,
-    type EntityRuleProfileMatchResult,
-    type EntityRuleQueryBinding,
-    type EntityRuleQueryExecutionResult,
-    type EntityRulesExecutionResult,
-    type PageSnapshotCapture,
-    type RawCapturedNode,
-    type RawPageCapture,
-    type SemanticAnnotationRecord,
-} from '../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
+import {buildSemanticLayer, type EntityRuleProfileMatchResult, type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult, type EntityRulesExecutionResult, type PageSnapshotCapture, type SemanticAnnotationRecord} from '../../src/automation/snapshot';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});
 

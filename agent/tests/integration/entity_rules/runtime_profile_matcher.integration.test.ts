@@ -1,18 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, type Page } from 'playwright';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    buildTableSnapshot,
-    executeEntityRules,
-    type RawCapturedNode,
-    PageSnapshotSessionStore,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
+import {executeEntityRules, PageSnapshotSessionStore} from '../../../src/automation/snapshot';
 import type { EntityRuleConfig } from '@rpa/platform/config';
 import {importWorkflowEntityRules, type Workflow, type WorkflowEntityRules} from '../../../src/automation/workflow';
 import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '../../../src/automation/runner/session/entity_view';

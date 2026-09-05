@@ -1,0 +1,25 @@
+export {
+    ControlCollectorRegistry,
+    buildControlSnapshot,
+    captureControlSnapshot,
+    captureLocatorExecutionSnapshot,
+    createDefaultControlCollectorRegistry,
+    executeAtomicClick,
+    executeAtomicFill,
+    executeAtomicHover,
+    executeAtomicPressKey,
+    executeAtomicType,
+    executeSelectOptionOnPage,
+    resolveAtomicActionTarget,
+    resolveControlRef,
+    withSnapshotIgnoredHitTestPassThrough,
+} from '../components/control/index';
+export type {
+    ControlCapability,
+    ControlComponent,
+    ControlIndex,
+    ControlKind,
+    ControlOption,
+    ControlSnapshot,
+    SelectOptionControlKind,
+} from '../components/control/index';

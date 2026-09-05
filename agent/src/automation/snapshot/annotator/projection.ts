@@ -6,7 +6,7 @@ import type {
     AnnotatorTarget,
     AnnotatorTargetKind,
 } from './contracts';
-import type {ObservationNodeId} from '../observation/model/contracts';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {PageSessionSelection, PageSnapshotSessionEntry} from '../session/contracts';
 
 export const buildAnnotatorProjection = (

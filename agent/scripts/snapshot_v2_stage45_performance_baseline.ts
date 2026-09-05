@@ -1,10 +1,8 @@
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {
-    loadObservationFixtures,
-    runSnapshotFullPipelineBenchmark,
-} from '../src/automation/snapshot';
+import {loadObservationFixtures} from '@rpa/snapshot/replay';
+import {runSnapshotFullPipelineBenchmark} from '../src/automation/snapshot';
 import {createV2BusinessPage} from '../tests/helpers/v2_business_page';
 
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

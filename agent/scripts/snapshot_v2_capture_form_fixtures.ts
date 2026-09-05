@@ -4,12 +4,9 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Page } from 'playwright';
-import {
-    captureRawPage,
-    type FormFixture,
-    type FormFixtureTruth,
-    type RawPageCapture,
-} from '../src/automation/snapshot';
+import {captureRawPage} from '@rpa/snapshot/capture';
+import {type FormFixture, type FormFixtureTruth} from '@rpa/snapshot/form';
+import {type RawPageCapture} from '@rpa/snapshot/model';
 
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryDirectory = path.resolve(agentDirectory, '..');

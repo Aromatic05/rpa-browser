@@ -2,17 +2,11 @@ import { performance } from 'node:perf_hooks';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-    buildControlSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    loadObservationFixtures,
-    type ControlCapability,
-    type ControlKind,
-    type ControlSnapshot,
-    type ObservationFixture,
-} from '../src/automation/snapshot';
+import {buildControlSnapshot, type ControlCapability, type ControlKind, type ControlSnapshot} from '@rpa/snapshot/control';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {loadObservationFixtures, type ObservationFixture} from '@rpa/snapshot/replay';
 
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryDirectory = path.resolve(agentDirectory, '..');

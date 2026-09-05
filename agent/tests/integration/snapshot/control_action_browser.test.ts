@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import {
-    captureControlSnapshot,
-    executeSelectOptionOnPage,
-    resolveControlRef,
-} from '../../../src/automation/snapshot';
+import {captureControlSnapshot, executeSelectOptionOnPage, resolveControlRef} from '@rpa/snapshot/control';
 
 const findControlByDomId = async (page: import('playwright').Page, id: string) => {
     const snapshot = await captureControlSnapshot(page);

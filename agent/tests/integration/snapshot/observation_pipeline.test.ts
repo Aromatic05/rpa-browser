@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    analyzePageObservation,
-    buildPageObservation,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {analyzePageObservation} from '@rpa/snapshot/analysis';
+import {buildPageObservation, type RawPageCapture} from '@rpa/snapshot/model';
 
 const rawCapture = (): RawPageCapture => ({
     identity: {

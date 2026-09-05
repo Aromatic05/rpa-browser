@@ -1,18 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    buildTableSnapshot,
-    type PageSnapshotCapture,
-    type RawCapturedNode,
-    type RawPageCapture,
-    type SemanticBusinessBinding,
-    type SemanticBindings,
-} from '../../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
+import {type PageSnapshotCapture, type SemanticBusinessBinding, type SemanticBindings} from '../../../../src/automation/snapshot';
 import {executeBrowserCaptureResolve} from '../../../../src/automation/runner/steps/executors/capture_resolve';
 import type {Step} from '../../../../src/automation/runner/steps/types';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';

@@ -1,4 +1,4 @@
-import { deepFreeze } from '../../observation/model/freeze';
+import {deepFreeze} from '@rpa/snapshot/model';
 import type {
     EntityRuleQueryDomain,
     EntityRuleQueryInputRule,

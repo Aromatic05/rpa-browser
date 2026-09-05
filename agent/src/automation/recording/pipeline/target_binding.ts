@@ -1,12 +1,8 @@
 import type {Page} from 'playwright';
 import {getLogger} from '@rpa/platform/logging';
-import {
-    resolveSemanticRole,
-    type CanonicalLocator,
-    type ControlComponent,
-    type ControlOption,
-    type ObservationNodeId,
-} from '../../snapshot';
+import {type ControlComponent, type ControlOption} from '@rpa/snapshot/control';
+import {type CanonicalLocator} from '@rpa/snapshot/locator';
+import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
 import type {RecorderEvent} from '../capture/recorder';
 import type {RecordingState} from './state';
 import {

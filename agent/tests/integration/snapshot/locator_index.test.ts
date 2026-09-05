@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import {
-    buildLocatorIndex,
-    buildPageObservation,
-    captureControlSnapshot,
-    captureLocatorExecutionSnapshot,
-    resolveExecutableLocator,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {captureControlSnapshot, captureLocatorExecutionSnapshot} from '@rpa/snapshot/control';
+import {buildLocatorIndex, resolveExecutableLocator} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawPageCapture} from '@rpa/snapshot/model';
 
 const active = () => ({ hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true });
 

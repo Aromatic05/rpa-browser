@@ -6,7 +6,7 @@ import {classifyPausedDslDebugToolCall} from '../../../../../src/agent/debug/exe
 import type {WorldView} from '../../../../../src/agent/worldview/contracts';
 import type {DslEntityRulesProfile, DslEntityRulesResolver} from '../../../../../src/automation/dsl/link';
 import {PageSnapshotSessionStore} from '../../../../../src/automation/snapshot';
-import type {RuntimeStateRecord} from '../../../../../src/automation/snapshot/observation/model/contracts';
+import type {RuntimeStateRecord} from '@rpa/snapshot/model';
 import type {RunStepsDeps} from '../../../../../src/automation/runner/run_steps';
 import type {StepExecutionPort} from '../../../../../src/automation/dsl/runtime/run_dsl';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';

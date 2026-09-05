@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {
-    loadObservationFixtures,
-    runObservationReplayBenchmark,
-    type ObservationReplayBenchmarkReport,
-} from '../../../../src/automation/snapshot';
+import {loadObservationFixtures, runObservationReplayBenchmark, type ObservationReplayBenchmarkReport} from '@rpa/snapshot/replay';
 
 const enabled = process.env.SNAPSHOT_V2_PERF_BASELINE === '1';
 const iterations = positiveInteger(process.env.SNAPSHOT_V2_PERF_ITERATIONS, 20);

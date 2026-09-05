@@ -1,14 +1,5 @@
-import {
-    createObservationAnchor,
-    resolveObservationAnchor,
-} from '../observation/model/anchor';
-import type {
-    AnchorResolution,
-    Evidence,
-    ObservationAnchor,
-    ObservationNodeId,
-    PageObservation,
-} from '../observation/model/contracts';
+import {createObservationAnchor, resolveObservationAnchor} from '@rpa/snapshot/model';
+import type {AnchorResolution, Evidence, ObservationAnchor, ObservationNodeId, PageObservation} from '@rpa/snapshot/model';
 import {mergeSemanticBindings} from '../rules/semantic/merge';
 import {
     buildSemanticBindingIndexes,

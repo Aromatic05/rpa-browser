@@ -1,8 +1,6 @@
-import type {
-    CanonicalLocator,
-    ObservationNodeId,
-    PageSnapshotSessionEntry,
-} from '../../snapshot';
+import type {CanonicalLocator} from '@rpa/snapshot/locator';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
+import type {PageSnapshotSessionEntry} from '../../snapshot';
 import type {StepResolve} from '../steps/types';
 import {normalizeStepResolve} from '../steps/resolve_utils';
 

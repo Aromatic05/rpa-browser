@@ -1,17 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    buildTableSnapshot,
-    compileEntityRuleQueryPlan,
-    executeEntityRuleQueryPlan,
-    type RawCapturedNode,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
+import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '../../../src/automation/snapshot';
 import type { EntityRuleMatchRecord } from '../../../src/automation/workflow';
 
 const active = () => ({ hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true });

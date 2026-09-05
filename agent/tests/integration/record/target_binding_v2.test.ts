@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildControlSnapshot,
-    buildEntityRuleComponentSnapshots,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    type PageSnapshotCapture,
-    type RawCapturedNode,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildEntityRuleComponentSnapshots, type PageSnapshotCapture} from '../../../src/automation/snapshot';
 import {
     readControlOptionByNodeId,
     readSelectedValuesFromControl,

@@ -3,13 +3,8 @@ import type {
     AnnotatorSemanticInput,
     AnnotatorTarget,
 } from '../../snapshot/annotator';
-import {
-    buildAnnotatorProjection,
-    resolveSemanticRole,
-    type ObservationNodeId,
-    type PageSessionSelection,
-    type PageSnapshotSessionEntry,
-} from '../../snapshot';
+import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
+import {buildAnnotatorProjection, type PageSessionSelection, type PageSnapshotSessionEntry} from '../../snapshot';
 
 export type MaterializeAnnotatorTargetInput = {
     entry: PageSnapshotSessionEntry;

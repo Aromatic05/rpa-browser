@@ -14,17 +14,13 @@ import { executeBrowserCheckpoint } from '../../../../src/automation/runner/step
 import { executeBrowserCompute } from '../../../../src/automation/runner/steps/executors/compute';
 import { executeBrowserQuery } from '../../../../src/automation/runner/steps/executors/query';
 import type { StepUnion } from '../../../../src/automation/runner/steps/types';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    buildTableSnapshot,
-    type PageSnapshotCapture,
-    type RawCapturedNode,
-    type RawPageCapture,
-} from '../../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {buildTableSnapshot} from '@rpa/snapshot/table';
+import {type PageSnapshotCapture} from '../../../../src/automation/snapshot';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});

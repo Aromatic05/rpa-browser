@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    PageSnapshotSessionStore,
-    buildSnapshotProjection,
-    diffSnapshotProjection,
-    type PageSnapshotSessionEntry,
-} from '../../../src/automation/snapshot';
+import {PageSnapshotSessionStore, buildSnapshotProjection, diffSnapshotProjection, type PageSnapshotSessionEntry} from '../../../src/automation/snapshot';
 import {createV2BusinessPage} from '../../helpers/v2_business_page';
 
 const createEntry = async (options: {rowCount?: number; withGeometry?: boolean} = {}): Promise<PageSnapshotSessionEntry> => {

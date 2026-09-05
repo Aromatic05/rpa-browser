@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, type Page } from 'playwright';
-import {
-    capturePageObservation,
-    createObservationAnchor,
-    resolveObservationAnchor,
-} from '../../../src/automation/snapshot';
+import {capturePageObservation} from '@rpa/snapshot/capture';
+import {createObservationAnchor, resolveObservationAnchor} from '@rpa/snapshot/model';
 
 test('browser capture preserves page-owned markers and keeps exact runtime identity stable', async () => {
     const browser = await chromium.launch({ headless: true });

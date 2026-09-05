@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
-import { resolveAtomicActionTarget } from '../../../snapshot';
+import {resolveAtomicActionTarget} from '@rpa/snapshot/control';
 
 export const executeBrowserTakeScreenshot = async (
     step: Step<'browser.take_screenshot'>,

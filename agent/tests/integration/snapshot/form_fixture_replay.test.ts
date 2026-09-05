@@ -3,17 +3,12 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-    buildControlSnapshot,
-    buildFormSnapshot,
-    buildLocatorIndex,
-    buildPageObservation,
-    buildRelationIndex,
-    createCompactFormFixtures,
-    measureFormFixture,
-    validateFormFixtureTruth,
-    type ObservationFixture,
-} from '../../../src/automation/snapshot';
+import {buildControlSnapshot} from '@rpa/snapshot/control';
+import {buildFormSnapshot, createCompactFormFixtures, measureFormFixture, validateFormFixtureTruth} from '@rpa/snapshot/form';
+import {buildLocatorIndex} from '@rpa/snapshot/locator';
+import {buildPageObservation} from '@rpa/snapshot/model';
+import {buildRelationIndex} from '@rpa/snapshot/relation';
+import {type ObservationFixture} from '@rpa/snapshot/replay';
 
 const buildSnapshot = (capture: ObservationFixture['capture']) => {
     const observation = buildPageObservation(capture);

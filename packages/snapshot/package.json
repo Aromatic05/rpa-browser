@@ -1,0 +1,18 @@
+{
+  "name": "@rpa/snapshot",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./analysis": "./src/public/analysis.ts",
+    "./capture": "./src/public/capture.ts",
+    "./control": "./src/public/control.ts",
+    "./form": "./src/public/form.ts",
+    "./locator": "./src/public/locator.ts",
+    "./model": "./src/public/model.ts",
+    "./relation": "./src/public/relation.ts",
+    "./replay": "./src/public/replay.ts",
+    "./table": "./src/public/table.ts"
+  },
+  "dependencies": {"playwright": "^1.57.0"},
+  "scripts": {"typecheck": "tsc --noEmit -p tsconfig.json"}
+}

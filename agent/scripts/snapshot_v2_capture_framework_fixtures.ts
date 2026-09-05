@@ -4,13 +4,10 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Page } from 'playwright';
-import {
-    analyzePageObservation,
-    buildPageObservation,
-    captureRawPage,
-    type ObservationFixture,
-    type RawPageCapture,
-} from '../src/automation/snapshot';
+import {analyzePageObservation} from '@rpa/snapshot/analysis';
+import {captureRawPage} from '@rpa/snapshot/capture';
+import {buildPageObservation, type RawPageCapture} from '@rpa/snapshot/model';
+import {type ObservationFixture} from '@rpa/snapshot/replay';
 
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryDirectory = path.resolve(agentDirectory, '..');

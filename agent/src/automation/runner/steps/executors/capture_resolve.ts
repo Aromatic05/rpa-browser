@@ -4,11 +4,8 @@ import {
     buildPageSessionResolve,
     type PageSessionResolveCandidate,
 } from '../../session';
-import {
-    resolveSemanticRole,
-    type ObservationNodeId,
-    type PageSnapshotSessionEntry,
-} from '../../../snapshot';
+import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
+import {type PageSnapshotSessionEntry} from '../../../snapshot';
 import type {ResolveHint, Step, StepResult} from '../types';
 
 const DEFAULT_LIMIT = 5;

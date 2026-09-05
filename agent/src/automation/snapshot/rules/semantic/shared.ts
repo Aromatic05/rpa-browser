@@ -1,4 +1,4 @@
-import type { ObservationNodeId } from '../../observation/model/contracts';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {
     SemanticAnnotationRecord,
     SemanticBindingDiagnostic,

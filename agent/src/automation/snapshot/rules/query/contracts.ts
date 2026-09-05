@@ -1,10 +1,7 @@
-import type {ControlSnapshot} from '../../components/control/model/contracts';
-import type { FormSnapshot } from '../../components/form/model/contracts';
-import type { TableSnapshot } from '../../components/table/model/contracts';
-import type {
-    AnalysisDiagnostic,
-    ObservationNodeId,
-} from '../../observation/model/contracts';
+import type {ControlSnapshot} from '@rpa/snapshot/control';
+import type {FormSnapshot} from '@rpa/snapshot/form';
+import type {TableSnapshot} from '@rpa/snapshot/table';
+import type {AnalysisDiagnostic, ObservationNodeId} from '@rpa/snapshot/model';
 
 export type EntityRuleQueryDomain = 'form' | 'table' | 'node';
 export type EntityRuleQueryEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv';

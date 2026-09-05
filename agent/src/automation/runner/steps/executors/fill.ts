@@ -3,7 +3,7 @@ import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
-import { executeAtomicFill } from '../../../snapshot';
+import {executeAtomicFill} from '@rpa/snapshot/control';
 
 export const executeBrowserFill = async (
     step: Step<'browser.fill'>,

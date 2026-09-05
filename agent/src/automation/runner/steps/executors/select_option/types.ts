@@ -1,4 +1,4 @@
-import type { SelectOptionControlKind } from '../../../../snapshot';
+import type {SelectOptionControlKind} from '@rpa/snapshot/control';
 
 export type SelectOptionKind = SelectOptionControlKind;
 

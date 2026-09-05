@@ -1,5 +1,5 @@
-import type { TableComponent, TableSnapshot } from '../../components/table/model/contracts';
-import type { ObservationNodeId } from '../../observation/model/contracts';
+import type {TableComponent, TableSnapshot} from '@rpa/snapshot/table';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {
     EntityRuleQueryBinding,
     EntityRuleQueryKeyHint,

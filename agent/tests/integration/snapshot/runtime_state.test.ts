@@ -1,13 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    cleanupTaggedRuntimeState,
-    collectTaggedRuntimeState,
-    collectTaggedRuntimeStateCapture,
-    RUNTIME_STATE_ATTRIBUTE,
-} from '../../../src/automation/snapshot/observation/model/runtime_state';
-import {buildPageObservation} from '../../../src/automation/snapshot/observation/model/build';
-import type {RawPageCapture} from '../../../src/automation/snapshot/observation/model/raw_capture';
+import {cleanupTaggedRuntimeState, collectTaggedRuntimeState, collectTaggedRuntimeStateCapture, RUNTIME_STATE_ATTRIBUTE} from '@rpa/snapshot/model';
+import {buildPageObservation} from '@rpa/snapshot/model';
+import type {RawPageCapture} from '@rpa/snapshot/model';
 
 type FakeElement = {
     nodeType: number;

@@ -2,19 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-    analyzePageObservation,
-    buildPageObservation,
-    createObservationAnchor,
-    loadObservationFixtures,
-    replayObservationFixture,
-    resolveLocatorScopePath,
-    resolveObservationAnchor,
-    runObservationReplayBenchmark,
-    type CandidateClassification,
-    type ObservationFixture,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {analyzePageObservation, type CandidateClassification} from '@rpa/snapshot/analysis';
+import {buildPageObservation, createObservationAnchor, resolveLocatorScopePath, resolveObservationAnchor, type RawPageCapture} from '@rpa/snapshot/model';
+import {loadObservationFixtures, replayObservationFixture, runObservationReplayBenchmark, type ObservationFixture} from '@rpa/snapshot/replay';
 
 const fixtureDirectory = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),

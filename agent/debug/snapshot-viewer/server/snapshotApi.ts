@@ -5,12 +5,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import type {Plugin} from 'vite';
 import {chromium} from 'playwright';
-import {
-  buildEntityRuleComponentSnapshots,
-  buildSnapshotProjection,
-  captureControlSnapshot,
-  PageSnapshotSessionStore,
-} from '../../../src/automation/snapshot';
+import {captureControlSnapshot} from '@rpa/snapshot/control';
+import {buildEntityRuleComponentSnapshots, buildSnapshotProjection, PageSnapshotSessionStore} from '../../../src/automation/snapshot';
 
 type SnapshotRequest = {url?: string; mode?: 'overview' | 'interaction' | 'annotation' | 'debug' | 'full'};
 type CaptureEnvelope = {

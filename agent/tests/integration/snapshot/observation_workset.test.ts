@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    analyzePageObservation,
-    buildPageObservation,
-    type RawCapturedNode,
-    type RawPageCapture,
-} from '../../../src/automation/snapshot';
+import {analyzePageObservation} from '@rpa/snapshot/analysis';
+import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 
 test('part candidates do not each create a quotient and pass visits reflect actual work', () => {
     const capture = largeNativeTableCapture(50, 10);

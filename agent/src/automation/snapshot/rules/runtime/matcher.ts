@@ -3,11 +3,11 @@ import type {
     EntityRuleAnnotationBinding,
     WorkflowEntityRules,
 } from '../../../workflow';
-import type {ControlSnapshot} from '../../components/control/model/contracts';
-import type { FormSnapshot } from '../../components/form/model/contracts';
-import type { TableSnapshot } from '../../components/table/model/contracts';
-import type { AnalysisDiagnostic } from '../../observation/model/contracts';
-import { deepFreeze } from '../../observation/model/freeze';
+import type {ControlSnapshot} from '@rpa/snapshot/control';
+import type {FormSnapshot} from '@rpa/snapshot/form';
+import type {TableSnapshot} from '@rpa/snapshot/table';
+import type {AnalysisDiagnostic} from '@rpa/snapshot/model';
+import {deepFreeze} from '@rpa/snapshot/model';
 import {
     compileEntityRuleQueryPlan,
     executeEntityRuleQueryPlan,

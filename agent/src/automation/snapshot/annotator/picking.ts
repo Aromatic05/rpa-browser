@@ -1,6 +1,6 @@
 import type {AnnotatorAnchor, AnnotatorPoint} from './contracts';
-import {createObservationAnchor} from '../observation/model/anchor';
-import type {ObservationNodeId} from '../observation/model/contracts';
+import {createObservationAnchor} from '@rpa/snapshot/model';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {PageSnapshotSessionEntry} from '../session/contracts';
 
 export type AnnotatorPointResolution =

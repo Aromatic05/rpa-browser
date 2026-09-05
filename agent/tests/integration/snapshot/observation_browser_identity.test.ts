@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import {
-    capturePageObservation,
-    createObservationAnchor,
-    resolveObservationAnchor,
-} from '../../../src/automation/snapshot';
+import {capturePageObservation} from '@rpa/snapshot/capture';
+import {createObservationAnchor, resolveObservationAnchor} from '@rpa/snapshot/model';
 
 test('browser captures increment revision in one document and rotate epoch after navigation', async () => {
     const browser = await chromium.launch({ headless: true });

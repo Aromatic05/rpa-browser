@@ -11,11 +11,8 @@ import type {WorldView} from '../../../../src/agent/worldview/contracts';
 import type {DslEntityRulesProfile, DslEntityRulesResolver} from '../../../../src/automation/dsl/link';
 import type {StepExecutionPort} from '../../../../src/automation/dsl/runtime/run_dsl';
 import type {StepUnion} from '../../../../src/automation/runner/steps/types';
-import {
-    buildEntityRuleComponentSnapshots,
-    captureControlSnapshot,
-    PageSnapshotSessionStore,
-} from '../../../../src/automation/snapshot';
+import {captureControlSnapshot} from '@rpa/snapshot/control';
+import {buildEntityRuleComponentSnapshots, PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 
 const CANARY = 'durable-secret-canary-should-never-be-persisted';

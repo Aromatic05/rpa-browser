@@ -1,5 +1,5 @@
-import type { FormComponent, FormSnapshot } from '../../components/form/model/contracts';
-import type { ObservationNodeId } from '../../observation/model/contracts';
+import type {FormComponent, FormSnapshot} from '@rpa/snapshot/form';
+import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {
     EntityRuleQueryBinding,
     EntityRuleQueryPlan,

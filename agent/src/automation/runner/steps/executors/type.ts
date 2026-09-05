@@ -1,7 +1,7 @@
 import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
-import { executeAtomicType } from '../../../snapshot';
+import {executeAtomicType} from '@rpa/snapshot/control';
 
 const pickDelayMs = (min: number, max: number) => {
     if (!Number.isFinite(min) || !Number.isFinite(max)) {return 0;}

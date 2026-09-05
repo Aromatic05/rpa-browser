@@ -5,14 +5,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const agentRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const repoRoot = path.resolve(agentRoot, '..');
 const snapshotRoot = path.join(agentRoot, 'src/automation/snapshot');
+const snapshotCoreRoot = path.join(repoRoot, 'packages/snapshot/src');
 
-const expectedBranches: Record<string, readonly string[]> = {
-    '.': ['annotator', 'components', 'indexes', 'observation', 'performance', 'projection', 'rules', 'session'],
+const runtimeExpectedBranches: Record<string, readonly string[]> = {
+    '.': ['annotator', 'performance', 'projection', 'rules', 'session'],
+    rules: ['model', 'query', 'semantic', 'runtime'],
+};
+
+const coreExpectedBranches: Record<string, readonly string[]> = {
     observation: ['analysis', 'capture', 'model', 'replay'],
     indexes: ['locator', 'ownership', 'relation'],
     components: ['control', 'form', 'shared', 'table'],
-    rules: ['model', 'query', 'semantic', 'runtime'],
     'components/control': ['action', 'assembly', 'capture', 'model'],
     'components/form': ['assembly', 'capture', 'model', 'replay'],
     'components/table': ['assembly', 'capture', 'model'],
@@ -82,7 +87,8 @@ const walkTypescript = (directory: string): string[] => fs
     });
 
 const moduleOf = (filePath: string): string | null => {
-    const relative = path.relative(snapshotRoot, filePath).split(path.sep);
+    const root = filePath.startsWith(snapshotCoreRoot + path.sep) ? snapshotCoreRoot : snapshotRoot;
+    const relative = path.relative(root, filePath).split(path.sep);
     if (relative[0] === 'observation' && relative.length >= 3) {return relative.slice(0, 2).join('/');}
     if (relative[0] === 'indexes' && relative.length >= 3) {return relative.slice(0, 2).join('/');}
     if (relative[0] === 'rules' && relative.length >= 3) {return relative.slice(0, 2).join('/');}
@@ -118,14 +124,27 @@ const resolveRelativeImport = (sourceFile: string, specifier: string): string | 
 
 test('snapshot folders contain peer modules at each branch', () => {
     assert.deepEqual(listFiles(snapshotRoot), ['index.ts']);
-    for (const [relative, expected] of Object.entries(expectedBranches)) {
+    for (const [relative, expected] of Object.entries(runtimeExpectedBranches)) {
         const directory = relative === '.' ? snapshotRoot : path.join(snapshotRoot, relative);
         assert.deepEqual(listDirectories(directory), [...expected].sort(), relative);
         assert.deepEqual(listFiles(directory), ['index.ts'], relative);
     }
 
+    assert.deepEqual(listDirectories(snapshotCoreRoot), ['components', 'indexes', 'observation', 'public']);
+    assert.deepEqual(listFiles(snapshotCoreRoot), []);
+    for (const [relative, expected] of Object.entries(coreExpectedBranches)) {
+        const directory = path.join(snapshotCoreRoot, relative);
+        assert.deepEqual(listDirectories(directory), [...expected].sort(), relative);
+        assert.deepEqual(listFiles(directory), ['index.ts'], relative);
+    }
+    assert.deepEqual(listDirectories(path.join(snapshotCoreRoot, 'public')), []);
+    assert.ok(listFiles(path.join(snapshotCoreRoot, 'public')).every((name) => name.endsWith('.ts')));
+
     for (const modulePath of Object.keys(moduleRanks)) {
-        const directory = path.join(snapshotRoot, modulePath);
+        const isCore = modulePath.startsWith('observation/')
+            || modulePath.startsWith('indexes/')
+            || modulePath.startsWith('components/');
+        const directory = path.join(isCore ? snapshotCoreRoot : snapshotRoot, modulePath);
         assert.equal(listDirectories(directory).length, 0, `${modulePath} must be a leaf module`);
         assert.ok(listFiles(directory).every((name) => name.endsWith('.ts')), modulePath);
     }
@@ -139,8 +158,9 @@ test('snapshot folders contain peer modules at each branch', () => {
 
 test('snapshot dependencies point inward and never reverse layer direction', () => {
     const importPattern = /(?:from\s+|import\s*\()(['"])(\.[^'"]+)\1/g;
-    for (const sourceFile of walkTypescript(snapshotRoot)) {
-        if (path.basename(sourceFile) === 'index.ts') {continue;}
+    for (const sourceFile of [...walkTypescript(snapshotCoreRoot), ...walkTypescript(snapshotRoot)]) {
+        if (path.basename(sourceFile) === 'index.ts'
+            || sourceFile.startsWith(path.join(snapshotCoreRoot, 'public') + path.sep)) {continue;}
         const sourceModule = moduleOf(sourceFile);
         assert.ok(sourceModule, `unclassified snapshot source: ${path.relative(snapshotRoot, sourceFile)}`);
         const sourceRank = moduleRanks[sourceModule];
@@ -151,7 +171,8 @@ test('snapshot dependencies point inward and never reverse layer direction', () 
             const targetFile = resolveRelativeImport(sourceFile, specifier);
             assert.ok(targetFile, `${path.relative(snapshotRoot, sourceFile)} has unresolved import ${specifier}`);
 
-            if (!targetFile.startsWith(snapshotRoot + path.sep)) {
+            if (!targetFile.startsWith(snapshotRoot + path.sep)
+                && !targetFile.startsWith(snapshotCoreRoot + path.sep)) {
                 const sharedAnnotatorContract = path.resolve(
                     agentRoot,
                     '../shared/annotator-contract/index.d.ts',

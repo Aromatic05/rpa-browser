@@ -10,7 +10,7 @@ import {
     type AnnotatorProjection,
     type AnnotatorTarget,
 } from '../../snapshot/annotator';
-import type {ObservationNodeId, PageObservation, Rect} from '../../snapshot/observation/model/contracts';
+import type {ObservationNodeId, PageObservation, Rect} from '@rpa/snapshot/model';
 import type {PageSessionSelection, PageSnapshotSessionEntry} from '../../snapshot/session/contracts';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '../../workflow';
 import type {RunStepsDeps} from '../run_steps_types';

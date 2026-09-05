@@ -2,7 +2,7 @@ import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import { awaitPageBoundBinding } from '../helpers/runtime_binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
-import { executeAtomicClick } from '../../../snapshot';
+import {executeAtomicClick} from '@rpa/snapshot/control';
 
 export const executeBrowserClick = async (
     step: Step<'browser.click'>,
