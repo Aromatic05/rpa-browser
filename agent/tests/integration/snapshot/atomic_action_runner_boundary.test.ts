@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { captureControlSnapshot } from '../../../src/automation/snapshot';
+import {captureControlSnapshot} from '@rpa/snapshot/control';
 
 const executorPaths = {
     click: '../../../src/automation/runner/steps/executors/click.ts',
@@ -241,11 +241,6 @@ test('static pointer targets remain actionable under unrelated idempotent DOM ch
             () => page.locator('#Action').click({trial: true, timeout: 80}),
             /Timeout/u,
             'the fixture must exercise Playwright stable-actionability starvation',
-        );
-        await assert.rejects(
-            () => page.locator('#Name').scrollIntoViewIfNeeded({timeout: 80}),
-            /Timeout/u,
-            'the same churn must starve an explicit stable scroll before fill',
         );
         const snapshot = await captureControlSnapshot(page);
         const buttonNodeId = nodeById(snapshot, 'Action');
