@@ -25,7 +25,7 @@ const importExecutors = async () => ({
     drag: (await import(executorPaths.drag)).executeBrowserDragAndDrop,
 });
 
-const createDeps = (page: import('playwright').Page) => {
+const createDeps = (page: import('playwright').Page, candidateClickTimeoutMs = 1000) => {
     const tab = { name: 'tab', page };
     const workspace = {
         tabs: {
@@ -48,7 +48,7 @@ const createDeps = (page: import('playwright').Page) => {
             waitPolicy: {
                 pageReadyTimeoutMs: 1000,
                 visibleTimeoutMs: 1000,
-                candidateClickTimeoutMs: 1000,
+                candidateClickTimeoutMs,
                 interactionTimeoutMs: 3000,
                 highlightBeforeActionMs: 0,
             },
@@ -214,6 +214,53 @@ test('snapshot-ignored product chrome is hit-test transparent only during Agent 
         assert.equal(blocked.ok, false);
         assert.equal(blocked.error?.code, 'ERR_TIMEOUT');
         assert.equal(await page.locator('#Action').getAttribute('data-click-count'), '1', 'ordinary business overlays are never bypassed');
+    } finally {
+        await browser.close();
+    }
+});
+
+test('static pointer targets remain actionable under unrelated idempotent DOM churn', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage({viewport: {width: 1000, height: 600}});
+        await page.setContent(`
+          <button id="Action" style="position:fixed;left:20px;top:100px;width:200px;height:40px">Run</button>
+          <input id="Name" style="position:fixed;left:20px;top:160px;width:200px;height:32px" value="">
+          <div id="status">same</div>
+          <script>
+            const button = document.querySelector('#Action');
+            const status = document.querySelector('#status');
+            button.addEventListener('click', () => button.dataset.clicked = 'true');
+            window.__churn = setInterval(() => {
+              status.textContent = 'same';
+              status.dataset.value = 'same';
+            }, 10);
+          </script>
+        `);
+        await assert.rejects(
+            () => page.locator('#Action').click({trial: true, timeout: 80}),
+            /Timeout/u,
+            'the fixture must exercise Playwright stable-actionability starvation',
+        );
+        await assert.rejects(
+            () => page.locator('#Name').scrollIntoViewIfNeeded({timeout: 80}),
+            /Timeout/u,
+            'the same churn must starve an explicit stable scroll before fill',
+        );
+        const snapshot = await captureControlSnapshot(page);
+        const buttonNodeId = nodeById(snapshot, 'Action');
+        const inputNodeId = nodeById(snapshot, 'Name');
+        const {click, fill} = await importExecutors();
+        const result = await click({
+            id: 'click-through-idempotent-churn', name: 'browser.click', args: {nodeId: buttonNodeId},
+        } as never, createDeps(page, 80) as never, 'workspace');
+        assert.equal(result.ok, true, JSON.stringify(result.error));
+        assert.equal(await page.locator('#Action').getAttribute('data-clicked'), 'true');
+        const filled = await fill({
+            id: 'fill-through-idempotent-churn', name: 'browser.fill', args: {nodeId: inputNodeId, value: 'stable-value'},
+        } as never, createDeps(page, 80) as never, 'workspace');
+        assert.equal(filled.ok, true, JSON.stringify(filled.error));
+        assert.equal(await page.locator('#Name').inputValue(), 'stable-value');
     } finally {
         await browser.close();
     }

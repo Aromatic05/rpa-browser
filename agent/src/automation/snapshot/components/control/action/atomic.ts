@@ -9,65 +9,58 @@ export type AtomicTargetInput = {
 
 let hitTestPassThroughSequence = 0;
 
+const SNAPSHOT_IGNORE_SELECTOR = '[data-rpa-snapshot-ignore]';
+const SNAPSHOT_IGNORE_PASS_THROUGH_CSS = `
+${SNAPSHOT_IGNORE_SELECTOR},
+${SNAPSHOT_IGNORE_SELECTOR} * {
+    pointer-events: none !important;
+}`;
+
 export const withSnapshotIgnoredHitTestPassThrough = async <T>(
     page: Page,
     action: () => Promise<T>,
 ): Promise<T> => {
     const token = `atomic-${String(Date.now())}-${String(++hitTestPassThroughSequence)}`;
-    await page.evaluate((key) => {
+    await page.evaluate(({key, selector, passThroughCss}) => {
         const owner = window as Window & {
-            __rpaAtomicHitTestPassThrough?: Map<string, Array<{
-                node: HTMLElement | SVGElement;
-                value: string;
-                priority: string;
-            }>>;
+            __rpaAtomicHitTestPassThrough?: Map<string, HTMLStyleElement[]>;
         };
         const store = owner.__rpaAtomicHitTestPassThrough ??= new Map();
-        const seen = new Set<Element>();
-        const entries: Array<{node: HTMLElement | SVGElement; value: string; priority: string}> = [];
-        const pending = Array.from(document.querySelectorAll('[data-rpa-snapshot-ignore]'));
-        while (pending.length > 0) {
-            const node = pending.pop();
-            if (!node) {continue;}
-            if (seen.has(node)) {continue;}
-            seen.add(node);
-            if (node instanceof HTMLElement || node instanceof SVGElement) {
-                entries.push({
-                    node,
-                    value: node.style.getPropertyValue('pointer-events'),
-                    priority: node.style.getPropertyPriority('pointer-events'),
-                });
-                node.style.setProperty('pointer-events', 'none', 'important');
-            }
-            for (const child of node.children) {pending.push(child);}
-            const shadowRoot = node.shadowRoot;
-            if (shadowRoot) {
-                for (const child of shadowRoot.children) {pending.push(child);}
+        const styles: HTMLStyleElement[] = [];
+        const queue: Array<{root: Document | ShadowRoot; forceAll: boolean}> = [{root: document, forceAll: false}];
+        const seenRoots = new Set<Document | ShadowRoot>();
+        while (queue.length > 0) {
+            const next = queue.pop();
+            if (!next || seenRoots.has(next.root)) {continue;}
+            seenRoots.add(next.root);
+            const style = document.createElement('style');
+            style.dataset.rpaAtomicPassThrough = key;
+            style.textContent = next.forceAll
+                ? ':host, * { pointer-events: none !important; }'
+                : `${passThroughCss}\n:host([data-rpa-snapshot-ignore]), :host([data-rpa-snapshot-ignore]) * { pointer-events: none !important; }`;
+            if (next.root instanceof Document) {next.root.documentElement.appendChild(style);}
+            else {next.root.appendChild(style);}
+            styles.push(style);
+            for (const element of next.root.querySelectorAll('*')) {
+                if (!element.shadowRoot) {continue;}
+                const forceAll = next.forceAll
+                    || element.matches(selector)
+                    || element.closest(selector) !== null;
+                queue.push({root: element.shadowRoot, forceAll});
             }
         }
-        store.set(key, entries);
-    }, token);
+        store.set(key, styles);
+    }, {key: token, selector: SNAPSHOT_IGNORE_SELECTOR, passThroughCss: SNAPSHOT_IGNORE_PASS_THROUGH_CSS});
     try {
         return await action();
     } finally {
         try {
             await page.evaluate((key) => {
                 const owner = window as Window & {
-                    __rpaAtomicHitTestPassThrough?: Map<string, Array<{
-                        node: HTMLElement | SVGElement;
-                        value: string;
-                        priority: string;
-                    }>>;
+                    __rpaAtomicHitTestPassThrough?: Map<string, HTMLStyleElement[]>;
                 };
                 const store = owner.__rpaAtomicHitTestPassThrough;
-                const entries = store?.get(key) ?? [];
-                for (const entry of entries) {
-                    if (entry.value) {
-                        entry.node.style.setProperty('pointer-events', entry.value, entry.priority);
-                    } else {
-                        entry.node.style.removeProperty('pointer-events');
-                    }
-                }
+                for (const style of store?.get(key) ?? []) {style.remove();}
                 store?.delete(key);
                 if (store?.size === 0) {delete owner.__rpaAtomicHitTestPassThrough;}
             }, token);
@@ -94,13 +87,18 @@ export const executeAtomicClick = async (
     if (!resolved.ok) {return resolved.error;}
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
         await withSnapshotIgnoredHitTestPassThrough(page, async () => {
-            await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
-            await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
-            await locator.click({
-                timeout: options.timeoutMs,
-                button: options.button,
-                clickCount: options.double ? 2 : 1,
-            });
+            try {
+                await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
+                await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
+                await locator.click({
+                    timeout: options.timeoutMs,
+                    button: options.button,
+                    clickCount: options.double ? 2 : 1,
+                });
+            } catch (error) {
+                if (!isTimeoutError(error)) {throw error;}
+                await clickAtVerifiedStablePoint(page, locator, options, error);
+            }
         });
     });
 };
@@ -117,13 +115,14 @@ export const executeAtomicFill = async (
     });
     if (!resolved.ok) {return resolved.error;}
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
-        await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
-        await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
-        await locator.fill(value, { timeout: options.timeoutMs });
-        const actual = await readEditableValue(locator);
-        if (actual !== value) {
-            throw assertionError('filled value does not match after action', { expected: value, actual });
-        }
+        await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
+            await locator.fill(value, { timeout: options.timeoutMs });
+            const actual = await readEditableValue(locator);
+            if (actual !== value) {
+                throw assertionError('filled value does not match after action', { expected: value, actual });
+            }
+        });
     });
 };
 
@@ -139,10 +138,11 @@ export const executeAtomicType = async (
     });
     if (!resolved.ok) {return resolved.error;}
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
-        await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
-        await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
-        await locator.focus({ timeout: options.timeoutMs });
-        await locator.pressSequentially(text, { delay: options.delayMs, timeout: options.timeoutMs });
+        await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
+            await locator.focus({ timeout: options.timeoutMs });
+            await locator.pressSequentially(text, { delay: options.delayMs, timeout: options.timeoutMs });
+        });
     });
 };
 
@@ -185,10 +185,11 @@ export const executeAtomicPressKey = async (
     });
     if (!resolved.ok) {return resolved.error;}
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
-        await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
-        await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
-        await locator.focus({ timeout: options.timeoutMs });
-        await page.keyboard.press(key);
+        await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.waitFor({ state: 'visible', timeout: options.timeoutMs });
+            await locator.focus({ timeout: options.timeoutMs });
+            await page.keyboard.press(key);
+        });
     });
 };
 
@@ -213,6 +214,93 @@ const runAction = async (
         return fromError(error);
     }
 };
+
+type AtomicHitSample = Readonly<{
+    topFrame: boolean;
+    visible: boolean;
+    enabled: boolean;
+    receivesPointer: boolean;
+    rect: Readonly<{x: number; y: number; width: number; height: number}>;
+}>;
+
+const sampleAtomicHit = async (locator: Locator): Promise<AtomicHitSample> => await locator.evaluate((node) => {
+    if (!(node instanceof Element)) {
+        return {topFrame: false, visible: false, enabled: false, receivesPointer: false, rect: {x: 0, y: 0, width: 0, height: 0}};
+    }
+    const view = node.ownerDocument.defaultView;
+    const rect = node.getBoundingClientRect();
+    const style = view?.getComputedStyle(node);
+    const visible = rect.width > 0
+        && rect.height > 0
+        && style?.display !== 'none'
+        && style?.visibility !== 'hidden'
+        && style?.visibility !== 'collapse';
+    const enabled = !(
+        (node instanceof HTMLButtonElement
+            || node instanceof HTMLInputElement
+            || node instanceof HTMLSelectElement
+            || node instanceof HTMLTextAreaElement
+            || node instanceof HTMLOptionElement
+            || node instanceof HTMLOptGroupElement)
+        && node.disabled
+    );
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    let hit = node.ownerDocument.elementFromPoint(centerX, centerY);
+    while (hit?.shadowRoot) {
+        const nested = hit.shadowRoot.elementFromPoint(centerX, centerY);
+        if (!nested || nested === hit) {break;}
+        hit = nested;
+    }
+    return {
+        topFrame: view === view?.top,
+        visible,
+        enabled,
+        receivesPointer: hit === node || (hit !== null && node.contains(hit)),
+        rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+    };
+});
+
+const sameRect = (left: AtomicHitSample['rect'], right: AtomicHitSample['rect']): boolean =>
+    Math.abs(left.x - right.x) <= 0.5
+    && Math.abs(left.y - right.y) <= 0.5
+    && Math.abs(left.width - right.width) <= 0.5
+    && Math.abs(left.height - right.height) <= 0.5;
+
+const clickAtVerifiedStablePoint = async (
+    page: Page,
+    locator: Locator,
+    options: {button?: 'left' | 'right' | 'middle'; double?: boolean},
+    originalError: unknown,
+): Promise<void> => {
+    await locator.evaluate((node) => {
+        if (node instanceof Element) {node.scrollIntoView({block: 'center', inline: 'center', behavior: 'auto'});}
+    });
+    const first = await sampleAtomicHit(locator);
+    await page.waitForTimeout(34);
+    const second = await sampleAtomicHit(locator);
+    if (
+        !first.topFrame
+        || !second.topFrame
+        || !first.visible
+        || !second.visible
+        || !first.enabled
+        || !second.enabled
+        || !first.receivesPointer
+        || !second.receivesPointer
+        || !sameRect(first.rect, second.rect)
+    ) {
+        throw originalError;
+    }
+    const box = await locator.boundingBox();
+    if (!box || box.width <= 0 || box.height <= 0) {throw originalError;}
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+        button: options.button,
+        clickCount: options.double ? 2 : 1,
+    });
+};
+
+const isTimeoutError = (error: unknown): boolean => /timeout/i.test(error instanceof Error ? error.message : String(error));
 
 const readEditableValue = async (locator: Locator): Promise<string> => await locator.evaluate((node) => {
     if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) {
