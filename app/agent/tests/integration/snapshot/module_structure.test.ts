@@ -44,14 +44,15 @@ const moduleRanks: Record<string, number> = {
     'components/table/model': 12,
     'components/table/assembly': 13,
     'components/table/capture': 14,
-    'semantics/control': 15,
-    'semantics/query': 16,
-    'semantics/binding': 17,
-    'rules/runtime': 18,
-    session: 19,
-    projection: 20,
-    annotator: 21,
-    performance: 22,
+    'semantics/contracts': 15,
+    'semantics/control': 16,
+    'semantics/query': 17,
+    'semantics/binding': 18,
+    'rules/runtime': 19,
+    session: 20,
+    projection: 21,
+    annotator: 22,
+    performance: 23,
 };
 
 const legacyDirectoryNames = new Set([
@@ -90,7 +91,7 @@ const walkTypescript = (directory: string): string[] => fs
 const moduleOf = (filePath: string): string | null => {
     if (filePath.startsWith(semanticsRoot + path.sep)) {
         const relative = path.relative(semanticsRoot, filePath).split(path.sep);
-        return relative[0] === 'control' || relative[0] === 'query' || relative[0] === 'binding'
+        return relative[0] === 'contracts' || relative[0] === 'control' || relative[0] === 'query' || relative[0] === 'binding'
             ? `semantics/${relative[0]}`
             : null;
     }
@@ -147,7 +148,7 @@ test('snapshot folders contain peer modules at each branch', () => {
     assert.deepEqual(listDirectories(path.join(snapshotCoreRoot, 'public')), []);
     assert.ok(listFiles(path.join(snapshotCoreRoot, 'public')).every((name) => name.endsWith('.ts')));
 
-    assert.deepEqual(listDirectories(semanticsRoot), ['binding', 'control', 'public', 'query']);
+    assert.deepEqual(listDirectories(semanticsRoot), ['binding', 'contracts', 'control', 'public', 'query']);
     assert.deepEqual(listFiles(semanticsRoot), []);
     assert.deepEqual(listDirectories(path.join(semanticsRoot, 'public')), []);
     assert.ok(listFiles(path.join(semanticsRoot, 'public')).every((name) => name.endsWith('.ts')));

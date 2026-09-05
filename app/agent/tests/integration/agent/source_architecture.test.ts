@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const sourceRoot = path.resolve(import.meta.dirname, '../../../src');
-const contexts = ['app'] as const;
+const contexts = ['entrypoints'] as const;
 type Context = typeof contexts[number];
 
 const walkTypescript = (directory: string): string[] => fs
