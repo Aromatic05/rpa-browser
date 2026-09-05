@@ -50,6 +50,25 @@ test('executes simple expression when gate is on', async () => {
     }
 });
 
+test('control eval resolves runtime dependencies from the executor package boundary', async () => {
+    const prev = process.env.RPA_CONTROL_EVAL;
+    process.env.RPA_CONTROL_EVAL = '1';
+    try {
+        const response = await runControlEval({
+            id: 'runtime-dependency',
+            source: 'const imported = await import(\"@axe-core/playwright\"); return typeof imported.default;',
+        }, createContext());
+        assert.equal(response.ok, true);
+        assert.equal(response.result, 'function');
+    } finally {
+        if (typeof prev === 'string') {
+            process.env.RPA_CONTROL_EVAL = prev;
+        } else {
+            delete process.env.RPA_CONTROL_EVAL;
+        }
+    }
+});
+
 test('ctx.log writes into logs', async () => {
     const prev = process.env.RPA_CONTROL_EVAL;
     process.env.RPA_CONTROL_EVAL = '1';
