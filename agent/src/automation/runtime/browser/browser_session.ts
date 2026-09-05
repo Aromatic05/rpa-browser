@@ -255,6 +255,10 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
     let sessionRef: WorkspaceBrowserSession | null = null;
     let extensionDevReloader: ExtensionDevReloader | null = null;
 
+    const resetWorkspaceTabs = (): void => {
+        options.workspaceRegistry.getWorkspace(options.workspaceName)?.tabs.reset();
+    };
+
     const createSessionContextManager = (assignedCdpPort: number | null, startUrl: string) => createContextManager({
         extensionPaths: options.extensionPaths,
         userDataDir,
@@ -397,6 +401,7 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                 await wsClient?.close().catch(() => undefined);
                 wsClient = null;
                 await contextManager.close().catch(() => undefined);
+                resetWorkspaceTabs();
                 releasePorts();
                 throw error;
             } finally {
@@ -429,6 +434,7 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                 } catch (error) {
                     closeError = closeError || error;
                 } finally {
+                    resetWorkspaceTabs();
                     releasePorts();
                     status = 'stopped';
                 }

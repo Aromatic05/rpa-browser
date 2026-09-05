@@ -37,6 +37,8 @@ export type WorkspaceTabs = {
     reportTab: (tabName: string, input: { url?: string; title?: string; at?: number }) => RuntimeTab | null;
     pingTab: (tabName: string, input: { url?: string; title?: string; at?: number }) => RuntimeTab | null;
     reassignTab: (tabName: string, input: { at?: number }) => RuntimeTab;
+    /** Drop all runtime-only tab identities after their owning BrowserContext is destroyed. */
+    reset: () => void;
 };
 
 export type WorkspaceTabsDeps = {
@@ -217,6 +219,10 @@ export const createWorkspaceTabs = (deps: WorkspaceTabsDeps): WorkspaceTabs => {
         reportTab,
         pingTab,
         reassignTab,
+        reset: () => {
+            tabs.clear();
+            activeTabName = null;
+        },
     };
 };
 
