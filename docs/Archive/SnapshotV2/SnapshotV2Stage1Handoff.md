@@ -106,7 +106,7 @@ Ant Design 5.29.3 / React 19.2.5: 103 nodes
 
 ## 基线
 
-文件：`docs/Development/reports/SnapshotV2Stage1Baseline.json`
+文件：`docs/Development/baselines/SnapshotV2Stage1Baseline.json`
 
 ```text
 10 fixtures × 50 iterations

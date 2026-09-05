@@ -143,9 +143,9 @@ test('Snapshot viewer consumes only V2 projection contracts', () => {
 });
 
 test('Stage 6 acceptance documents match the current release evidence', () => {
-    const plan = fs.readFileSync(path.join(repositoryDirectory, 'docs/Development/SnapshotEntityRecognitionV2Plan.md'), 'utf8');
+    const plan = fs.readFileSync(path.join(repositoryDirectory, 'docs/Archive/SnapshotV2/Plan.old.md'), 'utf8');
     const handoff = fs.readFileSync(
-        path.join(repositoryDirectory, 'docs/Development/reports/SnapshotV2Stage6Handoff.md'),
+        path.join(repositoryDirectory, 'docs/Archive/SnapshotV2/SnapshotV2Stage6Handoff.md'),
         'utf8',
     );
     const combined = `${plan}\n${handoff}`;

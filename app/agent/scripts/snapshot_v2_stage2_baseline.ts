@@ -11,7 +11,7 @@ import {loadObservationFixtures, type ObservationFixture} from '@rpa/snapshot/re
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryDirectory = path.resolve(agentDirectory, '../..');
 const fixtureDirectory = path.join(agentDirectory, 'tests/fixtures/observation-v2');
-const outputPath = path.join(repositoryDirectory, 'docs/Development/reports/SnapshotV2Stage2Baseline.json');
+const outputPath = path.join(repositoryDirectory, 'docs/Development/baselines/SnapshotV2Stage2Baseline.json');
 const iterations = parsePositiveInteger(process.env.SNAPSHOT_STAGE2_ITERATIONS, 50);
 const fixtures = await loadObservationFixtures(fixtureDirectory);
 

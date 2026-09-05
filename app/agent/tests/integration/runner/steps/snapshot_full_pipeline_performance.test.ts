@@ -16,7 +16,7 @@ const repositoryDirectory = path.resolve(agentDirectory, '../..');
 const fixtureDirectory = path.join(agentDirectory, 'tests/fixtures/observation-v2');
 const baselinePath = path.join(
     repositoryDirectory,
-    'docs/Development/reports/SnapshotV2Stage45PerformanceBaseline.json',
+    'docs/Development/baselines/SnapshotV2Stage45PerformanceBaseline.json',
 );
 
 const requiredPasses = [

@@ -10,7 +10,7 @@ import {buildRelationIndex} from '@rpa/snapshot/relation';
 
 const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryDirectory = path.resolve(agentDirectory, '../..');
-const outputPath = path.join(repositoryDirectory, 'docs/Development/reports/SnapshotV2Stage3Baseline.json');
+const outputPath = path.join(repositoryDirectory, 'docs/Development/baselines/SnapshotV2Stage3Baseline.json');
 const iterations = parsePositiveInteger(process.env.SNAPSHOT_STAGE3_ITERATIONS, 50);
 const fixtures = createCompactFormFixtures();
 const measured = fixtures.map((fixture) => measureFixture(fixture, iterations));

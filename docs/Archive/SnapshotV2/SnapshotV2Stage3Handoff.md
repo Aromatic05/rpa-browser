@@ -81,7 +81,7 @@ Element Plus 和 Ant Design 的真实浏览器测试也使用精确字段、标�
 文件：
 
 ```text
-docs/Development/reports/SnapshotV2Stage3Baseline.json
+docs/Development/baselines/SnapshotV2Stage3Baseline.json
 ```
 
 4 fixtures × 50 iterations：

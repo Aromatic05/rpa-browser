@@ -14,7 +14,7 @@ const repositoryDirectory = path.resolve(agentDirectory, '../..');
 const fixtureDirectory = path.join(agentDirectory, 'tests/fixtures/observation-v2');
 const baselinePath = path.join(
     repositoryDirectory,
-    'docs/Development/reports/SnapshotV2Stage1Baseline.json',
+    'docs/Development/baselines/SnapshotV2Stage1Baseline.json',
 );
 
 test('Snapshot V2 frozen corpus preserves work-set and p50/p95 performance bounds', {skip: !enabled}, async () => {

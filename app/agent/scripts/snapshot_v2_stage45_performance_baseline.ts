@@ -21,7 +21,7 @@ const report = await runSnapshotFullPipelineBenchmark({
 });
 const outputPath = path.join(
     repositoryDirectory,
-    'docs/Development/reports/SnapshotV2Stage45PerformanceBaseline.json',
+    'docs/Development/baselines/SnapshotV2Stage45PerformanceBaseline.json',
 );
 await fs.writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 console.info(JSON.stringify({outputPath, iterations, structure: report.structure, timing: report.timing}, null, 2));

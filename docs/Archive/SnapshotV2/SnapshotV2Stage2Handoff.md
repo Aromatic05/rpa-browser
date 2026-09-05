@@ -164,7 +164,7 @@ stage2 baseline:    pass
 文件：
 
 ```text
-docs/Development/reports/SnapshotV2Stage2Baseline.json
+docs/Development/baselines/SnapshotV2Stage2Baseline.json
 ```
 
 固定语料：10 fixtures × 50 iterations。

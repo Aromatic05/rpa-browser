@@ -11,7 +11,7 @@ const repositoryDirectory = path.resolve(agentDirectory, '../..');
 const fixtureDirectory = path.join(agentDirectory, 'tests/fixtures/observation-v2');
 const defaultOutputPath = path.join(
     repositoryDirectory,
-    'docs/Development/reports/SnapshotV2Stage1Baseline.json',
+    'docs/Development/baselines/SnapshotV2Stage1Baseline.json',
 );
 const outputPath = process.argv[2]
     ? path.resolve(process.cwd(), process.argv[2])

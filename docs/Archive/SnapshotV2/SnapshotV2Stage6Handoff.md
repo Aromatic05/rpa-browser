@@ -14,7 +14,7 @@
 完整 V1 能力对照和 wire migration 边界见：
 
 ```text
-docs/Development/reports/SnapshotV2V1ParityAudit.md
+docs/Archive/SnapshotV2/SnapshotV2V1ParityAudit.md
 ```
 
 ## 两轮复审修复
