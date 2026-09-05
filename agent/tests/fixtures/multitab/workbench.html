@@ -113,6 +113,9 @@
   };
 
   qs('openKbBtn').addEventListener('click', () => {
+    state.openRequestCount += 1;
+    sync();
+    window.open('/multitab/knowledge_base.html', '_blank');
     setFinal('已打开知识库页签');
   });
 
