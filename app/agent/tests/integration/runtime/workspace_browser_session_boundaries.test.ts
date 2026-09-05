@@ -11,7 +11,7 @@ const readRepository = (relativePath: string) => fs.readFileSync(path.join(repos
 test('workspace runtime owns browser session boundaries', () => {
     const workspaceSrc = readRepository('packages/executor/src/runtime/workspace/workspace.ts');
     const registrySrc = readRepository('packages/executor/src/runtime/workspace/registry.ts');
-    const indexSrc = readAgent('src/app/entrypoints/agent.ts');
+    const indexSrc = readAgent('src/entrypoints/agent.ts');
 
     assert.match(workspaceSrc, /browserSession: WorkspaceBrowserSession/);
     assert.match(registrySrc, /userDataRoot/);

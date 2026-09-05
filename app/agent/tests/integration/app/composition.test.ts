@@ -7,7 +7,7 @@ import path from 'node:path';
 import {loadRunnerConfig} from '@rpa/platform/config';
 import {defaultAgentConfig} from '@rpa/platform/config';
 import {createCredentialRef} from '@rpa/platform/security';
-import {composeWorkspaceAgentDependencies} from '../../../src/app/entrypoints/composition';
+import {composeWorkspaceAgentDependencies} from '../../../src/entrypoints/composition';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import {buildAgentFactoryDeps, createFactoryRunStepsDeps} from '../../helpers/agent_factory_harness';
 
@@ -242,7 +242,7 @@ test('interaction policy is surfaced truthfully and threaded from config', async
 });
 
 test('agent and mcp entrypoints share one composition strategy', async () => {
-    const entryDir = path.resolve(import.meta.dirname, '../../../src/app/entrypoints');
+    const entryDir = path.resolve(import.meta.dirname, '../../../src/entrypoints');
     const agentSource = readFileSync(path.join(entryDir, 'agent.ts'), 'utf8');
     const mcpSource = readFileSync(path.join(entryDir, 'mcp.ts'), 'utf8');
 
