@@ -8,20 +8,9 @@ import type {FormSnapshot} from '@rpa/snapshot/form';
 import type {TableSnapshot} from '@rpa/snapshot/table';
 import type {AnalysisDiagnostic} from '@rpa/snapshot/model';
 import {deepFreeze} from '@rpa/snapshot/model';
-import {
-    compileEntityRuleQueryPlan,
-    executeEntityRuleQueryPlan,
-    type EntityRuleQueryBinding,
-    type EntityRuleQueryDomain,
-} from '../query';
-import type { StepEntityRulesControl } from '../model/selection';
-import {
-    buildSemanticLayer,
-    createEmptySemanticLayer,
-    type SemanticAnnotationRecord,
-    type SemanticBindings,
-    type SemanticSuggestions,
-} from '../semantic';
+import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan, type EntityRuleQueryBinding, type EntityRuleQueryDomain} from '@rpa/semantics/query';
+import type {StepEntityRulesControl} from '@rpa/semantics/control';
+import {buildSemanticLayer, createEmptySemanticLayer, type SemanticAnnotationRecord, type SemanticBindings, type SemanticSuggestions} from '@rpa/semantics/binding';
 import type { WorkspaceEntityRulesProvider } from './contracts';
 import { resolveStepEntityRulesExecution } from './step_control';
 

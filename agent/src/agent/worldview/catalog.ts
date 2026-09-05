@@ -6,7 +6,7 @@ import {
     type RuntimeEntityKind,
 } from '../../automation/runner/session/entity_view';
 import type {BusinessQueryName} from '@rpa/script/query';
-import type {SemanticBusinessBinding} from '../../automation/snapshot';
+import type {SemanticBusinessBinding} from '@rpa/semantics/binding';
 import {describeWorldView} from './descriptor';
 import type {WorldView, WorldViewDescriptor} from './contracts';
 

@@ -1,0 +1,12 @@
+{
+  "name": "@rpa/semantics",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./binding": "./src/public/binding.ts",
+    "./control": "./src/public/control.ts",
+    "./query": "./src/public/query.ts"
+  },
+  "dependencies": {"@rpa/snapshot": "workspace:*"},
+  "scripts": {"typecheck": "tsc --noEmit -p tsconfig.json"}
+}

@@ -1,5 +1,5 @@
 import type {Checkpoint} from '../checkpoint/types';
-import {assertStepEntityRulesControl} from '../../snapshot/rules/model';
+import {assertStepEntityRulesControl} from '@rpa/semantics/control';
 
 const MATCH_RULE_KEYS = new Set([
     'errorCode',

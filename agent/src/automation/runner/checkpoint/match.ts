@@ -1,7 +1,7 @@
 import { getLogger } from '@rpa/platform/logging';
 import { ensureFreshPageSession } from '../session/capture';
 import { buildPageSessionEntityView, filterPageSessionEntities } from '../session/entity_view';
-import type {StepEntityRulesControl} from '../../snapshot/rules/model';
+import type {StepEntityRulesControl} from '@rpa/semantics/control';
 import {visibleTextEvaluation} from '../page/visible_text';
 import type { FailedCtx } from '../failed_ctx';
 import type { CheckpointCtx, MatchRule } from './types';

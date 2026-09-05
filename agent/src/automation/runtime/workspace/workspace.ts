@@ -18,7 +18,7 @@ import type { ExecutionBindings } from '../execution/bindings';
 import type { WorkspaceBrowserSession } from '../browser/browser_session';
 import type { WorkspaceService } from '../service/types';
 import type { WorkspaceAgentFactory } from './agent';
-import { createEntityRulesRuntime, type EntityRulesRuntime } from '../../snapshot/rules';
+import {createEntityRulesRuntime, type EntityRulesRuntime} from '../../snapshot/rules';
 import {createRunnerAnnotatorController} from '../../runner/annotator';
 import { runWorkspaceExecution, type WorkspaceExecutionLease } from './execution_coordinator';
 

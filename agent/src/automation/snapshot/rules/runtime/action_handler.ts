@@ -8,9 +8,7 @@ import {
     type Workflow,
     type WorkflowEntityRules,
 } from '../../../workflow';
-import {
-    compileEntityRuleQueryPlan,
-} from '../query';
+import {compileEntityRuleQueryPlan} from '@rpa/semantics/query';
 import type { WorkspaceEntityRulesProvider } from './contracts';
 import { createWorkspaceEntityRulesProvider } from './provider';
 import {

@@ -6,7 +6,7 @@ import type { RunnerConfig } from '@rpa/platform/config';
 import type { RuntimeWorkspace } from '../runtime/workspace/workspace';
 import type { Action } from '@rpa/control/actions';
 import type { Page } from 'playwright';
-import type { WorkspaceEntityRulesProvider } from '../snapshot/rules';
+import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
 import type { PageSnapshotSessionPort } from '../snapshot/session';
 import type { SnapshotProjectionBaselinePort } from '../snapshot/projection';
 import type { DslCheckpointProvider } from '../dsl/emit';

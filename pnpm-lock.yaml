@@ -71,6 +71,9 @@ importers:
       '@rpa/script':
         specifier: workspace:*
         version: link:../packages/script
+      '@rpa/semantics':
+        specifier: workspace:*
+        version: link:../packages/semantics
       '@rpa/snapshot':
         specifier: workspace:*
         version: link:../packages/snapshot
@@ -229,6 +232,12 @@ importers:
       yaml:
         specifier: 2.8.1
         version: 2.8.1
+
+  packages/semantics:
+    dependencies:
+      '@rpa/snapshot':
+        specifier: workspace:*
+        version: link:../snapshot
 
   packages/snapshot:
     dependencies:

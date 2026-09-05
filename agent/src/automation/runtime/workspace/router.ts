@@ -20,7 +20,7 @@ import type { CheckpointControl } from '../../checkpoint/control';
 import type { RunnerControl } from '../../runner/control';
 import type { TabsControl } from './tabs';
 import type { McpControl } from '../mcp/control';
-import type { EntityRulesRuntime } from '../../snapshot/rules';
+import type {EntityRulesRuntime} from '../../snapshot/rules';
 
 export type WorkspaceRouterInput = {
     action: Action;

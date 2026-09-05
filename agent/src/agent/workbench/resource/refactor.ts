@@ -1,4 +1,4 @@
-import type {StepEntityRulesControl} from '../../../automation/snapshot/rules/model';
+import type {StepEntityRulesControl} from '@rpa/semantics/control';
 import type {
     Workflow,
     WorkflowArtifact,

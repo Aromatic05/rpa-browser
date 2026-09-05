@@ -3,7 +3,7 @@ import {getLogger} from '@rpa/platform/logging';
 import type {RunStepsDeps} from '../../runner/run_steps_types';
 import {ensurePageSessionForPage} from '../../runner/session/capture';
 import type {PageSnapshotCapture} from '../../snapshot';
-import type {StepEntityRulesControl} from '../../snapshot/rules/model';
+import type {StepEntityRulesControl} from '@rpa/semantics/control';
 import type {RecorderEvent} from '../capture/recorder';
 import type {RecordingState} from './state';
 

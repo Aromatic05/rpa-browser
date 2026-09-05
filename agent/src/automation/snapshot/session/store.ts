@@ -1,17 +1,8 @@
 import {createObservationAnchor, resolveObservationAnchor} from '@rpa/snapshot/model';
 import type {AnchorResolution, Evidence, ObservationAnchor, ObservationNodeId, PageObservation} from '@rpa/snapshot/model';
-import {mergeSemanticBindings} from '../rules/semantic/merge';
-import {
-    buildSemanticBindingIndexes,
-    cloneSemanticAnnotation,
-    cloneSemanticTarget,
-} from '../rules/semantic/shared';
-import type {
-    SemanticBindingDiagnostic,
-    SemanticBindings,
-    SemanticBusinessBinding,
-    SemanticSuggestions,
-} from '../rules/semantic/contracts';
+import {mergeSemanticBindings} from '@rpa/semantics/binding';
+import {buildSemanticBindingIndexes, cloneSemanticAnnotation, cloneSemanticTarget} from '@rpa/semantics/binding';
+import type {SemanticBindingDiagnostic, SemanticBindings, SemanticBusinessBinding, SemanticSuggestions} from '@rpa/semantics/binding';
 import type {
     EnsureFreshPageSessionInput,
     ManualSemanticBindingDraft,

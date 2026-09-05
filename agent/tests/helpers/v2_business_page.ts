@@ -4,7 +4,9 @@ import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {buildSemanticLayer, type EntityRuleProfileMatchResult, type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult, type EntityRulesExecutionResult, type PageSnapshotCapture, type SemanticAnnotationRecord} from '../../src/automation/snapshot';
+import {buildSemanticLayer, type SemanticAnnotationRecord} from '@rpa/semantics/binding';
+import {type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult} from '@rpa/semantics/query';
+import {type EntityRuleProfileMatchResult, type EntityRulesExecutionResult, type PageSnapshotCapture} from '../../src/automation/snapshot';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});
 

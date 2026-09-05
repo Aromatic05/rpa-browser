@@ -4,7 +4,7 @@ import {
     importWorkflowEntityRules,
     validateWorkflowEntityRules,
 } from '../../../src/automation/workflow';
-import {compileEntityRuleQueryPlan} from '../../../src/automation/snapshot';
+import {compileEntityRuleQueryPlan} from '@rpa/semantics/query';
 
 const legacyMatch = {
     version: 1,

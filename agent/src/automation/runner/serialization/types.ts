@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition -- Runtime YAML validators intentionally defend against untyped input. */
 import type { Checkpoint } from '../checkpoint/types';
 import type { StepArgsMap, StepName, StepResolve } from '../steps/types';
-import { assertStepEntityRulesControl, type StepEntityRulesControl } from '../../snapshot/rules/model';
+import {assertStepEntityRulesControl, type StepEntityRulesControl} from '@rpa/semantics/control';
 import { isValidStepResolve, normalizeStepResolve } from '../steps/resolve_utils';
 import {validateCheckpointRuntimeControls} from './checkpoint_validation';
 

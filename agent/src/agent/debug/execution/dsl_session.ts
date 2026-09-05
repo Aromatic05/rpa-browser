@@ -75,7 +75,7 @@ import type {
     PausedDslDebugExecution,
 } from './contracts';
 import {aggregateEffectRisk, classifyFailure, executedEffectsSince} from '../recovery/semantics';
-import {normalizeStepEntityRulesControl} from '../../../automation/snapshot/rules/model';
+import {normalizeStepEntityRulesControl} from '@rpa/semantics/control';
 import {rebindLogicalEffectTarget} from './rebind_effect';
 import {
     PROGRAM_EXECUTION_IMAGE_SCHEMA,

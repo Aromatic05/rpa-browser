@@ -9,9 +9,9 @@ import type {RawPageCapture} from '@rpa/snapshot/model';
 import {buildAnnotatorProjection} from '../annotator/projection';
 import {buildSnapshotProjection} from '../projection/build';
 import {diffSnapshotProjection} from '../projection/diff';
-import {compileEntityRuleQueryPlan} from '../rules/query/compiler';
-import {executeEntityRuleQueryPlan} from '../rules/query/executor';
-import {buildSemanticLayer} from '../rules/semantic/build';
+import {compileEntityRuleQueryPlan} from '@rpa/semantics/query';
+import {executeEntityRuleQueryPlan} from '@rpa/semantics/query';
+import {buildSemanticLayer} from '@rpa/semantics/binding';
 import {PageSnapshotSessionStore} from '../session/store';
 import type {PageSnapshotCapture} from '../session/contracts';
 
