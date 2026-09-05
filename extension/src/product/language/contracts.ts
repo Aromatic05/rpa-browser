@@ -34,6 +34,34 @@ export type FoldingRange = Readonly<{
     endRow: number;
 }>;
 
+export type LanguageBreadcrumbKind =
+    | 'program'
+    | 'if'
+    | 'for'
+    | 'let'
+    | 'output'
+    | 'ensure'
+    | 'checkpoint'
+    | 'action'
+    | 'import';
+
+/** Semantic AST path at the cursor. Labels are derived from Tree-sitter
+ * fields, never by reparsing source text inside the UI. */
+export type LanguageBreadcrumb = Readonly<{
+    kind: LanguageBreadcrumbKind;
+    label: string;
+    range: LanguageRange;
+}>;
+
+export type LanguageCompletionKind = 'keyword' | 'symbol' | 'operator' | 'builtin';
+
+export type LanguageCompletion = Readonly<{
+    label: string;
+    kind: LanguageCompletionKind;
+    detail: string;
+    apply?: string;
+}>;
+
 export type RenameEdit = Readonly<{
     range: LanguageRange;
     text: string;
@@ -47,6 +75,8 @@ export type LanguageSnapshot = Readonly<{
     referencesAt(offset: number): readonly LanguageRange[];
     renameAt(offset: number, newName: string): readonly RenameEdit[];
     selectionRangesAt(offset: number): readonly LanguageRange[];
+    breadcrumbsAt(offset: number): readonly LanguageBreadcrumb[];
+    completionsAt(offset: number): readonly LanguageCompletion[];
 }>;
 
 export type RpaLanguageService = Readonly<{

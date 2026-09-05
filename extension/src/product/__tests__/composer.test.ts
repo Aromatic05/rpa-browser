@@ -1,14 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type {ProgramDocumentService} from '../model/programDocument.js';
 import {
+    clickAction,
     clickTab,
     composerInput,
+    flush,
     idleView,
+    libraryView,
     mount,
     openPanel,
     runningView,
     typeIntoComposer,
 } from './harness.js';
+
+const contextProgramDocuments = (): ProgramDocumentService => ({
+    available: true,
+    openProgram: async (name) => ({
+        automationName: name,
+        source: 'let first = compute eq("a", "a")\nlet second = compute eq("b", "b")\noutput result = second\n',
+        savedSource: 'let first = compute eq("a", "a")\nlet second = compute eq("b", "b")\noutput result = second\n',
+        revision: 'rev-context',
+        compileState: 'valid',
+        diagnostics: [],
+    }),
+    createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
+    validateProgram: async () => [],
+    saveProgram: async (document) => document,
+});
+
+const contextLabels = (fixture: ReturnType<typeof mount>): string[] =>
+    Array.from(fixture.shadow.querySelectorAll<HTMLElement>('[data-rpa-composer-context]'))
+        .map((node) => node.textContent);
 
 const sendButton = (fixture: ReturnType<typeof mount>): HTMLButtonElement => {
     const node = fixture.shadow.querySelector('[data-rpa-product-action="send"]');
@@ -59,7 +82,7 @@ test('Agent and Build are composer interaction modes, never top-level pages', ()
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        const modes = Array.from(fixture.shadow.querySelectorAll('[data-rpa-product-mode]')) as HTMLButtonElement[];
+        const modes = Array.from(fixture.shadow.querySelectorAll<HTMLButtonElement>('[data-rpa-product-mode]'));
         assert.deepEqual(modes.map((button) => button.dataset.rpaProductMode), ['agent', 'build', 'run']);
         const build = fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement;
         assert.ok(build, 'the mode selector lives in the composer');
@@ -82,6 +105,43 @@ test('the composer stays visible and editable on the Script document', () => {
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-composer]'), 'composer is shared across documents');
         typeIntoComposer(fixture, 'Change this to iterate all pages');
         assert.equal(sendButton(fixture).disabled, false);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Composer context chips show only human-readable Page, Selection and Build context', async () => {
+    const fixture = mount(libraryView(), {
+        programDocuments: contextProgramDocuments(),
+        pageContextLabel: 'Orders dashboard',
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.deepEqual(contextLabels(fixture), ['@Page Orders dashboard']);
+
+        clickAction(fixture, 'open-palette');
+        (fixture.shadow.querySelector(
+            '[data-rpa-product-palette-item="automation:Submit weekly report"]',
+        ) as HTMLButtonElement).click();
+        await flush();
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const secondLineStart = editor.value.indexOf('\n') + 1;
+        const thirdLineStart = editor.value.indexOf('\n', secondLineStart) + 1;
+        editor.setSelectionRange(0, thirdLineStart - 1);
+        await flush();
+        assert.deepEqual(contextLabels(fixture), ['@Page Orders dashboard', 'Selection: lines 1-2']);
+
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
+        assert.deepEqual(contextLabels(fixture), [
+            '@Page Orders dashboard',
+            'Selection: lines 1-2',
+            '@Submit weekly report',
+        ]);
+        assert.equal(contextLabels(fixture).some((label) => /https?:|example\.test|selector|run-/iu.test(label)), false);
+
+        clickTab(fixture, 'chat');
+        assert.deepEqual(contextLabels(fixture), ['@Page Orders dashboard', '@Submit weekly report'], 'Selection context follows the active Script document only');
     } finally {
         fixture.cleanup();
     }

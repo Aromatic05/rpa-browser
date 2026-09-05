@@ -13,7 +13,9 @@ import type {
     WorkbenchEntityRef,
     WorkbenchRunProgramNode,
     WorkbenchChatBlock,
+    WorkbenchChatAttachmentPayload,
     WorkbenchChatDocument,
+    WorkbenchChatTurnControl,
     WorkbenchDocumentService,
     WorkbenchResourceDocument,
     WorkbenchSnapshot,
@@ -81,6 +83,24 @@ const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
                 ...(block.finishedAt === undefined ? {} : {finishedAt: block.finishedAt}),
                 ...(block.error === undefined ? {} : {error: {code: block.error.code, message: block.error.message}}),
             };
+        case 'thinking':
+            return {...block};
+        case 'tool_call':
+            return {
+                kind: block.kind,
+                blockId: block.blockId,
+                call: {
+                    toolCallId: block.call.toolCallId,
+                    toolName: block.call.toolName,
+                    classification: block.call.classification,
+                    title: block.call.title,
+                    status: block.call.status,
+                    fields: block.call.fields.map((field) => ({label: field.label, value: field.value})),
+                },
+                at: block.at,
+            };
+        case 'tool_output':
+            return {...block};
         case 'browser_action':
             return {
                 kind: block.kind,
@@ -125,8 +145,19 @@ const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
 const chatFrom = (chat: BackendChatDocument): WorkbenchChatDocument => ({
     chatId: chat.chatId,
     title: chat.title,
+    activeBranchId: chat.activeBranchId,
+    branches: chat.branches.map((branch) => ({...branch})),
+    turns: chat.turns.map((turn) => ({...turn})),
     blocks: chat.blocks.map(chatBlockFrom),
 });
+
+const chatTurnControlFrom = (
+    turn: Awaited<ReturnType<WorkbenchBackendClient['chatPause']>>,
+): WorkbenchChatTurnControl | null => turn === null ? null : {
+    sessionId: turn.sessionId,
+    state: turn.state,
+    resumable: turn.resumable,
+};
 
 const resourceFrom = (resource: BackendResourceDocument): WorkbenchResourceDocument => ({
     documentId: resource.documentId,
@@ -176,6 +207,7 @@ const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
         startedAt: run.startedAt,
         ...(run.endedAt === undefined ? {} : {endedAt: run.endedAt}),
         ...(location === undefined ? {} : {location}),
+        ...(run.location?.source === undefined ? {} : {sourceLocation: {...run.location.source}}),
         ...(run.progress === undefined ? {} : {progress: run.progress}),
         ...(run.program === undefined ? {} : {program: {nodes: run.program.nodes.map(runProgramNodeFrom)}}),
         ...(run.currentNode === undefined ? {} : {currentNode: runProgramNodeFrom(run.currentNode)}),
@@ -207,11 +239,27 @@ export const createWorkbenchDocuments = (
 ): WorkbenchDocumentService => ({
     snapshot: async () => snapshotFrom(await workbench.snapshot()),
     openChat: async (chatId) => chatFrom(await workbench.chatOpen(chatId)),
+    createChat: async (title) => chatFrom(await workbench.chatCreate(title)),
+    renameChat: async (chatId, title) => chatFrom(await workbench.chatRename(chatId, title)),
+    archiveChat: async (chatId) => await workbench.chatArchive(chatId),
     getChat: async (chatId) => chatFrom(await workbench.chatGet(chatId)),
-    appendUserMessage: async (chatId, text) => {
-        const result = await workbench.chatAppendUser(chatId, text);
+    appendUserMessage: async (chatId, text, attachments?: readonly WorkbenchChatAttachmentPayload[]) => {
+        const result = await workbench.chatAppendUser(chatId, text, attachments);
         return {chat: chatFrom(result.chat), turnId: result.turn.turnId};
     },
+    branchChat: async (chatId, turnId) => chatFrom(await workbench.chatBranch(chatId, turnId)),
+    selectChatBranch: async (chatId, branchId) => chatFrom(await workbench.chatSelectBranch(chatId, branchId)),
+    editUserMessage: async (chatId, turnId, text) => {
+        const result = await workbench.chatEditUser(chatId, turnId, text);
+        return {chat: chatFrom(result.chat), turnId: result.turn.turnId};
+    },
+    regenerateAssistant: async (chatId, turnId) => {
+        const result = await workbench.chatRegenerate(chatId, turnId);
+        return {chat: chatFrom(result.chat), turnId: result.turn.turnId};
+    },
+    pauseChatTurn: async (sessionId) => chatTurnControlFrom(await workbench.chatPause(sessionId)),
+    resumeChatTurn: async (sessionId) => chatTurnControlFrom(await workbench.chatResume(sessionId)),
+    stopChatTurn: async (sessionId) => chatTurnControlFrom(await workbench.chatStop(sessionId)),
     buildPropose: async (chatId, source, instruction, programName) => {
         const result = await workbench.buildPropose(chatId, source, instruction, programName);
         return {
@@ -231,6 +279,10 @@ export const createWorkbenchDocuments = (
         const result = await workbench.resourceSave(documentId);
         return {...result, document: resourceFrom(result.document)};
     },
+    renameResource: async (documentId, newName) => {
+        const result = await workbench.resourceRename(documentId, newName);
+        return {...result, document: resourceFrom(result.document)};
+    },
     reloadResource: async (documentId) => resourceFrom(await workbench.resourceReload(documentId)),
     closeResource: async (documentId, discardChanges) => await workbench.resourceClose(documentId, discardChanges),
     revealEntity: async (revealTarget, mode) => {
@@ -241,8 +293,12 @@ export const createWorkbenchDocuments = (
             ...(result.message === undefined ? {} : {message: result.message}),
         };
     },
-    startRun: async (automationName, expectedRevision) => {
-        const result = await workbench.runStart(automationName, expectedRevision);
+    startRun: async (automationName, expectedRevision, breakpoints) => {
+        const result = await workbench.runStart(automationName, expectedRevision, undefined, breakpoints);
+        return result.status === 'started' ? {status: 'started', run: runFrom(result.run)} : result;
+    },
+    startRunSource: async (source, automationName, breakpoints) => {
+        const result = await workbench.runStartSource(source, automationName, undefined, breakpoints);
         return result.status === 'started' ? {status: 'started', run: runFrom(result.run)} : result;
     },
     getRun: async (runId) => {
@@ -261,6 +317,42 @@ export const createWorkbenchDocuments = (
     resumeRun: async (runId) => {
         const result = await workbench.runResume(runId);
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    stepIntoRun: async (runId) => {
+        const result = await workbench.runStepInto(runId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    stepOverRun: async (runId) => {
+        const result = await workbench.runStepOver(runId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    stepOutRun: async (runId) => {
+        const result = await workbench.runStepOut(runId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    restartRun: async (runId) => {
+        const result = await workbench.runRestart(runId);
+        return result.ok ? {
+            ok: true,
+            previousRun: runFrom(result.previousRun),
+            run: runFrom(result.run),
+        } : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
             reason: result.reason,

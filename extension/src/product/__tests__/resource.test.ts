@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
 import {
     bodyText,
     clickAction,
@@ -14,6 +15,10 @@ import {
 } from './harness.js';
 import type { WorkspaceProductView } from '../model/contracts.js';
 import type {WorkbenchDocumentService, WorkbenchResourceDocument} from '../model/workbenchDocuments.js';
+import {createRpaLanguageService} from '../language/rpaLanguageService.js';
+
+const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
+const languageWasm = new URL('../../../../agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
 const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): WorkbenchDocumentService => {
     let document = initial;
@@ -22,8 +27,14 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
     return {
         snapshot: async () => ({workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'], activeTurns: [], runs: []}),
         openChat: async () => chat,
+        createChat: async () => chat,
+        renameChat: async () => chat,
+        archiveChat: async () => false,
         getChat: async () => chat,
         appendUserMessage: async () => ({chat, turnId: 'turn-1'}),
+        pauseChatTurn: async () => null,
+        resumeChatTurn: async () => null,
+        stopChatTurn: async () => null,
         buildPropose: async () => ({proposalId: 'unused', chat, source: '', semanticChangeSummary: '', changed: false}),
         buildCommit: async () => chat,
         buildDiscard: async () => chat,
@@ -35,6 +46,7 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         },
         validateResource: async () => {calls.push('validate'); return document;},
         saveResource: async () => {calls.push('save'); document = {...document, persistedRevision: 'rev-2', dirty: false}; return {ok: true, document};},
+        renameResource: async (_documentId, newName) => {calls.push(`rename:${newName}`); document = {...document, name: newName}; return {ok: true, document, referencesChanged: 0, artifactsChanged: 1};},
         reloadResource: async () => {calls.push('reload'); document = {...document, dirty: false}; return document;},
         closeResource: async (_documentId, discardChanges) => {
             calls.push(discardChanges ? 'close:discard' : 'close');
@@ -42,10 +54,15 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         },
         revealEntity: async () => ({status: 'unresolved', entity: {label: 'unused', resolvable: false}}),
         startRun: async () => ({status: 'started', run: emptyRun}),
+        startRunSource: async () => ({status: 'started', run: emptyRun}),
         getRun: async () => null,
         runEvents: async () => [],
         pauseRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         resumeRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        stepIntoRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        stepOverRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        stepOutRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        restartRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         stopRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
     };
 };
@@ -74,9 +91,72 @@ test('the palette replaces the Library page and opens every resource kind as a d
         }
 
         (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
-        assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Ensure login']);
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Ensure login']);
     } finally {
         fixture.cleanup();
+    }
+});
+
+test('tab Close Others keeps the selected resource and pinned core documents', () => {
+    const fixture = mount(libraryView());
+    try {
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="recovery:Renew session"]') as HTMLButtonElement).click();
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Ensure login', 'Renew session']);
+
+        const keep = fixture.shadow.querySelector('[data-rpa-product-tab="resource:procedure:Ensure login"]') as HTMLElement;
+        keep.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 40, clientY: 30}));
+        const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const closeOthers = Array.from(menu.querySelectorAll('button')).find((button) => button.textContent === 'Close Others') as HTMLButtonElement;
+        assert.ok(closeOthers);
+        assert.equal(closeOthers.disabled, false);
+        closeOthers.click();
+
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Ensure login']);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="resource:procedure:Ensure login"].rpa-tab--active'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('tab preference store restores resource order and pin without resurrecting the resource', async () => {
+    const resourceId = 'resource:procedure:Ensure login';
+    let persisted = {order: ['script', resourceId, 'chat'] as readonly string[], pinned: [resourceId] as readonly string[]};
+    const store = {
+        read: async () => persisted,
+        write: async (preferences: typeof persisted) => {persisted = preferences;},
+    };
+
+    const first = mount(libraryView(), {tabPreferences: store});
+    try {
+        await flush();
+        assert.deepEqual(tabLabels(first), ['Script · Untitled', 'Chat'], 'stored presentation state does not reopen a Resource');
+        openPanel(first);
+        openPalette(first);
+        (first.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        assert.deepEqual(tabLabels(first), ['Script · Untitled', 'Ensure login', 'Chat']);
+        assert.equal(first.shadow.querySelector(`[data-rpa-product-tab-pin="${resourceId}"]`)?.getAttribute('aria-pressed'), 'true');
+        (first.shadow.querySelector(`[data-rpa-product-tab-pin="${resourceId}"]`) as HTMLButtonElement).click();
+        await flush();
+        assert.deepEqual(persisted.pinned, []);
+    } finally {
+        first.cleanup();
+    }
+
+    const second = mount(libraryView(), {tabPreferences: store});
+    try {
+        await flush();
+        assert.deepEqual(tabLabels(second), ['Script · Untitled', 'Chat']);
+        openPanel(second);
+        openPalette(second);
+        (second.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        assert.deepEqual(tabLabels(second), ['Script · Untitled', 'Ensure login', 'Chat'], 'reopened Resource returns to its persisted order');
+        assert.equal(second.shadow.querySelector(`[data-rpa-product-tab-pin="${resourceId}"]`)?.getAttribute('aria-pressed'), 'false', 'updated unpin preference survives remount');
+    } finally {
+        second.cleanup();
     }
 });
 
@@ -213,6 +293,106 @@ test('DSL-backed Procedure continuously validates and saves through the editor s
     }
 });
 
+test('resource rename preserves the persistent editor while migrating tab identity and later editor actions', async () => {
+    const calls: string[] = [];
+    let persisted = {order: ['script', 'chat'] as readonly string[], pinned: [] as readonly string[]};
+    const store = {
+        read: async () => persisted,
+        write: async (preferences: typeof persisted) => {persisted = preferences;},
+    };
+    const service = resourceService({
+        documentId: 'resource-doc-rename',
+        kind: 'procedure',
+        name: 'Ensure login',
+        title: 'Ensure login',
+        persistedRevision: 'rev-1',
+        edit: {kind: 'dsl_source'},
+        draftSource: 'output ready = input.ready',
+        inputs: ['ready'],
+        outputs: ['ready'],
+        dirty: false,
+        diagnostics: [],
+        saveConflict: null,
+    }, calls);
+    const fixture = mount(libraryView(), {workbenchDocuments: service, tabPreferences: store});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+        const oldId = 'resource:procedure:Ensure login';
+        const newId = 'resource:procedure:sign-in';
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
+        editor.setSelectionRange(7, 12);
+        (fixture.shadow.querySelector(`[data-rpa-product-tab-pin="${oldId}"]`) as HTMLButtonElement).click();
+        await flush();
+        clickAction(fixture, 'rename-resource');
+        const rename = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="resource-rename"]');
+        assert.ok(rename, 'Rename uses a document-local input instead of a browser prompt');
+        rename.value = 'sign-in';
+        rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        await flush();
+
+        assert.deepEqual(calls, ['rename:sign-in']);
+        assert.equal(fixture.shadow.querySelector(`[data-rpa-product-tab="${oldId}"]`), null);
+        assert.ok(fixture.shadow.querySelector(`[data-rpa-product-tab="${newId}"]`));
+        assert.equal(fixture.shadow.querySelector(`[data-rpa-product-tab-pin="${newId}"]`)?.getAttribute('aria-pressed'), 'true');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]'), editor, 'rename keeps the same CodeMirror/editor node');
+        assert.equal(editor.selectionStart, 7);
+        assert.equal(editor.selectionEnd, 12);
+        assert.equal(persisted.order.includes(oldId), false);
+        assert.equal(persisted.order.includes(newId), true);
+        assert.deepEqual(persisted.pinned, [newId]);
+
+        typeInto(fixture, 'resource-source', 'output ready = input.next');
+        await new Promise((resolve) => setTimeout(resolve, 360));
+        await flush();
+        assert.deepEqual(calls, ['rename:sign-in', 'update:output ready = input.next', 'validate'],
+            'persistent editor callbacks follow the migrated resource id after rename');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Page Knowledge exposes the same local refactor rename control without becoming a text editor', async () => {
+    const calls: string[] = [];
+    const service = resourceService({
+        documentId: 'resource-page-rename',
+        kind: 'page_knowledge',
+        name: 'orders',
+        persistedRevision: 'rev-page',
+        edit: {kind: 'annotate_required', reason: 'Edit this page knowledge with Annotate.'},
+        inputs: [],
+        outputs: [],
+        pageKind: 'table',
+        ruleCount: 2,
+        bindingCount: 1,
+        dirty: false,
+        diagnostics: [],
+        saveConflict: null,
+    }, calls);
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="page_knowledge:orders"]') as HTMLButtonElement).click();
+        await flush();
+        clickAction(fixture, 'rename-resource');
+        const rename = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="resource-rename"]');
+        assert.ok(rename);
+        rename.value = 'purchase-orders';
+        rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        await flush();
+        assert.deepEqual(calls, ['rename:purchase-orders']);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="resource:page_knowledge:purchase-orders"]'));
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]'), null);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('typed Page Knowledge stays Annotate-only and never becomes a text or JSON editor', async () => {
     const calls: string[] = [];
     const service = resourceService({
@@ -303,6 +483,52 @@ test('closing a dirty Procedure uses a modal Save / Don\'t Save / Cancel decisio
     }
 });
 
+test('Close Others never bypasses the dirty Resource save/discard decision', async () => {
+    const calls: string[] = [];
+    const service = resourceService({
+        documentId: 'resource-doc-close-others',
+        kind: 'procedure',
+        name: 'Ensure login',
+        title: 'Ensure login',
+        persistedRevision: 'rev-1',
+        edit: {kind: 'dsl_source'},
+        draftSource: 'output ready = input.ready',
+        inputs: ['ready'],
+        outputs: ['ready'],
+        dirty: false,
+        diagnostics: [],
+        saveConflict: null,
+    }, calls);
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+        typeInto(fixture, 'resource-source', 'output ready = input.next');
+
+        const chat = fixture.shadow.querySelector('[data-rpa-product-tab="chat"]') as HTMLElement;
+        chat.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 30, clientY: 20}));
+        const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const closeOthers = Array.from(menu.querySelectorAll('button')).find((button) => button.textContent === 'Close Others') as HTMLButtonElement;
+        closeOthers.click();
+        await flush();
+
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-unsaved-dialog]'));
+        assert.equal(tabLabels(fixture).includes('Ensure login'), true, 'dirty tab remains until the user decides');
+        assert.deepEqual(calls, []);
+
+        clickAction(fixture, 'discard-close-resource');
+        await flush();
+        assert.equal(tabLabels(fixture).includes('Ensure login'), false);
+        assert.deepEqual(calls, ['close:discard']);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="chat"].rpa-tab--active'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Save from the dirty-resource close dialog persists the editor buffer before closing', async () => {
     const calls: string[] = [];
     const service = resourceService({
@@ -334,5 +560,58 @@ test('Save from the dirty-resource close dialog persists the editor buffer befor
         assert.equal(tabLabels(fixture).includes('Ensure login'), false);
     } finally {
         fixture.cleanup();
+    }
+});
+
+test('DSL Resource shares Script language navigation, rename and AST breadcrumbs', async () => {
+    const calls: string[] = [];
+    const source = 'let title = query page title\noutput result = title';
+    const service = resourceService({
+        documentId: 'resource-doc-language',
+        kind: 'procedure',
+        name: 'Ensure login',
+        title: 'Ensure login',
+        persistedRevision: 'rev-1',
+        edit: {kind: 'dsl_source'},
+        draftSource: source,
+        inputs: [],
+        outputs: ['result'],
+        dirty: false,
+        diagnostics: [],
+        saveConflict: null,
+    }, calls);
+    const language = await createRpaLanguageService({runtimeWasm, languageWasm});
+    const fixture = mount(libraryView(), {
+        workbenchDocuments: service,
+        languageService: Promise.resolve(language),
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+        await new Promise((resolve) => setTimeout(resolve, 120));
+
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
+        const definitionOffset = source.indexOf('title');
+        const referenceOffset = source.lastIndexOf('title');
+        editor.setSelectionRange(referenceOffset + 1, referenceOffset + 1);
+
+        assert.deepEqual(
+            Array.from(fixture.shadow.querySelectorAll('[data-rpa-editor-breadcrumb="true"] .rpa-editor-breadcrumb-item')).map((node) => node.textContent),
+            ['Program', 'output result'],
+        );
+
+        editor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'F12', bubbles: true, cancelable: true}));
+        assert.deepEqual([editor.selectionStart, editor.selectionEnd], [definitionOffset, definitionOffset + 'title'.length]);
+
+        editor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'F2', bubbles: true, cancelable: true}));
+        const rename = fixture.shadow.querySelector('[data-rpa-product-field="language-rename"]') as HTMLInputElement;
+        assert.ok(rename);
+        assert.equal(rename.value, 'title');
+    } finally {
+        fixture.cleanup();
+        language.dispose();
     }
 });

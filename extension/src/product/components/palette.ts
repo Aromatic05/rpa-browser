@@ -9,6 +9,7 @@ import { isActiveActivity, relativeTimeLabel } from '../model/projection.js';
 import { el, productIcon, type ProductIconName, type UiState } from './common.js';
 
 export type PaletteActions = {
+    openChat(chatId: string): void;
     openAutomation(name: string): void;
     openResource(kind: ResourceKind, name: string): void;
     openRecentRun(taskId: string): void;
@@ -26,6 +27,7 @@ export type PaletteActions = {
 export type PaletteContext = {
     view: WorkspaceProductView;
     ui: UiState;
+    chats: readonly Readonly<{chatId: string; title: string; active: boolean}>[];
     actions: PaletteActions;
     rerender: () => void;
     now: () => number;
@@ -39,6 +41,15 @@ type PaletteItem = {
     disabled?: boolean;
     action: () => void;
 };
+
+const chatItems = (ctx: PaletteContext): PaletteItem[] =>
+    ctx.chats.map((chat) => ({
+        key: `chat:${chat.chatId}`,
+        title: chat.title,
+        meta: chat.active ? 'Chat · Active' : 'Chat',
+        icon: 'chat' as const,
+        action: () => {ctx.actions.openChat(chat.chatId);},
+    }));
 
 const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
     const library = ctx.view.librarySummary;
@@ -111,7 +122,7 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
             title: 'Settings',
             meta: 'Command',
             icon: 'settings',
-            action: ctx.actions.openSettings,
+            action: () => {ctx.actions.openSettings();},
         },
     ];
     if (ctx.actions.newDraft) {
@@ -131,28 +142,28 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
                 title: 'Go to Definition',
                 meta: 'F12',
                 icon: 'search',
-                action: ctx.actions.goToDefinition,
+                action: () => {ctx.actions.goToDefinition?.();},
             },
             {
                 key: 'command:find-references',
                 title: 'Find References',
                 meta: 'Shift+F12',
                 icon: 'search',
-                action: ctx.actions.findReferences ?? (() => undefined),
+                action: () => {ctx.actions.findReferences?.();},
             },
             {
                 key: 'command:rename-symbol',
                 title: 'Rename Symbol',
                 meta: 'F2',
                 icon: 'script',
-                action: ctx.actions.renameSymbol ?? (() => undefined),
+                action: () => {ctx.actions.renameSymbol?.();},
             },
             {
                 key: 'command:expand-selection',
                 title: 'Expand Selection',
                 meta: 'Alt+Shift+Right',
                 icon: 'script',
-                action: ctx.actions.expandSelection ?? (() => undefined),
+                action: () => {ctx.actions.expandSelection?.();},
             },
         );
     }
@@ -163,7 +174,7 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
             meta: 'Command',
             icon: 'procedure',
             disabled: busy || disconnected,
-            action: ctx.actions.openTeach,
+            action: () => {ctx.actions.openTeach();},
         },
         {
             key: 'command:annotate-page',
@@ -171,7 +182,7 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
             meta: 'Command',
             icon: 'page',
             disabled: busy || disconnected,
-            action: ctx.actions.openAnnotate,
+            action: () => {ctx.actions.openAnnotate();},
         },
     );
     return items;
@@ -198,7 +209,7 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
     const filter = window.document.createElement('input');
     filter.type = 'text';
     filter.className = 'rpa-palette-filter';
-    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : 'Search files, resources, or runs…';
+    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : 'Search chats, files, resources, or runs…';
     filter.dataset.rpaProductField = 'palette-filter';
     filter.value = ctx.ui.paletteFilter;
     filter.setAttribute('aria-label', 'Quick Open');
@@ -226,7 +237,7 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
             row.setAttribute('aria-selected', index === selectedIndex ? 'true' : 'false');
         });
         const selected = rows[selectedIndex];
-        if (selected && typeof selected.scrollIntoView === 'function') {
+        if (typeof selected.scrollIntoView === 'function') {
             selected.scrollIntoView({block: 'nearest'});
         }
     };
@@ -237,10 +248,10 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
         ctx.ui.paletteFilter = raw;
         const commandMode = raw.startsWith('>');
         const query = (commandMode ? raw.slice(1) : raw).trim();
-        filter.placeholder = commandMode ? 'Type a command…' : 'Search files, resources, or runs…';
+        filter.placeholder = commandMode ? 'Type a command…' : 'Search chats, files, resources, or runs…';
         const source = commandMode
             ? commandItems(ctx)
-            : [...resourceItems(ctx), ...runItems(ctx)];
+            : [...chatItems(ctx), ...resourceItems(ctx), ...runItems(ctx)];
         const items = source.filter((item) => fuzzyMatch(item, query)).slice(0, 80);
         rows = [];
         for (const item of items) {

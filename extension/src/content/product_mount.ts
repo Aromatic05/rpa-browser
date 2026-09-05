@@ -12,12 +12,14 @@
  */
 import { MSG } from '../shared/protocol.js';
 import type { Action } from '../shared/types.js';
-import { button, muted, sectionTitle } from '../product/components/common.js';
+import { button, el, muted, sectionTitle } from '../product/components/common.js';
 import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
 import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
+import {createChromeWorkbenchTabPreferenceStore} from '../product/tabPreferences.js';
+import {createChromeWorkbenchKeybindingStore} from '../product/keybindings.js';
 import type {RpaLanguageService} from '../product/language/contracts.js';
 import type { BusinessArea } from '../product/model/contracts.js';
-import { createProductMessageClient, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
+import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
 import {createWorkbenchProgramDocuments} from './workbench_program_documents.js';
 import {createWorkbenchDocuments} from './workbench_documents.js';
 import { mountCheckpointRecorderUI, type CheckpointRecorderUIHandle } from './checkpoint_recorder_ui.js';
@@ -300,12 +302,10 @@ export const buildAuthoringBridge = (
 const renderDeveloperSurface = (root: HTMLElement, controller: ProductControllerHandle): void => {
     root.dataset.rpaProductDevSurface = 'true';
     root.append(sectionTitle('Developer mode'));
-    root.append(
-        muted(
-            'Provider, model, execution mode, session ids, raw reports and internal actions live here — none of it is part of the ordinary product surface.',
-        ),
-    );
-    const override = controller.getView().activeTask?.devOverride;
+    root.append(muted('Session, model, context and cache diagnostics live here. Raw prompts, attachments, tool args and Program source stay out of this surface.'));
+    const view = controller.getView();
+    const task = view.activeTask ?? view.historyDetail;
+    const override = task?.devOverride;
     if (override?.model || override?.executionMode) {
         const parts: string[] = [];
         if (override.model) {
@@ -315,6 +315,22 @@ const renderDeveloperSurface = (root: HTMLElement, controller: ProductController
             parts.push(`mode=${override.executionMode}`);
         }
         root.append(muted(`Dev override active: ${parts.join(' · ')}`));
+    }
+    const diagnosticsHost = el('div', 'rpa-dev-diagnostics');
+    root.append(diagnosticsHost);
+    if (!task) {
+        diagnosticsHost.append(muted('No active or selected task. Open a Run or History entry to inspect its session diagnostics.'));
+    } else if (!controller.taskDiagnostics) {
+        diagnosticsHost.append(muted('Session diagnostics are unavailable on this backend.'));
+    } else {
+        diagnosticsHost.append(muted('Loading session diagnostics…'));
+        void controller.taskDiagnostics(task.taskId).then((diagnostics) => {
+            if (!diagnosticsHost.isConnected) {return;}
+            diagnosticsHost.replaceChildren(renderTaskDiagnostics(diagnostics));
+        }).catch(() => {
+            if (!diagnosticsHost.isConnected) {return;}
+            diagnosticsHost.replaceChildren(muted('Session diagnostics could not be loaded.'));
+        });
     }
     const row = document.createElement('div');
     row.className = 'rpa-row';
@@ -332,6 +348,88 @@ const renderDeveloperSurface = (root: HTMLElement, controller: ProductController
         ),
     );
     root.append(row);
+};
+
+const formatDiagnosticBytes = (bytes: number): string => {
+    if (bytes < 1024) {return `${String(bytes)} B`;}
+    if (bytes < 1024 * 1024) {return `${(bytes / 1024).toFixed(1)} KiB`;}
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+};
+
+const diagnosticValue = (label: string, value: string): HTMLElement => {
+    const item = el('div', 'rpa-dev-metric');
+    item.append(el('span', 'rpa-dev-metric-label', [label]), el('span', 'rpa-dev-metric-value', [value]));
+    return item;
+};
+
+const diagnosticSection = (title: string, values: readonly HTMLElement[]): HTMLElement => {
+    const section = el('section', 'rpa-dev-section');
+    section.append(el('h3', 'rpa-dev-section-title', [title]), el('div', 'rpa-dev-grid', [...values]));
+    return section;
+};
+
+const renderTaskDiagnostics = (diagnostics: BackendTaskDiagnostics): HTMLElement => {
+    const root = el('div', 'rpa-dev-diagnostics-content');
+    root.append(diagnosticSection('Session', [
+        diagnosticValue('Session', diagnostics.sessionId),
+        diagnosticValue('State', diagnostics.state),
+        diagnosticValue('Resumable', diagnostics.resumable ? 'yes' : 'no'),
+        diagnosticValue('Report', diagnostics.reportAvailable ? 'ready' : 'pending'),
+        diagnosticValue('Provider', diagnostics.run.provider),
+        diagnosticValue('Model', diagnostics.run.model),
+        diagnosticValue('Mode', diagnostics.run.executionMode),
+    ]));
+    if (diagnostics.context) {
+        root.append(diagnosticSection('Context', [
+            diagnosticValue('Last', `${formatDiagnosticBytes(diagnostics.context.lastBytes)} · ${String(diagnostics.context.lastChars)} chars`),
+            diagnosticValue('Peak', `${formatDiagnosticBytes(diagnostics.context.peakBytes)} · ${String(diagnostics.context.peakChars)} chars`),
+            diagnosticValue('Turns', String(diagnostics.context.turns.length)),
+            diagnosticValue('Over budget', String(diagnostics.context.exceededBudgetTurns)),
+        ]));
+        const turnList = el('div', 'rpa-dev-turns');
+        for (const turn of diagnostics.context.turns) {
+            turnList.append(el('div', `rpa-dev-turn${turn.exceededBudget ? ' rpa-dev-turn--warning' : ''}`, [
+                el('span', 'rpa-dev-turn-index', [`#${String(turn.turn)}`]),
+                el('span', 'rpa-dev-turn-size', [`${formatDiagnosticBytes(turn.bytes)} · ${String(turn.chars)} chars`]),
+                ...(turn.exceededBudget ? [el('span', 'rpa-dev-turn-warning', ['budget exceeded'])] : []),
+            ]));
+        }
+        root.append(turnList);
+    }
+    if (diagnostics.modelUsage) {
+        const usage = diagnostics.modelUsage;
+        root.append(diagnosticSection('Model / cache', [
+            diagnosticValue('Requests', String(usage.requests)),
+            diagnosticValue('Input', `${String(usage.inputTokens)} tok`),
+            diagnosticValue('Output', `${String(usage.outputTokens)} tok`),
+            diagnosticValue('Cache read', `${String(usage.cacheReadTokens)} tok`),
+            diagnosticValue('Cache write', `${String(usage.cacheWriteTokens)} tok`),
+            diagnosticValue('Cache read ratio', `${(usage.promptCacheReadRatio * 100).toFixed(1)}%`),
+            diagnosticValue('Total', `${String(usage.totalTokens)} tok`),
+            diagnosticValue('Cost', `$${usage.costUsd.toFixed(6)}`),
+        ]));
+    }
+    if (diagnostics.toolMetrics) {
+        const metrics = diagnostics.toolMetrics;
+        root.append(diagnosticSection('Agent activity', [
+            diagnosticValue('Turns', String(metrics.turns)),
+            diagnosticValue('Tools', String(metrics.toolCalls)),
+            diagnosticValue('Read', String(metrics.readCalls)),
+            diagnosticValue('Control', String(metrics.controlCalls)),
+            diagnosticValue('Effect', String(metrics.effectCalls)),
+            diagnosticValue('Failed tools', String(metrics.failedToolCalls)),
+            diagnosticValue('Post-error effects', String(metrics.postErrorEffectCalls)),
+            diagnosticValue('Rewind', String(metrics.repair.rewindCalls)),
+            diagnosticValue('Rollback', String(metrics.repair.rollbackCalls)),
+            diagnosticValue('Patch', String(metrics.repair.patchCalls)),
+            diagnosticValue('Recompute', String(metrics.repair.recomputeCalls)),
+            diagnosticValue('Refresh', String(metrics.repair.refreshCalls)),
+        ]));
+    }
+    if (!diagnostics.context && !diagnostics.modelUsage && !diagnostics.toolMetrics) {
+        root.append(muted('Detailed accounting becomes available when the Agent run report is ready.'));
+    }
+    return root;
 };
 
 export const mountProductFromContent = (options: ProductMountOptions): ProductMountHandle => {
@@ -361,16 +459,22 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         ?? (typeof chrome !== 'undefined'
             ? getBrowserRpaLanguageService()
             : undefined);
+    const modelStatus = client.modelStatus?.bind(client);
+    const configureModel = client.configureModel?.bind(client);
     const uiHandle: ProductUIHandle = mountProductUIImpl({
         view: controller.getView(),
         commands: controller.commands,
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
+        tabPreferences: createChromeWorkbenchTabPreferenceStore(options.workspaceName),
+        keybindings: createChromeWorkbenchKeybindingStore(),
+        onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
+        pageContextLabel: document.title.trim() || location.hostname,
         ...(languageService ? {languageService} : {}),
-        ...(client.modelStatus && client.configureModel ? {
+        ...(modelStatus && configureModel ? {
             modelSettings: {
-                read: async () => await client.modelStatus!(),
-                save: async (input) => await client.configureModel!(input),
+                read: async () => await modelStatus(),
+                save: async (input) => await configureModel(input),
             },
         } : {}),
         now: options.now,

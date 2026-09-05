@@ -6,10 +6,10 @@
  * (mirroring `createWorkbenchProgramDocuments` for the Script editor).
  *
  * Truthfulness rules carry over (W10/W13): blocks and run fields are semantic
- * presentations only — no raw tool names, args, durations or fabricated
- * progress. Optional run fields are rendered only when the backend reports
- * them; control buttons appear only when the backend capability says
- * `supported`.
+ * presentations only. A stable tool name may cross this boundary solely for
+ * typed renderer dispatch; raw args/results, durations and fabricated progress
+ * do not. Optional run fields are rendered only when the backend reports them;
+ * control buttons appear only when the backend capability says `supported`.
  */
 
 export type WorkbenchEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv' | 'unknown';
@@ -22,8 +22,20 @@ export type WorkbenchEntityRef = Readonly<{
     resolvable: boolean;
 }>;
 
+export type WorkbenchChatAttachment = Readonly<{
+    attachmentId: string;
+    name: string;
+    kind: 'text' | 'image';
+    mediaType: string;
+    size: number;
+}>;
+
+export type WorkbenchChatAttachmentPayload =
+    | Readonly<WorkbenchChatAttachment & {kind: 'text'; text: string}>
+    | Readonly<WorkbenchChatAttachment & {kind: 'image'; data: string}>;
+
 export type WorkbenchChatBlock =
-    | Readonly<{ kind: 'user_message'; blockId: string; text: string; createdAt: number }>
+    | Readonly<{ kind: 'user_message'; blockId: string; text: string; attachments?: readonly WorkbenchChatAttachment[]; createdAt: number }>
     | Readonly<{
           kind: 'assistant_message';
           blockId: string;
@@ -32,6 +44,38 @@ export type WorkbenchChatBlock =
           startedAt: number;
           finishedAt?: number;
           error?: Readonly<{code: string; message: string}>;
+      }>
+    | Readonly<{
+          kind: 'thinking';
+          blockId: string;
+          text: string;
+          status: 'streaming' | 'complete';
+          startedAt: number;
+          finishedAt?: number;
+      }>
+    | Readonly<{
+          kind: 'tool_call';
+          blockId: string;
+          call: Readonly<{
+              toolCallId: string;
+              toolName: string;
+              classification: 'read' | 'control' | 'effect';
+              title: string;
+              status: 'running' | 'succeeded' | 'failed';
+              fields: readonly Readonly<{label: string; value: string}>[];
+          }>;
+          at: number;
+      }>
+    | Readonly<{
+          kind: 'tool_output';
+          blockId: string;
+          output: Readonly<{
+              toolCallId: string;
+              toolName: string;
+              status: 'pending' | 'streaming' | 'complete' | 'failed';
+              summary: string;
+          }>;
+          at: number;
       }>
     | Readonly<{
           kind: 'browser_action';
@@ -77,12 +121,29 @@ export type WorkbenchChatBlock =
 export type WorkbenchChatDocument = Readonly<{
     chatId: string;
     title: string;
+    /** Branch metadata is present on the current backend. Optional here only
+     * so older embedders/tests degrade to one implicit main branch. */
+    activeBranchId?: string;
+    branches?: readonly Readonly<{
+        branchId: string;
+        parentBranchId?: string;
+        forkedFromTurnId?: string;
+        createdAt: number;
+        turnCount: number;
+    }>[];
+    turns?: readonly Readonly<{turnId: string; userMessageId: string; assistantMessageId: string}>[];
     blocks: readonly WorkbenchChatBlock[];
 }>;
 
 export type WorkbenchChatAppendResult = Readonly<{
     chat: WorkbenchChatDocument;
     turnId: string;
+}>;
+
+export type WorkbenchChatTurnControl = Readonly<{
+    sessionId: string;
+    state: 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+    resumable: boolean;
 }>;
 
 export type WorkbenchBuildProposal = Readonly<{
@@ -126,6 +187,9 @@ export type WorkbenchResourceDocument = Readonly<{
 export type WorkbenchResourceSaveResult =
     | Readonly<{ok: true; document: WorkbenchResourceDocument}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: WorkbenchResourceDocument}>;
+export type WorkbenchResourceRenameResult =
+    | Readonly<{ok: true; document: WorkbenchResourceDocument; referencesChanged: number; artifactsChanged: number}>
+    | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY' | 'ERR_RESOURCE_CONFLICT' | 'ERR_RESOURCE_INVALID'; document: WorkbenchResourceDocument}>;
 export type WorkbenchResourceCloseResult =
     | Readonly<{ok: true}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY'}>;
@@ -147,6 +211,10 @@ export type WorkbenchRunControlCapability = Readonly<{ supported: boolean; reaso
 export type WorkbenchRunControls = Readonly<{
     pause: WorkbenchRunControlCapability;
     resume: WorkbenchRunControlCapability;
+    stepInto: WorkbenchRunControlCapability;
+    stepOver: WorkbenchRunControlCapability;
+    stepOut: WorkbenchRunControlCapability;
+    restart: WorkbenchRunControlCapability;
     stop: WorkbenchRunControlCapability;
 }>;
 
@@ -173,6 +241,10 @@ export type WorkbenchAutomationRun = Readonly<{
     endedAt?: number;
     /** Current statement location label, when the backend reports one. */
     location?: string;
+    /** Structured instruction pointer from the runtime. This is the statement
+     *  being executed or paused before, and is distinct from `currentNode`,
+     *  which may still be the last completed Program node. */
+    sourceLocation?: Readonly<{line: number; column: number; endLine: number; endColumn: number}>;
     /** Real iteration/statement counters; never estimated. */
     progress?: Readonly<{ completed: number; total?: number }>;
     /** Compiler/runtime-derived Program structure; never inferred from tool calls. */
@@ -198,6 +270,8 @@ export type WorkbenchRunEvent = Readonly<{
     kind: string;
 }>;
 
+export type WorkbenchBreakpoint = Readonly<{line: number; condition?: string}>;
+
 export type WorkbenchRunStartResult =
     | Readonly<{ status: 'started'; run: WorkbenchAutomationRun }>
     | Readonly<{ status: 'not_found'; automationName: string }>
@@ -207,6 +281,10 @@ export type WorkbenchRunStartResult =
 export type WorkbenchRunControlResult =
     | Readonly<{ ok: true; run: WorkbenchAutomationRun }>
     | Readonly<{ ok: false; run: WorkbenchAutomationRun | null; reason: string }>;
+
+export type WorkbenchRunRestartResult =
+    | Readonly<{ok: true; previousRun: WorkbenchAutomationRun; run: WorkbenchAutomationRun}>
+    | Readonly<{ok: false; run: WorkbenchAutomationRun | null; reason: string}>;
 
 export type WorkbenchActiveTurn = Readonly<{
     chatId: string;
@@ -232,8 +310,18 @@ export type WorkbenchSnapshot = Readonly<{
 export type WorkbenchDocumentService = Readonly<{
     snapshot(): Promise<WorkbenchSnapshot>;
     openChat(chatId: string): Promise<WorkbenchChatDocument>;
+    createChat(title?: string): Promise<WorkbenchChatDocument>;
+    renameChat(chatId: string, title: string): Promise<WorkbenchChatDocument>;
+    archiveChat(chatId: string): Promise<boolean>;
     getChat(chatId: string): Promise<WorkbenchChatDocument>;
-    appendUserMessage(chatId: string, text: string): Promise<WorkbenchChatAppendResult>;
+    appendUserMessage(chatId: string, text: string, attachments?: readonly WorkbenchChatAttachmentPayload[]): Promise<WorkbenchChatAppendResult>;
+    branchChat?(chatId: string, turnId: string): Promise<WorkbenchChatDocument>;
+    selectChatBranch?(chatId: string, branchId: string): Promise<WorkbenchChatDocument>;
+    editUserMessage?(chatId: string, turnId: string, text: string): Promise<WorkbenchChatAppendResult>;
+    regenerateAssistant?(chatId: string, turnId: string): Promise<WorkbenchChatAppendResult>;
+    pauseChatTurn(sessionId: string): Promise<WorkbenchChatTurnControl | null>;
+    resumeChatTurn(sessionId: string): Promise<WorkbenchChatTurnControl | null>;
+    stopChatTurn(sessionId: string): Promise<WorkbenchChatTurnControl | null>;
     buildPropose(chatId: string, source: string, instruction: string, programName?: string): Promise<WorkbenchBuildProposal>;
     buildCommit(proposalId: string): Promise<WorkbenchChatDocument>;
     buildDiscard(proposalId: string, reason?: string): Promise<WorkbenchChatDocument>;
@@ -241,14 +329,20 @@ export type WorkbenchDocumentService = Readonly<{
     updateResourceDraft(documentId: string, source: string): Promise<WorkbenchResourceDocument>;
     validateResource(documentId: string): Promise<WorkbenchResourceDocument>;
     saveResource(documentId: string): Promise<WorkbenchResourceSaveResult>;
+    renameResource(documentId: string, newName: string): Promise<WorkbenchResourceRenameResult>;
     reloadResource(documentId: string): Promise<WorkbenchResourceDocument>;
     closeResource(documentId: string, discardChanges?: boolean): Promise<WorkbenchResourceCloseResult>;
     revealEntity(revealTarget: string, mode: 'hover' | 'reveal'): Promise<WorkbenchEntityRevealResult>;
-    startRun(automationName: string, expectedRevision?: string): Promise<WorkbenchRunStartResult>;
+    startRun(automationName: string, expectedRevision?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
+    startRunSource(source: string, automationName?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
     getRun(runId: string): Promise<WorkbenchAutomationRun | null>;
     runEvents(runId: string): Promise<readonly WorkbenchRunEvent[]>;
     pauseRun(runId: string): Promise<WorkbenchRunControlResult>;
     resumeRun(runId: string): Promise<WorkbenchRunControlResult>;
+    stepIntoRun(runId: string): Promise<WorkbenchRunControlResult>;
+    stepOverRun(runId: string): Promise<WorkbenchRunControlResult>;
+    stepOutRun(runId: string): Promise<WorkbenchRunControlResult>;
+    restartRun(runId: string): Promise<WorkbenchRunRestartResult>;
     stopRun(runId: string, reason?: string): Promise<WorkbenchRunControlResult>;
 }>;
 

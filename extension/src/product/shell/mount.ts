@@ -21,30 +21,43 @@ import {
     statusLine,
     type UiState,
 } from '../components/common.js';
-import { renderComposer, type ComposerMode } from '../components/composer.js';
+import { createComposer, type ComposerContext, type ComposerMode, type ComposerView } from '../components/composer.js';
+import {fileAttachment, pastedTextAttachment} from '../components/attachments.js';
 import { renderPalette } from '../components/palette.js';
 import { renderTabBar } from '../components/tabs.js';
 import { renderAnnotateOverlay, renderTeachOverlay } from '../documents/authoring.js';
-import { renderChatDocument } from '../documents/chat.js';
-import type { DocumentContext, WorkbenchActions, WorkbenchChatState, WorkbenchResourceState } from '../documents/context.js';
-import { renderResourceDocument } from '../documents/resource.js';
-import { renderRunDocument, renderServiceRunDocument } from '../documents/run.js';
-import { renderScriptDocument } from '../documents/script.js';
+import { createChatDocumentView } from '../documents/chat.js';
+import type { DocumentContext, DocumentView, WorkbenchActions, WorkbenchChatState, WorkbenchResourceState } from '../documents/context.js';
+import { createResourceDocumentView } from '../documents/resource.js';
+import { createRunDocumentView, createServiceRunDocumentView } from '../documents/run.js';
+import { createScriptDocumentView } from '../documents/script.js';
+import type {SourceEditorInputElement} from '../components/sourceEditor.js';
 import type { CommandPort, ProductSurface, WorkspaceProductView } from '../model/contracts.js';
 import {
     CHAT_DOCUMENT_ID,
     closeDocument,
     createDocumentsState,
+    applyTabPreferences,
+    EMPTY_TAB_PREFERENCES,
     findDocument,
     openDocument,
+    rememberOpenedTab,
+    rememberTabPin,
+    rememberTabRename,
+    rememberTabReorder,
+    reidentifyResourceDocument,
+    reorderDocument,
     removeDocuments,
+    resourceDocumentId,
     runDocumentId,
     SCRIPT_DOCUMENT_ID,
     setScriptDirty,
     togglePinned,
     updateDocument,
     type ResourceKind,
+    type WorkbenchDocument,
     type WorkbenchDocumentsState,
+    type WorkbenchTabPreferences,
 } from '../model/documents.js';
 import {
     applySourceEdit,
@@ -54,9 +67,12 @@ import {
     type ProgramDocumentState,
 } from '../model/programDocument.js';
 import { interactionWaitingKind, isTerminalStatus } from '../model/projection.js';
+import {projectChatTurnMachine} from '../model/chatMachine.js';
 import {
     isWorkbenchRunTerminal,
     type WorkbenchAutomationRun,
+    type WorkbenchChatAttachmentPayload,
+    type WorkbenchChatDocument,
     type WorkbenchDocumentService,
     type WorkbenchResourceDocument,
     type WorkbenchRunControlResult,
@@ -64,6 +80,24 @@ import {
 } from '../model/workbenchDocuments.js';
 import { productStyles } from './styles.js';
 import type { RpaLanguageService } from '../language/contracts.js';
+import type {WorkbenchTabPreferenceStore} from '../tabPreferences.js';
+import {
+    WORKBENCH_KEYBINDING_DEFINITIONS,
+    findKeybindingConflict,
+    formatKeybinding,
+    keybindingDefinition,
+    keybindingFromKeyboardEvent,
+    keyboardEventInitFromKeybinding,
+    matchesKeybinding,
+    resolveKeybindings,
+    type WorkbenchKeybindingCommandId,
+    type WorkbenchKeybindingOverrides,
+    type WorkbenchKeybindingStore,
+    type WorkbenchKeybindings,
+} from '../keybindings.js';
+
+type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
 import {
     setUiLocale,
     uiText,
@@ -97,6 +131,18 @@ export type ProductUIOptions = {
      * active-task/history projections.
      */
     workbenchDocuments?: WorkbenchDocumentService;
+    /** Persistent tab presentation preferences. Runtime document existence is
+     *  still owned by the Workbench backend and is never restored from here. */
+    tabPreferences?: WorkbenchTabPreferenceStore;
+    /** Global product command bindings. Overrides are persisted separately
+     * from runtime/document state and shared by ordinary-page/New Tab mounts. */
+    keybindings?: WorkbenchKeybindingStore;
+    /** Tell the outer controller whether Workbench-native Chat/Run work needs
+     *  the active refresh cadence. The controller remains the only timer owner. */
+    onWorkbenchActivityChange?: (active: boolean) => void;
+    /** Human-readable page context for Composer chips. This must never contain
+     * a selector, tab id, run id, or other opaque browser identity. */
+    pageContextLabel?: string;
     /** Tree-sitter language service shared by Script/Procedure/Recovery. */
     languageService?: Promise<RpaLanguageService>;
     modelSettings?: Readonly<{
@@ -106,13 +152,15 @@ export type ProductUIOptions = {
             provider?: string;
             model?: string;
             baseUrl?: string;
+            thinkingLevel?: ModelThinkingLevel;
         }>>;
-        save: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string}>) => Promise<Readonly<{
+        save: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ModelThinkingLevel}>) => Promise<Readonly<{
             configured: boolean;
             credentialConfigured: boolean;
             provider?: string;
             model?: string;
             baseUrl?: string;
+            thinkingLevel?: ModelThinkingLevel;
         }>>;
     }>;
 };
@@ -144,6 +192,12 @@ const noopHandle = (): ProductUIHandle => ({
 });
 
 type AuthoringOverlay = 'teach' | 'annotate';
+type ChatScrollSlot = {
+    scrollTop: number;
+    follow: boolean;
+    newActivity: boolean;
+    fingerprint: string;
+};
 
 export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     if (document.getElementById(ROOT_ID)) {
@@ -158,28 +212,51 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         view: WorkspaceProductView;
         ui: UiState;
         documents: WorkbenchDocumentsState;
+        tabPreferences: WorkbenchTabPreferences;
+        keybindingOverrides: WorkbenchKeybindingOverrides;
+        keybindingCapture: WorkbenchKeybindingCommandId | null;
+        keybindingError: string | null;
         width: number;
         collapsed: boolean;
         composerMode: ComposerMode;
         paletteOpen: boolean;
         menuOpen: boolean;
+        settingsQuery: string;
+        overlayReturnFocus: HTMLElement | null;
         overlay: AuthoringOverlay | null;
         annotateAutoCollapsed: boolean;
         documentBeforeAnnotate?: string;
         script: ProgramDocumentState | null;
+        scriptSelection: Readonly<{startLine: number; endLine: number}> | null;
+        /** Script breakpoints by line. true=enabled, false=disabled. */
+        scriptBreakpoints: Map<string, Map<number, ScriptBreakpointState>>;
         scriptBusy: 'saving' | 'validating' | 'reloading' | null;
         scriptError: string | null;
         pendingRunName: string | null;
         liveRunTaskId: string | null;
         historyRunTaskId: string | null;
         workbenchChat: WorkbenchChatState;
+        workbenchSnapshot: WorkbenchSnapshot | null;
+        composerDrafts: Map<string, string>;
+        composerAttachmentDrafts: Map<string, WorkbenchChatAttachmentPayload[]>;
+        composerAttachmentError: string | null;
+        composerAttachmentBusy: boolean;
+        chatScroll: Map<string, ChatScrollSlot>;
         resourceDocuments: Map<string, WorkbenchResourceState>;
         resourceClosePrompt: string | null;
         chatId: string | null;
+        chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
+        runCompareTargets: Map<string, string>;
         runStartError: string | null;
         buildBusy: boolean;
         buildError: string | null;
+        buildReview: Readonly<{
+            summary: string;
+            baseSource: string;
+            appliedSource: string;
+            firstChangedLine: number;
+        }> | null;
         entityNotice: string | null;
         modelSettings: {
             loaded: boolean;
@@ -191,6 +268,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             model: string;
             baseUrl: string;
             apiKey: string;
+            thinkingLevel: ModelThinkingLevel;
             dirty: boolean;
             error: string | null;
         };
@@ -198,27 +276,44 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         view: opts.view,
         ui: createUiState(),
         documents: createDocumentsState(),
+        tabPreferences: EMPTY_TAB_PREFERENCES,
+        keybindingOverrides: Object.freeze({}),
+        keybindingCapture: null,
+        keybindingError: null,
         width: clampWidth(opts.initialWidth ?? DEFAULT_WIDTH),
         collapsed: false,
         composerMode: 'agent',
         paletteOpen: false,
         menuOpen: false,
+        settingsQuery: '',
+        overlayReturnFocus: null,
         overlay: null,
         annotateAutoCollapsed: false,
         script: null,
+        scriptSelection: null,
+        scriptBreakpoints: new Map(),
         scriptBusy: null,
         scriptError: null,
         pendingRunName: null,
         liveRunTaskId: null,
         historyRunTaskId: null,
         workbenchChat: opts.workbenchDocuments ? { status: 'loading' } : { status: 'disabled' },
+        workbenchSnapshot: null,
+        composerDrafts: new Map(),
+        composerAttachmentDrafts: new Map(),
+        composerAttachmentError: null,
+        composerAttachmentBusy: false,
+        chatScroll: new Map(),
         resourceDocuments: new Map(),
         resourceClosePrompt: null,
         chatId: null,
+        chatControlBusy: null,
         serviceRuns: new Map(),
+        runCompareTargets: new Map(),
         runStartError: null,
         buildBusy: false,
         buildError: null,
+        buildReview: null,
         entityNotice: null,
         modelSettings: {
             loaded: false,
@@ -230,17 +325,33 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             model: '',
             baseUrl: '',
             apiKey: '',
+            thinkingLevel: 'off',
             dirty: false,
             error: null,
         },
     };
 
+    let closeOthersQueue: string[] | null = null;
+    let continueCloseOthersQueue: () => void = () => undefined;
     const now = opts.now ?? (() => Date.now());
     const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const workbenchDocuments = opts.workbenchDocuments ?? null;
     if (programDocuments.available && state.script === null) {
         state.script = programDocuments.createDraft();
     }
+
+    // Persistent document views (spec §4.1): one stable root + in-place update
+    // per open document. Normal state updates never destroy the active
+    // document's DOM; only the underlying tab set can evict a view.
+    const documentViews = new Map<string, DocumentView>();
+    const bodyScrollByDocument = new Map<string, number>();
+    let attachedViewId: string | null = null;
+    const BODY_DOCUMENT_CLASSES = [
+        'rpa-editor-document',
+        'rpa-run-document',
+        'rpa-resource-editor-document',
+        'rpa-resource-inspector-document',
+    ] as const;
 
     const host = document.createElement('div');
     host.id = ROOT_ID;
@@ -281,6 +392,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const composerHost = el('div', 'rpa-composer-host');
     const globalOverlayHost = el('div', 'rpa-global-overlay-host');
 
+    const captureOverlayReturnFocus = (): void => {
+        if (state.paletteOpen || state.menuOpen || state.resourceClosePrompt) {return;}
+        const active = shadow.activeElement;
+        state.overlayReturnFocus = active instanceof HTMLElement ? active : null;
+    };
+    const restoreOverlayReturnFocus = (): void => {
+        const target = state.overlayReturnFocus;
+        state.overlayReturnFocus = null;
+        if (!target) {return;}
+        queueMicrotask(() => {
+            if (target.isConnected && !state.collapsed) {target.focus({preventScroll: true});}
+        });
+    };
+
     panel.append(resizeHandle, connectionBanner, tabHost, body, composerHost, globalOverlayHost);
     root.append(launcher, panel);
     document.documentElement.appendChild(host);
@@ -307,13 +432,86 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return null;
     };
 
+    type TabPreferenceMutation = (preferences: WorkbenchTabPreferences) => WorkbenchTabPreferences;
+    let tabPreferencesLoaded = opts.tabPreferences === undefined;
+    let pendingTabPreferenceMutations: TabPreferenceMutation[] = [];
+    const persistTabPreferences = (): void => {
+        if (!opts.tabPreferences || !tabPreferencesLoaded) {return;}
+        void opts.tabPreferences.write(state.tabPreferences).catch(() => undefined);
+    };
+    const mutateTabPreferences = (mutation: TabPreferenceMutation): void => {
+        state.tabPreferences = mutation(state.tabPreferences);
+        if (!tabPreferencesLoaded) {
+            pendingTabPreferenceMutations.push(mutation);
+            return;
+        }
+        persistTabPreferences();
+    };
+    const openPreferredDocument = (document: WorkbenchDocument): void => {
+        mutateTabPreferences((preferences) => rememberOpenedTab(preferences, document.id));
+        state.documents = applyTabPreferences(openDocument(state.documents, document), state.tabPreferences);
+    };
+    const togglePreferredPin = (id: string): void => {
+        state.documents = togglePinned(state.documents, id);
+        const document = findDocument(state.documents, id);
+        if (document?.kind === 'run' || document?.kind === 'resource') {
+            mutateTabPreferences((preferences) => rememberTabPin(preferences, id, document.pinned));
+        }
+    };
+    const reorderPreferredDocument = (id: string, targetId: string, placement: 'before' | 'after'): void => {
+        state.documents = reorderDocument(state.documents, id, targetId, placement);
+        mutateTabPreferences((preferences) => rememberTabReorder(preferences, id, targetId, placement));
+    };
+
+    type KeybindingMutation = (overrides: WorkbenchKeybindingOverrides) => WorkbenchKeybindingOverrides;
+    let keybindingsLoaded = opts.keybindings === undefined;
+    let pendingKeybindingMutations: KeybindingMutation[] = [];
+    const currentKeybindings = (): WorkbenchKeybindings => resolveKeybindings(state.keybindingOverrides);
+    const persistKeybindings = (): void => {
+        if (!opts.keybindings || !keybindingsLoaded) {return;}
+        void opts.keybindings.write(state.keybindingOverrides).catch(() => undefined);
+    };
+    const mutateKeybindings = (mutation: KeybindingMutation): void => {
+        state.keybindingOverrides = mutation(state.keybindingOverrides);
+        if (!keybindingsLoaded) {
+            pendingKeybindingMutations.push(mutation);
+            return;
+        }
+        persistKeybindings();
+    };
+    const setKeybinding = (commandId: WorkbenchKeybindingCommandId, binding: string): boolean => {
+        const conflict = findKeybindingConflict(currentKeybindings(), commandId, binding);
+        if (conflict) {
+            state.keybindingError = `${formatKeybinding(binding)} is already assigned to ${conflict.label}.`;
+            return false;
+        }
+        const definition = keybindingDefinition(commandId);
+        mutateKeybindings((current) => {
+            const next = {...current};
+            if (binding === definition.defaultBinding) {Reflect.deleteProperty(next, commandId);}
+            else {next[commandId] = binding;}
+            return Object.freeze(next);
+        });
+        state.keybindingError = null;
+        return true;
+    };
+    const resetKeybinding = (commandId: WorkbenchKeybindingCommandId): void => {
+        mutateKeybindings((current) => {
+            const next = {...current};
+            Reflect.deleteProperty(next, commandId);
+            return Object.freeze(next);
+        });
+        state.keybindingCapture = null;
+        state.keybindingError = null;
+    };
+
     const syncDocuments = (view: WorkspaceProductView): void => {
         // Bind a just-started automation run to a live Run tab (spec §14). Only
         // runs started from this Workbench auto-open a tab; other agent turns
         // stay in the Chat transcript.
         if (state.pendingRunName && view.activeTask && view.reservation === 'task') {
             const task = view.activeTask;
-            state.documents = openDocument(state.documents, {
+            openPreferredDocument({
                 kind: 'run',
                 id: runDocumentId(task.taskId),
                 pinned: false,
@@ -350,7 +548,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }
                 state.historyRunTaskId = detail.taskId;
             }
-            state.documents = openDocument(state.documents, {
+            openPreferredDocument({
                 kind: 'run',
                 id: runDocumentId(detail.taskId),
                 pinned: false,
@@ -370,7 +568,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     /** Bind/update a service-backed Run tab for a real backend run. */
     const bindServiceRun = (run: WorkbenchAutomationRun): void => {
         state.serviceRuns.set(run.runId, run);
-        state.documents = openDocument(state.documents, {
+        if (!isWorkbenchRunTerminal(run.status)) {opts.onWorkbenchActivityChange?.(true);}
+        openPreferredDocument({
             kind: 'run',
             id: runDocumentId(run.runId),
             pinned: false,
@@ -390,19 +589,145 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const applyWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): void => {
+        state.workbenchSnapshot = snapshot;
+        state.chatControlBusy = null;
         for (const run of snapshot.runs) {
             if (state.serviceRuns.has(run.runId)) {
                 updateServiceRun(run);
             }
         }
+        opts.onWorkbenchActivityChange?.(
+            snapshot.activeTurns.some((turn) => turn.state === 'running' || turn.state === 'paused')
+            || snapshot.runs.some((run) => !isWorkbenchRunTerminal(run.status)),
+        );
     };
+
+    const activeChatTurn = () => state.workbenchSnapshot?.activeTurns.find((turn) =>
+        turn.chatId === state.chatId && (turn.state === 'running' || turn.state === 'paused'));
+
+    const activeChatTurnMachine = () => projectChatTurnMachine({
+        ...(activeChatTurn() === undefined ? {} : {activeTurn: activeChatTurn()}),
+        controlBusy: state.chatControlBusy,
+        blocks: state.workbenchChat.status === 'ready' ? state.workbenchChat.chat.blocks : [],
+    });
+
+    const composerDraftKey = (chatId: string, mode: ComposerMode): string => `${chatId}:${mode}`;
+    const saveComposerDraft = (): void => {
+        if (state.chatId !== null) {
+            state.composerDrafts.set(composerDraftKey(state.chatId, state.composerMode), state.ui.composer);
+        }
+    };
+    const restoreComposerDraft = (chatId: string, mode: ComposerMode): void => {
+        state.ui.composer = state.composerDrafts.get(composerDraftKey(chatId, mode)) ?? '';
+        state.composerAttachmentError = null;
+    };
+
+    const composerAttachments = (): readonly WorkbenchChatAttachmentPayload[] => {
+        if (state.chatId === null) {return [] as const;}
+        return state.composerAttachmentDrafts.get(composerDraftKey(state.chatId, state.composerMode)) ?? [];
+    };
+
+    const setComposerAttachmentsForKey = (key: string, attachments: readonly WorkbenchChatAttachmentPayload[]): void => {
+        if (attachments.length === 0) {state.composerAttachmentDrafts.delete(key);}
+        else {state.composerAttachmentDrafts.set(key, [...attachments]);}
+    };
+
+    const setComposerAttachments = (attachments: readonly WorkbenchChatAttachmentPayload[]): void => {
+        if (state.chatId === null) {return;}
+        setComposerAttachmentsForKey(composerDraftKey(state.chatId, state.composerMode), attachments);
+    };
+
+    const addComposerPastedText = (content: string): void => {
+        const current = composerAttachments();
+        try {
+            const ordinal = current.filter((attachment) => attachment.kind === 'text' && attachment.name.startsWith('Pasted text ')).length + 1;
+            setComposerAttachments([...current, pastedTextAttachment(content, ordinal, current)]);
+            state.composerAttachmentError = null;
+        } catch (error) {
+            state.composerAttachmentError = error instanceof Error ? error.message : 'The pasted text could not be attached.';
+        }
+        renderComposerHost();
+    };
+
+    const addComposerFiles = (files: readonly File[]): void => {
+        if (state.composerAttachmentBusy || files.length === 0 || state.chatId === null) {return;}
+        const draftKey = composerDraftKey(state.chatId, state.composerMode);
+        const initial = [...(state.composerAttachmentDrafts.get(draftKey) ?? [])];
+        state.composerAttachmentBusy = true;
+        state.composerAttachmentError = null;
+        renderComposerHost();
+        void (async () => {
+            const next = [...initial];
+            for (const file of files) {next.push(await fileAttachment(file, next));}
+            setComposerAttachmentsForKey(draftKey, next);
+        })().catch((error: unknown) => {
+            state.composerAttachmentError = error instanceof Error ? error.message : 'The attachment could not be read.';
+        }).finally(() => {
+            state.composerAttachmentBusy = false;
+            renderComposerHost();
+        });
+    };
+
+    const removeComposerAttachment = (attachmentId: string): void => {
+        setComposerAttachments(composerAttachments().filter((attachment) => attachment.attachmentId !== attachmentId));
+        state.composerAttachmentError = null;
+        renderComposerHost();
+    };
+
+    const chatScrollSlot = (chatId: string): ChatScrollSlot => {
+        const existing = state.chatScroll.get(chatId);
+        if (existing) {return existing;}
+        const created: ChatScrollSlot = {scrollTop: 0, follow: true, newActivity: false, fingerprint: ''};
+        state.chatScroll.set(chatId, created);
+        return created;
+    };
+    const maxBodyScrollTop = (): number => Math.max(0, body.scrollHeight - body.clientHeight);
+    const bodyAtBottom = (): boolean => maxBodyScrollTop() - body.scrollTop <= 24;
+    const captureCurrentChatScroll = (): void => {
+        const chatId = state.chatId;
+        if (chatId === null || attachedViewId !== CHAT_DOCUMENT_ID) {return;}
+        const slot = chatScrollSlot(chatId);
+        slot.scrollTop = body.scrollTop;
+        slot.follow = bodyAtBottom();
+        if (slot.follow) {slot.newActivity = false;}
+    };
+    const acceptWorkbenchChat = (chat: WorkbenchChatDocument, forceFollow = false): void => {
+        const slot = chatScrollSlot(chat.chatId);
+        // The first load has no rendered Chat geometry yet. Capturing body
+        // scroll at that point would interpret the initial scrollTop=0 as an
+        // intentional upward anchor and disable the default bottom-follow.
+        if (chat.chatId === state.chatId && slot.fingerprint.length > 0) {
+            captureCurrentChatScroll();
+        }
+        const fingerprint = JSON.stringify(chat.blocks);
+        const changed = slot.fingerprint.length > 0 && slot.fingerprint !== fingerprint;
+        if (forceFollow) {
+            slot.follow = true;
+            slot.newActivity = false;
+        } else if (changed && !slot.follow) {
+            slot.newActivity = true;
+        }
+        slot.fingerprint = fingerprint;
+        state.workbenchChat = {status: 'ready', chat};
+    };
+
+    body.addEventListener('scroll', () => {
+        captureCurrentChatScroll();
+        const chatId = state.chatId;
+        if (chatId === null) {return;}
+        const slot = chatScrollSlot(chatId);
+        if (slot.follow && slot.newActivity) {
+            slot.newActivity = false;
+            body.querySelector('[data-rpa-product-action="new-activity"]')?.remove();
+        }
+    });
 
     const loadChat = (chatId: string): void => {
         if (!workbenchDocuments) {
             return;
         }
         void workbenchDocuments.getChat(chatId).then((chat) => {
-            state.workbenchChat = { status: 'ready', chat };
+            acceptWorkbenchChat(chat);
             renderAll();
         }).catch(() => {
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
@@ -469,6 +794,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 model: status.model ?? '',
                 baseUrl: status.baseUrl ?? '',
                 apiKey: '',
+                thinkingLevel: status.thinkingLevel ?? 'off',
                 dirty: false,
                 error: null,
             };
@@ -492,6 +818,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             model: settings.model.trim(),
             baseUrl: settings.baseUrl.trim(),
             ...(settings.apiKey ? {apiKey: settings.apiKey} : {}),
+            thinkingLevel: settings.thinkingLevel,
         }).then((status) => {
             state.modelSettings = {
                 ...settings,
@@ -503,6 +830,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 model: status.model ?? settings.model,
                 baseUrl: status.baseUrl ?? settings.baseUrl,
                 apiKey: '',
+                thinkingLevel: status.thinkingLevel ?? settings.thinkingLevel,
                 dirty: false,
                 error: null,
             };
@@ -582,20 +910,31 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     // those contracts.
                     workbenchActions.closeDocument(id);
                 },
+                closeOthers: (id) => {closeOtherDocuments(id);},
                 togglePin: (id) => {
-                    state.documents = togglePinned(state.documents, id);
+                    togglePreferredPin(id);
                     renderAll();
                 },
+                reorder: (id, targetId, placement) => {
+                    reorderPreferredDocument(id, targetId, placement);
+                    renderTabs();
+                },
                 openPalette: () => {
-                    state.paletteOpen = !state.paletteOpen;
+                    const opening = !state.paletteOpen;
+                    if (opening) {captureOverlayReturnFocus();}
+                    state.paletteOpen = opening;
                     state.menuOpen = false;
                     renderGlobalOverlay();
+                    if (!opening) {restoreOverlayReturnFocus();}
                 },
                 toggleMenu: () => {
-                    state.menuOpen = !state.menuOpen;
+                    const opening = !state.menuOpen;
+                    if (opening) {captureOverlayReturnFocus();}
+                    state.menuOpen = opening;
                     state.paletteOpen = false;
                     if (state.menuOpen) {loadModelSettings();}
                     renderGlobalOverlay();
+                    if (!opening) {restoreOverlayReturnFocus();}
                 },
                 collapse: () => { collapsePanel(); },
             },
@@ -617,11 +956,23 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         close.addEventListener('click', () => {
             state.menuOpen = false;
             renderGlobalOverlay();
+            restoreOverlayReturnFocus();
         });
         heading.append(close);
         menu.append(heading);
+        const search = document.createElement('input');
+        search.type = 'search';
+        search.className = 'rpa-settings-search';
+        search.dataset.rpaProductField = 'settings-search';
+        search.placeholder = 'Search settings';
+        search.setAttribute('aria-label', 'Search settings');
+        search.autocomplete = 'off';
+        search.spellcheck = false;
+        search.value = state.settingsQuery;
+        menu.append(search);
         const connection = state.view.connection === 'connected' ? 'Connected' : 'Disconnected';
         const section = el('section', 'rpa-settings-section');
+        section.dataset.rpaSettingsSearch = 'model provider model id base url api key credential thinking reasoning connection';
         section.append(el('h3', 'rpa-settings-section-title', ['Model']), muted(`Agent connection: ${connection}`));
         if (!opts.modelSettings) {
             section.append(muted('Model settings are unavailable on this surface.'));
@@ -655,9 +1006,30 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 wrap.append(input);
                 return wrap;
             };
+            const thinkingField = (): HTMLElement => {
+                const wrap = el('label', 'rpa-settings-field');
+                wrap.append(el('span', 'rpa-settings-label', ['Thinking']));
+                const select = document.createElement('select');
+                select.className = 'rpa-settings-input';
+                select.dataset.rpaProductModelThinking = 'true';
+                for (const level of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const) {
+                    const option = document.createElement('option');
+                    option.value = level;
+                    option.textContent = level === 'off' ? 'Off' : level === 'xhigh' ? 'XHigh' : level === 'max' ? 'Max' : `${level[0].toUpperCase()}${level.slice(1)}`;
+                    select.append(option);
+                }
+                select.value = state.modelSettings.thinkingLevel;
+                select.addEventListener('change', () => {
+                    state.modelSettings.thinkingLevel = select.value as ModelThinkingLevel;
+                    state.modelSettings.dirty = true;
+                });
+                wrap.append(select);
+                return wrap;
+            };
             section.append(
                 field('Model ID', state.modelSettings.model, 'text', (value) => {state.modelSettings.model = value;}),
                 field('Base URL', state.modelSettings.baseUrl, 'text', (value) => {state.modelSettings.baseUrl = value;}),
+                thinkingField(),
                 field('API Key', state.modelSettings.apiKey, 'password', (value) => {state.modelSettings.apiKey = value;}),
             );
             const footer = el('div', 'rpa-settings-inline-state');
@@ -682,13 +1054,60 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
         }
         menu.append(section);
+        const keybindingsSection = el('section', 'rpa-settings-section');
+        keybindingsSection.dataset.rpaSettingsSearch = `keybindings keyboard shortcuts ${WORKBENCH_KEYBINDING_DEFINITIONS.map((definition) => `${definition.label} ${definition.category}`).join(' ')}`;
+        keybindingsSection.append(el('h3', 'rpa-settings-section-title', ['Keybindings']));
+        const resolvedBindings = currentKeybindings();
+        for (const definition of WORKBENCH_KEYBINDING_DEFINITIONS) {
+            const row = el('div', 'rpa-settings-keybinding-row');
+            const copy = el('div', 'rpa-settings-toggle-copy');
+            copy.append(
+                el('span', 'rpa-settings-label', [definition.label]),
+                el('span', 'rpa-settings-description', [definition.category]),
+            );
+            const capture = document.createElement('button');
+            capture.type = 'button';
+            capture.className = `rpa-settings-keybinding${state.keybindingCapture === definition.id ? ' rpa-settings-keybinding--capture' : ''}`;
+            capture.dataset.rpaProductKeybinding = definition.id;
+            capture.setAttribute('aria-label', `Change keybinding for ${definition.label}`);
+            capture.textContent = state.keybindingCapture === definition.id
+                ? 'Press keys…'
+                : formatKeybinding(resolvedBindings[definition.id]);
+            capture.addEventListener('click', () => {
+                state.keybindingCapture = definition.id;
+                state.keybindingError = null;
+                renderGlobalOverlay();
+                queueMicrotask(() => {
+                    menu.querySelector<HTMLButtonElement>(`[data-rpa-product-keybinding="${definition.id}"]`)?.focus();
+                });
+            });
+            const reset = document.createElement('button');
+            reset.type = 'button';
+            reset.className = 'rpa-symbol-button rpa-settings-keybinding-reset';
+            reset.dataset.rpaProductAction = `reset-keybinding:${definition.id}`;
+            reset.setAttribute('aria-label', `Reset ${definition.label} keybinding`);
+            reset.setAttribute('title', `Reset to ${formatKeybinding(definition.defaultBinding)}`);
+            reset.disabled = state.keybindingOverrides[definition.id] === undefined;
+            reset.append(productIcon('restart'));
+            reset.addEventListener('click', () => {
+                resetKeybinding(definition.id);
+                renderAll();
+            });
+            row.append(copy, capture, reset);
+            keybindingsSection.append(row);
+        }
+        if (state.keybindingError) {
+            keybindingsSection.append(el('div', 'rpa-settings-error', [state.keybindingError]));
+        }
+        menu.append(keybindingsSection);
         const advanced = el('section', 'rpa-settings-section');
+        advanced.dataset.rpaSettingsSearch = 'advanced developer mode diagnostics session context cache token tool repair';
         advanced.append(el('h3', 'rpa-settings-section-title', ['Advanced']));
         const developerRow = el('div', 'rpa-settings-toggle-row');
         const developerCopy = el('div', 'rpa-settings-toggle-copy');
         developerCopy.append(
             el('span', 'rpa-settings-label', ['Developer mode']),
-            el('span', 'rpa-settings-description', ['Show raw runtime and transport diagnostics.']),
+            el('span', 'rpa-settings-description', ['Show sanitized session, context, cache and Agent diagnostics.']),
         );
         const developerToggle = document.createElement('button');
         developerToggle.type = 'button';
@@ -707,6 +1126,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         developerRow.append(developerCopy, developerToggle);
         advanced.append(developerRow);
         menu.append(advanced);
+        const noResults = el('div', 'rpa-settings-empty', ['No settings match your search.']);
+        noResults.hidden = true;
+        menu.append(noResults);
+        const applySettingsFilter = (): void => {
+            const query = state.settingsQuery.trim().toLocaleLowerCase();
+            let visible = 0;
+            for (const candidate of [section, keybindingsSection, advanced]) {
+                const haystack = `${candidate.dataset.rpaSettingsSearch ?? ''} ${candidate.textContent}`.toLocaleLowerCase();
+                const matches = query.length === 0 || haystack.includes(query);
+                candidate.hidden = !matches;
+                if (matches) {visible += 1;}
+            }
+            noResults.hidden = visible > 0;
+        };
+        search.addEventListener('input', () => {
+            state.settingsQuery = search.value;
+            applySettingsFilter();
+        });
+        applySettingsFilter();
         return menu;
     };
 
@@ -750,6 +1188,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             closeResourceTab(id, true);
         }, 'ghost', {dataAction: 'discard-close-resource'});
         const cancel = button('Cancel', () => {
+            closeOthersQueue = null;
             state.resourceClosePrompt = null;
             renderGlobalOverlay();
         }, 'ghost', {dataAction: 'cancel-close-resource'});
@@ -758,23 +1197,29 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return dialog;
     };
 
-    const dispatchEditorShortcut = (key: string, modifiers: KeyboardEventInit = {}): void => {
+    const dispatchEditorShortcut = (
+        commandId: 'editor.goToDefinition' | 'editor.findReferences' | 'editor.rename',
+    ): void => {
         state.paletteOpen = false;
         renderGlobalOverlay();
         queueMicrotask(() => {
             const editor = body.querySelector('.rpa-editor-input');
-            if (!(editor instanceof HTMLTextAreaElement)) {return;}
+            if (!(editor instanceof HTMLElement)) {return;}
             editor.focus({preventScroll: true});
+            const shortcut = keyboardEventInitFromKeybinding(currentKeybindings()[commandId]);
             editor.dispatchEvent(new KeyboardEvent('keydown', {
-                key,
                 bubbles: true,
                 cancelable: true,
-                ...modifiers,
+                ...shortcut,
             }));
         });
     };
 
     const renderGlobalOverlay = (): void => {
+        if (!state.menuOpen) {
+            state.keybindingCapture = null;
+            state.keybindingError = null;
+        }
         globalOverlayHost.innerHTML = '';
         if (!state.paletteOpen && !state.menuOpen && !state.resourceClosePrompt) {return;}
         const backdrop = el('div', 'rpa-global-overlay-backdrop');
@@ -785,6 +1230,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.paletteOpen = false;
             state.menuOpen = false;
             renderGlobalOverlay();
+            restoreOverlayReturnFocus();
         });
         globalOverlayHost.append(backdrop);
         if (state.resourceClosePrompt) {
@@ -805,9 +1251,17 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderPalette(paletteHost, {
                 view: state.view,
                 ui: state.ui,
+                chats: (state.workbenchSnapshot?.chats ?? []).map((chatId, index) => ({
+                    chatId,
+                    title: chatId === state.chatId && state.workbenchChat.status === 'ready'
+                        ? state.workbenchChat.chat.title
+                        : `Chat ${String(index + 1)}`,
+                    active: chatId === state.chatId,
+                })),
                 rerender: renderGlobalOverlay,
                 now,
                 actions: {
+                    openChat: (chatId) => { workbenchActions.switchChat(chatId); },
                     openAutomation: (name) => { workbenchActions.openAutomation(name); },
                     openResource: (kind, name) => { workbenchActions.openResource(kind, name); },
                     openRecentRun: (taskId) => { workbenchActions.openRecentRun(taskId); },
@@ -826,10 +1280,21 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                           }
                         : undefined,
                     ...(hasLanguageEditor ? {
-                        goToDefinition: () => {dispatchEditorShortcut('F12');},
-                        findReferences: () => {dispatchEditorShortcut('F12', {shiftKey: true});},
-                        renameSymbol: () => {dispatchEditorShortcut('F2');},
-                        expandSelection: () => {dispatchEditorShortcut('ArrowRight', {altKey: true, shiftKey: true});},
+                        goToDefinition: () => {dispatchEditorShortcut('editor.goToDefinition');},
+                        findReferences: () => {dispatchEditorShortcut('editor.findReferences');},
+                        renameSymbol: () => {dispatchEditorShortcut('editor.rename');},
+                        expandSelection: () => {
+                            state.paletteOpen = false;
+                            renderGlobalOverlay();
+                            queueMicrotask(() => {
+                                const editor = body.querySelector('.rpa-editor-input');
+                                if (!(editor instanceof HTMLElement)) {return;}
+                                editor.focus({preventScroll: true});
+                                editor.dispatchEvent(new KeyboardEvent('keydown', {
+                                    key: 'ArrowRight', altKey: true, shiftKey: true, bubbles: true, cancelable: true,
+                                }));
+                            });
+                        },
                     } : {}),
                     close: () => {
                         state.paletteOpen = false;
@@ -862,12 +1327,54 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         rerender: renderAll,
         documents: state.documents,
         script: state.script,
+        keybindings: currentKeybindings(),
+        scriptDebug: (() => {
+            const scriptName = state.script?.automationName ?? 'Untitled draft';
+            const breakpointKey = state.script?.automationName ? `automation:${state.script.automationName}` : 'draft';
+            const breakpoints = state.scriptBreakpoints.get(breakpointKey) ?? new Map<number, ScriptBreakpointState>();
+            const breakpointLines = [...breakpoints.keys()].sort((a, b) => a - b);
+            const disabledBreakpointLines = [...breakpoints.entries()]
+                .filter(([, breakpoint]) => !breakpoint.enabled)
+                .map(([line]) => line)
+                .sort((a, b) => a - b);
+            const conditionalBreakpoints = [...breakpoints.entries()]
+                .flatMap(([line, breakpoint]) => breakpoint.condition ? [{line, condition: breakpoint.condition}] : [])
+                .sort((a, b) => a.line - b.line);
+            let currentLine: number | undefined;
+            for (const id of [...state.documents.mru].reverse()) {
+                const document = findDocument(state.documents, id);
+                if (document?.kind !== 'run' || document.source !== 'service' || document.runId === undefined) {continue;}
+                const run = state.serviceRuns.get(document.runId);
+                if (!run || isWorkbenchRunTerminal(run.status)) {continue;}
+                if ((run.automation.name ?? run.automation.id) !== scriptName) {continue;}
+                currentLine = run.sourceLocation?.line ?? run.currentNode?.source?.line;
+                if (currentLine !== undefined) {break;}
+            }
+            return {
+                ...(currentLine === undefined ? {} : {currentLine}),
+                breakpointLines,
+                disabledBreakpointLines,
+                conditionalBreakpoints,
+            };
+        })(),
+        scriptBuild: state.buildReview === null ? null : {
+            ...state.buildReview,
+            undoable: state.script?.source === state.buildReview.appliedSource,
+        },
         programDocuments,
         ...(opts.languageService ? {languageService: opts.languageService} : {}),
         scriptBusy: state.scriptBusy,
         scriptError: state.scriptError,
         workbenchChat: state.workbenchChat,
+        chatId: state.chatId,
+        chatIds: state.workbenchSnapshot?.chats ?? [],
+        ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
+        chatTurnMachine: activeChatTurnMachine(),
+        chatControlBusy: state.chatControlBusy,
+        chatNewActivity: state.chatId === null ? false : chatScrollSlot(state.chatId).newActivity,
         resourceDocuments: state.resourceDocuments,
+        serviceRuns: [...state.serviceRuns.values()],
+        runCompareTargets: state.runCompareTargets,
         entityNotice: state.entityNotice,
         actions: workbenchActions,
     });
@@ -881,113 +1388,233 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return detail && runDocumentId(detail.taskId) === id ? detail : undefined;
     };
 
+    /** Keep body chrome (padding/layout) in sync with the active view root. */
+    const clearBodyChrome = (): void => {
+        body.dataset.rpaProductDocument = '';
+        for (const cls of BODY_DOCUMENT_CLASSES) {
+            body.classList.remove(cls);
+        }
+    };
+
+    /** Persist the scroll of the currently attached document before swapping. */
+    const saveActiveScroll = (): void => {
+        captureCurrentChatScroll();
+        if (attachedViewId !== null) {
+            bodyScrollByDocument.set(attachedViewId, body.scrollTop);
+        }
+        attachedViewId = null;
+    };
+
+    const mirrorBodyChrome = (viewRoot: HTMLElement): void => {
+        body.dataset.rpaProductDocument = viewRoot.dataset.rpaProductDocument ?? '';
+        for (const cls of BODY_DOCUMENT_CLASSES) {
+            body.classList.toggle(cls, viewRoot.classList.contains(cls));
+        }
+    };
+
+    const createDocumentView = (active: WorkbenchDocument, ctx: DocumentContext): DocumentView => {
+        switch (active.kind) {
+            case 'script':
+                return createScriptDocumentView(ctx);
+            case 'chat':
+                return createChatDocumentView();
+            case 'resource':
+                return createResourceDocumentView(active.resourceKind, active.name);
+            case 'run':
+                return active.source === 'service'
+                    ? createServiceRunDocumentView()
+                    : createRunDocumentView();
+        }
+    };
+
+    const updateDocumentView = (view: DocumentView, active: WorkbenchDocument, ctx: DocumentContext): void => {
+        switch (view.kind) {
+            case 'script':
+            case 'chat':
+                view.update(ctx);
+                break;
+            case 'resource':
+                if (active.kind === 'resource') {view.update(ctx, active.resourceKind, active.name);}
+                break;
+            case 'run':
+                if (active.kind === 'run') {
+                    const task = active.source === 'service' ? undefined : taskForRunDocument(active.id, active.source);
+                    view.update(ctx, task, active.source === 'history');
+                }
+                break;
+            case 'service-run':
+                if (active.kind === 'run') {
+                    const run = active.runId !== undefined ? state.serviceRuns.get(active.runId) : undefined;
+                    view.update(ctx, run, active.title);
+                }
+                break;
+        }
+    };
+
     const renderBody = (): void => {
-        body.innerHTML = '';
         const ctx = documentContext();
         const overlay = activeOverlay();
         if (overlay === 'teach') {
+            saveActiveScroll();
+            clearBodyChrome();
+            body.innerHTML = '';
             body.dataset.rpaProductDocument = 'teach-overlay';
             renderTeachOverlay(body, ctx);
             return;
         }
         if (overlay === 'annotate') {
+            saveActiveScroll();
+            clearBodyChrome();
+            body.innerHTML = '';
             body.dataset.rpaProductDocument = 'annotate-overlay';
             renderAnnotateOverlay(body, ctx);
             return;
         }
         if (state.ui.devEnabled) {
+            saveActiveScroll();
+            clearBodyChrome();
+            body.innerHTML = '';
             renderDeveloperDocument(body);
             return;
         }
         const active = findDocument(state.documents, state.documents.activeId);
         if (!active) {
+            saveActiveScroll();
+            clearBodyChrome();
+            body.innerHTML = '';
             return;
         }
-        switch (active.kind) {
-            case 'script':
-                renderScriptDocument(body, ctx);
-                break;
-            case 'chat':
-                renderChatDocument(body, ctx);
-                break;
-            case 'run': {
-                if (active.source === 'service') {
-                    const run = active.runId !== undefined ? state.serviceRuns.get(active.runId) : undefined;
-                    if (run) {
-                        renderServiceRunDocument(body, ctx, run, active.title);
-                    } else {
-                        body.dataset.rpaProductDocument = 'run';
-                        const stale = el('div', 'rpa-card');
-                        stale.append(
-                            muted(uiText('This run is no longer available. Close the tab when you are done.')),
-                        );
-                        body.append(stale);
-                    }
-                    break;
-                }
-                const task = taskForRunDocument(active.id, active.source);
-                if (task) {
-                    renderRunDocument(body, ctx, task, active.source === 'history');
-                } else {
-                    body.dataset.rpaProductDocument = 'run';
-                    const stale = el('div', 'rpa-card');
-                    stale.append(
-                        muted(uiText('This run is no longer part of the workspace projection. Close the tab when you are done.')),
-                    );
-                    body.append(stale);
-                }
-                break;
+        let view = documentViews.get(active.id);
+        if (!view) {
+            view = createDocumentView(active, ctx);
+            documentViews.set(active.id, view);
+        }
+        if (attachedViewId !== active.id) {
+            saveActiveScroll();
+            body.innerHTML = '';
+            body.append(view.root);
+            attachedViewId = active.id;
+            body.scrollTop = bodyScrollByDocument.get(active.id) ?? 0;
+        }
+        updateDocumentView(view, active, ctx);
+        mirrorBodyChrome(view.root);
+        if (active.kind === 'chat' && state.chatId !== null) {
+            const slot = chatScrollSlot(state.chatId);
+            body.scrollTop = slot.follow
+                ? maxBodyScrollTop()
+                : Math.min(slot.scrollTop, maxBodyScrollTop());
+            slot.scrollTop = body.scrollTop;
+        }
+        // Evict views for closed documents so stale editor handles are released.
+        for (const id of documentViews.keys()) {
+            if (!findDocument(state.documents, id)) {
+                documentViews.get(id)?.destroy?.();
+                documentViews.delete(id);
+                bodyScrollByDocument.delete(id);
             }
-            case 'resource':
-                renderResourceDocument(body, ctx, active.resourceKind, active.name);
-                break;
         }
     };
 
-    const renderComposerHost = (): void => {
-        composerHost.innerHTML = '';
-        renderComposer(composerHost, {
-            view: state.view,
-            commands,
-            ui: state.ui,
-            mode: state.composerMode,
-            busy: state.composerMode === 'build' && state.buildBusy,
-            buildContextName: state.script === null
-                ? undefined
-                : (state.script.automationName ?? uiText('Untitled draft')),
-            sendInstruction: (text) => {
-                if (state.composerMode === 'build') {
-                    sendBuildInstruction(text);
-                } else if (state.composerMode === 'run') {
-                    const name = state.script?.automationName;
-                    if (!name) {
-                        state.runStartError = 'Name the current Script before running it with the existing runtime.';
-                        renderComposerHost();
-                        return;
-                    }
-                    state.runStartError = null;
-                    workbenchActions.runAutomation(name);
-                } else {
-                    commands.startTask(text);
-                }
-            },
-            setMode: (mode) => {
-                state.composerMode = mode;
+    const compactContextLabel = (value: string): string => value.replace(/\s+/gu, ' ').trim().slice(0, 60);
+    const composerContextTokens = (): readonly string[] => {
+        const tokens: string[] = [];
+        const pageLabel = opts.pageContextLabel === undefined ? '' : compactContextLabel(opts.pageContextLabel);
+        if (pageLabel) {tokens.push(`@Page ${pageLabel}`);}
+
+        const active = findDocument(state.documents, state.documents.activeId);
+        if (active?.kind === 'script' && state.scriptSelection !== null) {
+            const {startLine, endLine} = state.scriptSelection;
+            tokens.push(startLine === endLine
+                ? `Selection: line ${String(startLine)}`
+                : `Selection: lines ${String(startLine)}-${String(endLine)}`);
+        }
+        if (active?.kind === 'run' && active.source === 'service' && active.runId !== undefined) {
+            const run = state.serviceRuns.get(active.runId);
+            const nodeLabel = run?.currentNode?.label ? compactContextLabel(run.currentNode.label) : '';
+            if (nodeLabel) {tokens.push(`Run: ${nodeLabel}`);}
+            else if (run?.sourceLocation?.line !== undefined) {tokens.push(`Run: line ${String(run.sourceLocation.line)}`);}
+        }
+        if (state.composerMode === 'build' && state.script !== null) {
+            tokens.push(`@${compactContextLabel(state.script.automationName ?? uiText('Untitled draft'))}`);
+        }
+        return tokens;
+    };
+
+    const composerContext = (): ComposerContext => ({
+        view: state.view,
+        commands,
+        ui: state.ui,
+        mode: state.composerMode,
+        busy: (state.composerMode === 'build' && state.buildBusy) || state.composerAttachmentBusy,
+        ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
+        chatTurnMachine: activeChatTurnMachine(),
+        chatControlBusy: state.chatControlBusy,
+        pauseChatTurn: () => {workbenchActions.pauseChatTurn();},
+        resumeChatTurn: () => {workbenchActions.resumeChatTurn();},
+        stopChatTurn: () => {workbenchActions.stopChatTurn();},
+        contextTokens: composerContextTokens(),
+        ...(workbenchDocuments && state.chatId !== null ? {
+            attachments: composerAttachments(),
+            attachmentError: state.composerAttachmentBusy ? 'Reading attachment…' : state.composerAttachmentError,
+            addTextAttachment: addComposerPastedText,
+            addAttachmentFiles: addComposerFiles,
+            removeAttachment: removeComposerAttachment,
+            clearAttachmentError: () => {
+                state.composerAttachmentError = null;
                 renderComposerHost();
             },
-            openSettings: () => {
-                state.menuOpen = true;
-                state.paletteOpen = false;
-                loadModelSettings();
-                renderGlobalOverlay();
-            },
-            rerender: renderAll,
+        } : {}),
+        sendInstruction: (text, attachments) => {
+            if (state.composerMode === 'build') {
+                sendBuildInstruction(text);
+            } else if (state.composerMode === 'run') {
+                workbenchActions.runScriptBuffer();
+            } else if (workbenchDocuments) {
+                appendToChat(text, attachments);
+                activateDocument(CHAT_DOCUMENT_ID);
+            } else {
+                commands.startTask(text);
+            }
+        },
+        setMode: (mode) => {
+            saveComposerDraft();
+            state.composerMode = mode;
+            if (state.chatId !== null) {
+                restoreComposerDraft(state.chatId, mode);
+            }
+            renderComposerHost();
+        },
+        openSettings: () => {
+            captureOverlayReturnFocus();
+            state.menuOpen = true;
+            state.paletteOpen = false;
+            loadModelSettings();
+            renderGlobalOverlay();
+        },
+        rerender: renderAll,
+    });
+
+    // The composer is created once and updated in place: its textarea, draft
+    // and focus survive every normal re-render (spec §2.3, §7.1).
+    let composerView: ComposerView | null = null;
+    const renderComposerHost = (): void => {
+        if (composerView === null) {
+            composerView = createComposer(composerContext());
+            composerHost.append(composerView.root);
+        }
+        composerView.update(composerContext());
+        composerHost.querySelectorAll('[data-rpa-composer-hint]').forEach((node) => {
+            node.remove();
         });
         if (state.runStartError !== null) {
-            composerHost.append(hint(uiText(state.runStartError)));
+            const error = hint(uiText(state.runStartError));
+            error.dataset.rpaComposerHint = 'true';
+            composerHost.append(error);
         }
         if (state.buildError !== null) {
-            composerHost.append(hint(uiText(state.buildError)));
+            const error = hint(uiText(state.buildError));
+            error.dataset.rpaComposerHint = 'true';
+            composerHost.append(error);
         }
     };
 
@@ -1104,6 +1731,36 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             : tab);
     };
 
+    const migrateResourceIdentity = (id: string, document: WorkbenchResourceDocument): string | null => {
+        const tab = findDocument(state.documents, id);
+        if (tab?.kind !== 'resource') {return null;}
+        const newId = resourceDocumentId(tab.resourceKind, document.name);
+        const title = document.title && document.title !== tab.name
+            ? document.title
+            : resourceDisplayName(tab.resourceKind, document.name);
+        const renamed = reidentifyResourceDocument(state.documents, id, {newId, name: document.name, title});
+        if (!renamed) {return null;}
+        mutateTabPreferences((preferences) => rememberTabRename(preferences, id, newId));
+        state.documents = applyTabPreferences(renamed, state.tabPreferences);
+        const resourceState = state.resourceDocuments.get(id);
+        if (resourceState) {
+            state.resourceDocuments.delete(id);
+            state.resourceDocuments.set(newId, resourceState);
+        }
+        const view = documentViews.get(id);
+        if (view) {
+            documentViews.delete(id);
+            documentViews.set(newId, view);
+        }
+        const scrollTop = bodyScrollByDocument.get(id);
+        if (scrollTop !== undefined) {
+            bodyScrollByDocument.delete(id);
+            bodyScrollByDocument.set(newId, scrollTop);
+        }
+        if (attachedViewId === id) {attachedViewId = newId;}
+        return newId;
+    };
+
     const validateResourceDraft = async (id: string, source: string): Promise<WorkbenchResourceDocument | null> => {
         const current = state.resourceDocuments.get(id);
         if (!workbenchDocuments || current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return null;}
@@ -1168,6 +1825,72 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
     };
 
+    const renameResource = (id: string, rawName: string): void => {
+        const current = state.resourceDocuments.get(id);
+        const tab = findDocument(state.documents, id);
+        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || current.busy !== null) {return;}
+        const newName = rawName.trim();
+        if (!newName) {
+            state.resourceDocuments.set(id, {...current, error: 'Resource name cannot be empty.'});
+            renderAll();
+            return;
+        }
+        if (newName === current.document.name) {return;}
+        const targetId = resourceDocumentId(tab.resourceKind, newName);
+        if (targetId !== id && findDocument(state.documents, targetId)) {
+            state.resourceDocuments.set(id, {...current, error: 'A resource with that name is already open.'});
+            renderAll();
+            return;
+        }
+        state.resourceDocuments.set(id, {...current, busy: 'renaming', error: undefined});
+        renderAll();
+        void workbenchDocuments.renameResource(current.document.documentId, newName).then((result) => {
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status !== 'ready') {return;}
+            if (!result.ok) {
+                state.resourceDocuments.set(id, {
+                    ...latest,
+                    document: result.document,
+                    busy: null,
+                    error: result.code === 'ERR_RESOURCE_DIRTY'
+                        ? 'Save or discard changes before renaming.'
+                        : result.code === 'ERR_RESOURCE_CONFLICT'
+                            ? 'The resource changed or the target name already exists.'
+                            : 'The resource name is invalid or its references cannot be rewritten safely.',
+                });
+                renderAll();
+                return;
+            }
+            state.resourceDocuments.set(id, {
+                status: 'ready',
+                document: result.document,
+                ...(result.document.draftSource === undefined ? {} : {savedSource: result.document.draftSource}),
+                busy: null,
+            });
+            const migratedId = migrateResourceIdentity(id, result.document);
+            if (!migratedId) {
+                state.resourceDocuments.set(id, {
+                    status: 'ready',
+                    document: result.document,
+                    ...(result.document.draftSource === undefined ? {} : {savedSource: result.document.draftSource}),
+                    busy: null,
+                    error: 'The resource was renamed, but its open tab could not be reidentified.',
+                });
+            }
+            renderAll();
+        }).catch((error: unknown) => {
+            const latest = state.resourceDocuments.get(id);
+            if (latest?.status === 'ready') {
+                state.resourceDocuments.set(id, {
+                    ...latest,
+                    busy: null,
+                    error: error instanceof Error ? error.message : 'The resource could not be renamed.',
+                });
+            }
+            renderAll();
+        });
+    };
+
     const closeResourceTab = (id: string, discardChanges: boolean): void => {
         const current = state.resourceDocuments.get(id);
         if (!workbenchDocuments || current?.status !== 'ready') {return;}
@@ -1175,9 +1898,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!closed.ok) {
                 state.resourceDocuments.set(id, {
                     ...current,
-                    error: closed.code === 'ERR_RESOURCE_DIRTY'
-                        ? 'Save or discard the current changes before closing.'
-                        : 'The resource could not be closed.',
+                    error: 'Save or discard the current changes before closing.',
                 });
                 renderGlobalOverlay();
                 return;
@@ -1186,8 +1907,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.resourceDocuments.delete(id);
             const closedTab = closeDocument(state.documents, id);
             if (closedTab.ok) {state.documents = closedTab.state;}
-            renderAll();
+            if (closeOthersQueue !== null) {continueCloseOthersQueue();}
+            else {renderAll();}
         }).catch((error: unknown) => {
+            closeOthersQueue = null;
             const latest = state.resourceDocuments.get(id);
             if (latest?.status === 'ready') {
                 state.resourceDocuments.set(id, {
@@ -1199,40 +1922,128 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         });
     };
 
+    type CloseDisposition = 'closed' | 'pending' | 'ignored';
+    const closeWorkbenchDocument = (id: string): CloseDisposition => {
+        const document = findDocument(state.documents, id);
+        if (!document || document.pinned) {return 'ignored';}
+        if (document.kind === 'run' && document.source === 'history') {
+            commands.closeHistoryTask();
+        }
+        if (document.kind === 'resource') {
+            const resourceState = state.resourceDocuments.get(id);
+            if (resourceState?.status === 'ready') {
+                if (resourceState.document.dirty) {
+                    state.resourceClosePrompt = id;
+                    state.paletteOpen = false;
+                    state.menuOpen = false;
+                    renderGlobalOverlay();
+                    return 'pending';
+                }
+                if (workbenchDocuments) {
+                    closeResourceTab(id, false);
+                    return 'pending';
+                }
+            }
+        }
+        const result = closeDocument(state.documents, id);
+        if (!result.ok) {return 'ignored';}
+        state.documents = result.state;
+        return 'closed';
+    };
+    continueCloseOthersQueue = (): void => {
+        if (closeOthersQueue === null) {return;}
+        while (closeOthersQueue.length > 0) {
+            const next = closeOthersQueue.shift();
+            if (!next) {continue;}
+            if (closeWorkbenchDocument(next) === 'pending') {return;}
+        }
+        closeOthersQueue = null;
+        renderAll();
+    };
+    const closeOtherDocuments = (keepId: string): void => {
+        if (!findDocument(state.documents, keepId)) {return;}
+        state.documents = state.documents.activeId === keepId
+            ? state.documents
+            : {...state.documents, activeId: keepId, mru: [...state.documents.mru.filter((entry) => entry !== keepId), keepId]};
+        closeOthersQueue = state.documents.documents
+            .filter((document) => document.id !== keepId && !document.pinned)
+            .map((document) => document.id);
+        continueCloseOthersQueue();
+    };
+
+    const focusScriptLocation = (location: Readonly<{line: number; column: number; endLine: number; endColumn: number}>): void => {
+        const view = documentViews.get(SCRIPT_DOCUMENT_ID);
+        const editor = view?.root.querySelector<HTMLElement>('[data-rpa-product-field="script-source"]') as SourceEditorInputElement | null;
+        if (!editor) {return;}
+        const offsetAt = (line: number, column: number): number => {
+            const lines = editor.value.split('\n');
+            const row = Math.max(1, Math.min(line, lines.length));
+            let offset = 0;
+            for (let index = 0; index < row - 1; index += 1) {
+                offset += (lines[index]?.length ?? 0) + 1;
+            }
+            return offset + Math.max(0, Math.min(column - 1, lines[row - 1]?.length ?? 0));
+        };
+        const start = offsetAt(location.line, location.column);
+        const end = Math.max(start, offsetAt(location.endLine, location.endColumn));
+        editor.focus({preventScroll: true});
+        editor.setSelectionRange(start, end);
+        editor.scrollTop = Math.max(0, (location.line - 3) * 20);
+        editor.dispatchEvent(new Event('scroll'));
+    };
+
+    const revealScriptLocation = (
+        location: Readonly<{line: number; column: number; endLine: number; endColumn: number}>,
+        automationName?: string,
+    ): void => {
+        const currentScriptTab = findDocument(state.documents, SCRIPT_DOCUMENT_ID);
+        const currentName = state.script?.automationName;
+        const activateAndFocus = (): void => {
+            activateDocument(SCRIPT_DOCUMENT_ID);
+            focusScriptLocation(location);
+        };
+        if (!automationName || currentName === automationName) {
+            activateAndFocus();
+            return;
+        }
+        if (currentScriptTab?.kind === 'script' && currentScriptTab.dirty) {
+            state.scriptError = `Run source belongs to ${automationName}. Save or discard the current Script edits before opening it.`;
+            activateDocument(SCRIPT_DOCUMENT_ID);
+            return;
+        }
+        if (!programDocuments.available) {
+            state.scriptError = `Run source belongs to ${automationName}, but that Automation source is unavailable.`;
+            activateDocument(SCRIPT_DOCUMENT_ID);
+            return;
+        }
+        state.scriptBusy = 'reloading';
+        state.scriptError = null;
+        renderAll();
+        void programDocuments.openProgram(automationName).then((document) => {
+            state.script = document;
+            state.ui.automationName = '';
+            state.scriptBusy = null;
+            syncScriptTab();
+            activateAndFocus();
+        }).catch(() => {
+            state.scriptBusy = null;
+            state.scriptError = `The Run source Automation ${automationName} could not be opened.`;
+            activateDocument(SCRIPT_DOCUMENT_ID);
+        });
+    };
+
     const workbenchActions: WorkbenchActions = {
         activateDocument,
         closeDocument: (id) => {
-            const document = findDocument(state.documents, id);
-            if (document?.kind === 'run' && document.source === 'history') {
-                commands.closeHistoryTask();
-            }
-            if (document?.kind === 'resource') {
-                const resourceState = state.resourceDocuments.get(id);
-                if (resourceState?.status === 'ready') {
-                    if (resourceState.document.dirty) {
-                        state.resourceClosePrompt = id;
-                        state.paletteOpen = false;
-                        state.menuOpen = false;
-                        renderGlobalOverlay();
-                        return;
-                    }
-                    if (workbenchDocuments) {
-                        closeResourceTab(id, false);
-                        return;
-                    }
-                }
-            }
-            const result = closeDocument(state.documents, id);
-            if (result.ok) {
-                state.documents = result.state;
-                renderAll();
-            }
+            closeOthersQueue = null;
+            if (closeWorkbenchDocument(id) === 'closed') {renderAll();}
         },
         togglePin: (id) => {
-            state.documents = togglePinned(state.documents, id);
+            togglePreferredPin(id);
             renderAll();
         },
         openPalette: () => {
+            captureOverlayReturnFocus();
             state.paletteOpen = true;
             state.menuOpen = false;
             renderAll();
@@ -1240,11 +2051,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         closePalette: () => {
             state.paletteOpen = false;
             renderAll();
+            restoreOverlayReturnFocus();
         },
         openAutomation: (name) => {
             state.paletteOpen = false;
             if (!programDocuments.available) {
-                state.documents = openDocument(state.documents, {
+                openPreferredDocument({
                     kind: 'resource',
                     id: `resource:automation:${name}`,
                     pinned: false,
@@ -1272,7 +2084,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         openResource: (kind: ResourceKind, name: string) => {
             state.paletteOpen = false;
-            state.documents = openDocument(state.documents, {
+            openPreferredDocument({
                 kind: 'resource',
                 id: `resource:${kind}:${name}`,
                 pinned: false,
@@ -1357,6 +2169,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         validateResourceDraft,
         saveResourceDraft,
+        renameResource,
         reloadResource: (id) => {
             const current = state.resourceDocuments.get(id);
             if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null) {return;}
@@ -1387,6 +2200,55 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             // Only the tab dirty marker re-renders; the editor keeps focus.
             syncScriptTab();
             renderTabs();
+        },
+        setScriptSelection: (selection) => {
+            const current = state.scriptSelection;
+            if (current?.startLine === selection?.startLine && current?.endLine === selection?.endLine) {return;}
+            state.scriptSelection = selection;
+            renderComposerHost();
+        },
+        toggleScriptBreakpoint: (line, enabled) => {
+            const key = state.script?.automationName ? `automation:${state.script.automationName}` : 'draft';
+            const next = new Map(state.scriptBreakpoints.get(key) ?? []);
+            if (enabled) {next.set(line, {enabled: true});} else {next.delete(line);}
+            if (next.size === 0) {state.scriptBreakpoints.delete(key);} else {state.scriptBreakpoints.set(key, next);}
+            renderBody();
+        },
+        setScriptBreakpointEnabled: (line, enabled) => {
+            const key = state.script?.automationName ? `automation:${state.script.automationName}` : 'draft';
+            const current = state.scriptBreakpoints.get(key);
+            const breakpoint = current?.get(line);
+            if (!current || !breakpoint) {return;}
+            const next = new Map(current);
+            next.set(line, {...breakpoint, enabled});
+            state.scriptBreakpoints.set(key, next);
+            renderBody();
+        },
+        setScriptBreakpointCondition: (line, condition) => {
+            const key = state.script?.automationName ? `automation:${state.script.automationName}` : 'draft';
+            const current = state.scriptBreakpoints.get(key);
+            const breakpoint = current?.get(line);
+            if (!current || !breakpoint) {return;}
+            const next = new Map(current);
+            const normalized = condition?.trim();
+            next.set(line, normalized ? {...breakpoint, condition: normalized} : {enabled: breakpoint.enabled});
+            state.scriptBreakpoints.set(key, next);
+            renderBody();
+        },
+        undoBuildChange: () => {
+            const review = state.buildReview;
+            const current = state.script;
+            if (!review || !current) {return;}
+            if (current.source !== review.appliedSource) {
+                state.buildError = 'Build cannot be undone because the Script changed after the Build edit.';
+                renderAll();
+                return;
+            }
+            state.script = applySourceEdit(current, review.baseSource);
+            state.buildReview = null;
+            state.buildError = null;
+            syncScriptTab();
+            renderAll();
         },
         validateScript: () => {
             if (!state.script || state.scriptBusy !== null) {
@@ -1473,6 +2335,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             startServiceRun(name);
         },
+        revealScriptLocation,
+        runScriptBuffer: () => {
+            const script = state.script;
+            if (!script) {return;}
+            state.paletteOpen = false;
+            if (!workbenchDocuments) {
+                state.runStartError = 'Running the current Script buffer is unavailable.';
+                renderComposerHost();
+                return;
+            }
+            startServiceRunSource(script.source, script.automationName);
+        },
         replayDemonstration: (name) => {
             state.paletteOpen = false;
             state.pendingRunName = name;
@@ -1490,11 +2364,43 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             void workbenchDocuments.resumeRun(runId).then(applyRunControlResult).catch(() => undefined);
         },
+        stepIntoRun: (runId) => {
+            if (!workbenchDocuments) {return;}
+            void workbenchDocuments.stepIntoRun(runId).then(applyRunControlResult).catch(() => undefined);
+        },
+        stepOverRun: (runId) => {
+            if (!workbenchDocuments) {return;}
+            void workbenchDocuments.stepOverRun(runId).then(applyRunControlResult).catch(() => undefined);
+        },
+        stepOutRun: (runId) => {
+            if (!workbenchDocuments) {return;}
+            void workbenchDocuments.stepOutRun(runId).then(applyRunControlResult).catch(() => undefined);
+        },
+        restartRun: (runId) => {
+            if (!workbenchDocuments) {return;}
+            void workbenchDocuments.restartRun(runId).then((result) => {
+                if (result.ok) {
+                    updateServiceRun(result.previousRun);
+                    bindServiceRun(result.run);
+                } else if (result.run) {
+                    updateServiceRun(result.run);
+                }
+                renderAll();
+            }).catch(() => undefined);
+        },
         stopRun: (runId) => {
             if (!workbenchDocuments) {
                 return;
             }
             void workbenchDocuments.stopRun(runId).then(applyRunControlResult).catch(() => undefined);
+        },
+        setRunCompareTarget: (runId, targetRunId) => {
+            if (targetRunId === null) {
+                state.runCompareTargets.delete(runId);
+            } else if (targetRunId !== runId && state.serviceRuns.has(runId) && state.serviceRuns.has(targetRunId)) {
+                state.runCompareTargets.set(runId, targetRunId);
+            }
+            renderBody();
         },
         retryRun: (runId) => {
             // Retry a failed saved run by starting a NEW run from the
@@ -1505,6 +2411,160 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 return;
             }
             startServiceRun(name, run.automation.revision);
+        },
+        createChat: () => {
+            if (!workbenchDocuments) {return;}
+            saveComposerDraft();
+            void workbenchDocuments.createChat().then((chat) => {
+                state.chatId = chat.chatId;
+                acceptWorkbenchChat(chat, true);
+                state.workbenchSnapshot = state.workbenchSnapshot === null
+                    ? null
+                    : {
+                        ...state.workbenchSnapshot,
+                        defaultChatId: chat.chatId,
+                        chats: [...state.workbenchSnapshot.chats.filter((id) => id !== chat.chatId), chat.chatId],
+                    };
+                restoreComposerDraft(chat.chatId, state.composerMode);
+                state.documents = {...state.documents, activeId: CHAT_DOCUMENT_ID};
+                renderAll();
+            }).catch(() => {
+                state.workbenchChat = {status: 'error', message: 'A new conversation could not be created.'};
+                renderAll();
+            });
+        },
+        switchChat: (chatId) => {
+            if (!workbenchDocuments || chatId === state.chatId) {return;}
+            saveComposerDraft();
+            captureCurrentChatScroll();
+            state.chatId = chatId;
+            state.chatControlBusy = null;
+            restoreComposerDraft(chatId, state.composerMode);
+            state.workbenchChat = {status: 'loading'};
+            state.documents = {...state.documents, activeId: CHAT_DOCUMENT_ID};
+            renderAll();
+            loadChat(chatId);
+        },
+        renameChat: (title) => {
+            const chatId = state.chatId;
+            const normalized = title.trim();
+            if (!workbenchDocuments || chatId === null || !normalized) {return;}
+            void workbenchDocuments.renameChat(chatId, normalized).then((chat) => {
+                acceptWorkbenchChat(chat);
+                renderAll();
+            }).catch(() => undefined);
+        },
+        archiveChat: () => {
+            const chatId = state.chatId;
+            if (!workbenchDocuments || chatId === null || state.workbenchSnapshot === null) {return;}
+            if (state.workbenchSnapshot.chats.length <= 1 || activeChatTurn() !== undefined) {return;}
+            saveComposerDraft();
+            void workbenchDocuments.archiveChat(chatId).then(async (archived) => {
+                if (!archived) {return;}
+                const snapshot = await workbenchDocuments.snapshot();
+                applyWorkbenchSnapshot(snapshot);
+                const nextChatId = snapshotChatId(snapshot);
+                state.chatId = nextChatId;
+                state.chatControlBusy = null;
+                if (nextChatId === null) {
+                    state.workbenchChat = {status: 'error', message: 'No conversation is available yet.'};
+                    renderAll();
+                    return;
+                }
+                restoreComposerDraft(nextChatId, state.composerMode);
+                state.workbenchChat = {status: 'loading'};
+                renderAll();
+                loadChat(nextChatId);
+            }).catch(() => undefined);
+        },
+        branchChatTurn: (turnId) => {
+            const chatId = state.chatId;
+            const branchChat = workbenchDocuments?.branchChat;
+            if (!workbenchDocuments || !branchChat || chatId === null || activeChatTurn() !== undefined) {return;}
+            void branchChat(chatId, turnId).then((chat) => {
+                acceptWorkbenchChat(chat, true);
+                renderAll();
+            }).catch(() => undefined);
+        },
+        selectChatBranch: (branchId) => {
+            const chatId = state.chatId;
+            const selectBranch = workbenchDocuments?.selectChatBranch;
+            if (!workbenchDocuments || !selectBranch || chatId === null || activeChatTurn() !== undefined) {return;}
+            captureCurrentChatScroll();
+            void selectBranch(chatId, branchId).then((chat) => {
+                acceptWorkbenchChat(chat, true);
+                renderAll();
+            }).catch(() => undefined);
+        },
+        editChatTurn: (turnId, text) => {
+            const chatId = state.chatId;
+            const editUserMessage = workbenchDocuments?.editUserMessage;
+            const normalized = text.trim();
+            if (!workbenchDocuments || !editUserMessage || chatId === null || !normalized || activeChatTurn() !== undefined) {return;}
+            void editUserMessage(chatId, turnId, normalized).then(async (result) => {
+                acceptWorkbenchChat(result.chat, true);
+                applyWorkbenchSnapshot(await workbenchDocuments.snapshot());
+                renderAll();
+            }).catch(() => undefined);
+        },
+        regenerateChatTurn: (turnId) => {
+            const chatId = state.chatId;
+            const regenerateAssistant = workbenchDocuments?.regenerateAssistant;
+            if (!workbenchDocuments || !regenerateAssistant || chatId === null || activeChatTurn() !== undefined) {return;}
+            void regenerateAssistant(chatId, turnId).then(async (result) => {
+                acceptWorkbenchChat(result.chat, true);
+                applyWorkbenchSnapshot(await workbenchDocuments.snapshot());
+                renderAll();
+            }).catch(() => undefined);
+        },
+        pauseChatTurn: () => {
+            const turn = activeChatTurn();
+            if (!workbenchDocuments || turn?.state !== 'running' || state.chatControlBusy !== null) {return;}
+            state.chatControlBusy = 'pausing';
+            renderComposerHost();
+            void workbenchDocuments.pauseChatTurn(turn.sessionId).then(() => workbenchDocuments.snapshot()).then((snapshot) => {
+                applyWorkbenchSnapshot(snapshot);
+                renderAll();
+            }).catch(() => {
+                state.chatControlBusy = null;
+                renderComposerHost();
+            });
+        },
+        resumeChatTurn: () => {
+            const turn = activeChatTurn();
+            if (!workbenchDocuments || turn?.state !== 'paused' || !turn.resumable || state.chatControlBusy !== null) {return;}
+            state.chatControlBusy = 'resuming';
+            renderComposerHost();
+            void workbenchDocuments.resumeChatTurn(turn.sessionId).then(() => workbenchDocuments.snapshot()).then((snapshot) => {
+                applyWorkbenchSnapshot(snapshot);
+                renderAll();
+            }).catch(() => {
+                state.chatControlBusy = null;
+                renderComposerHost();
+            });
+        },
+        stopChatTurn: () => {
+            const turn = activeChatTurn();
+            if (!workbenchDocuments || turn === undefined || state.chatControlBusy !== null) {return;}
+            state.chatControlBusy = 'stopping';
+            renderComposerHost();
+            void workbenchDocuments.stopChatTurn(turn.sessionId).then(() => workbenchDocuments.snapshot()).then((snapshot) => {
+                applyWorkbenchSnapshot(snapshot);
+                renderAll();
+            }).catch(() => {
+                state.chatControlBusy = null;
+                renderComposerHost();
+            });
+        },
+        followChat: () => {
+            const chatId = state.chatId;
+            if (chatId === null) {return;}
+            const slot = chatScrollSlot(chatId);
+            slot.follow = true;
+            slot.newActivity = false;
+            body.scrollTop = maxBodyScrollTop();
+            slot.scrollTop = body.scrollTop;
+            renderBody();
         },
         revealEntity: (revealTarget, mode) => {
             if (!workbenchDocuments) {return;}
@@ -1530,7 +2590,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         state.runStartError = null;
-        void workbenchDocuments.startRun(name, expectedRevision).then((result) => {
+        const breakpoints = [...(state.scriptBreakpoints.get(`automation:${name}`) ?? new Map<number, ScriptBreakpointState>()).entries()]
+            .filter(([, breakpoint]) => breakpoint.enabled)
+            .map(([line, breakpoint]) => breakpoint.condition ? {line, condition: breakpoint.condition} : {line})
+            .sort((a, b) => a.line - b.line);
+        void workbenchDocuments.startRun(name, expectedRevision, breakpoints).then((result) => {
             if (result.status === 'started') {
                 bindServiceRun(result.run);
             } else if (result.status === 'duplicate') {
@@ -1548,6 +2612,35 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderAll();
         }).catch(() => {
             state.runStartError = 'The run could not be started.';
+            renderAll();
+        });
+    };
+
+    /** Freeze and run the exact editor buffer without persisting it first. */
+    const startServiceRunSource = (source: string, automationName?: string): void => {
+        if (!workbenchDocuments) {return;}
+        state.runStartError = null;
+        const breakpointKey = automationName ? `automation:${automationName}` : 'draft';
+        const breakpoints = [...(state.scriptBreakpoints.get(breakpointKey) ?? new Map<number, ScriptBreakpointState>()).entries()]
+            .filter(([, breakpoint]) => breakpoint.enabled)
+            .map(([line, breakpoint]) => breakpoint.condition ? {line, condition: breakpoint.condition} : {line})
+            .sort((a, b) => a.line - b.line);
+        void workbenchDocuments.startRunSource(source, automationName, breakpoints).then((result) => {
+            if (result.status === 'started') {
+                bindServiceRun(result.run);
+            } else if (result.status === 'duplicate') {
+                void workbenchDocuments.getRun(result.runId).then((run) => {
+                    if (run) {bindServiceRun(run);}
+                    renderAll();
+                }).catch(() => undefined);
+            } else if (result.status === 'not_found') {
+                state.runStartError = 'The frozen Script could not be started.';
+            } else {
+                state.runStartError = 'The frozen Script changed before Run started.';
+            }
+            renderAll();
+        }).catch((error: unknown) => {
+            state.runStartError = error instanceof Error ? error.message : 'The current Script could not be started.';
             renderAll();
         });
     };
@@ -1593,7 +2686,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         void resolveChatId()
             .then(async (chatId) => {
                 const proposal = await workbenchDocuments.buildPropose(chatId, baseSource, instruction, baseName);
-                state.workbenchChat = {status: 'ready', chat: proposal.chat};
+                acceptWorkbenchChat(proposal.chat);
                 const current = state.script;
                 const contextMatches = current !== null
                     && current.source === baseSource
@@ -1603,16 +2696,28 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         proposal.proposalId,
                         'The Script changed while Build was authoring, so the proposed source was not applied.',
                     );
-                    state.workbenchChat = {status: 'ready', chat};
+                    acceptWorkbenchChat(chat);
                     state.buildError = 'Build did not overwrite your newer Script edit.';
                     return;
                 }
+                const chat = await workbenchDocuments.buildCommit(proposal.proposalId);
+                acceptWorkbenchChat(chat);
                 if (proposal.changed) {
                     state.script = applySourceEdit(current, proposal.source);
+                    const before = baseSource.split('\n');
+                    const after = proposal.source.split('\n');
+                    let index = 0;
+                    while (index < before.length && index < after.length && before[index] === after[index]) {index += 1;}
+                    state.buildReview = {
+                        summary: proposal.semanticChangeSummary,
+                        baseSource,
+                        appliedSource: proposal.source,
+                        firstChangedLine: Math.max(1, Math.min(index + 1, Math.max(1, after.length))),
+                    };
                     syncScriptTab();
+                } else {
+                    state.buildReview = null;
                 }
-                const chat = await workbenchDocuments.buildCommit(proposal.proposalId);
-                state.workbenchChat = {status: 'ready', chat};
             })
             .catch((error: unknown) => {
                 state.buildError = error instanceof Error ? error.message : 'Build authoring failed.';
@@ -1624,16 +2729,23 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     /** Append a user message to the current persistent Chat document. */
-    const appendToChat = (prompt: string): void => {
+    const appendToChat = (prompt: string, attachments: readonly WorkbenchChatAttachmentPayload[] = []): void => {
         if (!workbenchDocuments) {
             return;
         }
         const service = workbenchDocuments;
         void resolveChatId()
-            .then((chatId) => service.appendUserMessage(chatId, prompt))
+            .then((chatId) => service.appendUserMessage(chatId, prompt, attachments))
             .then((result) => {
-                state.workbenchChat = { status: 'ready', chat: result.chat };
-                state.ui.composer = '';
+                const draftKey = composerDraftKey(result.chat.chatId, 'agent');
+                state.composerDrafts.delete(draftKey);
+                state.composerAttachmentDrafts.delete(draftKey);
+                opts.onWorkbenchActivityChange?.(true);
+                if (state.chatId === result.chat.chatId) {
+                    acceptWorkbenchChat(result.chat, true);
+                    if (state.composerMode === 'agent') {state.ui.composer = '';}
+                    state.composerAttachmentError = null;
+                }
                 renderAll();
             })
             .catch(() => {
@@ -1702,6 +2814,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }
                 case 'library':
                 case 'history':
+                    captureOverlayReturnFocus();
                     state.paletteOpen = true;
                     renderAll();
                     break;
@@ -1758,21 +2871,106 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('resize', onWindowResize);
 
+    const activeServiceRun = (): WorkbenchAutomationRun | undefined => {
+        const active = findDocument(state.documents, state.documents.activeId);
+        if (active?.kind !== 'run' || active.source !== 'service' || active.runId === undefined) {
+            return undefined;
+        }
+        return state.serviceRuns.get(active.runId);
+    };
+
     const onKeyDown = (event: KeyboardEvent): void => {
         if (state.collapsed) {
             return;
         }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') {
+        if (state.keybindingCapture) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                state.keybindingCapture = null;
+                state.keybindingError = null;
+                renderGlobalOverlay();
+                return;
+            }
+            const binding = keybindingFromKeyboardEvent(event);
+            if (binding) {
+                event.preventDefault();
+                event.stopPropagation();
+                const commandId = state.keybindingCapture;
+                if (setKeybinding(commandId, binding)) {state.keybindingCapture = null;}
+                renderAll();
+            }
+            return;
+        }
+        const bindings = currentKeybindings();
+        const run = activeServiceRun();
+        if (matchesKeybinding(event, bindings['debug.runContinue'])) {
             event.preventDefault();
+            if (run?.status === 'paused' && run.controls?.resume.supported) {
+                workbenchActions.resumeRun(run.runId);
+                return;
+            }
+            const active = findDocument(state.documents, state.documents.activeId);
+            if (active?.kind === 'script' && state.view.connection === 'connected' && state.view.reservation === 'idle') {
+                workbenchActions.runScriptBuffer();
+            }
+            return;
+        }
+        if (matchesKeybinding(event, bindings['debug.stop'])) {
+            event.preventDefault();
+            if (run && !isWorkbenchRunTerminal(run.status) && run.controls?.stop.supported) {
+                workbenchActions.stopRun(run.runId);
+            }
+            return;
+        }
+        if (run?.status === 'paused' && run.controls) {
+            if (matchesKeybinding(event, bindings['debug.stepOver']) && run.controls.stepOver.supported) {
+                event.preventDefault();
+                workbenchActions.stepOverRun(run.runId);
+                return;
+            }
+            if (matchesKeybinding(event, bindings['debug.stepInto']) && run.controls.stepInto.supported) {
+                event.preventDefault();
+                workbenchActions.stepIntoRun(run.runId);
+                return;
+            }
+            if (matchesKeybinding(event, bindings['debug.stepOut']) && run.controls.stepOut.supported) {
+                event.preventDefault();
+                workbenchActions.stepOutRun(run.runId);
+                return;
+            }
+        }
+        if (matchesKeybinding(event, bindings['workbench.quickOpen']) || matchesKeybinding(event, bindings['workbench.commandPalette'])) {
+            event.preventDefault();
+            captureOverlayReturnFocus();
             state.paletteOpen = true;
             state.menuOpen = false;
-            state.ui.paletteFilter = event.shiftKey ? '>' : '';
+            state.ui.paletteFilter = matchesKeybinding(event, bindings['workbench.commandPalette']) ? '>' : '';
             renderGlobalOverlay();
             return;
         }
-        if ((event.ctrlKey || event.metaKey) && (event.key === '1' || event.key === '2')) {
+        if (matchesKeybinding(event, bindings['workbench.previousDocument'])) {
+            const previous = [...state.documents.mru].reverse().find((id) =>
+                id !== state.documents.activeId && findDocument(state.documents, id) !== undefined);
+            if (previous) {
+                event.preventDefault();
+                activateDocument(previous);
+            }
+            return;
+        }
+        if (matchesKeybinding(event, bindings['workbench.openScript'])) {
             event.preventDefault();
-            activateDocument(event.key === '1' ? SCRIPT_DOCUMENT_ID : CHAT_DOCUMENT_ID);
+            activateDocument(SCRIPT_DOCUMENT_ID);
+            return;
+        }
+        if (matchesKeybinding(event, bindings['workbench.openChat'])) {
+            event.preventDefault();
+            activateDocument(CHAT_DOCUMENT_ID);
+            return;
+        }
+        if (matchesKeybinding(event, bindings['workbench.closeDocument'])) {
+            event.preventDefault();
+            workbenchActions.closeDocument(state.documents.activeId);
             return;
         }
         if (event.key !== 'Escape') {
@@ -1805,11 +3003,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (state.menuOpen) {
             state.menuOpen = false;
             renderGlobalOverlay();
+            restoreOverlayReturnFocus();
             return;
         }
         if (state.paletteOpen) {
             state.paletteOpen = false;
             renderGlobalOverlay();
+            restoreOverlayReturnFocus();
             return;
         }
         if (state.overlay && state.view.reservation !== state.overlay) {
@@ -1891,6 +3091,45 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
     };
 
+    const loadTabPreferences = (): void => {
+        const store = opts.tabPreferences;
+        if (!store) {return;}
+        void store.read().then((stored) => {
+            const pending = pendingTabPreferenceMutations;
+            pendingTabPreferenceMutations = [];
+            let preferences = stored;
+            for (const mutation of pending) {preferences = mutation(preferences);}
+            state.tabPreferences = preferences;
+            tabPreferencesLoaded = true;
+            state.documents = applyTabPreferences(state.documents, preferences);
+            renderAll();
+            if (pending.length > 0) {persistTabPreferences();}
+        }).catch(() => {
+            pendingTabPreferenceMutations = [];
+            tabPreferencesLoaded = true;
+            persistTabPreferences();
+        });
+    };
+
+    const loadKeybindings = (): void => {
+        const store = opts.keybindings;
+        if (!store) {return;}
+        void store.read().then((stored) => {
+            const pending = pendingKeybindingMutations;
+            pendingKeybindingMutations = [];
+            let overrides: WorkbenchKeybindingOverrides = stored;
+            for (const mutation of pending) {overrides = mutation(overrides);}
+            state.keybindingOverrides = overrides;
+            keybindingsLoaded = true;
+            renderAll();
+            if (pending.length > 0) {persistKeybindings();}
+        }).catch(() => {
+            pendingKeybindingMutations = [];
+            keybindingsLoaded = true;
+            persistKeybindings();
+        });
+    };
+
     const unmount = (): void => {
         if (state.ui.stopArmTimer !== null) {
             clearTimeout(state.ui.stopArmTimer);
@@ -1899,6 +3138,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('resize', onWindowResize);
+        for (const view of documentViews.values()) {view.destroy?.();}
+        documentViews.clear();
         host.remove();
     };
 
@@ -1907,6 +3148,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.overlay = opts.view.reservation;
     }
     renderAll();
+    loadTabPreferences();
+    loadKeybindings();
     loadInitialWorkbench();
 
     return {

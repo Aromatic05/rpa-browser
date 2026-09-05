@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    activateDocument,
+    applyTabPreferences,
     CHAT_DOCUMENT_ID,
     closeDocument,
     createDocumentsState,
+    EMPTY_TAB_PREFERENCES,
     findDocument,
+    normalizeTabPreferences,
     openDocument,
+    rememberOpenedTab,
+    rememberTabPin,
+    rememberTabReorder,
+    reorderDocument,
     removeDocuments,
     runDocumentId,
     SCRIPT_DOCUMENT_ID,
@@ -65,12 +73,15 @@ test('pinned core documents refuse to close; closing a run tab falls back to the
         name: 'relogin',
         title: 'Recovery: relogin',
     });
+    state = activateDocument(state, SCRIPT_DOCUMENT_ID);
+    state = activateDocument(state, 'resource:recovery:relogin');
     const result = closeDocument(state, 'resource:recovery:relogin');
     if (!result.ok) {
         throw new Error('closable resource tab must close');
     }
     assert.equal(findDocument(result.state, 'resource:recovery:relogin'), undefined);
-    assert.equal(result.state.activeId, CHAT_DOCUMENT_ID, 'falls back to the most recent core document');
+    assert.equal(result.state.activeId, SCRIPT_DOCUMENT_ID, 'falls back to the most recent surviving document');
+    assert.deepEqual(result.state.mru, [CHAT_DOCUMENT_ID, SCRIPT_DOCUMENT_ID], 'closing preserves surviving MRU order');
 });
 
 test('a dirty Script tab marker follows the editor buffer', () => {
@@ -80,8 +91,9 @@ test('a dirty Script tab marker follows the editor buffer', () => {
     assert.equal(script?.kind === 'script' && script.dirty, true);
     assert.equal(script?.kind === 'script' ? script.automationName : undefined, 'invoice');
     state = setScriptDirty(state, false);
-    assert.equal(findDocument(state, SCRIPT_DOCUMENT_ID)?.kind === 'script'
-        && (findDocument(state, SCRIPT_DOCUMENT_ID) as { dirty: boolean }).dirty, false);
+    const untitled = findDocument(state, SCRIPT_DOCUMENT_ID);
+    assert.equal(untitled?.kind === 'script' && untitled.dirty, false);
+    assert.equal(untitled?.kind === 'script' ? untitled.automationName : 'unexpected', undefined, 'Untitled draft clears stale Automation identity');
 });
 
 test('pin toggling applies to on-demand documents only', () => {
@@ -102,6 +114,60 @@ test('pin toggling applies to on-demand documents only', () => {
     assert.equal(run?.pinned, true);
     const closed = closeDocument(state, runDocumentId('task-9'));
     assert.deepEqual(closed, { ok: false, reason: 'pinned' }, 'pinned run tabs refuse to close');
+});
+
+test('tab reorder changes only visual order and preserves active document plus MRU', () => {
+    let state = createDocumentsState();
+    state = openDocument(state, {
+        kind: 'run',
+        id: runDocumentId('task-order'),
+        pinned: false,
+        title: 'Run: Ordered',
+        status: 'running',
+        source: 'live',
+    });
+    state = activateDocument(state, SCRIPT_DOCUMENT_ID);
+    const beforeMru = [...state.mru];
+    state = reorderDocument(state, runDocumentId('task-order'), CHAT_DOCUMENT_ID, 'before');
+    assert.deepEqual(state.documents.map((document) => document.id), [
+        SCRIPT_DOCUMENT_ID,
+        runDocumentId('task-order'),
+        CHAT_DOCUMENT_ID,
+    ]);
+    assert.equal(state.activeId, SCRIPT_DOCUMENT_ID);
+    assert.deepEqual(state.mru, beforeMru, 'drag order and activation history are independent state');
+});
+
+test('tab preferences restore order and pin state only when a document actually exists', () => {
+    const resourceId = 'resource:procedure:login';
+    let preferences = rememberOpenedTab(EMPTY_TAB_PREFERENCES, resourceId);
+    preferences = rememberTabReorder(preferences, resourceId, CHAT_DOCUMENT_ID, 'before');
+    preferences = rememberTabPin(preferences, resourceId, true);
+
+    const untouched = applyTabPreferences(createDocumentsState(), preferences);
+    assert.deepEqual(untouched.documents.map((document) => document.id), [SCRIPT_DOCUMENT_ID, CHAT_DOCUMENT_ID], 'preferences never resurrect closed runtime documents');
+
+    let reopened = openDocument(createDocumentsState(), {
+        kind: 'resource',
+        id: resourceId,
+        pinned: false,
+        resourceKind: 'procedure',
+        name: 'login',
+        title: 'Procedure: login',
+    });
+    reopened = applyTabPreferences(reopened, preferences);
+    assert.deepEqual(reopened.documents.map((document) => document.id), [SCRIPT_DOCUMENT_ID, resourceId, CHAT_DOCUMENT_ID]);
+    assert.equal(findDocument(reopened, resourceId)?.pinned, true);
+});
+
+test('tab preference decoding deduplicates ids and always retains the two core tabs', () => {
+    assert.deepEqual(normalizeTabPreferences({
+        order: ['resource:procedure:a', 'resource:procedure:a', CHAT_DOCUMENT_ID, 42],
+        pinned: ['resource:procedure:a', 'resource:procedure:a', null],
+    }), {
+        order: [SCRIPT_DOCUMENT_ID, 'resource:procedure:a', CHAT_DOCUMENT_ID],
+        pinned: ['resource:procedure:a'],
+    });
 });
 
 test('removeDocuments drops matching tabs and repairs the active selection', () => {

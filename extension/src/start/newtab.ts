@@ -10,6 +10,8 @@ import { createWorkbenchProgramDocuments } from '../content/workbench_program_do
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
 import { mountProductUI } from '../product/shell/mount.js';
 import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
+import {createChromeWorkbenchTabPreferenceStore} from '../product/tabPreferences.js';
+import {createChromeWorkbenchKeybindingStore} from '../product/keybindings.js';
 
 type SessionConfig = {workspaceName: string; wsPort: number};
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;
@@ -37,6 +39,17 @@ type BoundReply = Readonly<{
     error?: string;
 }>;
 
+const boundReplyFrom = (value: unknown): BoundReply | undefined => {
+    if (typeof value !== 'object' || value === null) {return undefined;}
+    const record = value as Record<string, unknown>;
+    return {
+        ...(typeof record.ok === 'boolean' ? {ok: record.ok} : {}),
+        ...(typeof record.workspaceName === 'string' ? {workspaceName: record.workspaceName} : {}),
+        ...(typeof record.tabName === 'string' ? {tabName: record.tabName} : {}),
+        ...(typeof record.error === 'string' ? {error: record.error} : {}),
+    };
+};
+
 const searchInput = document.getElementById('startUrl') as HTMLInputElement | null;
 const hint = document.getElementById('startHint');
 
@@ -55,7 +68,7 @@ const readSession = async (): Promise<SessionConfig | null> => {
     }
     const stored = await chrome.storage.local.get(['rpaWorkspaceName', 'rpaWsPort']);
     const workspaceName = typeof stored.rpaWorkspaceName === 'string' ? stored.rpaWorkspaceName.trim() : '';
-    const rawPort = stored.rpaWsPort;
+    const rawPort: unknown = stored.rpaWsPort;
     const wsPort = typeof rawPort === 'number' ? rawPort : typeof rawPort === 'string' ? Number(rawPort) : NaN;
     return workspaceName && Number.isInteger(wsPort) && wsPort > 0 ? {workspaceName, wsPort} : null;
 };
@@ -176,16 +189,17 @@ const ensureBound = async (tabName: string): Promise<void> => {
     let lastError = 'Workspace is not ready';
     while (Date.now() < deadline) {
         try {
-            const reply = await Promise.race<BoundReply | undefined>([
+            const replyValue: unknown = await Promise.race([
                 chrome.runtime.sendMessage({
                     type: MSG.ENSURE_BOUND_TOKEN,
                     tabName,
                     url: location.href,
-                }) as Promise<BoundReply | undefined>,
+                }),
                 new Promise<undefined>((resolve) => {
                     window.setTimeout(() => {resolve(undefined);}, 600);
                 }),
             ]);
+            const reply = boundReplyFrom(replyValue);
             if (reply?.ok) {return;}
             lastError = reply?.error ?? 'Workspace binding is still settling';
         } catch (error) {
@@ -234,17 +248,22 @@ const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
     const client = createProductMessageClient();
     const controller = createProductController({client, workspace: session.workspaceName});
     const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
+    const modelStatus = client.modelStatus?.bind(client);
+    const configureModel = client.configureModel?.bind(client);
     const ui = mountProductUI({
         view: controller.getView(),
         commands: controller.commands,
         initialLocale: 'en',
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
+        tabPreferences: createChromeWorkbenchTabPreferenceStore(session.workspaceName),
+        keybindings: createChromeWorkbenchKeybindingStore(),
+        onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),
-        ...(client.modelStatus && client.configureModel ? {
+        ...(modelStatus && configureModel ? {
             modelSettings: {
-                read: async () => await client.modelStatus!(),
-                save: async (input) => await client.configureModel!(input),
+                read: async () => await modelStatus(),
+                save: async (input) => await configureModel(input),
             },
         } : {}),
     });

@@ -1,6 +1,8 @@
 import {Language, Parser, type Node as SyntaxNode, type Tree} from 'web-tree-sitter';
 import type {
     FoldingRange,
+    LanguageBreadcrumb,
+    LanguageCompletion,
     LanguageDiagnostic,
     LanguagePoint,
     LanguageRange,
@@ -22,12 +24,14 @@ type MutableSymbol = {
     kind: LanguageSymbolKind;
     definition: LanguageRange;
     definitionOffset: number;
+    scopeRange: LanguageRange;
     references: LanguageRange[];
 };
 
 type Scope = {
     parent: Scope | null;
     definitions: Map<string, MutableSymbol[]>;
+    range: LanguageRange;
 };
 
 type Occurrence = Readonly<{
@@ -94,7 +98,7 @@ const collectSyntaxDiagnostics = (root: SyntaxNode, index: SourceIndex): Languag
     const visit = (node: SyntaxNode): void => {
         if (node.isError || node.isMissing) {
             const range = index.range(node.startIndex, node.endIndex);
-            const key = `${node.isMissing ? 'missing' : 'error'}:${range.startOffset}:${range.endOffset}:${node.type}`;
+            const key = `${node.isMissing ? 'missing' : 'error'}:${String(range.startOffset)}:${String(range.endOffset)}:${node.type}`;
             if (!seen.has(key)) {
                 seen.add(key);
                 diagnostics.push({
@@ -116,7 +120,7 @@ const collectFolds = (root: SyntaxNode): FoldingRange[] => {
     for (const node of root.descendantsOfType(['if_statement', 'for_statement', 'object'])) {
         if (node.endPosition.row <= node.startPosition.row) {continue;}
         const fold = {startRow: node.startPosition.row, endRow: node.endPosition.row};
-        const key = `${fold.startRow}:${fold.endRow}`;
+        const key = `${String(fold.startRow)}:${String(fold.endRow)}`;
         if (!seen.has(key)) {
             seen.add(key);
             folds.push(fold);
@@ -135,11 +139,69 @@ const collectSelectionRanges = (root: SyntaxNode, index: SourceIndex): LanguageR
     return ranges;
 };
 
+const stripQuoted = (value: string): string =>
+    value.length >= 2 && value.startsWith('"') && value.endsWith('"')
+        ? value.slice(1, -1)
+        : value;
+
+const breadcrumbFromNode = (node: SyntaxNode, index: SourceIndex): LanguageBreadcrumb | null => {
+    const range = index.range(node.startIndex, node.endIndex);
+    switch (node.type) {
+        case 'source_file':
+            return {kind: 'program', label: 'Program', range};
+        case 'if_statement':
+            return {kind: 'if', label: 'if', range};
+        case 'for_statement': {
+            const item = node.childForFieldName('item')?.text;
+            return {kind: 'for', label: item ? `for ${item}` : 'for', range};
+        }
+        case 'let_statement': {
+            const name = node.childForFieldName('name')?.text;
+            return {kind: 'let', label: name ? `let ${name}` : 'let', range};
+        }
+        case 'output_statement': {
+            const name = node.childForFieldName('name')?.text;
+            return {kind: 'output', label: name ? `output ${name}` : 'output', range};
+        }
+        case 'ensure_statement':
+            return {kind: 'ensure', label: 'ensure', range};
+        case 'checkpoint_statement': {
+            const id = node.childForFieldName('id')?.text;
+            return {kind: 'checkpoint', label: id ? `checkpoint ${stripQuoted(id)}` : 'checkpoint', range};
+        }
+        case 'import_declaration': {
+            const alias = node.childForFieldName('alias')?.text;
+            return {kind: 'import', label: alias ? `use ${alias}` : 'use', range};
+        }
+        case 'business_action':
+        case 'value_action':
+        case 'click_action':
+        case 'wait_action':
+        case 'snapshot_action': {
+            const label = node.type.replace('_action', '').replaceAll('_', ' ');
+            return {kind: 'action', label, range};
+        }
+        default:
+            return null;
+    }
+};
+
+const collectBreadcrumbs = (root: SyntaxNode, index: SourceIndex): readonly LanguageBreadcrumb[] => {
+    const breadcrumbs: LanguageBreadcrumb[] = [];
+    const visit = (node: SyntaxNode): void => {
+        const breadcrumb = breadcrumbFromNode(node, index);
+        if (breadcrumb) {breadcrumbs.push(breadcrumb);}
+        for (const child of node.namedChildren) {visit(child);}
+    };
+    visit(root);
+    return breadcrumbs;
+};
+
 const buildSymbols = (root: SyntaxNode, index: SourceIndex): Readonly<{
     symbols: MutableSymbol[];
     occurrences: Occurrence[];
 }> => {
-    const rootScope: Scope = {parent: null, definitions: new Map()};
+    const rootScope: Scope = {parent: null, definitions: new Map(), range: index.range(root.startIndex, root.endIndex)};
     const symbols: MutableSymbol[] = [];
     const occurrences: Occurrence[] = [];
     let serial = 0;
@@ -155,6 +217,7 @@ const buildSymbols = (root: SyntaxNode, index: SourceIndex): Readonly<{
             kind,
             definition,
             definitionOffset: node.startIndex,
+            scopeRange: scope.range,
             references: [],
         };
         const entries = scope.definitions.get(name) ?? [];
@@ -169,7 +232,7 @@ const buildSymbols = (root: SyntaxNode, index: SourceIndex): Readonly<{
             const entries = cursor.definitions.get(name) ?? [];
             for (let entryIndex = entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
                 const symbol = entries[entryIndex];
-                if (symbol && symbol.definitionOffset < beforeOffset) {return symbol;}
+                if (symbol.definitionOffset < beforeOffset) {return symbol;}
             }
         }
         return null;
@@ -209,19 +272,37 @@ const buildSymbols = (root: SyntaxNode, index: SourceIndex): Readonly<{
             case 'for_statement': {
                 const iterable = node.childForFieldName('iterable');
                 if (iterable) {visit(iterable, scope);}
-                const bodyScope: Scope = {parent: scope, definitions: new Map()};
-                define(bodyScope, node.childForFieldName('item'), 'loop_variable');
                 const body = node.childForFieldName('body');
-                if (body) {visitChildren(body, bodyScope);}
+                if (body) {
+                    const bodyScope: Scope = {
+                        parent: scope,
+                        definitions: new Map(),
+                        range: index.range(body.startIndex, body.endIndex),
+                    };
+                    define(bodyScope, node.childForFieldName('item'), 'loop_variable');
+                    visitChildren(body, bodyScope);
+                }
                 return;
             }
             case 'if_statement': {
                 const condition = node.childForFieldName('condition');
                 if (condition) {visit(condition, scope);}
                 const thenBlock = node.childForFieldName('then');
-                if (thenBlock) {visitChildren(thenBlock, {parent: scope, definitions: new Map()});}
+                if (thenBlock) {
+                    visitChildren(thenBlock, {
+                        parent: scope,
+                        definitions: new Map(),
+                        range: index.range(thenBlock.startIndex, thenBlock.endIndex),
+                    });
+                }
                 const elseBlock = node.childForFieldName('else');
-                if (elseBlock) {visitChildren(elseBlock, {parent: scope, definitions: new Map()});}
+                if (elseBlock) {
+                    visitChildren(elseBlock, {
+                        parent: scope,
+                        definitions: new Map(),
+                        range: index.range(elseBlock.startIndex, elseBlock.endIndex),
+                    });
+                }
                 return;
             }
             case 'reference':
@@ -236,11 +317,58 @@ const buildSymbols = (root: SyntaxNode, index: SourceIndex): Readonly<{
     return {symbols, occurrences};
 };
 
+const STATEMENT_COMPLETIONS: readonly LanguageCompletion[] = Object.freeze([
+    {label: 'let', kind: 'keyword', detail: 'Declare a local value', apply: 'let '},
+    {label: 'output', kind: 'keyword', detail: 'Publish a program output', apply: 'output '},
+    {label: 'if', kind: 'keyword', detail: 'Conditional block', apply: 'if '},
+    {label: 'for', kind: 'keyword', detail: 'Loop over a value', apply: 'for '},
+    {label: 'ensure', kind: 'keyword', detail: 'Assert a condition', apply: 'ensure '},
+    {label: 'use checkpoint', kind: 'keyword', detail: 'Invoke a checkpoint'},
+    {label: 'use entity_rules', kind: 'keyword', detail: 'Import entity rules'},
+    {label: 'use resolves', kind: 'keyword', detail: 'Import a resolve bundle'},
+    {label: 'click', kind: 'keyword', detail: 'Click a target', apply: 'click '},
+    {label: 'fill', kind: 'keyword', detail: 'Fill a target', apply: 'fill '},
+    {label: 'type', kind: 'keyword', detail: 'Type into a target', apply: 'type '},
+    {label: 'select', kind: 'keyword', detail: 'Select an option', apply: 'select '},
+    {label: 'wait', kind: 'keyword', detail: 'Wait in milliseconds', apply: 'wait '},
+    {label: 'snapshot', kind: 'keyword', detail: 'Capture current browser state'},
+    {label: 'query page', kind: 'keyword', detail: 'Read page metadata'},
+    {label: 'compute', kind: 'keyword', detail: 'Evaluate a pure compute expression', apply: 'compute '},
+]);
+
+const COMPUTE_COMPLETIONS: readonly LanguageCompletion[] = Object.freeze(
+    ['len', 'exists', 'first', 'get', 'eq', 'not', 'and', 'or']
+        .map((label) => ({label, kind: 'operator' as const, detail: 'Compute operator', apply: `${label}(`})),
+);
+
+const completionScopeContains = (range: LanguageRange, offset: number): boolean =>
+    offset >= range.startOffset && offset <= range.endOffset;
+
+const visibleSymbolCompletions = (symbols: readonly MutableSymbol[], offset: number): readonly LanguageCompletion[] => {
+    const byName = new Map<string, MutableSymbol>();
+    const visible = symbols
+        .filter((symbol) => symbol.definition.endOffset <= offset && completionScopeContains(symbol.scopeRange, offset))
+        .sort((a, b) => {
+            const scopeA = a.scopeRange.endOffset - a.scopeRange.startOffset;
+            const scopeB = b.scopeRange.endOffset - b.scopeRange.startOffset;
+            return scopeA - scopeB || b.definitionOffset - a.definitionOffset;
+        });
+    for (const symbol of visible) {
+        if (!byName.has(symbol.name)) {byName.set(symbol.name, symbol);}
+    }
+    return [...byName.values()].map((symbol) => ({
+        label: symbol.name,
+        kind: 'symbol' as const,
+        detail: symbol.kind.replace('_', ' '),
+    }));
+};
+
 const snapshotFromTree = (tree: Tree, source: string): LanguageSnapshot => {
     const index = new SourceIndex(source);
     const root = tree.rootNode;
     const diagnostics = collectSyntaxDiagnostics(root, index);
     const folds = collectFolds(root);
+    const breadcrumbs = collectBreadcrumbs(root, index);
     const semanticRanges = collectSelectionRanges(root, index);
     const built = buildSymbols(root, index);
     const publicSymbols: LanguageSymbol[] = built.symbols.map((symbol) => ({
@@ -262,7 +390,7 @@ const snapshotFromTree = (tree: Tree, source: string): LanguageSnapshot => {
         for (const range of semanticRanges
             .filter((candidate) => containsOffset(candidate, sourceOffset))
             .sort((a, b) => (a.endOffset - a.startOffset) - (b.endOffset - b.startOffset))) {
-            const key = `${range.startOffset}:${range.endOffset}`;
+            const key = `${String(range.startOffset)}:${String(range.endOffset)}`;
             if (!seen.has(key)) {
                 seen.add(key);
                 ranges.push(range);
@@ -286,6 +414,26 @@ const snapshotFromTree = (tree: Tree, source: string): LanguageSnapshot => {
                 .map((range) => ({range, text: newName}));
         },
         selectionRangesAt,
+        breadcrumbsAt: (offset) => {
+            if (source.length === 0) {return breadcrumbs.filter((item) => item.kind === 'program');}
+            const sourceOffset = Math.min(Math.max(0, offset), source.length - 1);
+            return breadcrumbs
+                .filter((item) => containsOffset(item.range, sourceOffset))
+                .sort((a, b) => {
+                    const spanA = a.range.endOffset - a.range.startOffset;
+                    const spanB = b.range.endOffset - b.range.startOffset;
+                    return spanB - spanA || a.range.startOffset - b.range.startOffset;
+                });
+        },
+        completionsAt: (offset) => {
+            const sourceOffset = Math.min(Math.max(0, offset), source.length);
+            return [
+                ...visibleSymbolCompletions(built.symbols, sourceOffset),
+                {label: 'input', kind: 'builtin', detail: 'Program input'},
+                ...COMPUTE_COMPLETIONS,
+                ...STATEMENT_COMPLETIONS,
+            ];
+        },
     };
 };
 
@@ -296,11 +444,11 @@ export const createRpaLanguageService = async (assets: RpaLanguageAssets): Promi
     parser.setLanguage(language);
     let disposed = false;
     return {
-        analyze: async (source) => {
-            if (disposed) {throw new Error('RPA language service is disposed');}
+        analyze: (source) => {
+            if (disposed) {return Promise.reject(new Error('RPA language service is disposed'));}
             const tree = parser.parse(source);
-            if (!tree) {throw new Error('RPA DSL parse did not produce a syntax tree');}
-            try {return snapshotFromTree(tree, source);}
+            if (!tree) {return Promise.reject(new Error('RPA DSL parse did not produce a syntax tree'));}
+            try {return Promise.resolve(snapshotFromTree(tree, source));}
             finally {tree.delete();}
         },
         dispose: () => {

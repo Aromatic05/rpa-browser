@@ -17,13 +17,55 @@ export type BackendWorkspaceView = Record<string, unknown>;
 export type BackendEvent = Record<string, unknown>;
 export type BackendTaskList = Readonly<{ active: readonly BackendTaskView[]; history: readonly BackendTaskView[] }>;
 export type BackendEventsResponse = Readonly<{ events: readonly BackendEvent[]; nextSeq: number; gap: boolean }>;
+export type BackendTaskDiagnostics = Readonly<{
+    taskId: string;
+    sessionId: string;
+    state: string;
+    resumable: boolean;
+    reportAvailable: boolean;
+    createdAt: number;
+    startedAt: number;
+    endedAt: number | null;
+    run: Readonly<{provider: string; model: string; executionMode: 'program' | 'react-baseline' | 'unknown'}>;
+    context?: Readonly<{
+        lastChars: number;
+        lastBytes: number;
+        peakChars: number;
+        peakBytes: number;
+        exceededBudgetTurns: number;
+        turns: readonly Readonly<{turn: number; chars: number; bytes: number; exceededBudget: boolean}>[];
+    }>;
+    modelUsage?: Readonly<{
+        requests: number;
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens: number;
+        cacheWriteTokens: number;
+        totalTokens: number;
+        promptCacheReadRatio: number;
+        costUsd: number;
+    }>;
+    toolMetrics?: Readonly<{
+        turns: number;
+        toolCalls: number;
+        readCalls: number;
+        controlCalls: number;
+        effectCalls: number;
+        failedToolCalls: number;
+        postErrorEffectCalls: number;
+        repair: Readonly<{rewindCalls: number; rollbackCalls: number; patchCalls: number; recomputeCalls: number; refreshCalls: number}>;
+    }>;
+}>;
 export type BackendLibrarySummary = Record<string, unknown>;
+export type BackendThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+const BACKEND_THINKING_LEVELS = new Set<BackendThinkingLevel>(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 export type BackendModelSetupStatus = Readonly<{
     configured: boolean;
     credentialConfigured: boolean;
     provider?: string;
     model?: string;
     baseUrl?: string;
+    thinkingLevel?: BackendThinkingLevel;
 }>;
 
 export type BackendDslDiagnostic = Readonly<{code: string; message: string; path?: string}>;
@@ -88,6 +130,9 @@ export type BackendResourceDocument = Readonly<{
 export type BackendResourceSaveResult =
     | Readonly<{ok: true; document: BackendResourceDocument}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: BackendResourceDocument}>;
+export type BackendResourceRenameResult =
+    | Readonly<{ok: true; document: BackendResourceDocument; referencesChanged: number; artifactsChanged: number}>
+    | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY' | 'ERR_RESOURCE_CONFLICT' | 'ERR_RESOURCE_INVALID'; document: BackendResourceDocument}>;
 export type BackendResourceCloseResult =
     | Readonly<{ok: true}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY'}>;
@@ -101,9 +146,24 @@ export type BackendChatEntityRef = Readonly<{
     resolvable: boolean;
 }>;
 
+export type BackendChatAttachment = Readonly<{
+    attachmentId: string;
+    name: string;
+    kind: 'text' | 'image';
+    mediaType: string;
+    size: number;
+}>;
+
+export type BackendChatAttachmentPayload =
+    | Readonly<BackendChatAttachment & {kind: 'text'; text: string}>
+    | Readonly<BackendChatAttachment & {kind: 'image'; data: string}>;
+
 export type BackendChatBlock =
-    | Readonly<{kind: 'user_message'; blockId: string; text: string; createdAt: number}>
+    | Readonly<{kind: 'user_message'; blockId: string; text: string; attachments?: readonly BackendChatAttachment[]; createdAt: number}>
     | Readonly<{kind: 'assistant_message'; blockId: string; text: string; status: 'streaming' | 'complete' | 'failed'; startedAt: number; finishedAt?: number; error?: Readonly<{code: string; message: string}>}>
+    | Readonly<{kind: 'thinking'; blockId: string; text: string; status: 'streaming' | 'complete'; startedAt: number; finishedAt?: number}>
+    | Readonly<{kind: 'tool_call'; blockId: string; call: Readonly<{toolCallId: string; toolName: string; classification: 'read' | 'control' | 'effect'; title: string; status: 'running' | 'succeeded' | 'failed'; fields: readonly Readonly<{label: string; value: string}>[]}>; at: number}>
+    | Readonly<{kind: 'tool_output'; blockId: string; output: Readonly<{toolCallId: string; toolName: string; status: 'pending' | 'streaming' | 'complete' | 'failed'; summary: string}>; at: number}>
     | Readonly<{kind: 'browser_action'; blockId: string; action: Readonly<{presentationActionId: string; verb: string; entity?: string; entityRef?: BackendChatEntityRef; valuePresentation?: string; effectSemantics?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'; state: 'started' | 'finished'; status?: 'succeeded' | 'failed'}>; at: number}>
     | Readonly<{kind: 'program_change'; blockId: string; change: Readonly<{changeId: string; assetKind: 'automation' | 'procedure' | 'recovery' | 'page_knowledge'; assetName?: string; summary: string; revision?: string; at: number}>}>
     | Readonly<{kind: 'interaction'; blockId: string; interaction: Readonly<{interactionId: string; kind: 'approval' | 'clarification' | 'recovery_decision' | 'takeover'; headline: string; status: 'pending' | 'resolved'; resolvedAt?: number}>}>
@@ -114,7 +174,15 @@ export type BackendChatDocument = Readonly<{
     createdAt: number;
     updatedAt: number;
     lastSeq: number;
-    turns: readonly Readonly<{turnId: string}>[];
+    activeBranchId: string;
+    branches: readonly Readonly<{
+        branchId: string;
+        parentBranchId?: string;
+        forkedFromTurnId?: string;
+        createdAt: number;
+        turnCount: number;
+    }>[];
+    turns: readonly Readonly<{turnId: string; userMessageId: string; assistantMessageId: string}>[];
     blocks: readonly BackendChatBlock[];
 }>;
 export type BackendChatAppendResult = Readonly<{
@@ -208,11 +276,16 @@ export type BackendAutomationRun = Readonly<{
     controls: Readonly<{
         pause: BackendRunControlCapability;
         resume: BackendRunControlCapability;
+        stepInto: BackendRunControlCapability;
+        stepOver: BackendRunControlCapability;
+        stepOut: BackendRunControlCapability;
+        restart: BackendRunControlCapability;
         stop: BackendRunControlCapability;
     }>;
     eventSequence: number;
 }>;
 export type BackendRunEvent = Readonly<{runId: string; sequence: number; occurredAt: number; kind: string}>;
+export type BackendBreakpoint = Readonly<{line: number; condition?: string}>;
 export type BackendRunStartResult =
     | Readonly<{status: 'started'; run: BackendAutomationRun}>
     | Readonly<{status: 'not_found'; automationName: string}>
@@ -220,6 +293,9 @@ export type BackendRunStartResult =
     | Readonly<{status: 'duplicate'; runId: string}>;
 export type BackendRunControlResult =
     | Readonly<{ok: true; run: BackendAutomationRun}>
+    | Readonly<{ok: false; run: BackendAutomationRun | null; reason: string}>;
+export type BackendRunRestartResult =
+    | Readonly<{ok: true; previousRun: BackendAutomationRun; run: BackendAutomationRun}>
     | Readonly<{ok: false; run: BackendAutomationRun | null; reason: string}>;
 export type BackendWorkbenchSnapshot = Readonly<{
     workspace: string;
@@ -236,8 +312,14 @@ export type WorkbenchBackendClient = Readonly<{
     snapshot(): Promise<BackendWorkbenchSnapshot>;
     chatOpen(chatId: string): Promise<BackendChatDocument>;
     chatCreate(title?: string): Promise<BackendChatDocument>;
+    chatRename(chatId: string, title: string): Promise<BackendChatDocument>;
+    chatArchive(chatId: string): Promise<boolean>;
     chatGet(chatId: string): Promise<BackendChatDocument>;
-    chatAppendUser(chatId: string, text: string, tabName?: string): Promise<BackendChatAppendResult>;
+    chatAppendUser(chatId: string, text: string, attachments?: readonly BackendChatAttachmentPayload[], tabName?: string): Promise<BackendChatAppendResult>;
+    chatBranch(chatId: string, turnId: string): Promise<BackendChatDocument>;
+    chatSelectBranch(chatId: string, branchId: string): Promise<BackendChatDocument>;
+    chatEditUser(chatId: string, turnId: string, text: string, tabName?: string): Promise<BackendChatAppendResult>;
+    chatRegenerate(chatId: string, turnId: string, tabName?: string): Promise<BackendChatAppendResult>;
     chatPause(sessionId: string): Promise<BackendChatTurnControl | null>;
     chatResume(sessionId: string): Promise<BackendChatTurnControl | null>;
     chatStop(sessionId: string): Promise<BackendChatTurnControl | null>;
@@ -259,14 +341,20 @@ export type WorkbenchBackendClient = Readonly<{
     resourceUpdateDraft(documentId: string, source: string): Promise<BackendResourceDocument>;
     resourceValidate(documentId: string): Promise<BackendResourceDocument>;
     resourceSave(documentId: string): Promise<BackendResourceSaveResult>;
+    resourceRename(documentId: string, newName: string): Promise<BackendResourceRenameResult>;
     resourceReload(documentId: string): Promise<BackendResourceDocument>;
     resourceClose(documentId: string, discardChanges?: boolean): Promise<BackendResourceCloseResult>;
     entityReveal(revealTarget: string, mode: 'hover' | 'reveal', highlightMs?: number): Promise<BackendEntityRevealResult>;
-    runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>): Promise<BackendRunStartResult>;
+    runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
+    runStartSource(source: string, automationName?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
     runGet(runId: string): Promise<BackendAutomationRun | null>;
     runEvents(runId: string): Promise<readonly BackendRunEvent[]>;
     runPause(runId: string): Promise<BackendRunControlResult>;
     runResume(runId: string): Promise<BackendRunControlResult>;
+    runStepInto(runId: string): Promise<BackendRunControlResult>;
+    runStepOver(runId: string): Promise<BackendRunControlResult>;
+    runStepOut(runId: string): Promise<BackendRunControlResult>;
+    runRestart(runId: string): Promise<BackendRunRestartResult>;
     runStop(runId: string, reason?: string): Promise<BackendRunControlResult>;
 }>;
 
@@ -312,10 +400,11 @@ export const isProductTransportError = (error: unknown): error is ProductTranspo
 export interface ProductBackendClient {
     workspaceView(): Promise<BackendWorkspaceView>;
     modelStatus?(): Promise<BackendModelSetupStatus>;
-    configureModel?(input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string}>): Promise<BackendModelSetupStatus>;
+    configureModel?(input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel}>): Promise<BackendModelSetupStatus>;
     listTasks(): Promise<BackendTaskList>;
     startTask(prompt: string): Promise<BackendTaskView>;
     taskView(taskId: string): Promise<BackendTaskView>;
+    taskDiagnostics?(taskId: string): Promise<BackendTaskDiagnostics>;
     events(taskId: string, afterSeq: number): Promise<BackendEventsResponse>;
     pauseTask(taskId: string): Promise<BackendTaskView>;
     resumeTask(taskId: string): Promise<BackendTaskView>;
@@ -412,6 +501,7 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
         listTasks: () => request('GET', '/agent/product/tasks'),
         startTask: (prompt) => request('POST', '/agent/product/tasks', { prompt }),
         taskView: (taskId) => request('GET', taskBase(taskId)),
+        taskDiagnostics: (taskId) => request('GET', `${taskBase(taskId)}/diagnostics`),
         events: (taskId, afterSeq) => request('GET', `${taskBase(taskId)}/events?afterSeq=${String(afterSeq)}`),
         pauseTask: (taskId) => request('POST', `${taskBase(taskId)}/pause`, {}),
         resumeTask: (taskId) => request('POST', `${taskBase(taskId)}/resume`, {}),
@@ -447,10 +537,11 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
 export type ProductRequest =
     | { verb: 'workspaceView' }
     | { verb: 'modelStatus' }
-    | { verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string }
+    | { verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel }
     | { verb: 'listTasks' }
     | { verb: 'startTask'; prompt: string; tabName?: string }
     | { verb: 'taskView'; taskId: string }
+    | { verb: 'taskDiagnostics'; taskId: string }
     | { verb: 'events'; taskId: string; afterSeq: number }
     | { verb: 'pauseTask'; taskId: string }
     | { verb: 'resumeTask'; taskId: string }
@@ -469,7 +560,11 @@ export type ProductRequest =
 
 export type WorkbenchProductRequest =
     | {verb: 'workbenchSnapshot'} | {verb: 'chatOpen'; chatId: string} | {verb: 'chatCreate'; title?: string}
-    | {verb: 'chatGet'; chatId: string} | {verb: 'chatAppendUser'; chatId: string; text: string; tabName?: string}
+    | {verb: 'chatRename'; chatId: string; title: string} | {verb: 'chatArchive'; chatId: string}
+    | {verb: 'chatGet'; chatId: string} | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly BackendChatAttachmentPayload[]; tabName?: string}
+    | {verb: 'chatBranch'; chatId: string; turnId: string} | {verb: 'chatSelectBranch'; chatId: string; branchId: string}
+    | {verb: 'chatEditUser'; chatId: string; turnId: string; text: string; tabName?: string}
+    | {verb: 'chatRegenerate'; chatId: string; turnId: string; tabName?: string}
     | {verb: 'chatPause'; sessionId: string} | {verb: 'chatResume'; sessionId: string} | {verb: 'chatStop'; sessionId: string}
     | {verb: 'buildPropose'; chatId: string; source: string; instruction: string; programName?: string}
     | {verb: 'buildCommit'; proposalId: string}
@@ -482,11 +577,16 @@ export type WorkbenchProductRequest =
     | {verb: 'resourceList'} | {verb: 'resourceOpen'; kind: BackendResourceKind; name: string}
     | {verb: 'resourceRead'; documentId: string} | {verb: 'resourceUpdateDraft'; documentId: string; source: string}
     | {verb: 'resourceValidate'; documentId: string} | {verb: 'resourceSave'; documentId: string}
+    | {verb: 'resourceRename'; documentId: string; newName: string}
     | {verb: 'resourceReload'; documentId: string} | {verb: 'resourceClose'; documentId: string; discardChanges?: boolean}
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number}
-    | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>}
+    | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
+    | {verb: 'runStartSource'; source: string; automationName?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
     | {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string}
-    | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string} | {verb: 'runStop'; runId: string; reason?: string};
+    | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string}
+    | {verb: 'runStepInto'; runId: string} | {verb: 'runStepOver'; runId: string} | {verb: 'runStepOut'; runId: string}
+    | {verb: 'runRestart'; runId: string}
+    | {verb: 'runStop'; runId: string; reason?: string};
 
 export type ProductRequestEnvelope = ProductRequest | WorkbenchProductRequest;
 
@@ -499,8 +599,19 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'workbenchSnapshot': return await wb.snapshot();
             case 'chatOpen': return await wb.chatOpen(String(body.chatId));
             case 'chatCreate': return await wb.chatCreate(typeof body.title === 'string' ? body.title : undefined);
+            case 'chatRename': return await wb.chatRename(String(body.chatId), String(body.title));
+            case 'chatArchive': return await wb.chatArchive(String(body.chatId));
             case 'chatGet': return await wb.chatGet(String(body.chatId));
-            case 'chatAppendUser': return await wb.chatAppendUser(String(body.chatId), String(body.text), typeof body.tabName === 'string' ? body.tabName : undefined);
+            case 'chatAppendUser': return await wb.chatAppendUser(
+                String(body.chatId),
+                typeof body.text === 'string' ? body.text : '',
+                Array.isArray(body.attachments) ? body.attachments as readonly BackendChatAttachmentPayload[] : undefined,
+                typeof body.tabName === 'string' ? body.tabName : undefined,
+            );
+            case 'chatBranch': return await wb.chatBranch(String(body.chatId), String(body.turnId));
+            case 'chatSelectBranch': return await wb.chatSelectBranch(String(body.chatId), String(body.branchId));
+            case 'chatEditUser': return await wb.chatEditUser(String(body.chatId), String(body.turnId), String(body.text), typeof body.tabName === 'string' ? body.tabName : undefined);
+            case 'chatRegenerate': return await wb.chatRegenerate(String(body.chatId), String(body.turnId), typeof body.tabName === 'string' ? body.tabName : undefined);
             case 'chatPause': return await wb.chatPause(String(body.sessionId));
             case 'chatResume': return await wb.chatResume(String(body.sessionId));
             case 'chatStop': return await wb.chatStop(String(body.sessionId));
@@ -522,14 +633,20 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'resourceUpdateDraft': return await wb.resourceUpdateDraft(String(body.documentId), String(body.source));
             case 'resourceValidate': return await wb.resourceValidate(String(body.documentId));
             case 'resourceSave': return await wb.resourceSave(String(body.documentId));
+            case 'resourceRename': return await wb.resourceRename(String(body.documentId), String(body.newName));
             case 'resourceReload': return await wb.resourceReload(String(body.documentId));
             case 'resourceClose': return await wb.resourceClose(String(body.documentId), body.discardChanges === true);
             case 'entityReveal': return await wb.entityReveal(String(body.revealTarget), body.mode === 'hover' ? 'hover' : 'reveal', typeof body.highlightMs === 'number' ? body.highlightMs : undefined);
-            case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined);
+            case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined, Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined);
+            case 'runStartSource': return await wb.runStartSource(typeof body.source === 'string' ? body.source : '', typeof body.automationName === 'string' ? body.automationName : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined, Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined);
             case 'runGet': return await wb.runGet(String(body.runId));
             case 'runEvents': return await wb.runEvents(String(body.runId));
             case 'runPause': return await wb.runPause(String(body.runId));
             case 'runResume': return await wb.runResume(String(body.runId));
+            case 'runStepInto': return await wb.runStepInto(String(body.runId));
+            case 'runStepOver': return await wb.runStepOver(String(body.runId));
+            case 'runStepOut': return await wb.runStepOut(String(body.runId));
+            case 'runRestart': return await wb.runRestart(String(body.runId));
             case 'runStop': return await wb.runStop(String(body.runId), typeof body.reason === 'string' ? body.reason : undefined);
         }
     }
@@ -541,11 +658,18 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             return await client.modelStatus();
         case 'configureModel':
             if (!client.configureModel) {throw new ProductTransportError('bad_args', 'model settings are unavailable');}
+            if (body.thinkingLevel !== undefined && (
+                typeof body.thinkingLevel !== 'string'
+                || !BACKEND_THINKING_LEVELS.has(body.thinkingLevel as BackendThinkingLevel)
+            )) {
+                throw new ProductTransportError('bad_args', 'invalid model thinking level');
+            }
             return await client.configureModel({
                 provider: typeof body.provider === 'string' ? body.provider : '',
                 model: typeof body.model === 'string' ? body.model : '',
                 baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : '',
                 ...(typeof body.apiKey === 'string' ? {apiKey: body.apiKey} : {}),
+                ...(typeof body.thinkingLevel === 'string' ? {thinkingLevel: body.thinkingLevel as BackendThinkingLevel} : {}),
             });
         case 'listTasks':
             return await client.listTasks();
@@ -553,6 +677,9 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             return await client.startTask(typeof body.prompt === 'string' ? body.prompt : '');
         case 'taskView':
             return await client.taskView(typeof body.taskId === 'string' ? body.taskId : '');
+        case 'taskDiagnostics':
+            if (!client.taskDiagnostics) {throw new ProductTransportError('bad_args', 'task diagnostics are unavailable');}
+            return await client.taskDiagnostics(typeof body.taskId === 'string' ? body.taskId : '');
         case 'events':
             return await client.events(
                 typeof body.taskId === 'string' ? body.taskId : '',
@@ -660,8 +787,20 @@ export const createProductMessageClient = (): ProductBackendClient => {
         snapshot: () => call({verb: 'workbenchSnapshot'}) as Promise<BackendWorkbenchSnapshot>,
         chatOpen: (chatId) => call({verb: 'chatOpen', chatId}) as Promise<BackendChatDocument>,
         chatCreate: (title) => call({verb: 'chatCreate', ...(title === undefined ? {} : {title})}) as Promise<BackendChatDocument>,
+        chatRename: (chatId, title) => call({verb: 'chatRename', chatId, title}) as Promise<BackendChatDocument>,
+        chatArchive: (chatId) => call({verb: 'chatArchive', chatId}) as Promise<boolean>,
         chatGet: (chatId) => call({verb: 'chatGet', chatId}) as Promise<BackendChatDocument>,
-        chatAppendUser: (chatId, text, tabName) => call({verb: 'chatAppendUser', chatId, text, ...(tabName === undefined ? {} : {tabName})}) as Promise<BackendChatAppendResult>,
+        chatAppendUser: (chatId, text, attachments, tabName) => call({
+            verb: 'chatAppendUser',
+            chatId,
+            text,
+            ...(attachments === undefined ? {} : {attachments}),
+            ...(tabName === undefined ? {} : {tabName}),
+        }) as Promise<BackendChatAppendResult>,
+        chatBranch: (chatId, turnId) => call({verb: 'chatBranch', chatId, turnId}) as Promise<BackendChatDocument>,
+        chatSelectBranch: (chatId, branchId) => call({verb: 'chatSelectBranch', chatId, branchId}) as Promise<BackendChatDocument>,
+        chatEditUser: (chatId, turnId, text, tabName) => call({verb: 'chatEditUser', chatId, turnId, text, ...(tabName === undefined ? {} : {tabName})}) as Promise<BackendChatAppendResult>,
+        chatRegenerate: (chatId, turnId, tabName) => call({verb: 'chatRegenerate', chatId, turnId, ...(tabName === undefined ? {} : {tabName})}) as Promise<BackendChatAppendResult>,
         chatPause: (sessionId) => call({verb: 'chatPause', sessionId}) as Promise<BackendChatTurnControl | null>,
         chatResume: (sessionId) => call({verb: 'chatResume', sessionId}) as Promise<BackendChatTurnControl | null>,
         chatStop: (sessionId) => call({verb: 'chatStop', sessionId}) as Promise<BackendChatTurnControl | null>,
@@ -683,14 +822,20 @@ export const createProductMessageClient = (): ProductBackendClient => {
         resourceUpdateDraft: (documentId, source) => call({verb: 'resourceUpdateDraft', documentId, source}) as Promise<BackendResourceDocument>,
         resourceValidate: (documentId) => call({verb: 'resourceValidate', documentId}) as Promise<BackendResourceDocument>,
         resourceSave: (documentId) => call({verb: 'resourceSave', documentId}) as Promise<BackendResourceSaveResult>,
+        resourceRename: (documentId, newName) => call({verb: 'resourceRename', documentId, newName}) as Promise<BackendResourceRenameResult>,
         resourceReload: (documentId) => call({verb: 'resourceReload', documentId}) as Promise<BackendResourceDocument>,
         resourceClose: (documentId, discardChanges) => call({verb: 'resourceClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendResourceCloseResult>,
         entityReveal: (revealTarget, mode, highlightMs) => call({verb: 'entityReveal', revealTarget, mode, ...(highlightMs === undefined ? {} : {highlightMs})}) as Promise<BackendEntityRevealResult>,
-        runStart: (automationName, expectedRevision, input) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input})}) as Promise<BackendRunStartResult>,
+        runStart: (automationName, expectedRevision, input, breakpoints) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
+        runStartSource: (source, automationName, input, breakpoints) => call({verb: 'runStartSource', source, ...(automationName === undefined ? {} : {automationName}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
         runGet: (runId) => call({verb: 'runGet', runId}) as Promise<BackendAutomationRun | null>,
         runEvents: (runId) => call({verb: 'runEvents', runId}) as Promise<readonly BackendRunEvent[]>,
         runPause: (runId) => call({verb: 'runPause', runId}) as Promise<BackendRunControlResult>,
         runResume: (runId) => call({verb: 'runResume', runId}) as Promise<BackendRunControlResult>,
+        runStepInto: (runId) => call({verb: 'runStepInto', runId}) as Promise<BackendRunControlResult>,
+        runStepOver: (runId) => call({verb: 'runStepOver', runId}) as Promise<BackendRunControlResult>,
+        runStepOut: (runId) => call({verb: 'runStepOut', runId}) as Promise<BackendRunControlResult>,
+        runRestart: (runId) => call({verb: 'runRestart', runId}) as Promise<BackendRunRestartResult>,
         runStop: (runId, reason) => call({verb: 'runStop', runId, ...(reason === undefined ? {} : {reason})}) as Promise<BackendRunControlResult>,
     };
     return {
@@ -702,10 +847,12 @@ export const createProductMessageClient = (): ProductBackendClient => {
             model: input.model,
             baseUrl: input.baseUrl,
             ...(input.apiKey === undefined ? {} : {apiKey: input.apiKey}),
+            ...(input.thinkingLevel === undefined ? {} : {thinkingLevel: input.thinkingLevel}),
         }) as Promise<BackendModelSetupStatus>,
         listTasks: () => call({ verb: 'listTasks' }) as Promise<BackendTaskList>,
         startTask: (prompt) => call({ verb: 'startTask', prompt }) as Promise<BackendTaskView>,
         taskView: (taskId) => call({ verb: 'taskView', taskId }) as Promise<BackendTaskView>,
+        taskDiagnostics: (taskId) => call({ verb: 'taskDiagnostics', taskId }) as Promise<BackendTaskDiagnostics>,
         events: (taskId, afterSeq) => call({ verb: 'events', taskId, afterSeq }) as Promise<BackendEventsResponse>,
         pauseTask: (taskId) => call({ verb: 'pauseTask', taskId }) as Promise<BackendTaskView>,
         resumeTask: (taskId) => call({ verb: 'resumeTask', taskId }) as Promise<BackendTaskView>,

@@ -32,6 +32,10 @@ const run = (overrides: Partial<BackendAutomationRun> = {}): BackendAutomationRu
     controls: {
         pause: {supported: false, reason: 'not available'},
         resume: {supported: false, reason: 'not available'},
+        stepInto: {supported: false, reason: 'not available'},
+        stepOver: {supported: false, reason: 'not available'},
+        stepOut: {supported: false, reason: 'not available'},
+        restart: {supported: false, reason: 'not available'},
         stop: {supported: false, reason: 'not available'},
     },
     eventSequence: 2,
@@ -44,7 +48,9 @@ const chat: BackendChatDocument = {
     createdAt: 1,
     updatedAt: 2,
     lastSeq: 3,
-    turns: [{turnId: 'turn-1'}],
+    activeBranchId: 'main',
+    branches: [{branchId: 'main', createdAt: 1, turnCount: 1}],
+    turns: [{turnId: 'turn-1', userMessageId: 'u1', assistantMessageId: 'a1'}],
     blocks: [
         {kind: 'user_message', blockId: 'u1', text: 'do it', createdAt: 1},
         {kind: 'assistant_message', blockId: 'a1', text: 'Working', status: 'streaming', startedAt: 2},
@@ -70,6 +76,10 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     chatCreate: async () => chat,
     chatGet: async () => chat,
     chatAppendUser: async () => ({chat, turn: {turnId: 'turn-2', userMessageId: 'u2', assistantMessageId: 'a2', createdAt: 4}, assistantMessageId: 'a2', sessionId: 'session-2'}),
+    chatBranch: async () => chat,
+    chatSelectBranch: async () => chat,
+    chatEditUser: async () => ({chat, turn: {turnId: 'turn-edit', userMessageId: 'u-edit', assistantMessageId: 'a-edit', createdAt: 4}, assistantMessageId: 'a-edit', sessionId: 'session-edit'}),
+    chatRegenerate: async () => ({chat, turn: {turnId: 'turn-regenerate', userMessageId: 'u-regenerate', assistantMessageId: 'a-regenerate', createdAt: 4}, assistantMessageId: 'a-regenerate', sessionId: 'session-regenerate'}),
     chatPause: async () => null,
     chatResume: async () => null,
     chatStop: async () => null,
@@ -91,6 +101,10 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     runEvents: async () => [{runId: 'run-1', sequence: 1, occurredAt: 10, kind: 'run_started'}],
     runPause: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runResume: async () => ({ok: true, run: run({status: 'running'})}),
+    runStepInto: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runStepOver: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runStepOut: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runRestart: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runStop: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     ...overrides,
 });
@@ -109,11 +123,66 @@ test('maps persistent Chat blocks without exposing transport metadata', async ()
     assert.equal(serialized.includes('private-entity'), false, 'backend entity identity remains private');
 });
 
+test('delegates Chat create and active-turn controls through the typed adapter', async () => {
+    const calls: string[] = [];
+    const service = createWorkbenchDocuments(backend({
+        chatCreate: async (title) => {calls.push(`create:${String(title)}`); return {...chat, chatId: 'chat-2', title: title ?? 'New Chat'};},
+        chatPause: async (sessionId) => {calls.push(`pause:${sessionId}`); return {sessionId, state: 'paused', resumable: true};},
+        chatResume: async (sessionId) => {calls.push(`resume:${sessionId}`); return {sessionId, state: 'running', resumable: true};},
+        chatStop: async (sessionId) => {calls.push(`stop:${sessionId}`); return {sessionId, state: 'cancelled', resumable: false};},
+    }));
+    const created = await service.createChat('Invoices');
+    assert.equal(created.chatId, 'chat-2');
+    assert.equal((await service.pauseChatTurn('session-1'))?.state, 'paused');
+    assert.equal((await service.resumeChatTurn('session-1'))?.state, 'running');
+    assert.equal((await service.stopChatTurn('session-1'))?.state, 'cancelled');
+    assert.deepEqual(calls, ['create:Invoices', 'pause:session-1', 'resume:session-1', 'stop:session-1']);
+});
+
+test('delegates Chat branch, edit and regenerate with exact turn identity', async () => {
+    const calls: Array<{name: string; args: unknown[]}> = [];
+    const branched: BackendChatDocument = {
+        ...chat,
+        activeBranchId: 'branch-2',
+        branches: [
+            ...chat.branches,
+            {branchId: 'branch-2', parentBranchId: 'main', forkedFromTurnId: 'turn-1', createdAt: 5, turnCount: 1},
+        ],
+    };
+    const service = createWorkbenchDocuments(backend({
+        chatBranch: async (...args) => {calls.push({name: 'branch', args}); return branched;},
+        chatSelectBranch: async (...args) => {calls.push({name: 'select', args}); return chat;},
+        chatEditUser: async (...args) => {
+            calls.push({name: 'edit', args});
+            return {chat: branched, turn: {turnId: 'turn-edit', userMessageId: 'u-edit', assistantMessageId: 'a-edit', createdAt: 6}, assistantMessageId: 'a-edit', sessionId: 'session-edit'};
+        },
+        chatRegenerate: async (...args) => {
+            calls.push({name: 'regenerate', args});
+            return {chat: branched, turn: {turnId: 'turn-regenerate', userMessageId: 'u-regenerate', assistantMessageId: 'a-regenerate', createdAt: 7}, assistantMessageId: 'a-regenerate', sessionId: 'session-regenerate'};
+        },
+    }));
+
+    const branch = await service.branchChat?.('default', 'turn-1');
+    assert.equal(branch?.activeBranchId, 'branch-2');
+    await service.selectChatBranch?.('default', 'main');
+    const edited = await service.editUserMessage?.('default', 'turn-1', 'edited prompt');
+    const regenerated = await service.regenerateAssistant?.('default', 'turn-1');
+    assert.equal(edited?.turnId, 'turn-edit');
+    assert.equal(regenerated?.turnId, 'turn-regenerate');
+    assert.deepEqual(calls, [
+        {name: 'branch', args: ['default', 'turn-1']},
+        {name: 'select', args: ['default', 'main']},
+        {name: 'edit', args: ['default', 'turn-1', 'edited prompt']},
+        {name: 'regenerate', args: ['default', 'turn-1']},
+    ]);
+});
+
 test('maps real Run state, controls and true progress', async () => {
     const service = createWorkbenchDocuments(backend());
     const mapped = await service.getRun('run-1');
     assert.ok(mapped);
     assert.equal(mapped.location, 'download_invoices · Line 8');
+    assert.deepEqual(mapped.sourceLocation, {line: 8, column: 1, endLine: 8, endColumn: 20});
     assert.deepEqual(mapped.progress, {completed: 3, total: 4});
     assert.deepEqual(mapped.action, {verb: 'download invoice', entity: 'Invoice #42', entityRef: {label: 'Invoice #42', resolvable: false}, state: 'started'});
     assert.equal(mapped.controls?.pause.supported, false);
@@ -140,12 +209,27 @@ test('delegates Run start and controls to the typed backend', async () => {
     const service = createWorkbenchDocuments(backend({
         runStart: async (name, revision) => {calls.push(`start:${name}:${String(revision)}`); return {status: 'started', run: run()};},
         runResume: async (runId) => {calls.push(`resume:${runId}`); return {ok: true, run: run()};},
+        runStepInto: async (runId) => {calls.push(`step-into:${runId}`); return {ok: true, run: run()};},
+        runStepOver: async (runId) => {calls.push(`step-over:${runId}`); return {ok: true, run: run()};},
+        runStepOut: async (runId) => {calls.push(`step-out:${runId}`); return {ok: true, run: run()};},
+        runRestart: async (runId) => {calls.push(`restart:${runId}`); return {ok: true, previousRun: run({status: 'stopped'}), run: run({runId: 'run-2'})};},
     }));
     const started = await service.startRun('invoice', 'rev-7');
     assert.equal(started.status, 'started');
     const resumed = await service.resumeRun('run-1');
     assert.equal(resumed.ok, true);
-    assert.deepEqual(calls, ['start:invoice:rev-7', 'resume:run-1']);
+    assert.equal((await service.stepIntoRun('run-1')).ok, true);
+    assert.equal((await service.stepOverRun('run-1')).ok, true);
+    assert.equal((await service.stepOutRun('run-1')).ok, true);
+    assert.equal((await service.restartRun('run-1')).ok, true);
+    assert.deepEqual(calls, [
+        'start:invoice:rev-7',
+        'resume:run-1',
+        'step-into:run-1',
+        'step-over:run-1',
+        'step-out:run-1',
+        'restart:run-1',
+    ]);
 });
 
 

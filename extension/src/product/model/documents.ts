@@ -54,8 +54,21 @@ export type WorkbenchDocumentsState = {
     mru: string[];
 };
 
+/** Durable presentation preferences only. They never resurrect a closed Run
+ * or Resource; when a document becomes available again, its remembered order
+ * and pin state are applied to that live document. */
+export type WorkbenchTabPreferences = Readonly<{
+    order: readonly string[];
+    pinned: readonly string[];
+}>;
+
 export const SCRIPT_DOCUMENT_ID = 'script';
 export const CHAT_DOCUMENT_ID = 'chat';
+
+export const EMPTY_TAB_PREFERENCES: WorkbenchTabPreferences = Object.freeze({
+    order: Object.freeze([SCRIPT_DOCUMENT_ID, CHAT_DOCUMENT_ID]),
+    pinned: Object.freeze([]),
+});
 
 export const runDocumentId = (taskId: string): string => `run:${taskId}`;
 
@@ -74,6 +87,99 @@ export const findDocument = (state: WorkbenchDocumentsState, id: string): Workbe
     state.documents.find((document) => document.id === id);
 
 const touchMru = (mru: string[], id: string): string[] => [...mru.filter((entry) => entry !== id), id];
+
+const uniqueIds = (ids: readonly string[]): string[] => [...new Set(ids.filter((id) => id.length > 0))];
+
+export const normalizeTabPreferences = (value: unknown): WorkbenchTabPreferences => {
+    if (typeof value !== 'object' || value === null) {return EMPTY_TAB_PREFERENCES;}
+    const record = value as Record<string, unknown>;
+    const order = uniqueIds(Array.isArray(record.order) ? record.order.filter((id): id is string => typeof id === 'string') : []);
+    for (const coreId of [CHAT_DOCUMENT_ID, SCRIPT_DOCUMENT_ID]) {
+        if (!order.includes(coreId)) {order.unshift(coreId);}
+    }
+    return Object.freeze({
+        order: Object.freeze(order),
+        pinned: Object.freeze(uniqueIds(Array.isArray(record.pinned) ? record.pinned.filter((id): id is string => typeof id === 'string') : [])),
+    });
+};
+
+export const rememberOpenedTab = (preferences: WorkbenchTabPreferences, id: string): WorkbenchTabPreferences =>
+    preferences.order.includes(id)
+        ? preferences
+        : Object.freeze({...preferences, order: Object.freeze([...preferences.order, id])});
+
+export const rememberTabPin = (
+    preferences: WorkbenchTabPreferences,
+    id: string,
+    pinned: boolean,
+): WorkbenchTabPreferences => Object.freeze({
+    ...preferences,
+    pinned: Object.freeze(pinned
+        ? uniqueIds([...preferences.pinned, id])
+        : preferences.pinned.filter((entry) => entry !== id)),
+});
+
+export const rememberTabReorder = (
+    preferences: WorkbenchTabPreferences,
+    id: string,
+    targetId: string,
+    placement: 'before' | 'after',
+): WorkbenchTabPreferences => {
+    if (id === targetId) {return preferences;}
+    const order = uniqueIds([...preferences.order, id, targetId]).filter((entry) => entry !== id);
+    const targetIndex = order.indexOf(targetId);
+    if (targetIndex < 0) {return preferences;}
+    order.splice(targetIndex + (placement === 'after' ? 1 : 0), 0, id);
+    return Object.freeze({...preferences, order: Object.freeze(order)});
+};
+
+export const rememberTabRename = (
+    preferences: WorkbenchTabPreferences,
+    fromId: string,
+    toId: string,
+): WorkbenchTabPreferences => normalizeTabPreferences({
+    order: preferences.order.map((id) => id === fromId ? toId : id),
+    pinned: preferences.pinned.map((id) => id === fromId ? toId : id),
+});
+
+export const reidentifyResourceDocument = (
+    state: WorkbenchDocumentsState,
+    id: string,
+    input: Readonly<{newId: string; name: string; title: string}>,
+): WorkbenchDocumentsState | null => {
+    const current = findDocument(state, id);
+    if (current?.kind !== 'resource') {return null;}
+    if (input.newId !== id && findDocument(state, input.newId)) {return null;}
+    return {
+        ...state,
+        documents: state.documents.map((document) => document.id === id
+            ? {...current, id: input.newId, name: input.name, title: input.title}
+            : document),
+        activeId: state.activeId === id ? input.newId : state.activeId,
+        mru: state.mru.map((entry) => entry === id ? input.newId : entry),
+    };
+};
+
+export const applyTabPreferences = (
+    state: WorkbenchDocumentsState,
+    preferences: WorkbenchTabPreferences,
+): WorkbenchDocumentsState => {
+    const rank = new Map(preferences.order.map((id, index) => [id, index] as const));
+    const originalRank = new Map(state.documents.map((document, index) => [document.id, index] as const));
+    const documents = state.documents
+        .map((document) => document.kind === 'run' || document.kind === 'resource'
+            ? {...document, pinned: preferences.pinned.includes(document.id)}
+            : document)
+        .sort((left, right) => {
+            const leftRank = rank.get(left.id);
+            const rightRank = rank.get(right.id);
+            if (leftRank !== undefined && rightRank !== undefined) {return leftRank - rightRank;}
+            if (leftRank !== undefined) {return -1;}
+            if (rightRank !== undefined) {return 1;}
+            return (originalRank.get(left.id) ?? 0) - (originalRank.get(right.id) ?? 0);
+        });
+    return {...state, documents};
+};
 
 export const activateDocument = (state: WorkbenchDocumentsState, id: string): WorkbenchDocumentsState => {
     if (!findDocument(state, id) || state.activeId === id) {
@@ -108,7 +214,9 @@ export const updateDocument = (
 export const setScriptDirty = (state: WorkbenchDocumentsState, dirty: boolean, automationName?: string): WorkbenchDocumentsState =>
     updateDocument(state, SCRIPT_DOCUMENT_ID, (document) =>
         document.kind === 'script'
-            ? { ...document, dirty, ...(automationName !== undefined ? { automationName } : {}) }
+            ? (automationName === undefined
+                ? {kind: 'script', id: SCRIPT_DOCUMENT_ID, pinned: true, dirty}
+                : {...document, dirty, automationName})
             : document,
     );
 
@@ -116,6 +224,23 @@ export const togglePinned = (state: WorkbenchDocumentsState, id: string): Workbe
     updateDocument(state, id, (document) =>
         document.kind === 'run' || document.kind === 'resource' ? { ...document, pinned: !document.pinned } : document,
     );
+
+export const reorderDocument = (
+    state: WorkbenchDocumentsState,
+    id: string,
+    targetId: string,
+    placement: 'before' | 'after',
+): WorkbenchDocumentsState => {
+    if (id === targetId) {return state;}
+    const moving = findDocument(state, id);
+    const target = findDocument(state, targetId);
+    if (!moving || !target) {return state;}
+    const documents = state.documents.filter((document) => document.id !== id);
+    const targetIndex = documents.findIndex((document) => document.id === targetId);
+    const insertAt = targetIndex + (placement === 'after' ? 1 : 0);
+    documents.splice(insertAt, 0, moving);
+    return {...state, documents};
+};
 
 export type CloseResult =
     | { ok: true; state: WorkbenchDocumentsState }
@@ -135,7 +260,7 @@ export const closeDocument = (state: WorkbenchDocumentsState, id: string): Close
         return { ok: false, reason: 'pinned' };
     }
     const documents = state.documents.filter((entry) => entry.id !== id);
-    const mru = state.mru.filter((entry) => entry !== id && documents.some((entry) => entry.id === id));
+    const mru = state.mru.filter((entry) => entry !== id && documents.some((document) => document.id === entry));
     const activeId = state.activeId === id ? (mru[mru.length - 1] ?? CHAT_DOCUMENT_ID) : state.activeId;
     return { ok: true, state: { documents, activeId, mru } };
 };

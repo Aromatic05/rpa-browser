@@ -85,7 +85,7 @@ test('without a program document service Quick Open falls back to the automation
         openPanel(fixture);
         clickTab(fixture, 'script');
         openAutomationFromQuickOpen(fixture);
-        assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Automation: Submit weekly report']);
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Automation: Submit weekly report']);
         assert.equal(fixture.body.dataset.rpaProductDocument, 'resource');
     } finally {
         fixture.cleanup();
@@ -102,6 +102,7 @@ test('with a program document service Script is a continuous-validation editor w
         await flush();
 
         assert.equal(fixture.body.dataset.rpaProductDocument, 'script');
+        assert.deepEqual(tabLabels(fixture).slice(0, 2), ['Script · Submit weekly report', 'Chat']);
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
         assert.ok(editor);
         assert.equal(editor.value, 'prepare\nreport\n');
@@ -135,6 +136,7 @@ test('a new Script starts as an immediately editable draft without a second-leve
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
+        assert.deepEqual(tabLabels(fixture).slice(0, 2), ['Script · Untitled', 'Chat']);
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
         assert.ok(editor);
         assert.equal(editor.value, '');

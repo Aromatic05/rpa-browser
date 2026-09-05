@@ -121,9 +121,12 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
     const handleTabOpen = async (action: Action) => {
         const payload = (action.payload ?? {}) as Record<string, unknown>;
         const createId = typeof payload.createId === 'string' ? payload.createId.trim() : '';
+        const startUrl = typeof payload.startUrl === 'string' && payload.startUrl.trim()
+            ? payload.startUrl.trim()
+            : 'about:blank';
         pendingCommandOpenCount += 1;
         try {
-            const created = await chrome.tabs.create({ url: 'https://example.com', active: true });
+            const created = await chrome.tabs.create({ url: startUrl, active: true });
             if (typeof created.id === 'number' && typeof created.windowId === 'number') {
                 commandCreatedTabs.add(created.id);
                 try {
@@ -345,7 +348,10 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     return;
                 }
                 let productRequest: ProductRequestEnvelope = request;
-                if ((request.verb === 'startTask' || request.verb === 'chatAppendUser') && typeof sender.tab?.id === 'number') {
+                if ((request.verb === 'startTask'
+                    || request.verb === 'chatAppendUser'
+                    || request.verb === 'chatEditUser'
+                    || request.verb === 'chatRegenerate') && typeof sender.tab?.id === 'number') {
                     const chromeTabNo = sender.tab.id;
                     const windowId = sender.tab.windowId;
                     let bound = await life.ensureBoundTabRef(chromeTabNo, windowId);

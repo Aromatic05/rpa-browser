@@ -6,11 +6,13 @@ import type { ProductMountHandle } from '../../content/product_mount.js';
 import {
     ProductTransportError,
     type BackendEventsResponse,
+    type BackendTaskDiagnostics,
     type BackendTaskList,
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
+import {mountProductUI, type ProductUIHandle} from '../shell/mount.js';
 
 type CallLog = { name: string; args: unknown[] };
 
@@ -246,6 +248,98 @@ test('the ordinary product surface never renders internal identifiers', async ()
         } finally {
             handle.unmount();
             void dom;
+        }
+    } finally {
+        restore();
+    }
+});
+
+test('Developer mode renders bounded session/context/cache diagnostics without raw runtime payloads', async () => {
+    const { restore } = setupDom();
+    try {
+        const client = connectedClient();
+        client.taskDiagnostics = async (): Promise<BackendTaskDiagnostics> => ({
+            taskId: 'task-1',
+            sessionId: 'session-dev-1',
+            state: 'completed',
+            resumable: false,
+            reportAvailable: true,
+            createdAt: 1,
+            startedAt: 2,
+            endedAt: 3,
+            run: {provider: 'bailian', model: 'deepseek-v4-flash', executionMode: 'program'},
+            context: {
+                lastChars: 4000,
+                lastBytes: 4600,
+                peakChars: 9000,
+                peakBytes: 9800,
+                exceededBudgetTurns: 1,
+                turns: [
+                    {turn: 1, chars: 4000, bytes: 4600, exceededBudget: false},
+                    {turn: 2, chars: 9000, bytes: 9800, exceededBudget: true},
+                ],
+            },
+            modelUsage: {
+                requests: 2,
+                inputTokens: 1000,
+                outputTokens: 200,
+                cacheReadTokens: 800,
+                cacheWriteTokens: 50,
+                totalTokens: 1200,
+                promptCacheReadRatio: 0.8,
+                costUsd: 0.012345,
+            },
+            toolMetrics: {
+                turns: 2,
+                toolCalls: 6,
+                readCalls: 3,
+                controlCalls: 1,
+                effectCalls: 2,
+                failedToolCalls: 1,
+                postErrorEffectCalls: 0,
+                repair: {rewindCalls: 1, rollbackCalls: 2, patchCalls: 3, recomputeCalls: 4, refreshCalls: 5},
+            },
+            rawPrompt: 'SECRET_PROMPT',
+            toolArgs: {selector: '#SECRET_SELECTOR'},
+            programSource: 'SECRET_PROGRAM_SOURCE',
+        } as BackendTaskDiagnostics);
+        const captured: {ui?: ProductUIHandle} = {};
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            dispatchAction: () => Promise.resolve({}),
+            client,
+            mountProductUIImpl: (options) => {
+                const ui = mountProductUI(options);
+                captured.ui = ui;
+                return ui;
+            },
+        });
+        try {
+            await settle();
+            assert.ok(captured.ui);
+            captured.ui.setDeveloperEnabled(true);
+            await settle();
+            const host = document.getElementById('rpa-product-panel') as HTMLElement;
+            const shadow = host.shadowRoot as ShadowRoot;
+            const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
+            const text = bodyText(shadow, panel);
+            for (const expected of [
+                'Developer mode',
+                'session-dev-1',
+                'bailian',
+                'deepseek-v4-flash',
+                'Cache read ratio80.0%',
+                'Over budget1',
+                'Rollback2',
+                'Recompute4',
+            ]) {
+                assert.equal(text.includes(expected), true, `${expected} is visible in Developer diagnostics`);
+            }
+            for (const secret of ['SECRET_PROMPT', 'SECRET_SELECTOR', 'SECRET_PROGRAM_SOURCE']) {
+                assert.equal(text.includes(secret), false, `${secret} must not render in Developer diagnostics`);
+            }
+        } finally {
+            handle.unmount();
         }
     } finally {
         restore();

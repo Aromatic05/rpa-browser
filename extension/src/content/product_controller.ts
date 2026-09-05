@@ -34,6 +34,7 @@ import {sanitizeTaskView} from '../product/model/sanitize.js';
 import {
     ProductTransportError,
     type BackendEvent,
+    type BackendTaskDiagnostics,
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
@@ -99,6 +100,7 @@ export type ProductControllerHandle = {
     subscribe(handler: (view: WorkspaceProductView) => void): () => void;
     commands: CommandPort;
     workbench?: WorkbenchBackendClient;
+    taskDiagnostics?: (taskId: string) => Promise<BackendTaskDiagnostics>;
     start(): void;
     stop(): void;
     /** One authoritative sync + event cursor pass. Exposed for tests/integration. */
@@ -109,6 +111,9 @@ export type ProductControllerHandle = {
     /** Truthful annotator canvas open/close signal from the existing session
      *  controller; never used to fabricate recording state. */
     noteAnnotateCanvas(open: boolean): void;
+    /** Workbench Chat/Run lifecycles share this controller's single refresh
+     *  scheduler even though they are not represented as legacy activeTask. */
+    noteWorkbenchActivity(active: boolean): void;
 };
 
 const emptyLibrary = (): WorkspaceProductView['librarySummary'] => ({
@@ -177,6 +182,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         taskControl: TaskControlTransition | undefined;
         historyDetail: AgentTaskView | undefined;
         libraryAction: LibraryActionState | undefined;
+        workbenchActive: boolean;
     } = {
         view: {
             workspace: options.workspace,
@@ -208,6 +214,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         taskControl: undefined,
         historyDetail: undefined,
         libraryAction: undefined,
+        workbenchActive: false,
     };
 
     const listeners = new Set<(view: WorkspaceProductView) => void>();
@@ -220,7 +227,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     const isOffline = (): boolean => state.view.connection !== 'connected';
     const hasActiveWork = (): boolean =>
-        Boolean(state.view.activeTask && !isTerminalStatus(state.view.activeTask.status));
+        state.view.reservation !== 'idle'
+        || Boolean(state.view.activeTask && !isTerminalStatus(state.view.activeTask.status))
+        || state.workbenchActive;
 
     const setStartError = (kind: StartError['kind'], message: string): void => {
         state.startError = { kind, message };
@@ -1365,6 +1374,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         listeners.clear();
     };
 
+    const taskDiagnostics = client.taskDiagnostics?.bind(client);
     return {
         getView: () => state.view,
         subscribe: (handler) => {
@@ -1375,6 +1385,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         },
         commands,
         ...(client.workbench ? {workbench: client.workbench} : {}),
+        ...(taskDiagnostics ? {taskDiagnostics} : {}),
         start,
         stop,
         refresh: syncOnce,
@@ -1391,6 +1402,11 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 }
             }
             void syncOnce();
+        },
+        noteWorkbenchActivity: (active) => {
+            if (state.workbenchActive === active) {return;}
+            state.workbenchActive = active;
+            scheduleNext();
         },
     };
 };

@@ -163,6 +163,10 @@ export type ProductIconName =
     | 'restart'
     | 'stop'
     | 'send'
+    | 'attachment'
+    | 'copy'
+    | 'edit'
+    | 'branch'
     | 'chevron-right'
     | 'check'
     | 'warning'
@@ -187,6 +191,10 @@ const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
     restart: 'M12.5 6A5 5 0 1 0 13 9 M12.5 3v3.5H9',
     stop: 'M4 4h8v8H4z',
     send: 'M2.5 8h9 M8 4.5L11.5 8 8 11.5',
+    attachment: 'M6 5.5v5a2 2 0 0 0 4 0V4.8a3 3 0 0 0-6 0v6.4a4 4 0 0 0 8 0V6',
+    copy: 'M5.5 5.5h7v7h-7z M3.5 10.5h-1v-7h7v1',
+    edit: 'M3.5 11.8l.6-2.6 6.9-6.9 2 2-6.9 6.9z M9.9 3.4l2 2',
+    branch: 'M5 3.2v6.3a2.5 2.5 0 0 0 2.5 2.5H11 M5 6.2h3a3 3 0 0 0 3-3 M3.2 3.2h3.6 M9.2 3.2h3.6 M9.2 12h3.6',
     'chevron-right': 'M6 3.5L10.5 8 6 12.5',
     check: 'M3.5 8.2l2.7 2.7 6.3-6.3',
     warning: 'M8 2.4L14 13H2z M8 5.5v3.8 M8 11.4v.2',

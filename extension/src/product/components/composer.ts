@@ -1,13 +1,22 @@
 /**
  * Persistent composer shared by every Workbench document. The layout is kept
  * stable across Agent / Build / Run so switching semantics never shifts focus
- * or moves the primary action.
+ * or moves the primary action (spec §2.3, §7.1). The component is created once
+ * and updated in place: the textarea node, its draft, focus and caret survive
+ * streaming, document switches, mode changes, collapse and overlay cycles.
  */
 import type { CommandPort, WorkspaceProductView } from '../model/contracts.js';
 import { isActiveActivity } from '../model/projection.js';
+import type {WorkbenchActiveTurn, WorkbenchChatAttachmentPayload} from '../model/workbenchDocuments.js';
+import type {ChatTurnMachine} from '../model/chatMachine.js';
 import { el, productIcon, type UiState } from './common.js';
+import {readableAttachmentSize} from './attachments.js';
 
 export type ComposerMode = 'agent' | 'build' | 'run';
+
+export type ComposerAttachment = WorkbenchChatAttachmentPayload;
+
+export const LARGE_PASTE_THRESHOLD = 2_000;
 
 export type ComposerContext = {
     view: WorkspaceProductView;
@@ -15,12 +24,29 @@ export type ComposerContext = {
     ui: UiState;
     mode: ComposerMode;
     busy?: boolean;
-    sendInstruction(text: string): void;
-    buildContextName?: string;
+    activeChatTurn?: WorkbenchActiveTurn;
+    chatTurnMachine?: ChatTurnMachine;
+    chatControlBusy?: 'pausing' | 'resuming' | 'stopping' | null;
+    sendInstruction(text: string, attachments: readonly ComposerAttachment[]): void;
+    pauseChatTurn?(): void;
+    resumeChatTurn?(): void;
+    stopChatTurn?(): void;
+    contextTokens?: readonly string[];
+    attachments?: readonly ComposerAttachment[];
+    attachmentError?: string | null;
+    addTextAttachment?(content: string): void;
+    addAttachmentFiles?(files: readonly File[]): void;
+    removeAttachment?(attachmentId: string): void;
+    clearAttachmentError?(): void;
     setMode(mode: ComposerMode): void;
     openSettings(): void;
     rerender: () => void;
 };
+
+export type ComposerView = Readonly<{
+    root: HTMLElement;
+    update(ctx: ComposerContext): void;
+}>;
 
 export const COMPOSER_FIELD = 'rpa-product-composer';
 
@@ -31,8 +57,11 @@ const sendGuard = (ctx: ComposerContext): SendGuard => {
     if (ctx.view.connection !== 'connected') {return {ok: false, reason: 'Disconnected'};}
     if (ctx.mode !== 'run' && ctx.view.modelConfigured === false) {return {ok: false, reason: 'Model not configured'};}
     if (ctx.view.startError !== undefined) {return {ok: false, reason: 'Unavailable'};}
+    if (ctx.mode === 'agent' && ctx.chatTurnMachine?.active === true) {return {ok: false, reason: ctx.chatTurnMachine.label};}
     if (isActiveActivity(ctx.view)) {return {ok: false, reason: 'Workspace busy'};}
-    if (ctx.mode !== 'run' && ctx.ui.composer.trim().length === 0) {return {ok: false, reason: 'Empty'};}
+    if (ctx.mode !== 'run' && ctx.ui.composer.trim().length === 0 && (ctx.attachments?.length ?? 0) === 0) {
+        return {ok: false, reason: 'Empty'};
+    }
     return {ok: true};
 };
 
@@ -42,27 +71,22 @@ const placeholderFor = (mode: ComposerMode): string => {
     return 'Ask or tell the agent what to do…';
 };
 
-const send = (ctx: ComposerContext): void => {
-    if (!sendGuard(ctx).ok) {return;}
-    ctx.sendInstruction(ctx.ui.composer.trim());
-};
-
-const modeButton = (ctx: ComposerContext, mode: ComposerMode, label: string): HTMLButtonElement => {
+const modeButton = (mode: ComposerMode, label: string): HTMLButtonElement => {
     const node = window.document.createElement('button');
     node.type = 'button';
-    node.className = `rpa-composer-mode${ctx.mode === mode ? ' rpa-composer-mode--active' : ''}`;
+    node.className = 'rpa-composer-mode';
     node.textContent = label;
     node.dataset.rpaProductMode = mode;
-    node.setAttribute('aria-pressed', ctx.mode === mode ? 'true' : 'false');
+    node.setAttribute('aria-pressed', 'false');
     node.addEventListener('mousedown', (event) => {
         // Keep the editor/composer focus stable while mode changes.
         event.preventDefault();
     });
-    node.addEventListener('click', () => {ctx.setMode(mode);});
     return node;
 };
 
-export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void => {
+export const createComposer = (initial: ComposerContext): ComposerView => {
+    let ctx = initial;
     const wrap = el('div', 'rpa-composer');
     wrap.dataset.rpaProductComposerRoot = ctx.mode;
 
@@ -79,57 +103,233 @@ export const renderComposer = (root: HTMLElement, ctx: ComposerContext): void =>
     const modes = el('div', 'rpa-composer-modes');
     modes.setAttribute('role', 'group');
     modes.setAttribute('aria-label', 'Interaction mode');
-    modes.append(
-        modeButton(ctx, 'agent', 'Agent'),
-        modeButton(ctx, 'build', 'Build'),
-        modeButton(ctx, 'run', 'Run'),
-    );
+    const modeButtons: Array<{mode: ComposerMode; node: HTMLButtonElement}> = [];
+    for (const mode of ['agent', 'build', 'run'] as const) {
+        const node = modeButton(mode, mode === 'agent' ? 'Agent' : mode === 'build' ? 'Build' : 'Run');
+        node.addEventListener('click', () => {ctx.setMode(mode);});
+        modeButtons.push({mode, node});
+        modes.append(node);
+    }
 
-    const sendButton = window.document.createElement('button');
-    sendButton.type = 'button';
-    sendButton.className = 'rpa-symbol-button rpa-composer-send';
-    sendButton.append(productIcon('send'));
-    sendButton.dataset.rpaProductAction = 'send';
-    sendButton.setAttribute('aria-label', ctx.mode === 'run' ? 'Run current script' : 'Send');
-    sendButton.setAttribute('title', ctx.mode === 'run' ? 'Run current script' : 'Send');
+    const primaryButton = window.document.createElement('button');
+    primaryButton.type = 'button';
+    primaryButton.className = 'rpa-symbol-button rpa-composer-send';
+    primaryButton.dataset.rpaProductAction = 'send';
+
+    const attachmentInput = window.document.createElement('input');
+    attachmentInput.type = 'file';
+    attachmentInput.multiple = true;
+    attachmentInput.accept = 'text/*,application/json,application/xml,application/yaml,application/x-yaml,application/toml,image/png,image/jpeg,image/webp';
+    attachmentInput.hidden = true;
+    attachmentInput.dataset.rpaProductAttachmentInput = 'true';
+    const attachmentButton = window.document.createElement('button');
+    attachmentButton.type = 'button';
+    attachmentButton.className = 'rpa-symbol-button rpa-composer-attach';
+    attachmentButton.dataset.rpaProductAction = 'attach';
+    attachmentButton.setAttribute('aria-label', 'Attach text or image');
+    attachmentButton.title = 'Attach text or image';
+    attachmentButton.append(productIcon('attachment'));
+    attachmentButton.addEventListener('mousedown', (event) => {event.preventDefault();});
+    attachmentButton.addEventListener('click', () => {
+        ctx.clearAttachmentError?.();
+        attachmentInput.click();
+    });
+    attachmentInput.addEventListener('change', () => {
+        const files = attachmentInput.files ? Array.from(attachmentInput.files) : [];
+        attachmentInput.value = '';
+        if (files.length > 0) {ctx.addAttachmentFiles?.(files);}
+    });
+
+    let contextHost: HTMLElement | null = null;
+    let settingsNotice: HTMLElement | null = null;
+    let attachmentHost: HTMLElement | null = null;
+    let attachmentNotice: HTMLElement | null = null;
 
     const refresh = (): void => {
+        const machine = ctx.mode === 'agent' ? ctx.chatTurnMachine : undefined;
+        primaryButton.replaceChildren();
+        if (machine?.primaryAction === 'stop') {
+            primaryButton.append(productIcon('stop'));
+            primaryButton.dataset.rpaProductAction = machine.state === 'stopping' ? 'stopping-chat-turn' : 'stop-chat-turn';
+            primaryButton.setAttribute('aria-label', machine.state === 'stopping' ? 'Stopping' : 'Stop');
+            primaryButton.title = machine.state === 'stopping' ? machine.label : 'Stop';
+            primaryButton.disabled = machine.primaryDisabled;
+        } else if (machine?.primaryAction === 'continue') {
+            primaryButton.append(productIcon('continue'));
+            primaryButton.dataset.rpaProductAction = machine.state === 'resuming' ? 'resuming-chat-turn' : 'resume-chat-turn';
+            primaryButton.setAttribute('aria-label', machine.state === 'resuming' ? 'Continuing' : 'Continue');
+            primaryButton.title = machine.state === 'resuming' ? machine.label : 'Continue';
+            primaryButton.disabled = machine.primaryDisabled;
+        } else {
+            primaryButton.append(productIcon('send'));
+            primaryButton.dataset.rpaProductAction = 'send';
+            primaryButton.setAttribute('aria-label', ctx.mode === 'run' ? 'Run current script' : 'Send');
         const guard = sendGuard(ctx);
-        sendButton.disabled = !guard.ok;
-        sendButton.title = guard.ok
+            primaryButton.disabled = !guard.ok;
+            primaryButton.title = guard.ok
             ? (ctx.mode === 'run' ? 'Run current script' : 'Send')
             : guard.reason;
+        }
         textarea.style.height = 'auto';
         textarea.style.height = `${String(Math.min(128, Math.max(34, textarea.scrollHeight)))}px`;
     };
-    sendButton.addEventListener('click', () => {send(ctx);});
+
+    const send = (): void => {
+        if (!sendGuard(ctx).ok) {return;}
+        ctx.sendInstruction(ctx.ui.composer.trim(), ctx.mode === 'agent' ? (ctx.attachments ?? []) : []);
+    };
+
+    primaryButton.addEventListener('click', () => {
+        const machine = ctx.mode === 'agent' ? ctx.chatTurnMachine : undefined;
+        if (machine?.primaryAction === 'stop') {
+            ctx.stopChatTurn?.();
+            return;
+        }
+        if (machine?.primaryAction === 'continue') {
+            ctx.resumeChatTurn?.();
+            return;
+        }
+        send();
+    });
     textarea.addEventListener('input', () => {
         ctx.ui.composer = textarea.value;
         refresh();
+    });
+    textarea.addEventListener('paste', (event: ClipboardEvent) => {
+        if (ctx.mode !== 'agent') {return;}
+        const files = event.clipboardData?.files ? Array.from(event.clipboardData.files) : [];
+        if (files.length > 0 && ctx.addAttachmentFiles) {
+            event.preventDefault();
+            ctx.addAttachmentFiles(files);
+            return;
+        }
+        const pasted = event.clipboardData?.getData('text/plain') ?? '';
+        if (pasted.length >= LARGE_PASTE_THRESHOLD && ctx.addTextAttachment) {
+            event.preventDefault();
+            ctx.addTextAttachment(pasted);
+        }
+    });
+    textarea.addEventListener('dragover', (event: DragEvent) => {
+        if (ctx.mode !== 'agent' || !ctx.addAttachmentFiles || !event.dataTransfer?.types.includes('Files')) {return;}
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+    });
+    textarea.addEventListener('drop', (event: DragEvent) => {
+        if (ctx.mode !== 'agent' || !ctx.addAttachmentFiles) {return;}
+        const files = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
+        if (files.length === 0) {return;}
+        event.preventDefault();
+        ctx.addAttachmentFiles(files);
     });
     textarea.addEventListener('keydown', (event: KeyboardEvent) => {
         if (event.isComposing) {return;}
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            send(ctx);
+            send();
         }
     });
 
-    controls.append(modes, sendButton);
-    wrap.append(textarea, controls);
+    const syncMode = (): void => {
+        wrap.dataset.rpaProductComposerRoot = ctx.mode;
+        for (const {mode, node} of modeButtons) {
+            node.classList.toggle('rpa-composer-mode--active', ctx.mode === mode);
+            node.setAttribute('aria-pressed', ctx.mode === mode ? 'true' : 'false');
+        }
+    };
 
-    if (ctx.mode === 'build' && ctx.buildContextName !== undefined) {
-        const context = el('div', 'rpa-composer-context');
-        context.textContent = `@${ctx.buildContextName}`;
-        wrap.prepend(context);
-    }
-    if (ctx.view.modelConfigured === false && ctx.mode !== 'run') {
-        const notice = el('button', 'rpa-composer-notice', ['Model not configured · Open Settings']);
-        notice.dataset.rpaProductAction = 'model-settings';
-        notice.addEventListener('click', () => {ctx.openSettings();});
-        wrap.append(notice);
-    }
+    const syncContext = (): void => {
+        const tokens = ctx.contextTokens ?? [];
+        if (tokens.length === 0) {
+            contextHost?.remove();
+            contextHost = null;
+            return;
+        }
+        contextHost ??= el('div', 'rpa-composer-contexts');
+        if (!contextHost.isConnected) {wrap.prepend(contextHost);}
+        contextHost.replaceChildren(...tokens.map((token) => {
+            const chip = el('span', 'rpa-composer-context', [token]);
+            chip.dataset.rpaComposerContext = token;
+            return chip;
+        }));
+    };
 
+    const syncAttachments = (): void => {
+        const attachments = ctx.mode === 'agent' ? (ctx.attachments ?? []) : [];
+        if (attachments.length === 0) {
+            attachmentHost?.remove();
+            attachmentHost = null;
+        } else {
+            attachmentHost ??= el('div', 'rpa-composer-attachments');
+            if (!attachmentHost.isConnected) {wrap.prepend(attachmentHost);}
+            attachmentHost.replaceChildren(...attachments.map((attachment) => {
+                const chip = el('div', 'rpa-composer-attachment');
+                chip.dataset.rpaComposerAttachment = attachment.attachmentId;
+                chip.append(
+                    productIcon(attachment.kind === 'image' ? 'page' : 'attachment'),
+                    el('span', 'rpa-composer-attachment-name', [attachment.name]),
+                    el('span', 'rpa-composer-attachment-size', [readableAttachmentSize(attachment.size)]),
+                );
+                const remove = window.document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'rpa-symbol-button rpa-composer-attachment-remove';
+                remove.dataset.rpaProductAction = `remove-attachment:${attachment.attachmentId}`;
+                remove.setAttribute('aria-label', `Remove ${attachment.name}`);
+                remove.title = `Remove ${attachment.name}`;
+                remove.append(productIcon('close'));
+                remove.addEventListener('click', () => {ctx.removeAttachment?.(attachment.attachmentId);});
+                chip.append(remove);
+                return chip;
+            }));
+        }
+        const message = ctx.mode === 'agent' ? ctx.attachmentError : null;
+        if (message) {
+            attachmentNotice ??= el('div', 'rpa-composer-attachment-error');
+            attachmentNotice.textContent = message;
+            if (!attachmentNotice.isConnected) {wrap.prepend(attachmentNotice);}
+        } else {
+            attachmentNotice?.remove();
+            attachmentNotice = null;
+        }
+        attachmentButton.hidden = ctx.mode !== 'agent' || !ctx.addAttachmentFiles;
+    };
+
+    const syncSettingsNotice = (): void => {
+        const show = ctx.view.modelConfigured === false && ctx.mode !== 'run';
+        if (show) {
+            if (!settingsNotice) {
+                settingsNotice = el('button', 'rpa-composer-notice', ['Model not configured · Open Settings']);
+                settingsNotice.dataset.rpaProductAction = 'model-settings';
+                settingsNotice.addEventListener('click', () => {ctx.openSettings();});
+                wrap.append(settingsNotice);
+            }
+        } else if (settingsNotice) {
+            settingsNotice.remove();
+            settingsNotice = null;
+        }
+    };
+
+    const update = (next: ComposerContext): void => {
+        ctx = next;
+        if (textarea.value !== ctx.ui.composer) {
+            // External change (send cleared the draft, newTask reset it) — do
+            // not clobber while the user is actively typing into this element.
+            textarea.value = ctx.ui.composer;
+        }
+        textarea.placeholder = placeholderFor(ctx.mode);
+        syncMode();
+        syncContext();
+        syncAttachments();
+        syncSettingsNotice();
+        refresh();
+    };
+
+    controls.append(attachmentButton, modes, primaryButton);
+    wrap.append(attachmentInput, textarea, controls);
+
+    syncMode();
+    syncContext();
+    syncAttachments();
+    syncSettingsNotice();
     refresh();
-    root.append(wrap);
+    return {root: wrap, update};
 };

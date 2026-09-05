@@ -234,6 +234,57 @@ test('adapter maps the real backend workspace projection into the typed view', a
     assert.equal(serialized.includes('provider'), false);
 });
 
+test('a reservation-only Workbench activity keeps the controller on the active refresh cadence', async () => {
+    const backend = new StubBackend();
+    let workspaceCalls = 0;
+    backend.workspaceImpl = () => {
+        workspaceCalls += 1;
+        return {
+            workspace: 'ws-1',
+            reservation: {owner: 'task', ownerTaskId: 'workbench-chat-session', humanControl: 'none'},
+        };
+    };
+    const controller = createProductController({
+        client: backend,
+        workspace: 'ws-1',
+        pollIntervalMs: 10,
+        idlePollIntervalMs: 1_000,
+    });
+    controller.start();
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 55));
+        assert.ok(workspaceCalls >= 2, `expected active reservation polling, got ${String(workspaceCalls)} workspace reads`);
+    } finally {
+        controller.stop();
+    }
+});
+
+test('a native Workbench Run can promote the shared controller from idle to active cadence', async () => {
+    const backend = new StubBackend();
+    let workspaceCalls = 0;
+    backend.workspaceImpl = () => {
+        workspaceCalls += 1;
+        return {workspace: 'ws-1', reservation: {owner: 'none', humanControl: 'none'}};
+    };
+    const controller = createProductController({
+        client: backend,
+        workspace: 'ws-1',
+        pollIntervalMs: 10,
+        idlePollIntervalMs: 1_000,
+    });
+    controller.start();
+    try {
+        await settle();
+        const idleCalls = workspaceCalls;
+        controller.noteWorkbenchActivity(true);
+        await new Promise((resolve) => setTimeout(resolve, 55));
+        assert.ok(workspaceCalls >= idleCalls + 2, `expected Workbench-active polling, got ${String(workspaceCalls - idleCalls)} additional reads`);
+        controller.noteWorkbenchActivity(false);
+    } finally {
+        controller.stop();
+    }
+});
+
 test('terminal tasks list into history when the workspace is idle', async () => {
     const backend = new StubBackend();
     backend.listImpl = () => ({

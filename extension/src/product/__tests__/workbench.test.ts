@@ -4,6 +4,7 @@ import {
     bodyText,
     clickAction,
     clickTab,
+    composerInput,
     composerText,
     flush,
     idleView,
@@ -33,6 +34,13 @@ type MemoryWorkbench = {
     setChat(blocks: WorkbenchChatBlock[]): void;
     startResults: WorkbenchRunStartResult[];
 };
+
+const unsupportedStepControls = {
+    stepInto: {supported: false},
+    stepOver: {supported: false},
+    stepOut: {supported: false},
+    restart: {supported: false},
+} as const;
 
 const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench => {
     const calls: ServiceCall[] = [];
@@ -70,18 +78,41 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
             record('openChat')(chatId);
             return Promise.resolve(chat);
         },
+        createChat: (title) => {
+            record('createChat')(title);
+            chat = {chatId: `chat-${String(appended + 2)}`, title: title ?? 'New Chat', blocks: []};
+            return Promise.resolve(chat);
+        },
+        renameChat: (chatId, title) => {
+            record('renameChat')(chatId, title);
+            chat = {...chat, title};
+            return Promise.resolve(chat);
+        },
+        archiveChat: (chatId) => {
+            record('archiveChat')(chatId);
+            return Promise.resolve(true);
+        },
         getChat: (chatId) => {
             record('getChat')(chatId);
             return Promise.resolve(chat);
         },
-        appendUserMessage: (chatId, text) => {
-            record('appendUserMessage')(chatId, text);
+        appendUserMessage: (chatId, text, attachments) => {
+            if (attachments?.length) {record('appendUserMessage')(chatId, text, attachments);}
+            else {record('appendUserMessage')(chatId, text);}
             appended += 1;
             chat = {
                 ...chat,
                 blocks: [
                     ...chat.blocks,
-                    { kind: 'user_message', blockId: `u-${String(appended)}`, text, createdAt: 100 },
+                    {
+                        kind: 'user_message',
+                        blockId: `u-${String(appended)}`,
+                        text,
+                        ...(attachments?.length ? {attachments: attachments.map(({attachmentId, name, kind, mediaType, size}) => ({
+                            attachmentId, name, kind, mediaType, size,
+                        }))} : {}),
+                        createdAt: 100,
+                    },
                     {
                         kind: 'assistant_message',
                         blockId: `a-${String(appended)}`,
@@ -92,6 +123,18 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
                 ],
             };
             return Promise.resolve({ chat, turnId: `turn-${String(appended)}` });
+        },
+        pauseChatTurn: (sessionId) => {
+            record('pauseChatTurn')(sessionId);
+            return Promise.resolve({sessionId, state: 'paused', resumable: true});
+        },
+        resumeChatTurn: (sessionId) => {
+            record('resumeChatTurn')(sessionId);
+            return Promise.resolve({sessionId, state: 'running', resumable: true});
+        },
+        stopChatTurn: (sessionId) => {
+            record('stopChatTurn')(sessionId);
+            return Promise.resolve({sessionId, state: 'cancelled', resumable: false});
         },
         buildPropose: (chatId, source, instruction, programName) => {
             record('buildPropose')(chatId, source, instruction, programName);
@@ -139,14 +182,15 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
         updateResourceDraft: async () => {throw new Error('resource service is unused in this Workbench fixture');},
         validateResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
         saveResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
+        renameResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
         reloadResource: async () => {throw new Error('resource service is unused in this Workbench fixture');},
         closeResource: async () => ({ok: true}),
         revealEntity: (revealTarget, mode) => {
             record('revealEntity')(revealTarget, mode);
             return Promise.resolve({status: 'highlighted' as const, entity: {label: 'Delivery address', revealTarget, resolvable: true}});
         },
-        startRun: (automationName, expectedRevision) => {
-            record('startRun')(automationName, expectedRevision);
+        startRun: (automationName, expectedRevision, breakpointLines) => {
+            record('startRun')(automationName, expectedRevision, breakpointLines);
             const queued = startResults.shift();
             if (queued) {
                 if (queued.status === 'started') {
@@ -166,11 +210,29 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
                 controls: {
                     pause: { supported: true },
                     resume: { supported: true },
+                    stepInto: {supported: true},
+                    stepOver: {supported: true},
+                    stepOut: {supported: true},
+                    restart: {supported: true},
                     stop: { supported: true },
                 },
             };
             runs.set(run.runId, run);
             return Promise.resolve({ status: 'started' as const, run });
+        },
+        startRunSource: (source, automationName, breakpointLines) => {
+            record('startRunSource')(source, automationName, breakpointLines);
+            started += 1;
+            const name = automationName ?? 'Untitled draft';
+            const run: WorkbenchAutomationRun = {
+                runId: `run-frozen-${String(started)}`,
+                automation: {id: name, name, revision: 'sha256:frozen'},
+                status: 'running',
+                startedAt: 1000,
+                controls: {pause: {supported: true}, resume: {supported: true}, stepInto: {supported: true}, stepOver: {supported: true}, stepOut: {supported: true}, restart: {supported: true}, stop: {supported: true}},
+            };
+            runs.set(run.runId, run);
+            return Promise.resolve({status: 'started' as const, run});
         },
         getRun: (runId) => {
             record('getRun')(runId);
@@ -187,6 +249,28 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
         resumeRun: (runId) => {
             record('resumeRun')(runId);
             return control(runId, 'running');
+        },
+        stepIntoRun: (runId) => {
+            record('stepIntoRun')(runId);
+            return control(runId, 'running');
+        },
+        stepOverRun: (runId) => {
+            record('stepOverRun')(runId);
+            return control(runId, 'running');
+        },
+        stepOutRun: (runId) => {
+            record('stepOutRun')(runId);
+            return control(runId, 'running');
+        },
+        restartRun: (runId) => {
+            record('restartRun')(runId);
+            const previous = runs.get(runId);
+            if (!previous) {return Promise.resolve({ok: false as const, run: null, reason: 'not found'});}
+            const stopped = {...previous, status: 'stopped' as const, endedAt: 2000};
+            runs.set(runId, stopped);
+            const restarted = {...previous, runId: `${runId}-restart`, status: 'running' as const, startedAt: 2001, endedAt: undefined};
+            runs.set(restarted.runId, restarted);
+            return Promise.resolve({ok: true as const, previousRun: stopped, run: restarted});
         },
         stopRun: (runId, reason) => {
             record('stopRun')(runId, reason);
@@ -268,6 +352,292 @@ test('the persistent Chat document renders real backend blocks on open', async (
     }
 });
 
+test('Chat renders Thinking, typed Tool Call, and Tool Output as separate stateful blocks', async () => {
+    const wb = memoryWorkbench([
+        {kind: 'user_message', blockId: 'fsm-user', text: 'Open the orders page', createdAt: 1},
+        {kind: 'thinking', blockId: 'fsm-thinking', text: 'Checking the current location.', status: 'complete', startedAt: 2, finishedAt: 3},
+        {
+            kind: 'tool_call',
+            blockId: 'fsm-call',
+            call: {
+                toolCallId: 'call-1',
+                toolName: 'browser.goto',
+                classification: 'effect',
+                title: 'Navigate',
+                status: 'succeeded',
+                fields: [{label: 'url', value: 'https://example.test/orders'}],
+            },
+            at: 4,
+        },
+        {
+            kind: 'tool_output',
+            blockId: 'fsm-output',
+            output: {toolCallId: 'call-1', toolName: 'browser.goto', status: 'complete', summary: 'Navigation completed'},
+            at: 5,
+        },
+        {kind: 'assistant_message', blockId: 'fsm-assistant', text: 'The orders page is open.', status: 'complete', startedAt: 6, finishedAt: 7},
+    ]);
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const thinking = fixture.shadow.querySelector<HTMLDetailsElement>('[data-rpa-product-thinking="complete"]');
+        assert.ok(thinking, 'Thinking is a first-class block');
+        assert.match(thinking.textContent, /Checking the current location/);
+        const call = fixture.shadow.querySelector<HTMLDetailsElement>('[data-rpa-product-tool="browser.goto"]');
+        assert.ok(call, 'Tool Call is rendered by the typed registry');
+        assert.match(call.textContent, /browser navigation/i);
+        assert.match(call.textContent, /https:\/\/example\.test\/orders/u);
+        const output = fixture.shadow.querySelector('[data-rpa-product-tool-output="browser.goto"]');
+        assert.ok(output, 'Tool Output is a separate block');
+        assert.match(output.textContent, /Navigation completed/);
+        assert.match(bodyText(fixture), /The orders page is open\./);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Workbench Settings persists the selected Pi Thinking level instead of hard-coding it off', async () => {
+    const saves: unknown[] = [];
+    const fixture = mount(idleView(), {
+        modelSettings: {
+            read: async () => ({
+                configured: true,
+                credentialConfigured: true,
+                provider: 'openai-compatible',
+                model: 'reasoning-model',
+                baseUrl: 'https://example.test/v1',
+                thinkingLevel: 'medium',
+            }),
+            save: async (input) => {
+                saves.push(input);
+                return {
+                    configured: true,
+                    credentialConfigured: true,
+                    provider: input.provider,
+                    model: input.model,
+                    baseUrl: input.baseUrl,
+                    thinkingLevel: input.thinkingLevel,
+                };
+            },
+        },
+    });
+    try {
+        openPanel(fixture);
+        clickAction(fixture, 'workbench-menu');
+        await flush();
+        const select = fixture.shadow.querySelector<HTMLSelectElement>('[data-rpa-product-model-thinking="true"]');
+        assert.ok(select);
+        assert.equal(select.value, 'medium');
+        select.value = 'high';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        clickAction(fixture, 'apply-model-settings');
+        await flush();
+        assert.deepEqual(saves, [{
+            provider: 'openai-compatible',
+            model: 'reasoning-model',
+            baseUrl: 'https://example.test/v1',
+            thinkingLevel: 'high',
+        }]);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Workbench Settings search filters real setting sections and reports no matches', async () => {
+    const fixture = mount(idleView(), {
+        modelSettings: {
+            read: async () => ({
+                configured: true,
+                credentialConfigured: true,
+                provider: 'openai-compatible',
+                model: 'reasoning-model',
+                baseUrl: 'https://example.test/v1',
+                thinkingLevel: 'medium',
+            }),
+            save: async (input) => ({
+                configured: true,
+                credentialConfigured: true,
+                provider: input.provider,
+                model: input.model,
+                baseUrl: input.baseUrl,
+                thinkingLevel: input.thinkingLevel,
+            }),
+        },
+    });
+    try {
+        openPanel(fixture);
+        clickAction(fixture, 'workbench-menu');
+        await flush();
+        const search = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="settings-search"]');
+        assert.ok(search);
+        const visibleTitles = () => Array.from(fixture.shadow.querySelectorAll<HTMLElement>('.rpa-settings-section:not([hidden]) .rpa-settings-section-title'))
+            .map((node) => node.textContent);
+
+        search.value = 'developer';
+        search.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.deepEqual(visibleTitles(), ['Advanced']);
+
+        search.value = 'thinking';
+        search.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.deepEqual(visibleTitles(), ['Model']);
+
+        search.value = 'does-not-exist';
+        search.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.deepEqual(visibleTitles(), []);
+        assert.equal(fixture.shadow.querySelector('.rpa-settings-empty')?.hasAttribute('hidden'), false);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Keybindings Settings captures portable shortcuts, rejects conflicts and persists overrides', async () => {
+    let stored: Record<string, string> = {};
+    const writes: Array<Record<string, string>> = [];
+    const fixture = mount(idleView(), {
+        keybindings: {
+            read: async () => stored,
+            write: async (overrides) => {
+                stored = {...overrides};
+                writes.push(stored);
+            },
+        },
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'workbench-menu');
+        await flush();
+
+        let binding = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-keybinding="debug.stepOver"]');
+        assert.ok(binding);
+        assert.equal(binding.textContent, 'F10');
+        binding.click();
+
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'F11', bubbles: true, cancelable: true,
+        }));
+        await flush();
+        assert.match(fixture.shadow.querySelector('.rpa-settings-error')?.textContent ?? '', /already assigned to Step Into/);
+        assert.deepEqual(writes, [], 'a conflicting key never reaches persistence');
+
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'F8', bubbles: true, cancelable: true,
+        }));
+        await flush();
+        assert.deepEqual(stored, {'debug.stepOver': 'F8'});
+        binding = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-keybinding="debug.stepOver"]');
+        if (!binding) {throw new Error('Step Over keybinding row disappeared after Settings rerender');}
+        assert.equal(binding.textContent, 'F8');
+        assert.equal(fixture.shadow.querySelector('.rpa-settings-error'), null);
+
+        binding.click();
+        (fixture.shadow.querySelector('[aria-label="Close Settings"]') as HTMLButtonElement).click();
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'F7', bubbles: true, cancelable: true,
+        }));
+        await flush();
+        assert.deepEqual(stored, {'debug.stepOver': 'F8'}, 'closing Settings cancels key capture instead of stealing the next key');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('effective keybinding registry drives F5/Shift+F5 and remapped debugger shortcuts', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(libraryView(), {
+        workbenchDocuments: wb.service,
+        keybindings: {
+            read: async () => ({'debug.stepOver': 'F8'}),
+            write: async () => undefined,
+        },
+    });
+    const key = (name: string, shiftKey = false): void => {
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: name, shiftKey, bubbles: true, cancelable: true,
+        }));
+    };
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        clickAction(fixture, 'pause-run');
+        await flush();
+
+        key('F10');
+        await flush();
+        assert.equal(chatCalls(wb, 'stepOverRun').length, 0, 'old Step Over key is inactive after remap');
+        key('F8');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'stepOverRun').map((call) => call.args), [['run-1']]);
+
+        clickAction(fixture, 'pause-run');
+        await flush();
+        key('F5');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'resumeRun').map((call) => call.args), [['run-1']], 'F5 continues a paused Run');
+
+        clickAction(fixture, 'pause-run');
+        await flush();
+        key('F5', true);
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'stopRun').map((call) => call.args), [['run-1', undefined]], 'Shift+F5 stops the active Run');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat message and Tool Call copy actions expose only sanitized visible text', async () => {
+    const wb = memoryWorkbench([
+        { kind: 'user_message', blockId: 'copy-user', text: 'Copy this user message', createdAt: 1 },
+        { kind: 'assistant_message', blockId: 'copy-assistant', text: 'Copy this assistant response', status: 'complete', startedAt: 2, finishedAt: 3 },
+        {
+            kind: 'browser_action',
+            blockId: 'copy-tool',
+            action: { verb: 'Fill', entity: 'Delivery address', valuePresentation: 'Tokyo', state: 'finished', status: 'succeeded' },
+            at: 4,
+        },
+    ]);
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    const copied: string[] = [];
+    Object.defineProperty(fixture.dom.window.navigator, 'clipboard', {
+        configurable: true,
+        value: {writeText: async (text: string) => {copied.push(text);}},
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        for (const action of [
+            'copy-user:copy-user',
+            'copy-assistant:copy-assistant',
+            'copy-tool-summary:copy-tool',
+            'copy-tool-result:copy-tool',
+        ]) {
+            const control = fixture.shadow.querySelector<HTMLButtonElement>(`[data-rpa-product-action="${action}"]`);
+            assert.ok(control, `${action} is rendered`);
+            assert.equal(control.textContent.trim(), '', `${action} is symbol-only`);
+            assert.ok(control.querySelector('svg'), `${action} renders an SVG symbol`);
+            assert.ok(control.getAttribute('aria-label'), `${action} keeps an accessible label`);
+            assert.ok(control.title, `${action} keeps a hover tooltip`);
+        }
+        (fixture.shadow.querySelector('[data-rpa-product-action="copy-user:copy-user"]') as HTMLButtonElement).click();
+        (fixture.shadow.querySelector('[data-rpa-product-action="copy-assistant:copy-assistant"]') as HTMLButtonElement).click();
+        (fixture.shadow.querySelector('[data-rpa-product-action="copy-tool-summary:copy-tool"]') as HTMLButtonElement).click();
+        (fixture.shadow.querySelector('[data-rpa-product-action="copy-tool-result:copy-tool"]') as HTMLButtonElement).click();
+        await flush();
+        assert.deepEqual(copied, [
+            'Copy this user message',
+            'Copy this assistant response',
+            'Fill Delivery address Tokyo',
+            'Action: Fill\nEntity: Delivery address\nValue: Tokyo\nState: completed',
+        ]);
+        assert.equal(copied.some((text) => /blockId|selector|transport|copy-tool/u.test(text)), false,
+            'copy result never contains internal ids or transport metadata');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('the shared Composer Agent mode appends to the current Chat through the service', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(idleView(), { workbenchDocuments: wb.service });
@@ -283,7 +653,415 @@ test('the shared Composer Agent mode appends to the current Chat through the ser
         const text = bodyText(fixture);
         assert.match(text, /Fill the order form/);
         assert.match(text, /Working on it\./);
-        assert.equal(composerText(fixture).includes('Fill the order form'), false, 'composer clears after send');
+        assert.equal(composerInput(fixture).value, '', 'composer clears after send');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('large paste becomes a removable Chat attachment and sends without expanding the Composer', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const input = composerInput(fixture);
+        const pasted = 'attachment-body-'.repeat(180);
+        assert.ok(pasted.length > 2_000);
+        const event = new fixture.dom.window.Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(event, 'clipboardData', {
+            value: {files: [], getData: (type: string) => type === 'text/plain' ? pasted : ''},
+        });
+        input.dispatchEvent(event);
+        await flush();
+
+        assert.equal(input.value, '', 'large paste does not inflate the textarea');
+        const chip = fixture.shadow.querySelector('[data-rpa-composer-attachment]') as HTMLElement;
+        assert.ok(chip);
+        assert.match(chip.textContent, /Pasted text 1/u);
+        assert.equal(chip.textContent.includes(pasted.slice(0, 40)), false, 'attachment payload is never rendered in the chip');
+
+        clickAction(fixture, 'send');
+        await flush();
+        const append = chatCalls(wb, 'appendUserMessage').at(-1)?.args;
+        assert.equal(append?.[0], 'chat-1');
+        assert.equal(append[1], '');
+        const attachments = append[2] as Array<Record<string, unknown>>;
+        assert.equal(attachments.length, 1);
+        assert.equal(attachments[0]?.kind, 'text');
+        assert.equal(attachments[0]?.text, pasted);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), null, 'successful send clears attachment draft');
+        const transcript = bodyText(fixture);
+        assert.match(transcript, /Pasted text 1/u);
+        assert.equal(transcript.includes(pasted.slice(0, 40)), false, 'Chat projection renders attachment metadata only');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('attachment draft survives mode switches and remove deletes it before send', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const input = composerInput(fixture);
+        const event = new fixture.dom.window.Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(event, 'clipboardData', {
+            value: {files: [], getData: () => 'x'.repeat(2_100)},
+        });
+        input.dispatchEvent(event);
+        await flush();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'));
+
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
+        assert.equal(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), null, 'Agent attachments do not leak into Build mode');
+        (fixture.shadow.querySelector('[data-rpa-product-mode="agent"]') as HTMLButtonElement).click();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), 'Agent attachment draft is restored');
+
+        const remove = Array.from(fixture.shadow.querySelectorAll<HTMLButtonElement>('[data-rpa-product-action]'))
+            .find((button) => button.dataset.rpaProductAction?.startsWith('remove-attachment:'));
+        assert.ok(remove);
+        remove.click();
+        assert.equal(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), null);
+        assert.equal(chatCalls(wb, 'appendUserMessage').length, 0);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('dropped text and image files become typed attachments while unsupported binary files fail closed', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const input = composerInput(fixture);
+        const textFile = new fixture.dom.window.File(['hello file'], 'notes.md', {type: 'text/markdown'});
+        const imageFile = new fixture.dom.window.File([new Uint8Array([0])], 'pixel.png', {type: 'image/png'});
+        const drop = new fixture.dom.window.Event('drop', {bubbles: true, cancelable: true});
+        Object.defineProperty(drop, 'dataTransfer', {value: {files: [textFile, imageFile]}});
+        input.dispatchEvent(drop);
+        await flush();
+        await flush();
+
+        const chips = fixture.shadow.querySelectorAll('[data-rpa-composer-attachment]');
+        assert.equal(chips.length, 2);
+        assert.match(composerText(fixture), /notes\.md/u);
+        assert.match(composerText(fixture), /pixel\.png/u);
+        clickAction(fixture, 'send');
+        await flush();
+        const append = chatCalls(wb, 'appendUserMessage').at(-1)?.args;
+        const attachments = append?.[2] as Array<Record<string, unknown>>;
+        assert.deepEqual(attachments.map(({name, kind, mediaType, size, text, data}) => ({name, kind, mediaType, size, text, data})), [
+            {name: 'notes.md', kind: 'text', mediaType: 'text/markdown', size: 10, text: 'hello file', data: undefined},
+            {name: 'pixel.png', kind: 'image', mediaType: 'image/png', size: 1, text: undefined, data: 'AA=='},
+        ]);
+
+        const binary = new fixture.dom.window.File([new Uint8Array([1, 2, 3])], 'archive.bin', {type: 'application/octet-stream'});
+        const badDrop = new fixture.dom.window.Event('drop', {bubbles: true, cancelable: true});
+        Object.defineProperty(badDrop, 'dataTransfer', {value: {files: [binary]}});
+        input.dispatchEvent(badDrop);
+        await flush();
+        await flush();
+        assert.match(composerText(fixture), /not a supported text or image attachment/u);
+        assert.equal(fixture.shadow.querySelectorAll('[data-rpa-composer-attachment]').length, 0);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat message Edit, Regenerate, Branch and branch navigation invoke the typed conversation actions', async () => {
+    const wb = memoryWorkbench();
+    const baseChat: WorkbenchChatDocument = {
+        chatId: 'chat-1',
+        title: 'Chat',
+        activeBranchId: 'main',
+        branches: [
+            {branchId: 'main', createdAt: 1, turnCount: 1},
+            {branchId: 'branch-b', parentBranchId: 'main', forkedFromTurnId: 'turn-1', createdAt: 2, turnCount: 1},
+        ],
+        turns: [{turnId: 'turn-1', userMessageId: 'user-1', assistantMessageId: 'assistant-1'}],
+        blocks: [
+            {kind: 'user_message', blockId: 'user-1', text: 'Remember 42.', createdAt: 1},
+            {kind: 'assistant_message', blockId: 'assistant-1', text: 'Remembered.', status: 'complete', startedAt: 2, finishedAt: 3},
+        ],
+    };
+    let chat = baseChat;
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        getChat: () => Promise.resolve(chat),
+        branchChat: (chatId, turnId) => {
+            wb.calls.push({name: 'branchChat', args: [chatId, turnId]});
+            chat = {...chat, activeBranchId: 'branch-b'};
+            return Promise.resolve(chat);
+        },
+        selectChatBranch: (chatId, branchId) => {
+            wb.calls.push({name: 'selectChatBranch', args: [chatId, branchId]});
+            chat = {...chat, activeBranchId: branchId};
+            return Promise.resolve(chat);
+        },
+        editUserMessage: (chatId, turnId, text) => {
+            wb.calls.push({name: 'editUserMessage', args: [chatId, turnId, text]});
+            return Promise.resolve({chat, turnId: 'turn-edit'});
+        },
+        regenerateAssistant: (chatId, turnId) => {
+            wb.calls.push({name: 'regenerateAssistant', args: [chatId, turnId]});
+            return Promise.resolve({chat, turnId: 'turn-regenerated'});
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+
+        clickAction(fixture, 'edit-user:user-1');
+        const editor = fixture.shadow.querySelector<HTMLTextAreaElement>('.rpa-chat-message-editor');
+        assert.ok(editor, 'Edit opens an inline message editor');
+        assert.equal(editor.value, 'Remember 42.');
+        editor.value = 'Keep 42 instead.';
+        clickAction(fixture, 'save-edit-user:user-1');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'editUserMessage').at(-1)?.args, ['chat-1', 'turn-1', 'Keep 42 instead.']);
+
+        clickAction(fixture, 'regenerate-assistant:assistant-1');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'regenerateAssistant').at(-1)?.args, ['chat-1', 'turn-1']);
+
+        clickAction(fixture, 'branch-user:user-1');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'branchChat').at(-1)?.args, ['chat-1', 'turn-1']);
+        assert.match(bodyText(fixture), /2 \/ 2/u, 'active branch indicator reflects the selected branch');
+
+        clickAction(fixture, 'previous-chat-branch');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'selectChatBranch').at(-1)?.args, ['chat-1', 'main']);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('an active Chat turn drives Pause and the Composer Stop/Continue slot through the typed service', async () => {
+    const wb = memoryWorkbench();
+    let turnState: 'running' | 'paused' | null = 'running';
+    const snapshot = (): WorkbenchSnapshot => ({
+        workspace: 'ws-1',
+        modelConfigured: true,
+        defaultChatId: 'chat-1',
+        chats: ['chat-1'],
+        activeTurns: turnState === null ? [] : [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}],
+        runs: [],
+    });
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => {
+            wb.calls.push({name: 'snapshot', args: []});
+            return Promise.resolve(snapshot());
+        },
+        pauseChatTurn: (sessionId) => {
+            wb.calls.push({name: 'pauseChatTurn', args: [sessionId]});
+            turnState = 'paused';
+            return Promise.resolve({sessionId, state: 'paused', resumable: true});
+        },
+        resumeChatTurn: (sessionId) => {
+            wb.calls.push({name: 'resumeChatTurn', args: [sessionId]});
+            turnState = 'running';
+            return Promise.resolve({sessionId, state: 'running', resumable: true});
+        },
+        stopChatTurn: (sessionId) => {
+            wb.calls.push({name: 'stopChatTurn', args: [sessionId]});
+            turnState = null;
+            return Promise.resolve({sessionId, state: 'cancelled', resumable: false});
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="pause-chat-turn"]'), 'running Chat exposes Pause');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="stop-chat-turn"]'), 'running Chat replaces Send with Stop');
+
+        clickAction(fixture, 'pause-chat-turn');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'pauseChatTurn').at(-1)?.args, ['session-1']);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'), 'paused Chat replaces the primary slot with Continue');
+
+        clickAction(fixture, 'resume-chat-turn');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'resumeChatTurn').at(-1)?.args, ['session-1']);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="stop-chat-turn"]'), 'resumed Chat returns to Stop');
+
+        clickAction(fixture, 'stop-chat-turn');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'stopChatTurn').at(-1)?.args, ['session-1']);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="send"]'), 'stopped Chat returns the primary slot to Send');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('New Chat and Chat switching preserve a separate composer draft without exposing chat ids', async () => {
+    const wb = memoryWorkbench();
+    const chats = new Map<string, WorkbenchChatDocument>([
+        ['chat-1', {chatId: 'chat-1', title: 'Primary', blocks: []}],
+        ['chat-2', {chatId: 'chat-2', title: 'Secondary', blocks: []}],
+    ]);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: [...chats.keys()][0], chats: [...chats.keys()], activeTurns: [], runs: [],
+        }),
+        getChat: (chatId) => {
+            wb.calls.push({name: 'getChat', args: [chatId]});
+            const chat = chats.get(chatId);
+            return chat ? Promise.resolve(chat) : Promise.reject(new Error('missing chat'));
+        },
+        createChat: () => {
+            wb.calls.push({name: 'createChat', args: [undefined]});
+            const chat = {chatId: 'chat-3', title: 'New Chat', blocks: [] as const};
+            chats.set(chat.chatId, chat);
+            return Promise.resolve(chat);
+        },
+        renameChat: (chatId, title) => {
+            wb.calls.push({name: 'renameChat', args: [chatId, title]});
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            const renamed = {...chat, title};
+            chats.set(chatId, renamed);
+            return Promise.resolve(renamed);
+        },
+        archiveChat: (chatId) => {
+            wb.calls.push({name: 'archiveChat', args: [chatId]});
+            return Promise.resolve(chats.delete(chatId));
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    Object.defineProperty(fixture.body, 'clientHeight', {value: 200, configurable: true});
+    Object.defineProperty(fixture.body, 'scrollHeight', {value: 1000, configurable: true});
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.equal(fixture.body.scrollTop, 800, 'the initial Chat follows its bottom');
+        fixture.body.scrollTop = 250;
+        fixture.body.dispatchEvent(new fixture.dom.window.Event('scroll'));
+        typeIntoComposer(fixture, 'draft for primary');
+        const primaryPaste = new fixture.dom.window.Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(primaryPaste, 'clipboardData', {
+            value: {files: [], getData: () => 'primary-attachment'.repeat(140)},
+        });
+        composerInput(fixture).dispatchEvent(primaryPaste);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), 'primary Chat owns its attachment draft');
+
+        let select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-2';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        assert.equal(composerInput(fixture).value, '', 'a different Chat starts with its own draft');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), null, 'attachments do not leak into another Chat');
+        assert.equal(fixture.body.scrollTop, 800, 'a never-visited Chat starts bottom-attached');
+        assert.deepEqual(chatCalls(wb, 'getChat').at(-1)?.args, ['chat-2']);
+
+        fixture.body.scrollTop = 600;
+        fixture.body.dispatchEvent(new fixture.dom.window.Event('scroll'));
+        typeIntoComposer(fixture, 'draft for secondary');
+        select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-1';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        assert.equal(composerInput(fixture).value, 'draft for primary', 'switching back restores the Chat-specific draft');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), 'switching back restores the Chat-specific attachment draft');
+        assert.equal(fixture.body.scrollTop, 250, 'switching back restores the Chat-specific scroll anchor');
+
+        clickAction(fixture, 'rename-chat');
+        const rename = fixture.shadow.querySelector('.rpa-chat-rename-input') as HTMLInputElement;
+        rename.value = 'Primary renamed';
+        rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'renameChat').at(-1)?.args, ['chat-1', 'Primary renamed']);
+        assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).selectedOptions[0].textContent, 'Primary renamed');
+
+        clickAction(fixture, 'archive-chat');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'archiveChat').at(-1)?.args, ['chat-1']);
+        assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).value, 'chat-2');
+        assert.equal(composerInput(fixture).value, 'draft for secondary', 'archiving switches to the next Chat and restores its draft');
+        assert.equal(fixture.body.scrollTop, 600, 'archiving restores the next Chat scroll anchor');
+
+        clickAction(fixture, 'new-chat');
+        await flush();
+        assert.equal(composerInput(fixture).value, '', 'New Chat starts with an empty draft');
+        assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).options.length, 2);
+        assert.equal(bodyText(fixture).includes('chat-1'), false, 'opaque Chat ids stay out of visible UI');
+        assert.equal(bodyText(fixture).includes('chat-2'), false, 'opaque Chat ids stay out of visible UI');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat bottom-follow freezes the reading anchor and surfaces New activity until the user jumps back to latest', async () => {
+    const initial: WorkbenchChatBlock = {
+        kind: 'assistant_message',
+        blockId: 'a-1',
+        text: 'Initial answer '.repeat(40),
+        status: 'complete',
+        startedAt: 1,
+        finishedAt: 2,
+    };
+    const wb = memoryWorkbench([initial]);
+    const snapshot: WorkbenchSnapshot = {
+        workspace: 'ws-1',
+        modelConfigured: true,
+        defaultChatId: 'chat-1',
+        chats: ['chat-1'],
+        activeTurns: [],
+        runs: [],
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    Object.defineProperty(fixture.body, 'clientHeight', {value: 200, configurable: true});
+    Object.defineProperty(fixture.body, 'scrollHeight', {
+        configurable: true,
+        get: () => 400 + fixture.body.textContent.length * 2,
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        const initialBottom = fixture.body.scrollHeight - fixture.body.clientHeight;
+        assert.equal(fixture.body.scrollTop, initialBottom, 'initial Chat is bottom-attached');
+
+        fixture.body.scrollTop = Math.max(0, initialBottom - 140);
+        fixture.body.dispatchEvent(new fixture.dom.window.Event('scroll'));
+        const anchor = fixture.body.scrollTop;
+        wb.setChat([
+            initial,
+            {kind: 'assistant_message', blockId: 'a-2', text: 'Streaming update '.repeat(70), status: 'streaming', startedAt: 3},
+        ]);
+        fixture.handle.setWorkbenchSnapshot(snapshot);
+        await flush();
+        await flush();
+        assert.equal(fixture.body.scrollTop, anchor, 'streaming while reading upward preserves the numeric scroll anchor');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="new-activity"]'), 'new activity is explicit instead of stealing scroll');
+
+        clickAction(fixture, 'new-activity');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-activity"]'), null);
+        assert.equal(fixture.body.scrollTop, fixture.body.scrollHeight - fixture.body.clientHeight, 'New activity jumps to the latest content');
+
+        wb.setChat([
+            initial,
+            {kind: 'assistant_message', blockId: 'a-2', text: 'Streaming update '.repeat(95), status: 'streaming', startedAt: 3},
+        ]);
+        fixture.handle.setWorkbenchSnapshot(snapshot);
+        await flush();
+        await flush();
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-activity"]'), null, 'bottom-attached streaming stays attached');
+        assert.equal(fixture.body.scrollTop, fixture.body.scrollHeight - fixture.body.clientHeight);
+
+        fixture.body.scrollTop = Math.max(0, fixture.body.scrollTop - 120);
+        fixture.body.dispatchEvent(new fixture.dom.window.Event('scroll'));
+        typeIntoComposer(fixture, 'my next instruction');
+        clickAction(fixture, 'send');
+        await flush();
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-activity"]'), null, 'sending your own message reattaches to bottom');
+        assert.equal(fixture.body.scrollTop, fixture.body.scrollHeight - fixture.body.clientHeight);
     } finally {
         fixture.cleanup();
     }
@@ -297,11 +1075,11 @@ test('starting a saved automation through the service opens a Run tab bound to t
         openPanel(fixture);
         await startAutomationRun(fixture);
 
-        assert.deepEqual(chatCalls(wb, 'startRun').map((call) => call.args), [['Submit weekly report', undefined]]);
+        assert.deepEqual(chatCalls(wb, 'startRun').map((call) => call.args), [['Submit weekly report', undefined, []]]);
         assert.equal(fixture.calls.some((call) => call.name === 'runAutomation'), false, 'no legacy runAutomation');
         assert.deepEqual(
             tabLabels(fixture),
-            ['Script', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
+            ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
         );
         assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
         const text = bodyText(fixture);
@@ -339,7 +1117,56 @@ test('run controls follow backend capabilities and call the run control service'
         await flush();
         assert.deepEqual(chatCalls(wb, 'stopRun').map((call) => call.args), [['run-1', undefined]]);
         assert.match(bodyText(fixture), /Stopped/);
-        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="stop-run"]'), null, 'terminal runs have no controls');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="stop-run"]'), null, 'terminal runs never offer Stop');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="restart-run"]'), 'terminal Run retains backend-supported Restart');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('statement-pause debugger controls expose Step Over/Into/Out and IDE shortcuts', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    const key = (name: string, shiftKey = false): void => {
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: name,
+            shiftKey,
+            bubbles: true,
+            cancelable: true,
+        }));
+    };
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+
+        clickAction(fixture, 'pause-run');
+        await flush();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="step-over-run"]'));
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="step-into-run"]'));
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="step-out-run"]'));
+
+        clickAction(fixture, 'step-over-run');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'stepOverRun').map((call) => call.args), [['run-1']]);
+
+        clickAction(fixture, 'pause-run');
+        await flush();
+        key('F11');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'stepIntoRun').map((call) => call.args), [['run-1']]);
+
+        clickAction(fixture, 'pause-run');
+        await flush();
+        key('F11', true);
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'stepOutRun').map((call) => call.args), [['run-1']]);
+
+        clickAction(fixture, 'pause-run');
+        await flush();
+        key('F10');
+        await flush();
+        assert.equal(chatCalls(wb, 'stepOverRun').length, 2, 'F10 maps to Step Over on the active paused Run');
     } finally {
         fixture.cleanup();
     }
@@ -357,6 +1184,7 @@ test('controls are hidden when the backend capability is not supported', async (
             controls: {
                 pause: { supported: false, reason: 'pause boundary unavailable' },
                 resume: { supported: false },
+                ...unsupportedStepControls,
                 stop: { supported: true },
             },
         },
@@ -374,6 +1202,28 @@ test('controls are hidden when the backend capability is not supported', async (
     }
 });
 
+test('Restart keeps the old Run terminal and opens a NEW Run from the backend restart result', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="restart-run"]'));
+        clickAction(fixture, 'restart-run');
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'restartRun').map((call) => call.args), [['run-1']]);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-1"]'), 'the old Run remains an inspectable document');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-1-restart"]'), 'Restart creates a distinct Run document');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-1-restart"].rpa-tab--active'));
+        assert.match(bodyText(fixture), /Running/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('a failed saved run retries as a NEW run with the pinned revision, never retryTask', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(libraryView(), { workbenchDocuments: wb.service });
@@ -386,6 +1236,7 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
             ...wb.runs.get('run-1') as WorkbenchAutomationRun,
             status: 'failed',
             failure: { code: 'ERR_STEP', message: '"Confirm order" could not be verified.' },
+            controls: {...(wb.runs.get('run-1') as WorkbenchAutomationRun).controls!, restart: {supported: false, reason: 'frozen launch spec unavailable'}},
         };
         fixture.handle.setWorkbenchSnapshot({
             workspace: 'ws-1',
@@ -402,8 +1253,8 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
         clickAction(fixture, 'retry-run');
         await flush();
         assert.deepEqual(chatCalls(wb, 'startRun').map((call) => call.args), [
-            ['Submit weekly report', undefined],
-            ['Submit weekly report', 'rev-1'],
+            ['Submit weekly report', undefined, []],
+            ['Submit weekly report', 'rev-1', []],
         ]);
         assert.equal(fixture.calls.some((call) => call.name === 'retryTask'), false, 'legacy retryTask is never used');
         assert.ok(
@@ -447,7 +1298,7 @@ test('setWorkbenchSnapshot refreshes bound runs and the chat without remounting'
         assert.match(bodyText(fixture), /Paused/, 'bound run reflects the pushed snapshot');
         assert.deepEqual(
             tabLabels(fixture),
-            ['Script', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
+            ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
             'no remount: tabs survive the refresh',
         );
     } finally {
@@ -466,7 +1317,7 @@ test('closing a service Run tab closes only the view and never stops the runtime
         const close = fixture.shadow.querySelector('[data-rpa-product-tab-close="run:run-1"]') as HTMLButtonElement;
         assert.ok(close, 'service run tabs are closable');
         close.click();
-        assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Automation: Submit weekly report']);
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Automation: Submit weekly report']);
         assert.equal(chatCalls(wb, 'stopRun').length, 0, 'close never stops the run');
         assert.equal(fixture.calls.some((call) => call.name === 'stopTask'), false);
     } finally {
@@ -483,8 +1334,133 @@ test('a not_found start reports truthfully and opens no fake Run tab', async () 
         openPanel(fixture);
         await startAutomationRun(fixture);
 
-        assert.deepEqual(tabLabels(fixture), ['Script', 'Chat', 'Automation: Submit weekly report'], 'no run tab');
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Automation: Submit weekly report'], 'no run tab');
         assert.match(composerText(fixture), /no longer exists/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('dirty Script Run freezes the exact current buffer without saving or loading the persisted automation', async () => {
+    const wb = memoryWorkbench();
+    const saves: string[] = [];
+    const persisted = 'output result = "saved"\n';
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: persisted, savedSource: persisted, revision: 'rev-saved', compileState: 'valid' as const, diagnostics: []}),
+        createDraft: () => ({automationName: 'invoice', source: persisted, savedSource: persisted, revision: 'rev-saved', compileState: 'valid' as const, diagnostics: []}),
+        validateProgram: () => Promise.resolve([]),
+        saveProgram: (document: ProgramDocumentState) => {saves.push(document.source); return Promise.resolve(document);},
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const dirty = 'output result = "unsaved current buffer"\n';
+        editor.value = dirty;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+        const toggle = fixture.shadow.querySelector('[data-rpa-product-action="toggle-breakpoint:1"]') as HTMLButtonElement;
+        toggle.click();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-editor-breakpoint="true"]'), 'gutter click enables a persistent line breakpoint');
+        editor.setSelectionRange(0, 0);
+        editor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'F9', bubbles: true, cancelable: true}));
+        assert.equal(fixture.shadow.querySelector('[data-rpa-editor-breakpoint="true"]'), null, 'F9 removes the breakpoint at the caret line');
+        editor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'F9', bubbles: true, cancelable: true}));
+        assert.ok(fixture.shadow.querySelector('[data-rpa-editor-breakpoint="true"]'), 'F9 restores the breakpoint at the caret line');
+
+        const restored = fixture.shadow.querySelector('[data-rpa-product-action="toggle-breakpoint:1"]') as HTMLButtonElement;
+        restored.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 30, clientY: 30}));
+        const conditionMenu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const addCondition = Array.from(conditionMenu.querySelectorAll('button')).find((button) => button.textContent === 'Add Condition…') as HTMLButtonElement;
+        assert.ok(addCondition, 'breakpoint context menu exposes a conditional breakpoint editor');
+        addCondition.click();
+        const conditionInput = fixture.shadow.querySelector('[data-rpa-product-field="breakpoint-condition"]') as HTMLInputElement;
+        assert.ok(conditionInput);
+        assert.equal(conditionInput.closest('.rpa-editor-breakpoint-condition')?.hasAttribute('hidden'), false);
+        conditionInput.value = 'eq(input.ready, true)';
+        conditionInput.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        const conditional = fixture.shadow.querySelector('[data-rpa-editor-breakpoint-condition="eq(input.ready, true)"]') as HTMLButtonElement;
+        assert.ok(conditional);
+        assert.ok(conditional.classList.contains('rpa-editor-breakpoint-slot--conditional'), 'conditional breakpoint uses a distinct diamond glyph');
+
+        conditional.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 30, clientY: 30}));
+        const disableMenu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const disable = Array.from(disableMenu.querySelectorAll('button')).find((button) => button.textContent === 'Disable Breakpoint') as HTMLButtonElement;
+        assert.ok(disable, 'breakpoint context menu exposes Disable without deleting the breakpoint');
+        disable.click();
+        const disabled = fixture.shadow.querySelector('[data-rpa-editor-breakpoint="disabled"]') as HTMLButtonElement;
+        assert.ok(disabled);
+        assert.equal(disabled.getAttribute('data-rpa-editor-breakpoint-enabled'), 'false');
+        assert.equal(disabled.getAttribute('data-rpa-editor-breakpoint-condition'), 'eq(input.ready, true)');
+        assert.ok(disabled.classList.contains('rpa-editor-breakpoint-slot--disabled'));
+        const run = fixture.shadow.querySelector('[data-rpa-product-action="test-run"]') as HTMLButtonElement;
+        assert.ok(run, 'dirty Script still exposes Run');
+        assert.equal(run.disabled, false, 'dirty state alone never disables Run');
+
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'F5', bubbles: true, cancelable: true,
+        }));
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[dirty, 'invoice', []]], 'F5 runs the exact dirty buffer and excludes disabled breakpoints');
+        assert.equal(chatCalls(wb, 'startRun').length, 0, 'current-buffer Run never reloads the saved artifact');
+        assert.deepEqual(saves, [], 'Run does not persist the current buffer');
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+        assert.equal(Array.from(wb.runs.values()).at(-1)?.automation.revision, 'sha256:frozen');
+
+        clickTab(fixture, 'script');
+        const returned = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(returned, editor, 'Run and breakpoint rerenders keep the same editor node');
+        assert.equal(returned.value, dirty);
+        const stillDisabled = fixture.shadow.querySelector('[data-rpa-editor-breakpoint="disabled"]') as HTMLButtonElement;
+        assert.ok(stillDisabled, 'disabled state remains attached to this Script identity');
+        stillDisabled.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 30, clientY: 30}));
+        const enableMenu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const enable = Array.from(enableMenu.querySelectorAll('button')).find((button) => button.textContent === 'Enable Breakpoint') as HTMLButtonElement;
+        assert.ok(enable);
+        enable.click();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-editor-breakpoint="true"]'));
+
+        (fixture.shadow.querySelector('[data-rpa-product-action="test-run"]') as HTMLButtonElement).click();
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [
+            [dirty, 'invoice', []],
+            [dirty, 'invoice', [{line: 1, condition: 'eq(input.ready, true)'}]],
+        ], 're-enabled conditional breakpoint is frozen into the next Run');
+        clickTab(fixture, 'script');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), 'Run leaves the editor buffer dirty');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('an unnamed Script draft can Run from the Composer without acquiring a persisted name', async () => {
+    const wb = memoryWorkbench();
+    const saves: string[] = [];
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
+        createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        validateProgram: () => Promise.resolve([]),
+        saveProgram: (document: ProgramDocumentState) => {saves.push(document.source); return Promise.resolve(document);},
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const source = 'output draft = input.value\n';
+        editor.value = source;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        (fixture.shadow.querySelector('[data-rpa-product-mode="run"]') as HTMLButtonElement).click();
+        clickAction(fixture, 'send');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[source, undefined, []]]);
+        assert.equal(chatCalls(wb, 'startRun').length, 0);
+        assert.deepEqual(saves, []);
     } finally {
         fixture.cleanup();
     }
@@ -524,6 +1500,16 @@ test('Build authors an unnamed local Script draft without saving or falling back
         assert.equal(fixture.calls.some((call) => call.name === 'startTask'), false);
         assert.deepEqual(saves, [], 'Build changes the editor buffer only; Save remains explicit');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+        assert.match(fixture.shadow.querySelector('.rpa-build-review-summary')?.textContent ?? '', /Adds built output\./u);
+        clickAction(fixture, 'review-build-diff');
+        assert.match(fixture.shadow.querySelector('.rpa-build-diff')?.textContent ?? '', /\+ output built = input\.value/u);
+        clickAction(fixture, 'reveal-build-change');
+        assert.equal(editor.value.slice(editor.selectionStart, editor.selectionEnd), 'output built = input.value');
+        clickAction(fixture, 'undo-build-change');
+        const afterUndo = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(afterUndo, editor, 'Build undo keeps the persistent editor node');
+        assert.equal(afterUndo.value, '', 'Build undo restores the exact pre-Build source');
+        assert.equal(fixture.shadow.querySelector('.rpa-build-review:not([hidden])'), null, 'completed undo clears the Build review bar');
     } finally {
         fixture.cleanup();
     }
@@ -615,6 +1601,85 @@ test('semantic Entity chips only request hover highlight or explicit reveal', as
     }
 });
 
+test('Run source locations navigate to the persistent Script editor and Script returns to the latest Run', async () => {
+    const wb = memoryWorkbench();
+    const source = 'let vendors = input.vendors\nfor vendor in vendors\n  output invoice = vendor\n';
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source, savedSource: source, revision: 'rev-source', compileState: 'valid' as const, diagnostics: []}),
+        createDraft: () => ({automationName: 'invoice', source, savedSource: source, revision: 'rev-source', compileState: 'valid' as const, diagnostics: []}),
+        validateProgram: () => Promise.resolve([]),
+        saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
+    };
+    const completed = {
+        id: 'main:body.0',
+        path: 'body.0',
+        kind: 'statement' as const,
+        label: 'Prepare vendors',
+        children: [] as string[],
+        lifecycle: 'completed' as const,
+        source: {line: 1, column: 1, endLine: 1, endColumn: 27},
+    };
+    const loop = {
+        id: 'main:body.1',
+        path: 'body.1',
+        kind: 'loop' as const,
+        label: 'For each vendor',
+        children: [] as string[],
+        lifecycle: 'pending' as const,
+        source: {line: 2, column: 1, endLine: 2, endColumn: 22},
+    };
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        startRunSource: (runSource, automationName, breakpointLines) => {
+            wb.calls.push({name: 'startRunSource', args: [runSource, automationName, breakpointLines]});
+            const run: WorkbenchAutomationRun = {
+                runId: 'run-source-nav',
+                automation: {id: automationName ?? 'draft', ...(automationName ? {name: automationName} : {}), revision: 'sha256:frozen'},
+                status: 'paused',
+                startedAt: 1000,
+                sourceLocation: loop.source,
+                program: {nodes: [completed, loop]},
+                currentNode: completed,
+                controls: {pause: {supported: false}, resume: {supported: true}, stepInto: {supported: true}, stepOver: {supported: true}, stepOut: {supported: true}, restart: {supported: true}, stop: {supported: true}},
+            };
+            wb.runs.set(run.runId, run);
+            return Promise.resolve({status: 'started' as const, run});
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const before = editor;
+        clickAction(fixture, 'test-run');
+        await flush();
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+
+        clickTab(fixture, 'script');
+        const current = fixture.shadow.querySelector('[data-rpa-editor-current-instruction="true"][data-rpa-editor-line="2"]');
+        assert.ok(current, 'Script projects the runtime instruction pointer, not the last completed Program node');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="script-source"]'), before, 'current-instruction projection never remounts the editor');
+        clickAction(fixture, 'open-latest-run');
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+
+        clickAction(fixture, 'run-source:main:body.1');
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'script');
+        const returned = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(returned, before, 'Run-to-Script navigation reuses the persistent editor node');
+        assert.equal(returned.value.slice(returned.selectionStart, returned.selectionEnd), 'for vendor in vendors');
+        assert.equal(fixture.shadow.activeElement, returned, 'source navigation focuses the Script editor');
+
+        clickAction(fixture, 'open-latest-run');
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-source-nav"]'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('service Run renders the compiler/runtime Program tree and current/skipped nodes without fake percentage', async () => {
     const wb = memoryWorkbench();
     const root = {id: 'main:', path: '', kind: 'sequence' as const, label: 'Program', children: ['main:body.0'], lifecycle: 'completed' as const};
@@ -629,7 +1694,7 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
             startedAt: 1000,
             program: {nodes: [root, loop, child]},
             currentNode: loop,
-            controls: {pause: {supported: false}, resume: {supported: false}, stop: {supported: true}},
+            controls: {pause: {supported: false}, resume: {supported: false}, ...unsupportedStepControls, stop: {supported: true}},
         },
     });
     const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
@@ -637,6 +1702,9 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
         await flush();
         openPanel(fixture);
         await startAutomationRun(fixture);
+        const runContext = fixture.shadow.querySelector('[data-rpa-composer-context="Run: For each vendor"]');
+        assert.ok(runContext, 'Composer projects the current Run node as compact human-readable context');
+        assert.equal(runContext.textContent.includes('run-tree'), false, 'Run context never exposes runId');
         const program = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
         assert.ok(program);
         assert.match(program.textContent, /For each vendor/);
@@ -644,6 +1712,38 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
         assert.match(program.textContent, /Line 2/);
         assert.ok(program.querySelector('[aria-current="step"]'));
         assert.ok(program.querySelector('[data-rpa-product-lifecycle="skipped"]'));
+        const toggles = program.querySelectorAll<HTMLButtonElement>('.rpa-run-program-toggle:not(:disabled)');
+        assert.equal(toggles.length, 2, 'the sequence and loop expose real disclosure controls');
+        toggles[1].click();
+        const collapsedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
+        assert.equal(collapsedProgram.textContent.includes('Download invoice'), false, 'the user can collapse a Program branch');
+
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: ['chat-1'],
+            activeTurns: [],
+            runs: [{
+                runId: 'run-tree',
+                automation: {id: 'Submit weekly report', name: 'Submit weekly report', revision: 'rev-tree'},
+                status: 'paused',
+                startedAt: 1000,
+                program: {nodes: [root, {...loop, lifecycle: 'completed'}, {...child, lifecycle: 'running'}]},
+                currentNode: {...child, lifecycle: 'running'},
+                controls: {pause: {supported: false}, resume: {supported: true}, ...unsupportedStepControls, stop: {supported: true}},
+            }],
+        });
+        await flush();
+        const updatedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
+        assert.equal(updatedProgram.textContent.includes('Download invoice'), false, 'streaming preserves the collapsed branch');
+        assert.match(updatedProgram.querySelector('[aria-selected="true"]')?.textContent ?? '', /For each vendor/,
+            'streaming preserves the user-selected Program node instead of following current');
+        const updatedToggles = updatedProgram.querySelectorAll<HTMLButtonElement>('.rpa-run-program-toggle:not(:disabled)');
+        updatedToggles[1].click();
+        const reopenedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
+        assert.match(reopenedProgram.querySelector('[aria-current="step"]')?.textContent ?? '', /Download invoice/,
+            'reopening the branch reveals the new truthful current node');
         const text = bodyText(fixture);
         assert.equal(text.includes('%'), false);
         assert.equal(text.includes('Progress:'), false, 'no progress is shown without a real runtime denominator');
@@ -667,7 +1767,7 @@ test('service Run renders the semantic EntityRef as the same reveal chip contrac
                 entityRef: {label: 'Order form', kind: 'form', revealTarget: 'opaque-form-root', resolvable: true},
                 state: 'started',
             },
-            controls: {pause: {supported: false}, resume: {supported: true}, stop: {supported: true}},
+            controls: {pause: {supported: false}, resume: {supported: true}, ...unsupportedStepControls, stop: {supported: true}},
         },
     });
     const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
@@ -687,6 +1787,144 @@ test('service Run renders the semantic EntityRef as the same reveal chip contrac
             ['opaque-form-root', 'reveal'],
         ]);
         assert.equal(bodyText(fixture).includes('opaque-form-root'), false);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('multiple Run compare stays inside the Run document and compares only authoritative projections', async () => {
+    const wb = memoryWorkbench();
+    const controls = {
+        pause: {supported: false}, resume: {supported: false},
+        stepInto: {supported: false}, stepOver: {supported: false}, stepOut: {supported: false},
+        restart: {supported: false}, stop: {supported: false},
+    } as const;
+    const first: WorkbenchAutomationRun = {
+        runId: 'opaque-run-a',
+        automation: {id: 'weekly', name: 'Submit weekly report', revision: 'sha256:aaaa111111'},
+        status: 'completed', startedAt: 100, endedAt: 200,
+        output: 'result = one', controls,
+        program: {nodes: [
+            {id: 'a-0', path: 'body.0', kind: 'statement', label: 'Prepare report', children: [], lifecycle: 'completed'},
+            {id: 'a-1', path: 'body.1', kind: 'output', label: 'Publish result', children: [], lifecycle: 'completed'},
+        ]},
+    };
+    const second: WorkbenchAutomationRun = {
+        runId: 'opaque-run-b',
+        automation: {id: 'weekly', name: 'Submit weekly report', revision: 'sha256:bbbb222222'},
+        status: 'failed', startedAt: 300, endedAt: 400,
+        output: 'result = two', failure: {code: 'E_OUTPUT', message: 'Output validation failed'}, controls,
+        program: {nodes: [
+            {id: 'b-0', path: 'body.0', kind: 'statement', label: 'Prepare report', children: [], lifecycle: 'failed'},
+            {id: 'b-2', path: 'body.2', kind: 'statement', label: 'Recovery step', children: [], lifecycle: 'skipped'},
+        ]},
+    };
+    wb.startResults.push({status: 'started', run: first}, {status: 'started', run: second});
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        await startAutomationRun(fixture);
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+
+        clickAction(fixture, 'compare-run');
+        const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        assert.ok(menu, 'Run comparison uses a transient candidate menu');
+        const candidate = Array.from(menu.querySelectorAll('button')).find((button) =>
+            button.textContent.includes('rev aaaa11111'));
+        assert.ok(candidate, 'candidate is presented by automation/status/revision, not raw run id');
+        candidate.click();
+
+        const compare = fixture.shadow.querySelector('[data-rpa-product-run-compare="true"]') as HTMLElement;
+        assert.ok(compare);
+        const compareText = compare.textContent;
+        assert.match(compareText, /rev bbbb22222/);
+        assert.match(compareText, /rev aaaa11111/);
+        assert.match(compareText, /Failed/);
+        assert.match(compareText, /Completed/);
+        assert.match(compareText, /result = two/);
+        assert.match(compareText, /result = one/);
+        assert.match(compareText, /E_OUTPUT: Output validation failed/);
+        assert.match(compareText, /body\.0/);
+        assert.match(compareText, /body\.1/);
+        assert.match(compareText, /body\.2/);
+        assert.match(compareText, /Only in compared Run|Only in current Run/);
+        assert.doesNotMatch(bodyText(fixture), /opaque-run-[ab]/, 'raw run ids never become product-visible compare labels');
+        assert.deepEqual(chatCalls(wb, 'stopRun'), []);
+        assert.deepEqual(chatCalls(wb, 'restartRun'), []);
+
+        clickAction(fixture, 'compare-run');
+        const stopMenu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const stopComparing = Array.from(stopMenu.querySelectorAll('button')).find((button) => button.textContent === 'Stop comparing') as HTMLButtonElement;
+        assert.ok(stopComparing);
+        stopComparing.click();
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-run-compare="true"]'), null);
+        assert.equal(tabLabels(fixture).filter((label) => label === 'Submit weekly report').length, 2, 'compare never merges or closes Run tabs');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Run Program overview renders the exact backend node-link graph and shares selection with the tree', async () => {
+    const wb = memoryWorkbench();
+    const root = {id: 'graph-root', path: '', kind: 'sequence' as const, label: 'Program', children: ['graph-loop'], lifecycle: 'completed' as const};
+    const loop = {id: 'graph-loop', path: 'body.0', kind: 'loop' as const, label: 'For each vendor', parentId: 'graph-root', children: ['graph-child'], lifecycle: 'running' as const, source: {line: 2, column: 1, endLine: 4, endColumn: 1}};
+    const child = {id: 'graph-child', path: 'body.0.body.0', kind: 'statement' as const, label: 'Download invoice', parentId: 'graph-loop', children: [] as string[], lifecycle: 'skipped' as const, source: {line: 3, column: 3, endLine: 3, endColumn: 24}};
+    wb.startResults.push({
+        status: 'started',
+        run: {
+            runId: 'run-overview',
+            automation: {id: 'Submit weekly report', name: 'Submit weekly report', revision: 'rev-overview'},
+            status: 'running', startedAt: 1000,
+            program: {nodes: [root, loop, child]}, currentNode: loop,
+            controls: {pause: {supported: false}, resume: {supported: false}, ...unsupportedStepControls, stop: {supported: true}},
+        },
+    });
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+
+        let overview = fixture.shadow.querySelector('[data-rpa-product-block="run-overview"]') as HTMLDetailsElement;
+        assert.ok(overview);
+        assert.equal(overview.open, true);
+        assert.match(overview.querySelector('.rpa-run-overview-count')?.textContent ?? '', /3 nodes · 1 running · 0 failed · 1 skipped/);
+        assert.equal(overview.querySelectorAll('[data-rpa-product-graph-node]').length, 3, 'one overview node per backend Program node');
+        assert.equal(overview.querySelectorAll('[data-rpa-product-graph-edge="true"]').length, 2, 'edges come only from the two backend parent links');
+        assert.match(overview.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '', /For each vendor, running/);
+        assert.ok(overview.querySelector('[data-rpa-product-lifecycle="skipped"]'));
+
+        overview.open = false;
+        overview.dispatchEvent(new fixture.dom.window.Event('toggle'));
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'], activeTurns: [],
+            runs: [{
+                runId: 'run-overview',
+                automation: {id: 'Submit weekly report', name: 'Submit weekly report', revision: 'rev-overview'},
+                status: 'paused', startedAt: 1000,
+                program: {nodes: [root, {...loop, lifecycle: 'completed'}, {...child, lifecycle: 'running'}]},
+                currentNode: {...child, lifecycle: 'running'},
+                controls: {pause: {supported: false}, resume: {supported: true}, ...unsupportedStepControls, stop: {supported: true}},
+            }],
+        });
+        await flush();
+        overview = fixture.shadow.querySelector('[data-rpa-product-block="run-overview"]') as HTMLDetailsElement;
+        assert.equal(overview.open, false, 'overview disclosure survives streaming rerender');
+        assert.match(overview.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '', /Download invoice, running/,
+            'overview current node follows the authoritative updated Program projection');
+
+        overview.open = true;
+        overview.dispatchEvent(new fixture.dom.window.Event('toggle'));
+        (overview.querySelector('[data-rpa-product-graph-node="graph-child"]') as SVGGElement).dispatchEvent(
+            new fixture.dom.window.MouseEvent('click', {bubbles: true}),
+        );
+        const tree = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
+        assert.match(tree.querySelector('[aria-selected="true"]')?.textContent ?? '', /Download invoice/,
+            'overview selection is the same Program selection used by the tree');
+        assert.match(tree.textContent, /Download invoice/, 'overview selection expands ancestors so the selected node is visible');
+        assert.doesNotMatch(bodyText(fixture), /run-overview|graph-child|graph-loop/, 'opaque Run/Program ids stay out of visible overview copy');
     } finally {
         fixture.cleanup();
     }

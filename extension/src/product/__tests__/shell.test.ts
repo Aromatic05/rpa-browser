@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
     activeDocumentKind,
     clickAction,
+    clickTab,
+    flush,
     idleView,
     keydown,
     mount,
@@ -35,7 +37,7 @@ test('the shell is a document workbench: pinned Script and Chat tabs, no page-ro
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        assert.deepEqual(tabLabels(fixture), ['Script', 'Chat']);
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat']);
         assert.equal(activeDocumentKind(fixture), 'chat', 'Chat is the default active document');
         assert.equal(fixture.shadow.querySelector('.rpa-nav'), null, 'the old Home/Task/Library/History nav is gone');
         assert.equal(
@@ -68,6 +70,104 @@ test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P opens Quick
         assert.equal(fixture.shadow.querySelector('.rpa-palette'), null);
         assert.equal(activeDocumentKind(fixture), 'chat');
     } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', async () => {
+    const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
+    const fixture = mount(idleView(), {tabPreferences: {
+        read: async () => ({order: ['script', 'chat'], pinned: []}),
+        write: async (preferences) => {writes.push(preferences);},
+    }});
+    try {
+        await flush();
+        openPanel(fixture);
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{taskId: 'task-order', outcome: 'completed', title: 'Ordered run', endedAt: 5000}],
+            historyDetail: runningTask({taskId: 'task-order', status: 'completed', title: 'Ordered run'}),
+        });
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat', 'Ordered run']);
+
+        clickTab(fixture, 'script');
+        clickTab(fixture, 'chat');
+        keydown(fixture, 'Tab', {ctrl: true});
+        assert.equal(activeDocumentKind(fixture), 'script', 'MRU switches to the previously used document');
+        keydown(fixture, 'Tab', {ctrl: true});
+        assert.equal(activeDocumentKind(fixture), 'chat', 'a second MRU switch toggles back');
+
+        const source = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-order"]') as HTMLElement;
+        const target = fixture.shadow.querySelector('[data-rpa-product-tab="chat"]') as HTMLElement;
+        source.dispatchEvent(new fixture.dom.window.MouseEvent('dragstart', {bubbles: true, cancelable: true}));
+        target.dispatchEvent(new fixture.dom.window.MouseEvent('dragover', {bubbles: true, cancelable: true, clientX: 0}));
+        target.dispatchEvent(new fixture.dom.window.MouseEvent('drop', {bubbles: true, cancelable: true, clientX: 0}));
+        source.dispatchEvent(new fixture.dom.window.MouseEvent('dragend', {bubbles: true}));
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Ordered run', 'Chat']);
+        assert.equal(activeDocumentKind(fixture), 'chat', 'reorder never changes the active document');
+        await flush();
+        assert.deepEqual(writes.at(-1)?.order, ['script', 'run:task-order', 'chat'], 'drag order is persisted independently from MRU');
+
+        keydown(fixture, 'Tab', {ctrl: true});
+        assert.equal(activeDocumentKind(fixture), 'script', 'MRU is unchanged by tab drag order');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Ctrl/Cmd+W closes the active on-demand document but never the pinned Script/Chat documents', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        keydown(fixture, '1', {ctrl: true});
+        keydown(fixture, 'w', {ctrl: true});
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat'], 'pinned Script refuses keyboard close');
+
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{taskId: 'task-old', outcome: 'completed', title: 'Weekly invoice run', endedAt: 5000}],
+            historyDetail: runningTask({taskId: 'task-old', status: 'completed', title: 'Weekly invoice run'}),
+        });
+        const runTab = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]') as HTMLElement;
+        assert.ok(runTab);
+        runTab.click();
+        keydown(fixture, 'w', {meta: true});
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]'), null, 'Cmd+W closes the active on-demand tab');
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat']);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('tabs translate vertical wheel motion into horizontal scrolling and always reveal the active tab', () => {
+    const fixture = mount(idleView());
+    const prototype = fixture.dom.window.HTMLElement.prototype;
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(prototype, 'scrollIntoView');
+    let revealed: string | undefined;
+    prototype.scrollIntoView = function scrollIntoView(): void {
+        revealed = this.dataset.rpaProductTab;
+    };
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        assert.equal(revealed, 'script', 'active tab is explicitly revealed after activation');
+        const scroller = fixture.shadow.querySelector('.rpa-tabs-scroll') as HTMLElement;
+        const bar = fixture.shadow.querySelector('.rpa-tabs') as HTMLElement;
+        assert.equal(scroller.getAttribute('role'), 'group', 'document tabs and their sibling controls form one labelled group');
+        assert.equal(bar.getAttribute('role'), null, 'tab chrome buttons remain outside the document group');
+        const activeTab = fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-activate') as HTMLButtonElement;
+        assert.equal(activeTab.getAttribute('aria-current'), 'page', 'the activation control exposes the current document');
+        scroller.scrollLeft = 12;
+        const wheel = new fixture.dom.window.WheelEvent('wheel', {deltaY: 40, bubbles: true, cancelable: true});
+        scroller.dispatchEvent(wheel);
+        assert.equal(scroller.scrollLeft, 52);
+        assert.equal(wheel.defaultPrevented, true);
+    } finally {
+        if (originalScrollIntoView) {
+            Object.defineProperty(prototype, 'scrollIntoView', originalScrollIntoView);
+        } else {
+            Reflect.deleteProperty(prototype, 'scrollIntoView');
+        }
         fixture.cleanup();
     }
 });
@@ -144,6 +244,54 @@ test('on-demand tabs can be pinned and pinned tabs refuse to close', () => {
             null,
             'pinned tabs no longer offer close',
         );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('tab context menu exposes copy name and persists pin state through the same tab model', async () => {
+    const copied: string[] = [];
+    const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
+    const fixture = mount(idleView(), {tabPreferences: {
+        read: async () => ({order: ['script', 'chat'], pinned: []}),
+        write: async (preferences) => {writes.push(preferences);},
+    }});
+    Object.defineProperty(fixture.dom.window.navigator, 'clipboard', {
+        configurable: true,
+        value: {writeText: async (text: string) => {copied.push(text);}},
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        fixture.handle.setView({
+            ...idleView(),
+            history: [{taskId: 'task-menu', outcome: 'completed', title: 'Context run', endedAt: 5000}],
+            historyDetail: runningTask({taskId: 'task-menu', status: 'completed', title: 'Context run'}),
+        });
+        const tab = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-menu"]') as HTMLElement;
+        tab.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 40, clientY: 30}));
+        const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        assert.ok(menu);
+        assert.match(menu.textContent, /Open/);
+        assert.match(menu.textContent, /Copy Name/);
+        assert.match(menu.textContent, /Pin/);
+        assert.match(menu.textContent, /Close/);
+        const copyName = Array.from(menu.querySelectorAll('button')).find((button) => button.textContent === 'Copy Name') as HTMLButtonElement;
+        copyName.click();
+        await flush();
+        assert.deepEqual(copied, ['Context run']);
+
+        tab.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 40, clientY: 30}));
+        const pinMenu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
+        const pin = Array.from(pinMenu.querySelectorAll('button')).find((button) => button.textContent === 'Pin') as HTMLButtonElement;
+        pin.click();
+        assert.equal(fixture.shadow.querySelector('.rpa-context-menu'), null);
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-tab-pin="run:task-menu"]')?.getAttribute('aria-pressed'),
+            'true',
+        );
+        await flush();
+        assert.deepEqual(writes.at(-1)?.pinned, ['run:task-menu'], 'pin preference is persisted without changing runtime existence');
     } finally {
         fixture.cleanup();
     }

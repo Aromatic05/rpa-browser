@@ -8,14 +8,15 @@
  * elapsed-time guesses, no tool counts. While the backend does not yet
  * project Program nodes / iteration denominators, the document shows only the
  * real status and current stage.
+ *
+ * Each bound Run owns a persistent view root; streaming events re-render the
+ * content in place so scroll position and expanded branches are preserved.
  */
 import { uiText } from '../../shared/ui_locale.js';
 import {
     button,
-    card,
     cardTitle,
     el,
-    hint,
     muted,
     productIcon,
     type ProductIconName,
@@ -24,6 +25,9 @@ import {
     taskControlTransition,
 } from '../components/common.js';
 import { renderInteractionCard } from '../components/interactions.js';
+import {showContextMenu} from '../components/contextMenu.js';
+import {renderRunProgramOverview, type RunOverviewViewState} from '../components/runOverview.js';
+import {formatKeybinding} from '../keybindings.js';
 import type { AgentTaskView, TaskOutcome } from '../model/contracts.js';
 import { isActiveActivity, isTerminalStatus, phaseLabel } from '../model/projection.js';
 import {
@@ -32,16 +36,9 @@ import {
     type WorkbenchRunStatus,
     type WorkbenchRunProgramNode,
 } from '../model/workbenchDocuments.js';
-import type { DocumentContext } from './context.js';
+import type { DocumentContext, DocumentView } from './context.js';
 
 const isValidAutomationName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
-
-const OUTCOME_META: Record<TaskOutcome, { glyph: string; label: string; tone: string }> = {
-    completed: { glyph: '✓', label: 'Completed', tone: 'success' },
-    failed: { glyph: '✗', label: 'Failed', tone: 'error' },
-    cancelled: { glyph: '⊘', label: 'Stopped', tone: 'muted' },
-    interrupted: { glyph: '⏸', label: 'Interrupted', tone: 'info' },
-};
 
 const legacyStatusMeta = (task: AgentTaskView): Readonly<{icon: ProductIconName; label: string; tone: string}> => {
     if (task.status === 'completed') {return {icon: 'check', label: 'Completed', tone: 'success'};}
@@ -94,33 +91,6 @@ const renderLegacyTerminalView = (ctx: DocumentContext, task: AgentTaskView): HT
     return section;
 };
 
-const renderStatus = (ctx: DocumentContext, task: AgentTaskView): HTMLElement => {
-    const transition = taskControlTransition(ctx);
-    if (transition === 'pausing') {
-        return statusLine('Ⅱ', 'Pausing at the next safe point…', 'info', true);
-    }
-    if (transition === 'resuming') {
-        return statusLine('●', 'Resuming…', 'info', true);
-    }
-    if (transition === 'stopping') {
-        return statusLine('⊘', 'Stopping…', 'muted', false);
-    }
-    if (task.status === 'running') {
-        return statusLine('●', 'Running', 'running', true);
-    }
-    if (task.status === 'waiting_for_user') {
-        return statusLine('●', 'Waiting for you', 'waiting', true);
-    }
-    if (task.status === 'paused') {
-        return statusLine('Ⅱ', 'Paused', 'info', false);
-    }
-    if (isTerminalStatus(task.status)) {
-        const meta = OUTCOME_META[task.status];
-        return statusLine(meta.glyph, meta.label, meta.tone);
-    }
-    return statusLine('●', 'Preparing…', 'info', true);
-};
-
 const renderControls = (ctx: DocumentContext, task: AgentTaskView): HTMLElement => {
     const transition = taskControlTransition(ctx);
     const actions = el('div', 'rpa-row');
@@ -135,34 +105,6 @@ const renderControls = (ctx: DocumentContext, task: AgentTaskView): HTMLElement 
     }
     actions.append(stopButton(ctx));
     return actions;
-};
-
-const renderTerminal = (ctx: DocumentContext, task: AgentTaskView, outcome: TaskOutcome): HTMLElement => {
-    const result = task.result;
-    const section = el('div', 'rpa-run-terminal');
-    section.dataset.rpaProductBlock = 'run-outcome';
-    if (outcome === 'completed') {
-        section.append(
-            result?.output
-                ? muted(uiText(`Output: ${result.output}`))
-                : muted(uiText('The run finished successfully.')),
-        );
-    } else if (outcome === 'failed') {
-        const message = task.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED'
-            ? 'The model service could not complete this request. Check Model settings or service availability, then try again.'
-            : task.error?.message ?? result?.errorMessage ?? 'The run failed.';
-        section.append(muted(uiText(message)), hint(uiText('See Developer mode for the full report.')));
-    } else if (outcome === 'cancelled') {
-        section.append(muted(uiText('This run was stopped.')));
-    } else {
-        section.append(muted(uiText('The agent service restarted. This run is not resumable.')));
-    }
-    const reportCopy = result?.reportAvailable ? ' · Report available' : '';
-    section.append(muted(uiText(`Effects applied: ${String(result?.effectsCount ?? 0)}${reportCopy}`)));
-    if (result?.recoverySummary) {
-        section.append(muted(uiText(`Recovery: ${result.recoverySummary}`)));
-    }
-    return section;
 };
 
 const renderSaveAutomation = (ctx: DocumentContext, task: AgentTaskView): HTMLElement | null => {
@@ -240,13 +182,11 @@ const renderSaveAutomation = (ctx: DocumentContext, task: AgentTaskView): HTMLEl
 };
 
 /**
- * Render a run document. `readOnly` history runs keep structure and evidence
- * but expose no live controls; closing a Run tab never stops the runtime
- * (spec §15.5) and is handled by the document model, not here.
+ * Legacy live/history Run content. `readOnly` history runs keep structure and
+ * evidence but expose no live controls; closing a Run tab never stops the
+ * runtime (spec §15.5) and is handled by the document model, not here.
  */
-export const renderRunDocument = (root: HTMLElement, ctx: DocumentContext, task: AgentTaskView, readOnly: boolean): void => {
-    root.dataset.rpaProductDocument = 'run';
-    root.classList.add('rpa-run-document');
+const renderRunContent = (root: HTMLElement, ctx: DocumentContext, task: AgentTaskView, readOnly: boolean): void => {
     const header = el('div', 'rpa-run-header');
     header.append(el('div', 'rpa-run-title', [task.title]), renderLegacyRunState(task));
     header.dataset.rpaProductBlock = 'run-header';
@@ -281,6 +221,26 @@ export const renderRunDocument = (root: HTMLElement, ctx: DocumentContext, task:
     }
 };
 
+export const createRunDocumentView = (): DocumentView => {
+    const root = el('div', 'rpa-document-view');
+    const update = (ctx: DocumentContext, task: AgentTaskView | undefined, readOnly: boolean): void => {
+        root.dataset.rpaProductDocument = 'run';
+        root.classList.remove('rpa-run-document');
+        root.replaceChildren();
+        if (!task) {
+            const stale = el('div', 'rpa-card');
+            stale.append(
+                muted(uiText('This run is no longer part of the workspace projection. Close the tab when you are done.')),
+            );
+            root.append(stale);
+            return;
+        }
+        root.classList.add('rpa-run-document');
+        renderRunContent(root, ctx, task, readOnly);
+    };
+    return {kind: 'run', root, update};
+};
+
 const SERVICE_STATUS_META: Record<WorkbenchRunStatus, { glyph: string; label: string; tone: string; pulse: boolean }> = {
     queued: { glyph: '●', label: 'Queued', tone: 'info', pulse: true },
     running: { glyph: '●', label: 'Running', tone: 'running', pulse: true },
@@ -294,9 +254,7 @@ const SERVICE_STATUS_META: Record<WorkbenchRunStatus, { glyph: string; label: st
 
 const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
     const capabilities = run.controls;
-    if (!capabilities || isWorkbenchRunTerminal(run.status)) {
-        return null;
-    }
+    if (!capabilities) {return null;}
     const actions = el('div', 'rpa-debug-toolbar');
     const disconnected = ctx.view.connection !== 'connected';
     if (run.status === 'running' && capabilities.pause.supported) {
@@ -319,11 +277,59 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         resume.disabled = disconnected;
         resume.dataset.rpaProductAction = 'resume-run';
         resume.setAttribute('aria-label', 'Continue');
-        resume.setAttribute('title', 'Continue');
+        resume.setAttribute('title', `Continue (${formatKeybinding(ctx.keybindings['debug.runContinue'])})`);
         resume.addEventListener('click', () => {ctx.actions.resumeRun(run.runId);});
         actions.append(resume);
     }
-    if (capabilities.stop.supported) {
+    if (run.status === 'paused' && capabilities.stepOver.supported) {
+        const stepOver = document.createElement('button');
+        stepOver.type = 'button';
+        stepOver.className = 'rpa-symbol-button';
+        stepOver.append(productIcon('step-over'));
+        stepOver.disabled = disconnected;
+        stepOver.dataset.rpaProductAction = 'step-over-run';
+        stepOver.setAttribute('aria-label', 'Step Over');
+        stepOver.setAttribute('title', `Step Over (${formatKeybinding(ctx.keybindings['debug.stepOver'])})`);
+        stepOver.addEventListener('click', () => {ctx.actions.stepOverRun(run.runId);});
+        actions.append(stepOver);
+    }
+    if (run.status === 'paused' && capabilities.stepInto.supported) {
+        const stepInto = document.createElement('button');
+        stepInto.type = 'button';
+        stepInto.className = 'rpa-symbol-button';
+        stepInto.append(productIcon('step-into'));
+        stepInto.disabled = disconnected;
+        stepInto.dataset.rpaProductAction = 'step-into-run';
+        stepInto.setAttribute('aria-label', 'Step Into');
+        stepInto.setAttribute('title', `Step Into (${formatKeybinding(ctx.keybindings['debug.stepInto'])})`);
+        stepInto.addEventListener('click', () => {ctx.actions.stepIntoRun(run.runId);});
+        actions.append(stepInto);
+    }
+    if (run.status === 'paused' && capabilities.stepOut.supported) {
+        const stepOut = document.createElement('button');
+        stepOut.type = 'button';
+        stepOut.className = 'rpa-symbol-button';
+        stepOut.append(productIcon('step-out'));
+        stepOut.disabled = disconnected;
+        stepOut.dataset.rpaProductAction = 'step-out-run';
+        stepOut.setAttribute('aria-label', 'Step Out');
+        stepOut.setAttribute('title', `Step Out (${formatKeybinding(ctx.keybindings['debug.stepOut'])})`);
+        stepOut.addEventListener('click', () => {ctx.actions.stepOutRun(run.runId);});
+        actions.append(stepOut);
+    }
+    if (capabilities.restart.supported) {
+        const restart = document.createElement('button');
+        restart.type = 'button';
+        restart.className = 'rpa-symbol-button';
+        restart.append(productIcon('restart'));
+        restart.disabled = disconnected;
+        restart.dataset.rpaProductAction = 'restart-run';
+        restart.setAttribute('aria-label', 'Restart');
+        restart.setAttribute('title', 'Restart from frozen Run');
+        restart.addEventListener('click', () => {ctx.actions.restartRun(run.runId);});
+        actions.append(restart);
+    }
+    if (!isWorkbenchRunTerminal(run.status) && capabilities.stop.supported) {
         const stop = document.createElement('button');
         stop.type = 'button';
         stop.className = 'rpa-symbol-button rpa-debug-stop';
@@ -346,7 +352,17 @@ const runNodeMarker = (lifecycle: WorkbenchRunProgramNode['lifecycle']): HTMLEle
     return marker;
 };
 
-const renderRunProgramTree = (run: WorkbenchAutomationRun): HTMLElement | null => {
+type RunProgramViewState = {
+    expandedNodeIds: Set<string>;
+    selectedNodeId?: string;
+};
+
+const renderRunProgramTree = (
+    ctx: DocumentContext,
+    run: WorkbenchAutomationRun,
+    viewState: RunProgramViewState,
+    onViewStateChanged: () => void,
+): HTMLElement | null => {
     const program = run.program;
     if (!program || program.nodes.length === 0) {return null;}
     const section = el('div', 'rpa-run-program');
@@ -359,26 +375,75 @@ const renderRunProgramTree = (run: WorkbenchAutomationRun): HTMLElement | null =
     const renderNode = (node: WorkbenchRunProgramNode, depth: number): HTMLElement => {
         const row = el('div', `rpa-run-program-node rpa-run-program-node--${node.lifecycle}`);
         row.dataset.rpaProductLifecycle = node.lifecycle;
+        row.setAttribute('role', 'treeitem');
+        row.tabIndex = 0;
+        const selected = node.id === viewState.selectedNodeId;
+        row.setAttribute('aria-selected', selected ? 'true' : 'false');
+        if (selected) {row.classList.add('rpa-run-program-node--selected');}
         if (node.id === currentId) {
             row.classList.add('rpa-run-program-node--current');
             row.setAttribute('aria-current', 'step');
         }
+        const childNodes = node.children.flatMap((childId) => {
+            const child = byId.get(childId);
+            return child ? [child] : [];
+        });
+        const expandable = childNodes.length > 0;
+        const expanded = expandable && viewState.expandedNodeIds.has(node.id);
+        if (expandable) {row.setAttribute('aria-expanded', expanded ? 'true' : 'false');}
         row.style.setProperty('--rpa-run-depth', String(depth));
+        const disclosure = document.createElement('button');
+        disclosure.type = 'button';
+        disclosure.className = `rpa-run-program-toggle${expanded ? ' rpa-run-program-toggle--expanded' : ''}`;
+        disclosure.disabled = !expandable;
+        disclosure.setAttribute('aria-label', expandable
+            ? uiText(`${expanded ? 'Collapse' : 'Expand'} ${node.label}`)
+            : uiText(`${node.label} has no child nodes`));
+        disclosure.append(productIcon('chevron-right'));
+        disclosure.addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (!expandable) {return;}
+            if (expanded) {viewState.expandedNodeIds.delete(node.id);}
+            else {viewState.expandedNodeIds.add(node.id);}
+            onViewStateChanged();
+        });
         row.append(
+            disclosure,
             runNodeMarker(node.lifecycle),
             el('span', 'rpa-run-program-label', [uiText(node.label)]),
         );
         if (node.source) {
-            row.append(el('span', 'rpa-run-program-source', [uiText(`Line ${String(node.source.line)}`)]));
+            const source = document.createElement('button');
+            source.type = 'button';
+            source.className = 'rpa-run-program-source';
+            source.dataset.rpaProductAction = `run-source:${node.id}`;
+            source.textContent = uiText(`Line ${String(node.source.line)}`);
+            source.setAttribute('aria-label', uiText(`Open ${node.label} in Script at line ${String(node.source.line)}`));
+            source.addEventListener('click', (event) => {
+                event.stopPropagation();
+                ctx.actions.revealScriptLocation(node.source ?? {line: 1, column: 1, endLine: 1, endColumn: 1}, run.automation.name);
+            });
+            row.append(source);
         }
+        const selectNode = (): void => {
+            if (viewState.selectedNodeId === node.id) {return;}
+            viewState.selectedNodeId = node.id;
+            onViewStateChanged();
+        };
+        row.addEventListener('click', selectNode);
+        row.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (event.key !== 'Enter' && event.key !== ' ') {return;}
+            event.preventDefault();
+            selectNode();
+        });
         const wrap = el('div', 'rpa-run-program-branch', [row]);
-        for (const childId of node.children) {
-            const child = byId.get(childId);
-            if (child) {wrap.append(renderNode(child, depth + 1));}
+        if (expanded) {
+            for (const child of childNodes) {wrap.append(renderNode(child, depth + 1));}
         }
         return wrap;
     };
 
+    section.setAttribute('role', 'tree');
     for (const rootNode of roots) {section.append(renderNode(rootNode, 0));}
     return section;
 };
@@ -386,6 +451,118 @@ const renderRunProgramTree = (run: WorkbenchAutomationRun): HTMLElement | null =
 const shortRevision = (revision: string): string => {
     const digest = revision.includes(':') ? revision.slice(revision.indexOf(':') + 1) : revision;
     return digest.length > 9 ? digest.slice(0, 9) : digest;
+};
+
+const runCompareLabel = (run: WorkbenchAutomationRun): string =>
+    `${run.automation.name ?? 'Automation'} · ${SERVICE_STATUS_META[run.status].label} · rev ${shortRevision(run.automation.revision)}`;
+
+const runFailureText = (run: WorkbenchAutomationRun): string => run.failure
+    ? `${run.failure.code}: ${run.failure.message}`
+    : 'None';
+
+const runProgramSummary = (run: WorkbenchAutomationRun): string => {
+    const nodes = run.program?.nodes ?? [];
+    if (nodes.length === 0) {return 'Not reported';}
+    const completed = nodes.filter((node) => node.lifecycle === 'completed').length;
+    const failed = nodes.filter((node) => node.lifecycle === 'failed').length;
+    const skipped = nodes.filter((node) => node.lifecycle === 'skipped').length;
+    return `${String(nodes.length)} nodes · ${String(completed)} completed · ${String(failed)} failed · ${String(skipped)} skipped`;
+};
+
+type RunCompareField = Readonly<{
+    label: string;
+    left: string;
+    right: string;
+    leftTitle?: string;
+    rightTitle?: string;
+    code?: boolean;
+}>;
+
+const renderRunCompareField = (field: RunCompareField): HTMLElement => {
+    const changed = field.left !== field.right;
+    const row = el('div', `rpa-run-compare-row${changed ? ' rpa-run-compare-row--changed' : ''}`);
+    row.append(el('span', 'rpa-run-compare-key', [field.label]));
+    const left = el(field.code ? 'pre' : 'span', `rpa-run-compare-value${field.code ? ' rpa-run-compare-value--code' : ''}`, [field.left]);
+    const right = el(field.code ? 'pre' : 'span', `rpa-run-compare-value${field.code ? ' rpa-run-compare-value--code' : ''}`, [field.right]);
+    if (field.leftTitle) {left.title = field.leftTitle;}
+    if (field.rightTitle) {right.title = field.rightTitle;}
+    row.append(left, right);
+    return row;
+};
+
+const renderRunProgramComparison = (left: WorkbenchAutomationRun, right: WorkbenchAutomationRun): HTMLElement | null => {
+    const leftNodes = new Map((left.program?.nodes ?? []).map((node) => [node.path, node] as const));
+    const rightNodes = new Map((right.program?.nodes ?? []).map((node) => [node.path, node] as const));
+    const paths = [...new Set([...leftNodes.keys(), ...rightNodes.keys()])].sort();
+    const changed = paths.flatMap((path) => {
+        const leftNode = leftNodes.get(path);
+        const rightNode = rightNodes.get(path);
+        if (leftNode && leftNode.kind === rightNode?.kind
+            && leftNode.label === rightNode.label
+            && leftNode.lifecycle === rightNode.lifecycle) {
+            return [];
+        }
+        return [{path, leftNode, rightNode}];
+    });
+    if (changed.length === 0) {return null;}
+
+    const section = el('div', 'rpa-run-compare-program');
+    section.append(el('div', 'rpa-run-compare-subtitle', ['Program differences']));
+    const header = el('div', 'rpa-run-compare-program-row rpa-run-compare-program-row--header');
+    header.append(
+        el('span', undefined, ['Path']),
+        el('span', undefined, ['Current']),
+        el('span', undefined, ['Compared']),
+    );
+    section.append(header);
+    for (const entry of changed) {
+        const row = el('div', 'rpa-run-compare-program-row');
+        const describe = (node: WorkbenchRunProgramNode | undefined): string => node
+            ? `${node.label} · ${node.lifecycle}`
+            : 'Only in other Run';
+        row.append(
+            el('code', 'rpa-run-compare-path', [entry.path]),
+            el('span', undefined, [entry.leftNode ? describe(entry.leftNode) : 'Only in compared Run']),
+            el('span', undefined, [entry.rightNode ? describe(entry.rightNode) : 'Only in current Run']),
+        );
+        section.append(row);
+    }
+    return section;
+};
+
+const renderRunComparison = (left: WorkbenchAutomationRun, right: WorkbenchAutomationRun): HTMLElement => {
+    const section = el('section', 'rpa-run-compare');
+    section.dataset.rpaProductRunCompare = 'true';
+    const heading = el('div', 'rpa-run-compare-heading');
+    heading.append(
+        productIcon('branch'),
+        el('span', 'rpa-run-compare-title', ['Run comparison']),
+    );
+    section.append(heading);
+    const columns = el('div', 'rpa-run-compare-column-head');
+    columns.append(
+        el('span', undefined, ['']),
+        el('span', undefined, ['Current']),
+        el('span', undefined, ['Compared']),
+    );
+    section.append(columns);
+    const fields: RunCompareField[] = [
+        {
+            label: 'Revision',
+            left: `rev ${shortRevision(left.automation.revision)}`,
+            right: `rev ${shortRevision(right.automation.revision)}`,
+            leftTitle: left.automation.revision,
+            rightTitle: right.automation.revision,
+        },
+        {label: 'Status', left: SERVICE_STATUS_META[left.status].label, right: SERVICE_STATUS_META[right.status].label},
+        {label: 'Output', left: left.output ?? 'Not reported', right: right.output ?? 'Not reported', code: true},
+        {label: 'Failure', left: runFailureText(left), right: runFailureText(right), code: true},
+        {label: 'Program', left: runProgramSummary(left), right: runProgramSummary(right)},
+    ];
+    for (const field of fields) {section.append(renderRunCompareField(field));}
+    const program = renderRunProgramComparison(left, right);
+    if (program) {section.append(program);}
+    return section;
 };
 
 const renderServiceRunAction = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
@@ -427,7 +604,7 @@ const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomation
     } else {
         section.append(muted(uiText('This run was stopped.')));
     }
-    if (run.status === 'failed' && run.automation.name !== undefined) {
+    if (run.status === 'failed' && run.automation.name !== undefined && run.controls?.restart.supported !== true) {
         // Retry starts a NEW run from the pinned revision — never retryTask.
         const row = el('div', 'rpa-row');
         row.append(
@@ -449,29 +626,15 @@ const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomation
  * Controls appear only for capabilities the backend declares supported, and
  * closing the tab never touches the runtime (spec §15.5).
  */
-/** The real automation identity on a service run; rendered only when defined
- *  and program documents can actually open a Script. */
-const renderOpenInScript = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
-    const name = run.automation.name;
-    if (name === undefined || !ctx.programDocuments.available) {
-        return null;
-    }
-    const row = el('div', 'rpa-row');
-    row.append(
-        button('Open in Script', () => { ctx.actions.openAutomation(name); }, 'ghost', {
-            dataAction: 'open-in-script',
-        }),
-    );
-    return row;
-};
-
-export const renderServiceRunDocument = (
+const renderServiceRunContent = (
     root: HTMLElement,
     ctx: DocumentContext,
     run: WorkbenchAutomationRun,
     title: string,
+    programViewState: RunProgramViewState,
+    overviewViewState: RunOverviewViewState,
+    onProgramViewStateChanged: () => void,
 ): void => {
-    root.dataset.rpaProductDocument = 'run';
     const meta = SERVICE_STATUS_META[run.status];
     const header = el('div', 'rpa-run-header');
     const titleNode = el('div', 'rpa-run-title', [title.replace(/^Run:\s*/u, '')]);
@@ -484,9 +647,56 @@ export const renderServiceRunDocument = (
     root.append(header);
 
     const controls = renderServiceRunControls(ctx, run);
-    if (controls) {header.append(controls);}
+    const compareCandidates = ctx.serviceRuns.filter((candidate) => candidate.runId !== run.runId);
+    const comparedRunId = ctx.runCompareTargets.get(run.runId);
+    const comparedRun = comparedRunId === undefined
+        ? undefined
+        : ctx.serviceRuns.find((candidate) => candidate.runId === comparedRunId);
+    const compareControl = compareCandidates.length === 0 ? null : (() => {
+        const compare = document.createElement('button');
+        compare.type = 'button';
+        compare.className = `rpa-symbol-button${comparedRun ? ' rpa-symbol-button--active' : ''}`;
+        compare.dataset.rpaProductAction = 'compare-run';
+        compare.setAttribute('aria-label', comparedRun ? 'Change compared Run' : 'Compare with another Run');
+        compare.setAttribute('title', comparedRun ? 'Change compared Run' : 'Compare with another Run');
+        compare.append(productIcon('branch'));
+        compare.addEventListener('click', (event: MouseEvent) => {
+            showContextMenu(compare, event, [
+                ...(comparedRun ? [{
+                    label: 'Stop comparing',
+                    action: () => {ctx.actions.setRunCompareTarget(run.runId, null);},
+                }] : []),
+                ...compareCandidates.map((candidate) => ({
+                    label: runCompareLabel(candidate),
+                    action: () => {ctx.actions.setRunCompareTarget(run.runId, candidate.runId);},
+                    disabled: candidate.runId === comparedRun?.runId,
+                })),
+            ]);
+        });
+        return compare;
+    })();
+    if (controls) {
+        if (compareControl) {controls.append(compareControl);}
+        header.append(controls);
+    } else if (compareControl) {
+        header.append(el('div', 'rpa-debug-toolbar', [compareControl]));
+    }
 
-    const programTree = renderRunProgramTree(run);
+    if (comparedRun) {root.append(renderRunComparison(run, comparedRun));}
+
+    const overview = renderRunProgramOverview({
+        run,
+        selectedNodeId: programViewState.selectedNodeId,
+        state: overviewViewState,
+        onSelect: (nodeId, ancestorIds) => {
+            programViewState.selectedNodeId = nodeId;
+            for (const ancestorId of ancestorIds) {programViewState.expandedNodeIds.add(ancestorId);}
+            onProgramViewStateChanged();
+        },
+    });
+    if (overview) {root.append(overview);}
+
+    const programTree = renderRunProgramTree(ctx, run, programViewState, onProgramViewStateChanged);
     if (programTree) {root.append(programTree);}
 
     if (run.location !== undefined && !isWorkbenchRunTerminal(run.status)) {
@@ -510,5 +720,47 @@ export const renderServiceRunDocument = (
         root.append(renderServiceRunTerminal(ctx, run));
         return;
     }
+};
 
+export const createServiceRunDocumentView = (): DocumentView => {
+    const root = el('div', 'rpa-document-view');
+    const programViewState: RunProgramViewState = {expandedNodeIds: new Set()};
+    const overviewViewState: RunOverviewViewState = {open: true};
+    let boundRunId: string | null = null;
+    let initializedProgramState = false;
+    const update = (ctx: DocumentContext, run: WorkbenchAutomationRun | undefined, title: string): void => {
+        root.dataset.rpaProductDocument = 'run';
+        root.replaceChildren();
+        if (!run) {
+            const stale = el('div', 'rpa-card');
+            stale.append(
+                muted(uiText('This run is no longer available. Close the tab when you are done.')),
+            );
+            root.append(stale);
+            return;
+        }
+        if (boundRunId !== run.runId) {
+            boundRunId = run.runId;
+            initializedProgramState = false;
+            overviewViewState.open = true;
+            programViewState.expandedNodeIds.clear();
+            programViewState.selectedNodeId = undefined;
+        }
+        const nodes = run.program?.nodes ?? [];
+        const nodeIds = new Set(nodes.map((node) => node.id));
+        for (const id of [...programViewState.expandedNodeIds]) {
+            if (!nodeIds.has(id)) {programViewState.expandedNodeIds.delete(id);}
+        }
+        if (!initializedProgramState && nodes.length > 0) {
+            for (const node of nodes) {
+                if (node.children.length > 0) {programViewState.expandedNodeIds.add(node.id);}
+            }
+            programViewState.selectedNodeId = run.currentNode?.id;
+            initializedProgramState = true;
+        } else if (programViewState.selectedNodeId && !nodeIds.has(programViewState.selectedNodeId)) {
+            programViewState.selectedNodeId = run.currentNode?.id;
+        }
+        renderServiceRunContent(root, ctx, run, title, programViewState, overviewViewState, () => {update(ctx, run, title);});
+    };
+    return {kind: 'service-run', root, update};
 };

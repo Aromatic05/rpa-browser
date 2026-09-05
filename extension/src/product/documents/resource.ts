@@ -2,6 +2,9 @@
  * Resource documents use the same IDE language as Script: editable
  * Procedure/Recovery resources are source editors, Page Knowledge is a typed
  * inspector, and recorded/non-text resources are compact reference documents.
+ * Each open resource owns a persistent view: the DSL editor instance is
+ * created once and updated in place, so cursor/selection/scroll survive the
+ * normal refresh cycle without losing the editor model.
  */
 import {uiText} from '../../shared/ui_locale.js';
 import {
@@ -11,12 +14,12 @@ import {
     productIcon,
     type ProductIconName,
 } from '../components/common.js';
-import {createSourceEditor, type SourceEditorDiagnostic} from '../components/sourceEditor.js';
+import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from '../components/sourceEditor.js';
 import type {LibraryHealth, WorkspaceProductView} from '../model/contracts.js';
-import type {ResourceKind} from '../model/documents.js';
+import {resourceDocumentId, type ResourceKind} from '../model/documents.js';
 import {isActiveActivity} from '../model/projection.js';
 import type {WorkbenchResourceDocument} from '../model/workbenchDocuments.js';
-import type {DocumentContext} from './context.js';
+import type {DocumentContext, DocumentView} from './context.js';
 
 const KIND_LABELS: Record<ResourceKind, string> = {
     procedure: 'Procedure',
@@ -70,69 +73,45 @@ const renderChip = (label: string, values: readonly string[]): HTMLElement => {
     return chip;
 };
 
-const renderEditorResource = (
-    root: HTMLElement,
+const resourceMutationDisabled = (ctx: DocumentContext, resource: WorkbenchResourceDocument): boolean => {
+    const state = ctx.resourceDocuments.get(resourceDocumentId(resource.kind, resource.name));
+    return isMutationDisabled(ctx) || isActiveActivity(ctx.view) || state?.status === 'ready' && state.busy !== null;
+};
+
+const appendRenameControl = (
+    host: HTMLElement,
     ctx: DocumentContext,
-    id: string,
     resource: WorkbenchResourceDocument,
 ): void => {
-    root.classList.add('rpa-editor-document', 'rpa-resource-editor-document');
-    const state = ctx.resourceDocuments.get(id);
-    const disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view);
-
-    const meta = el('div', 'rpa-resource-editor-meta');
-    if (resource.inputs.length > 0) {meta.append(renderChip('in', resource.inputs));}
-    if (resource.outputs.length > 0) {meta.append(renderChip('out', resource.outputs));}
-    const revision = el('span', 'rpa-resource-revision', [`rev ${shortRevision(resource.persistedRevision)}`]);
-    revision.title = resource.persistedRevision;
-    meta.append(revision);
-    root.append(meta);
-
-    const reteach = symbolButton('procedure', 'Teach again', 'teach', () => {
-        ctx.commands.openTeach();
-    }, disabled);
-
-    let editorHandle: ReturnType<typeof createSourceEditor> | null = null;
-    editorHandle = createSourceEditor({
-        source: resource.draftSource ?? '',
-        diagnostics: editorDiagnostics(resource),
-        field: 'resource-source',
-        ariaLabel: `${KIND_LABELS[resource.kind]} source`,
-        actions: [reteach],
-        ...(ctx.languageService ? {languageService: ctx.languageService} : {}),
-        onInput: (source) => {ctx.actions.editResourceSource(id, source);},
-        validate: async (source) => {
-            const document = await ctx.actions.validateResourceDraft(id, source);
-            return document ? editorDiagnostics(document) : [];
-        },
-        onSave: async (source) => {
-            editorHandle?.setNotice('Saving…', 'info');
-            const document = await ctx.actions.saveResourceDraft(id, source);
-            if (!document) {
-                editorHandle?.setNotice('Saving failed.', 'error');
-                return;
-            }
-            editorHandle?.setDiagnostics(editorDiagnostics(document));
-            if (document.saveConflict) {
-                editorHandle?.setNotice('This resource changed on disk. Reload before saving.', 'error');
-                return;
-            }
-            if (document.diagnostics.length > 0 || document.dirty) {
-                editorHandle?.setNotice('Fix validation errors before saving.', 'error');
-                return;
-            }
-            revision.textContent = `rev ${shortRevision(document.persistedRevision)}`;
-            revision.title = document.persistedRevision;
-            editorHandle?.setNotice('Saved', 'info');
-            window.setTimeout(() => {editorHandle?.setNotice(null);}, 1100);
-        },
-    });
-    if (resource.saveConflict) {
-        editorHandle.setNotice('This resource changed on disk. Reload before saving.', 'error');
-    } else if (state?.status === 'ready' && state.error) {
-        editorHandle.setNotice(state.error, 'error');
-    }
-    root.append(editorHandle.root);
+    const action = symbolButton('edit', 'Rename resource', 'rename-resource', () => {
+        if (host.querySelector('[data-rpa-product-field="resource-rename"]')) {return;}
+        const box = el('div', 'rpa-resource-rename');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'rpa-resource-rename-input';
+        input.dataset.rpaProductField = 'resource-rename';
+        input.value = resource.name;
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.setAttribute('aria-label', 'New resource name');
+        const close = (): void => {box.remove();};
+        const commit = (): void => {
+            const next = input.value.trim();
+            if (!next || next === resource.name) {close(); return;}
+            ctx.actions.renameResource(resourceDocumentId(resource.kind, resource.name), next);
+            close();
+        };
+        input.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (event.key === 'Enter') {event.preventDefault(); commit();}
+            if (event.key === 'Escape') {event.preventDefault(); close();}
+        });
+        input.addEventListener('blur', () => {window.setTimeout(() => {if (box.isConnected) {close();}}, 0);});
+        box.append(input);
+        host.append(box);
+        input.focus();
+        input.select();
+    }, resourceMutationDisabled(ctx, resource));
+    host.append(action);
 };
 
 const renderAuthoringEmptyState = (
@@ -158,6 +137,7 @@ const renderAuthoringEmptyState = (
         else {ctx.commands.openTeach();}
     });
     body.append(action);
+    appendRenameControl(body, ctx, resource);
     root.append(body);
 };
 
@@ -183,8 +163,9 @@ const renderPageKnowledge = (
     );
     const annotate = symbolButton('page', 'Annotate this Page Knowledge', 'edit-page-knowledge', () => {
         ctx.commands.editPageKnowledge({profileName: resource.name});
-    }, isMutationDisabled(ctx) || isActiveActivity(ctx.view));
+    }, resourceMutationDisabled(ctx, resource));
     heading.append(annotate);
+    appendRenameControl(heading, ctx, resource);
     root.append(heading);
 
     const grid = el('div', 'rpa-resource-inspector-grid');
@@ -199,40 +180,6 @@ const renderPageKnowledge = (
     const revision = el('div', 'rpa-resource-inspector-revision', [`rev ${shortRevision(resource.persistedRevision)}`]);
     revision.title = resource.persistedRevision;
     root.append(revision);
-};
-
-const renderCanonicalResource = (
-    root: HTMLElement,
-    ctx: DocumentContext,
-    kind: 'procedure' | 'recovery' | 'page_knowledge',
-    name: string,
-): boolean => {
-    const id = `resource:${kind}:${name}`;
-    const state = ctx.resourceDocuments.get(id);
-    if (!state) {return false;}
-    if (state.status === 'loading') {
-        const loading = el('div', 'rpa-resource-empty');
-        loading.append(productIcon(kindIcon(kind)), muted('Loading resource…'));
-        root.append(loading);
-        return true;
-    }
-    if (state.status === 'error') {
-        const error = el('div', 'rpa-resource-empty');
-        error.append(productIcon('error'), el('p', 'rpa-resource-empty-copy', [state.message]));
-        root.append(error);
-        return true;
-    }
-    const resource = state.document;
-    if (resource.kind === 'page_knowledge') {
-        renderPageKnowledge(root, ctx, resource);
-        return true;
-    }
-    if (resource.edit.kind === 'teach_required') {
-        renderAuthoringEmptyState(root, ctx, resource);
-        return true;
-    }
-    renderEditorResource(root, ctx, id, resource);
-    return true;
 };
 
 type ResourceReference = Readonly<{
@@ -294,22 +241,177 @@ const renderReference = (
     root.append(grid);
 };
 
-export const renderResourceDocument = (
-    root: HTMLElement,
-    ctx: DocumentContext,
-    kind: ResourceKind,
-    name: string,
-): void => {
-    root.dataset.rpaProductDocument = 'resource';
-    if ((kind === 'procedure' || kind === 'recovery' || kind === 'page_knowledge')
-        && renderCanonicalResource(root, ctx, kind, name)) {
-        return;
-    }
-    if (kind === 'automation' || kind === 'demonstration') {
-        renderReference(root, ctx, kind, name);
-        return;
-    }
+const renderMissing = (root: HTMLElement): void => {
     const missing = el('div', 'rpa-resource-empty');
     missing.append(productIcon('error'), el('p', 'rpa-resource-empty-copy', ['This resource is no longer available.']));
     root.append(missing);
+};
+
+/** Stateless resource renderings (loading, error, inspector, reference). */
+const renderResourceContent = (root: HTMLElement, ctx: DocumentContext, kind: ResourceKind, name: string): void => {
+    const id = resourceDocumentId(kind, name);
+    const state = ctx.resourceDocuments.get(id);
+    if (kind === 'procedure' || kind === 'recovery' || kind === 'page_knowledge') {
+        if (!state) {
+            renderMissing(root);
+            return;
+        }
+        if (state.status === 'loading') {
+            const loading = el('div', 'rpa-resource-empty');
+            loading.append(productIcon(kindIcon(kind)), muted('Loading resource…'));
+            root.append(loading);
+            return;
+        }
+        if (state.status === 'error') {
+            const error = el('div', 'rpa-resource-empty');
+            error.append(productIcon('error'), el('p', 'rpa-resource-empty-copy', [state.message]));
+            root.append(error);
+            return;
+        }
+        const resource = state.document;
+        if (resource.kind === 'page_knowledge') {
+            renderPageKnowledge(root, ctx, resource);
+            if (state.error) {root.append(el('div', 'rpa-resource-error', [state.error]));}
+            return;
+        }
+        if (resource.edit.kind === 'teach_required') {
+            renderAuthoringEmptyState(root, ctx, resource);
+            if (state.error) {root.append(el('div', 'rpa-resource-error', [state.error]));}
+            return;
+        }
+        renderMissing(root);
+        return;
+    }
+    renderReference(root, ctx, kind, name);
+};
+
+export const createResourceDocumentView = (kind: ResourceKind, name: string): DocumentView => {
+    const root = el('div', 'rpa-document-view');
+    let boundKind = kind;
+    let boundName = name;
+    let boundId = resourceDocumentId(kind, name);
+    let editor: SourceEditorHandle | null = null;
+    let metaHost: HTMLElement | null = null;
+    let revisionNode: HTMLElement | null = null;
+
+    const clearChrome = (): void => {
+        root.replaceChildren();
+        root.classList.remove('rpa-editor-document', 'rpa-resource-editor-document', 'rpa-resource-inspector-document');
+        editor = null;
+        metaHost = null;
+        revisionNode = null;
+    };
+
+    const buildEditor = (ctx: DocumentContext, resource: WorkbenchResourceDocument): void => {
+        root.classList.add('rpa-editor-document', 'rpa-resource-editor-document');
+        const disabled = resourceMutationDisabled(ctx, resource);
+
+        const meta = el('div', 'rpa-resource-editor-meta');
+        metaHost = meta;
+        if (resource.inputs.length > 0) {meta.append(renderChip('in', resource.inputs));}
+        if (resource.outputs.length > 0) {meta.append(renderChip('out', resource.outputs));}
+        revisionNode = el('span', 'rpa-resource-revision', [`rev ${shortRevision(resource.persistedRevision)}`]);
+        revisionNode.title = resource.persistedRevision;
+        meta.append(revisionNode);
+        appendRenameControl(meta, ctx, resource);
+        root.append(meta);
+
+        const reteach = symbolButton('procedure', 'Teach again', 'teach', () => {
+            ctx.commands.openTeach();
+        }, disabled);
+        editor = createSourceEditor({
+            source: resource.draftSource ?? '',
+            diagnostics: editorDiagnostics(resource),
+            field: 'resource-source',
+            ariaLabel: `${KIND_LABELS[resource.kind]} source`,
+            actions: [reteach],
+            keybindings: ctx.keybindings,
+            ...(ctx.languageService ? {languageService: ctx.languageService} : {}),
+            onInput: (source: string) => {ctx.actions.editResourceSource(boundId, source);},
+            validate: async (source: string) => {
+                const document = await ctx.actions.validateResourceDraft(boundId, source);
+                return document ? editorDiagnostics(document) : [];
+            },
+            onSave: async (source: string) => {
+                editor?.setNotice('Saving…', 'info');
+                const document = await ctx.actions.saveResourceDraft(boundId, source);
+                if (!document) {
+                    editor?.setNotice('Saving failed.', 'error');
+                    return;
+                }
+                editor?.setDiagnostics(editorDiagnostics(document));
+                if (document.saveConflict) {
+                    editor?.setNotice('This resource changed on disk. Reload before saving.', 'error');
+                    return;
+                }
+                if (document.diagnostics.length > 0 || document.dirty) {
+                    editor?.setNotice('Fix validation errors before saving.', 'error');
+                    return;
+                }
+                if (revisionNode) {
+                    revisionNode.textContent = `rev ${shortRevision(document.persistedRevision)}`;
+                    revisionNode.title = document.persistedRevision;
+                }
+                editor?.setNotice('Saved', 'info');
+                window.setTimeout(() => {editor?.setNotice(null);}, 1100);
+            },
+        });
+        root.append(editor.root);
+    };
+
+    const updateEditor = (ctx: DocumentContext, resource: WorkbenchResourceDocument): void => {
+        const state = ctx.resourceDocuments.get(boundId);
+        if (!editor) {
+            clearChrome();
+            buildEditor(ctx, resource);
+            return;
+        }
+        if (metaHost && revisionNode) {
+            metaHost.replaceChildren();
+            if (resource.inputs.length > 0) {metaHost.append(renderChip('in', resource.inputs));}
+            if (resource.outputs.length > 0) {metaHost.append(renderChip('out', resource.outputs));}
+            revisionNode.textContent = `rev ${shortRevision(resource.persistedRevision)}`;
+            revisionNode.title = resource.persistedRevision;
+            metaHost.append(revisionNode);
+            appendRenameControl(metaHost, ctx, resource);
+        }
+        if (editor.input.value !== (resource.draftSource ?? '')) {
+            editor.setSource(resource.draftSource ?? '');
+        }
+        editor.setDiagnostics(editorDiagnostics(resource));
+        editor.setKeybindings(ctx.keybindings);
+        const reteach = root.querySelector<HTMLButtonElement>('[data-rpa-product-action="teach"]');
+        if (reteach) {
+            reteach.disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view);
+        }
+        if (resource.saveConflict) {
+            editor.setNotice('This resource changed on disk. Reload before saving.', 'error');
+        } else if (state?.status === 'ready' && state.error) {
+            editor.setNotice(state.error, 'error');
+        }
+    };
+
+    const update = (ctx: DocumentContext, resourceKind: ResourceKind, currentName: string): void => {
+        boundKind = resourceKind;
+        boundName = currentName;
+        boundId = resourceDocumentId(boundKind, boundName);
+        root.dataset.rpaProductDocument = 'resource';
+        const state = ctx.resourceDocuments.get(boundId);
+        const resource = state?.status === 'ready' && state.document.edit.kind === 'dsl_source'
+            ? state.document
+            : null;
+        if (resource) {
+            if (editor) {
+                updateEditor(ctx, resource);
+            } else {
+                clearChrome();
+                buildEditor(ctx, resource);
+            }
+            return;
+        }
+        clearChrome();
+        renderResourceContent(root, ctx, boundKind, boundName);
+    };
+
+    return {kind: 'resource', root, update, destroy: () => {editor?.destroy(); editor = null;}};
 };
