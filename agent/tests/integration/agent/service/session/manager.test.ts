@@ -106,6 +106,62 @@ test('start returns a running snapshot before the runner settles', async () => {
     assert.equal(manager.status(snapshot.sessionId)?.state, 'completed');
 });
 
+test('Session activity preserves Pi thinking boundaries while coalescing streaming deltas', async () => {
+    const manager = createSessionManager({
+        runner: {
+            run: async (_request, control) => {
+                control?.onActivity?.({kind: 'assistant_thinking_started'});
+                control?.onActivity?.({kind: 'assistant_thinking_delta', delta: 'Inspecting '});
+                control?.onActivity?.({kind: 'assistant_thinking_delta', delta: 'page'});
+                control?.onActivity?.({kind: 'assistant_thinking_end'});
+                return makeResult();
+            },
+        },
+    });
+    const events: unknown[] = [];
+    manager.subscribeActivity((_sessionId, event) => {events.push(event);});
+
+    await manager.run(makeRequest());
+
+    assert.deepEqual(events, [
+        {kind: 'assistant_thinking_started'},
+        {kind: 'assistant_thinking_output', text: 'Inspecting page'},
+        {kind: 'assistant_thinking_end'},
+    ]);
+});
+
+test('Amend and Follow-up are queued through the retained Pi live control without a second runner', async () => {
+    const pending = deferred<AgentRunResult>();
+    const steered: string[] = [];
+    const followed: string[] = [];
+    let runCalls = 0;
+    const manager = createSessionManager({
+        runner: {
+            run: (_request, control) => {
+                runCalls += 1;
+                control?.bindLiveControl?.({
+                    steer: async (text) => {steered.push(text);},
+                    followUp: async (text) => {followed.push(text);},
+                    abort: async () => undefined,
+                });
+                return pending.promise;
+            },
+        },
+    });
+
+    const snapshot = manager.start(makeRequest());
+    assert.equal(await manager.amend(snapshot.sessionId, '  use the other tab  '), true);
+    assert.equal(await manager.followUp(snapshot.sessionId, '  then summarize  '), true);
+    assert.deepEqual(steered, ['use the other tab']);
+    assert.deepEqual(followed, ['then summarize']);
+    assert.equal(runCalls, 1);
+
+    pending.resolve(makeResult());
+    await flush();
+    assert.equal(await manager.amend(snapshot.sessionId, 'too late'), false);
+    assert.equal(await manager.followUp(snapshot.sessionId, 'too late'), false);
+});
+
 test('user pause is cooperative, resumable, and keeps the same task reservation', async () => {
     const entered = deferred<void>();
     let runCalls = 0;

@@ -16,6 +16,12 @@ import type { RunnerConfig } from './config_schema';
 const defaultConfigPath = () =>
     path.resolve(process.cwd(), '.rpa/runner_config.json');
 
+const configSourcePaths = new WeakMap<RunnerConfig, string>();
+
+/** Preserve configuration provenance without adding transport-visible fields. */
+export const runnerConfigSourcePath = (config: RunnerConfig): string | undefined =>
+    configSourcePaths.get(config);
+
 const readJsonIfExists = (filePath: string): Partial<RunnerConfig> | null => {
     try {
         if (!fs.existsSync(filePath)) {return null;}
@@ -158,5 +164,6 @@ export const loadRunnerConfig = (opts?: { configPath?: string }): RunnerConfig =
     const merged = mergeDeep(defaultRunnerConfig, fileConfig || undefined);
     const config = applyEnvOverrides(merged);
     assertValidAgentConfig(config.agent);
+    configSourcePaths.set(config, path.resolve(filePath));
     return config;
 };

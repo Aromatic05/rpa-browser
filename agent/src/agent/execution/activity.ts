@@ -1,10 +1,7 @@
 import type {AgentEvent} from '@earendil-works/pi-agent-core';
 import type {AgentRunControl} from './types';
 
-/**
- * Projects only user-visible assistant text from the pi-agent event stream.
- * Thinking/reasoning deltas are intentionally excluded from the product stream.
- */
+/** Project Pi's structured assistant stream into product activity events. */
 export const emitVisibleAgentActivity = (event: AgentEvent, control?: AgentRunControl): void => {
     const emit = control?.onActivity;
     if (!emit) {return;}
@@ -13,6 +10,12 @@ export const emitVisibleAgentActivity = (event: AgentEvent, control?: AgentRunCo
             const update = event.assistantMessageEvent;
             if (update.type === 'text_delta' && update.delta.length > 0) {
                 emit({kind: 'assistant_text_delta', delta: update.delta});
+            } else if (update.type === 'thinking_start') {
+                emit({kind: 'assistant_thinking_started'});
+            } else if (update.type === 'thinking_delta' && update.delta.length > 0) {
+                emit({kind: 'assistant_thinking_delta', delta: update.delta});
+            } else if (update.type === 'thinking_end') {
+                emit({kind: 'assistant_thinking_end'});
             }
             return;
         }

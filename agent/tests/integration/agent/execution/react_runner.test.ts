@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createReactAgentRunner} from '../../../../src/agent/execution/react_runner';
+import {createAgentConversationStore} from '../../../../src/agent/conversation';
+import type {AgentRunLiveControl} from '../../../../src/agent/execution/types';
 
 const listTabsTool: AgentTool = {
     name: 'browser.list_tabs',
@@ -37,6 +39,107 @@ test('react runner composes model, tools and trace without depending on MCP runt
     assert.equal(result.trace.metrics.toolCalls, 1);
     assert.equal(result.trace.metrics.readCalls, 1);
     assert.equal(result.trace.metrics.effectCalls, 0);
+});
+
+test('separate execution sessions reuse one structured Chat conversation and provider session id', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'baseline'}]});
+    const observed: Array<{roles: string[]; sessionId?: string}> = [];
+    const streamFn: typeof faux.streamSimple = (model, context, options) => {
+        observed.push({
+            roles: context.messages.map((message) => message.role),
+            ...(options?.sessionId ? {sessionId: options.sessionId} : {}),
+        });
+        return faux.streamSimple(model, context, options);
+    };
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.list_tabs', {})),
+        fauxAssistantMessage('There is one tab.'),
+        fauxAssistantMessage('Yes. The earlier observation is still in this conversation.'),
+    ]);
+    const conversationStore = createAgentConversationStore({workspace: 'ws-chat-structured'});
+    const runner = createReactAgentRunner({
+        tools: [listTabsTool],
+        conversationStore,
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'baseline'
+                ? {model: faux.getModel(), streamFn}
+                : null,
+        },
+    });
+
+    await runner.run({
+        prompt: 'How many tabs are open?',
+        conversationId: 'chat-1',
+        provider: 'faux',
+        model: 'baseline',
+    });
+    await runner.run({
+        prompt: 'Does that earlier observation still belong to this conversation?',
+        conversationId: 'chat-1',
+        provider: 'faux',
+        model: 'baseline',
+    });
+
+    assert.deepEqual(observed.at(-1)?.roles, ['user', 'assistant', 'toolResult', 'assistant', 'user']);
+    assert.equal(new Set(observed.map((entry) => entry.sessionId)).size, 1);
+    const conversation = await conversationStore.open('chat-1');
+    assert.deepEqual(conversation.sessionManager.buildSessionContext().messages.map((message) => message.role), [
+        'user', 'assistant', 'toolResult', 'assistant', 'user', 'assistant',
+    ]);
+});
+
+test('live Amend and Follow-up are delivered by Pi queues inside the same runner invocation', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'baseline'}]});
+    const observed: string[] = [];
+    const streamFn: typeof faux.streamSimple = (model, context, options) => {
+        observed.push(JSON.stringify(context.messages));
+        return faux.streamSimple(model, context, options);
+    };
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.wait', {})),
+        fauxAssistantMessage('Amendment applied in the same run.'),
+        fauxAssistantMessage('Follow-up applied in the same run.'),
+    ]);
+    let enteredResolve!: () => void;
+    const entered = new Promise<void>((resolve) => {enteredResolve = resolve;});
+    let releaseResolve!: () => void;
+    const release = new Promise<void>((resolve) => {releaseResolve = resolve;});
+    const waitTool: AgentTool = {
+        name: 'browser.wait',
+        label: 'browser.wait',
+        description: 'Hold one tool batch open for live-control testing.',
+        parameters: Type.Object({}),
+        execute: async () => {
+            enteredResolve();
+            await release;
+            return {content: [{type: 'text', text: 'ready'}], details: {ok: true}};
+        },
+    };
+    const runner = createReactAgentRunner({
+        tools: [waitTool],
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'baseline'
+                ? {model: faux.getModel(), streamFn}
+                : null,
+        },
+    });
+    let live: AgentRunLiveControl | undefined;
+    const run = runner.run(
+        {prompt: 'Inspect the current page.', provider: 'faux', model: 'baseline'},
+        {bindLiveControl: (control) => {live = control;}},
+    );
+
+    await entered;
+    assert.ok(live, 'runner must bind the live Pi AgentSession before tool execution');
+    await live.steer('Use the other tab instead.');
+    await live.followUp('Then summarize the result.');
+    releaseResolve();
+    const result = await run;
+
+    assert.equal(result.text, 'Follow-up applied in the same run.');
+    assert.match(observed[1] ?? '', /Use the other tab instead\./);
+    assert.match(observed[2] ?? '', /Then summarize the result\./);
+    assert.equal(observed.length, 3, 'both queued messages must stay inside the original runner invocation');
 });
 
 test('one long-horizon run reuses its growing prompt prefix instead of issuing isolated micro-runs', async () => {

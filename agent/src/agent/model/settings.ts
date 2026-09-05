@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {AgentModelDefaults} from '../../platform/config';
+import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {parseSecretRef} from '../../platform/config/secret_ref';
 import type {SecretRefResolver} from '../../platform/security/contracts';
 import {
@@ -15,6 +16,7 @@ export type AgentModelSetupStatus = Readonly<{
     provider?: string;
     model?: string;
     baseUrl?: string;
+    thinkingLevel?: ThinkingLevel;
 }>;
 
 export type AgentModelSetupInput = Readonly<{
@@ -22,6 +24,7 @@ export type AgentModelSetupInput = Readonly<{
     model: string;
     baseUrl: string;
     apiKey?: string;
+    thinkingLevel?: ThinkingLevel;
 }>;
 
 export type AgentModelSettings = Readonly<{
@@ -43,7 +46,13 @@ type MutableModelConfig = {
     model: string;
     baseUrl: string;
     apiKeyRef: string;
+    thinkingLevel: ThinkingLevel;
 };
+
+const THINKING_LEVELS = new Set<ThinkingLevel>(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
+const thinkingLevelOf = (value: unknown, fallback: ThinkingLevel): ThinkingLevel =>
+    typeof value === 'string' && THINKING_LEVELS.has(value as ThinkingLevel) ? value as ThinkingLevel : fallback;
 
 const persistedModelConfig = (
     root: Record<string, unknown>,
@@ -53,17 +62,19 @@ const persistedModelConfig = (
     const model = asRecord(agent.model);
     const hasPersistedModel = ['provider', 'model', 'baseUrl', 'apiKeyRef']
         .some((key) => Object.hasOwn(model, key));
-    if (!hasPersistedModel) {return {...fallback};}
+    if (!hasPersistedModel) {return {...fallback, thinkingLevel: 'off'};}
 
     const provider = typeof model.provider === 'string' ? model.provider : '';
     const modelId = typeof model.model === 'string' ? model.model : '';
     const baseUrl = typeof model.baseUrl === 'string' ? model.baseUrl : '';
     const apiKeyRef = typeof model.apiKeyRef === 'string' ? model.apiKeyRef : '';
+    const thinkingLevel = thinkingLevelOf(model.thinkingLevel, 'off');
     return {
         provider: requireText(provider, 'persisted agent.model.provider', 120),
         model: requireText(modelId, 'persisted agent.model.model', 240),
         baseUrl: requireBaseUrl(baseUrl),
         apiKeyRef: requireText(apiKeyRef, 'persisted agent.model.apiKeyRef', 2048),
+        thinkingLevel,
     };
 };
 
@@ -141,7 +152,7 @@ export const createAgentModelSettings = async (
         configured: configured(),
         credentialConfigured: credentialConfigured(),
         ...(configured()
-            ? {provider: current.provider, model: current.model, baseUrl: current.baseUrl}
+            ? {provider: current.provider, model: current.model, baseUrl: current.baseUrl, thinkingLevel: current.thinkingLevel}
             : {}),
     });
 
@@ -155,6 +166,7 @@ export const createAgentModelSettings = async (
                 provider: current.provider,
                 model: current.model,
                 baseUrl: current.baseUrl,
+                thinkingLevel: current.thinkingLevel,
                 getApiKey: async (requestedProvider) => {
                     if (requestedProvider !== current.provider) {return undefined;}
                     try {
@@ -180,6 +192,7 @@ export const createAgentModelSettings = async (
                 model: next.model,
                 baseUrl: next.baseUrl,
                 apiKeyRef: next.apiKeyRef,
+                thinkingLevel: next.thinkingLevel,
             },
         };
         await atomicWrite(configPath, `${JSON.stringify(root, null, 2)}\n`);
@@ -205,7 +218,7 @@ export const createAgentModelSettings = async (
             })();
             if (!usable) {throw new Error('apiKey is required for first-time model setup');}
         }
-        const next = {provider, model, baseUrl, apiKeyRef};
+        const next = {provider, model, baseUrl, apiKeyRef, thinkingLevel: input.thinkingLevel ?? current.thinkingLevel};
         await persist(next);
         current = next;
         return status();

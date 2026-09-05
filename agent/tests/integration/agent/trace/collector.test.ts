@@ -2,9 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {AgentEvent} from '@earendil-works/pi-agent-core';
 import {createAgentTraceCollector} from '../../../../src/agent/trace/collector';
+import type {AgentRunActivityEvent} from '../../../../src/agent/execution/types';
 
 const start = (toolCallId: string, toolName: string): AgentEvent => ({
     type: 'tool_execution_start', toolCallId, toolName, args: {},
+});
+const update = (toolCallId: string, toolName: string): AgentEvent => ({
+    type: 'tool_execution_update',
+    toolCallId,
+    toolName,
+    args: {},
+    partialResult: {content: [{type: 'text', text: 'must stay inside Pi/tool boundary'}]},
 });
 const end = (toolCallId: string, toolName: string, isError: boolean): AgentEvent => ({
     type: 'tool_execution_end',
@@ -58,6 +66,20 @@ test('trace distinguishes pure reads, execution controls, effects and post-error
     assert.equal(snapshot.metrics.postErrorEffectCalls, 1);
     assert.equal(snapshot.tools[0]?.worldBefore?.captureRevision, 0);
     assert.equal(snapshot.tools[0]?.worldAfter?.captureRevision, 1);
+});
+
+test('trace projects tool output streaming state without forwarding raw partial results', async () => {
+    const activity: AgentRunActivityEvent[] = [];
+    const trace = createAgentTraceCollector({
+        classifyToolCall: () => 'read',
+        onActivity: (event) => {activity.push(event);},
+    });
+    await trace.handle(start('stream-1', 'browser.snapshot'));
+    await trace.handle(update('stream-1', 'browser.snapshot'));
+    await trace.handle(end('stream-1', 'browser.snapshot', false));
+
+    assert.deepEqual(activity.map((event) => event.kind), ['tool_started', 'tool_output_update', 'tool_finished']);
+    assert.equal(JSON.stringify(activity).includes('must stay inside Pi/tool boundary'), false);
 });
 
 test('trace aggregates provider-reported model usage and prompt cache accounting per run', async () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {createReactAgentSession} from '../../../../src/agent/loop/react';
+import {createPiAgentSession} from '../../../../src/agent/loop/pi_session';
 
 const probeTool = (onCall: () => void): AgentTool => ({
     name: 'probe',
@@ -23,9 +23,8 @@ test('cooperative abort signal stops the run and discards a queued tool call', a
         fauxAssistantMessage(fauxToolCall('probe', {})),
         fauxAssistantMessage(fauxToolCall('probe', {})),
     ]);
-    const session = createReactAgentSession({
-        model: faux.getModel(),
-        streamFn: faux.streamSimple,
+    const session = await createPiAgentSession({
+        binding: {model: faux.getModel(), streamFn: faux.streamSimple},
         tools: [probeTool(() => {
             probeCalls += 1;
             controller.abort();
@@ -33,7 +32,7 @@ test('cooperative abort signal stops the run and discards a queued tool call', a
         signal: controller.signal,
     });
 
-    await session.agent.prompt('go');
+    await session.prompt('go');
 
     assert.equal(probeCalls, 1);
 });
@@ -46,14 +45,13 @@ test('pre-aborted signal prevents any tool execution', async () => {
     faux.setResponses([
         fauxAssistantMessage(fauxToolCall('probe', {})),
     ]);
-    const session = createReactAgentSession({
-        model: faux.getModel(),
-        streamFn: faux.streamSimple,
+    const session = await createPiAgentSession({
+        binding: {model: faux.getModel(), streamFn: faux.streamSimple},
         tools: [probeTool(() => {probeCalls += 1;})],
         signal: controller.signal,
     });
 
-    await session.agent.prompt('go');
+    await session.prompt('go');
 
     assert.equal(probeCalls, 0);
 });

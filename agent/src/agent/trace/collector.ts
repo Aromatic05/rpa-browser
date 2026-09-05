@@ -165,6 +165,18 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
                 });
                 return;
             }
+            if (event.type === 'tool_execution_update') {
+                const trace = active.get(event.toolCallId);
+                if (trace) {
+                    emitActivity({
+                        kind: 'tool_output_update',
+                        toolCallId: trace.toolCallId,
+                        toolName: trace.toolName,
+                        classification: trace.classification,
+                    });
+                }
+                return;
+            }
             if (event.type !== 'tool_execution_end') {return;}
             const trace = active.get(event.toolCallId);
             if (trace) {
