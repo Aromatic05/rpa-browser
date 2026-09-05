@@ -1,4 +1,4 @@
-import type {DslFailureDescriptor} from '../../../automation/dsl/debug/contracts';
+import type {DslFailureDescriptor} from '@rpa/executor/debug';
 import type {EffectReversibility} from '@rpa/script/effects';
 import type {DebugEffectRecord} from '../effects/contracts';
 import type {ExecutedEffectRisk, FailureClass} from './contracts';

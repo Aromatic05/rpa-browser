@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Workflow } from '../../../../src/automation/workflow';
-import type { WorkspaceServiceStopResult } from '../../../../src/automation/runtime/service/types';
+import type {Workflow} from '@rpa/executor/workflow';
+import type {WorkspaceServiceStopResult} from '@rpa/executor/runtime';
 import { ActionError, ERROR_CODES } from '@rpa/control/actions';
-import { handleRuntimeControlAction } from '../../../../src/automation/runtime/control_plane';
-import { acquireWorkspaceExecution, runWorkspaceExecution } from '../../../../src/automation/runtime/workspace/execution_coordinator';
+import {handleRuntimeControlAction} from '@rpa/executor/runtime';
+import {acquireWorkspaceExecution, runWorkspaceExecution} from '@rpa/executor/workspace';
 import { createWorkspaceHarness } from '../../../helpers/workspace_harness';
 
 const uniqueName = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;

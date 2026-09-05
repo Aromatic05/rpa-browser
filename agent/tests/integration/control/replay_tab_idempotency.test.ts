@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { StepUnion } from '../../../src/automation/runner/steps/types';
-import { replayRecording } from '../../../src/automation/recording/replay';
-import { createWorkspaceTabs } from '../../../src/automation/runtime/workspace/tabs';
+import type {StepUnion} from '@rpa/executor/steps';
+import {replayRecording} from '@rpa/executor/recording';
+import {createWorkspaceTabs} from '@rpa/executor/workspace';
 import { getRunnerConfig } from '@rpa/platform/config';
 
 type FakePage = {

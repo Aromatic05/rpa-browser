@@ -1,10 +1,10 @@
 import type { Action } from '@rpa/control/actions';
-import type { RunStepsDeps } from '../../src/automation/runner/run_steps';
-import {PageSnapshotSessionStore} from '../../src/automation/snapshot/session';
-import {SnapshotProjectionBaselineStore} from '../../src/automation/runner/session';
-import type { ExecutionBinding } from '../../src/automation/runtime/execution/bindings';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import type {ExecutionBinding} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/browser/registry';
-import type { RuntimeWorkspace } from '../../src/automation/runtime/workspace/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
 import { getRunnerConfig } from '@rpa/platform/config';
 
 export type TestExecutionBinding = Omit<Partial<ExecutionBinding>, 'page' | 'pageRegistry' | 'traceTools' | 'traceCtx'> & {

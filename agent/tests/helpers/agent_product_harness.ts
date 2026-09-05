@@ -6,20 +6,16 @@ import {promises as fsp} from 'node:fs';
 import {chromium, type Page} from 'playwright';
 import type {AgentModelRuntime} from '../../src/agent/model/runtime';
 import {createWorkspaceHarness} from './workspace_harness';
-import {ensureWorkflowOnFs} from '../../src/automation/workflow';
-import type {
-    EntityRulePageApplicability,
-    EntityRuleMatchArtifact,
-    EntityRuleAnnotationArtifact,
-} from '../../src/automation/workflow/entity_rules';
-import {stepExecutors} from '../../src/automation/runner/steps/executors';
-import {runStepList, readResultPipe} from '../../src/automation/runner/run_steps';
-import type {RunStepsDeps} from '../../src/automation/runner/run_steps_types';
-import type {StepUnion} from '../../src/automation/runner/steps/types';
+import {ensureWorkflowOnFs} from '@rpa/executor/workflow';
+import type {EntityRulePageApplicability, EntityRuleMatchArtifact, EntityRuleAnnotationArtifact} from '@rpa/executor/workflow';
+import {stepExecutors} from '@rpa/executor/steps';
+import {runStepList, readResultPipe} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepUnion} from '@rpa/executor/steps';
 import type {AgentServiceSecurityOptions} from '../../src/agent/service/security/contracts';
 import type {WorkspaceAgentService} from '../../src/agent/service/runtime';
-import type {WorkspaceRegistry} from '../../src/automation/runtime/workspace/registry';
-import type {RuntimeWorkspace} from '../../src/automation/runtime/workspace/workspace';
+import type {WorkspaceRegistry} from '@rpa/executor/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
 import {
     newProductSmokeMatrix,
     recordEntry,

@@ -1,17 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ActionError, ERROR_CODES } from '@rpa/control/actions';
-import {
-    acquireWorkspaceExecution,
-    assertWorkspaceExecutionReplaceable,
-    getWorkspaceExecutionLease,
-    pauseWorkspaceExecution,
-    resumeWorkspaceExecution,
-    workspaceExecutionOwnerKind,
-    type WorkspaceExecutionLease,
-} from '../../../src/automation/runtime/workspace/execution_coordinator';
-import { runWorkspaceExecution } from '../../../src/automation/runtime/workspace/workspace';
-import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
+import {acquireWorkspaceExecution, assertWorkspaceExecutionReplaceable, getWorkspaceExecutionLease, pauseWorkspaceExecution, resumeWorkspaceExecution, workspaceExecutionOwnerKind, type WorkspaceExecutionLease} from '@rpa/executor/workspace';
+import {runWorkspaceExecution} from '@rpa/executor/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
 
 type LeasedWorkspace = {
     name: string;

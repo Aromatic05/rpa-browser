@@ -3,19 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-    buildRecordedCheckpoint,
-    checkpointEntityRuleOptions,
-} from '../../../src/automation/recording/checkpoint_recording';
+import {buildRecordedCheckpoint, checkpointEntityRuleOptions} from '@rpa/executor/recording';
 import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import {runDslSource} from '../../../src/automation/dsl/runtime';
-import {runCheckpointDslBody} from '../../../src/automation/runner/checkpoint/dsl_body';
-import {createDslEntityRulesResolver} from '../../../src/automation/dsl/link';
-import {createWorkspaceEntityRulesProvider} from '../../../src/automation/snapshot/rules/runtime';
-import {createWorkflowCheckpointProvider} from '../../../src/automation/workflow/checkpoint';
-import {createCheckpointCodec} from '../../../src/automation/workflow/checkpoint';
-import type {StepUnion} from '../../../src/automation/runner/steps/types';
-import type {WorkflowArtifact, WorkflowEntityRules} from '../../../src/automation/workflow';
+import {runDslSource} from '@rpa/executor/language';
+import {runCheckpointDslBody} from '@rpa/executor/checkpoint';
+import {createDslEntityRulesResolver} from '@rpa/executor/language';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import {createWorkflowCheckpointProvider} from '@rpa/executor/workflow';
+import {createCheckpointCodec} from '@rpa/executor/workflow';
+import type {StepUnion} from '@rpa/executor/steps';
+import type {WorkflowArtifact, WorkflowEntityRules} from '@rpa/executor/workflow';
 
 const entityRule: WorkflowEntityRules = {
     kind: 'entity_rules',

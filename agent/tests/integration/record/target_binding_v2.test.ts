@@ -4,14 +4,10 @@ import {buildControlSnapshot} from '@rpa/snapshot/control';
 import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
-import {buildEntityRuleComponentSnapshots, type PageSnapshotCapture} from '../../../src/automation/snapshot';
-import {
-    readControlOptionByNodeId,
-    readSelectedValuesFromControl,
-    resolveRecordNodeBinding,
-    resolveRecordTargetBinding,
-} from '../../../src/automation/recording/pipeline/target_binding';
-import type {RecorderEvent} from '../../../src/automation/recording/capture/recorder';
+import {buildEntityRuleComponentSnapshots} from '@rpa/executor/rules';
+import {type PageSnapshotCapture} from '@rpa/executor/session';
+import {readControlOptionByNodeId, readSelectedValuesFromControl, resolveRecordNodeBinding, resolveRecordTargetBinding} from '@rpa/executor/recording';
+import type {RecorderEvent} from '@rpa/executor/recording';
 import {createTestRecordingState} from '../../helpers/recording_state';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});
@@ -141,7 +137,7 @@ test('record target binding resolves V2 custom-select trigger and option nodes',
 test('record enhancement emits V2 identity and canonical target facts', async () => {
     const {capture, nodeIds} = createCapture();
     const resolveSnapshot = async () => capture;
-        const {enrichRecordedStepWithSnapshot} = await import('../../../src/automation/recording/enhancement/build');
+        const {enrichRecordedStepWithSnapshot} = await import('@rpa/executor/recording');
         const enhancement = await enrichRecordedStepWithSnapshot({
             event: event('#Status'),
             state: createTestRecordingState(),
@@ -178,7 +174,7 @@ test('record enhancement keeps pre-action marker semantics when the target disap
         businessTag: 'auth.expired',
         entityKind: 'form',
     });
-    const {enrichRecordedStepWithSnapshot} = await import('../../../src/automation/recording/enhancement/build');
+    const {enrichRecordedStepWithSnapshot} = await import('@rpa/executor/recording');
     const enhancement = await enrichRecordedStepWithSnapshot({
         event: {
             ...event('#dismiss-session'),

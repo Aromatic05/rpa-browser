@@ -5,7 +5,7 @@ import {createScriptedModelRuntime, rollbackRestoreScript, rewindRepairScript} f
 import {startFixtureServer} from '../../../helpers/server';
 import {passEntry, failEntry} from '../../../helpers/agent_product_matrix';
 import type {AgentRunResult} from '../../../../src/agent/execution/types';
-import type {EntityRuleMatchArtifact, EntityRuleAnnotationArtifact} from '../../../../src/automation/workflow/entity_rules';
+import type {EntityRuleMatchArtifact, EntityRuleAnnotationArtifact} from '@rpa/executor/workflow';
 
 const ANNOTATOR_PAGE = '/entity_rules/annotator_form.html';
 

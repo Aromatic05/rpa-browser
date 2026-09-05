@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createRunnerControl} from '../../../src/automation/runner/control';
-import {setRunStepsDeps} from '../../../src/automation/runner/run_steps';
-import type {StepResult, StepUnion} from '../../../src/automation/runner/steps/types';
+import {createRunnerControl} from '@rpa/executor/runner';
+import {setRunStepsDeps} from '@rpa/executor/runner';
+import type {StepResult, StepUnion} from '@rpa/executor/steps';
 import type {Action} from '@rpa/control/actions';
 import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 import {getRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
-import type {TaskCheckpointStore} from '../../../src/automation/runner/checkpoint_store';
+import type {TaskCheckpointStore} from '@rpa/executor/runner';
 
 const action = (type: string, payload: Record<string, unknown>): Action => ({
     v: 1,

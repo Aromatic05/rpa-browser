@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {ensureFreshPageSession} from '../../../../src/automation/runner/session/capture';
-import {
-    createRecordingSnapshotPort,
-    resolveRecordSnapshotForEvent,
-} from '../../../../src/automation/recording/pipeline/snapshot';
-import {createRecordingState} from '../../../../src/automation/recording/pipeline/state';
+import {ensureFreshPageSession} from '@rpa/executor/session';
+import {createRecordingSnapshotPort, resolveRecordSnapshotForEvent} from '@rpa/executor/recording';
+import {createRecordingState} from '@rpa/executor/recording';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 
 test('runner page session captures one V2 component bundle and refreshes it after dirty interaction', async () => {

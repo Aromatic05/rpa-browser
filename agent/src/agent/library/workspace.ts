@@ -1,15 +1,7 @@
-import type {RunStepsDeps} from '../../automation/runner/run_steps';
-import type {WorkspaceEntityRulesProvider} from '../../automation/snapshot/rules';
-import type {DslCheckpointProvider} from '../../automation/dsl/emit';
-import {
-    buildEntityRuleExportIndex,
-    workflowArtifactRevision,
-    type EntityRuleExportIndex,
-    type Workflow,
-    type WorkflowArtifact,
-    type WorkflowCatalogItem,
-    type WorkflowRecording,
-} from '../../automation/workflow';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import {buildEntityRuleExportIndex, workflowArtifactRevision, type EntityRuleExportIndex, type Workflow, type WorkflowArtifact, type WorkflowCatalogItem, type WorkflowRecording} from '@rpa/executor/workflow';
 import type {EffectReversibility} from '@rpa/script/effects';
 import {capabilitiesFor} from './capabilities';
 import {

@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    buildPageSessionEntityView,
-    queryPageSessionBusinessEntity,
-    resolvePageSessionBusinessTarget,
-} from '../../../../src/automation/runner/session/entity_view';
-import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
+import {buildPageSessionEntityView, queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '@rpa/executor/session';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 
 const createEntry = async () => {

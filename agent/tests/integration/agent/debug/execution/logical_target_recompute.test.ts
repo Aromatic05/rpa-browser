@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/execution/dsl_session';
 import {createPausedDslDebugAgentTools} from '../../../../../src/agent/debug/execution/agent_tools';
 import type {WorldView} from '../../../../../src/agent/worldview/contracts';
-import type {DslEntityRulesResolver} from '../../../../../src/automation/dsl/link';
-import type {StepExecutionPort} from '../../../../../src/automation/dsl/runtime/run_dsl';
-import type {RunStepsDeps} from '../../../../../src/automation/runner/run_steps';
-import {PageSnapshotSessionStore} from '../../../../../src/automation/snapshot';
+import type {DslEntityRulesResolver} from '@rpa/executor/language';
+import type {StepExecutionPort} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 
 const source = `

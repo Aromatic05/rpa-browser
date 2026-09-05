@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDslSource} from '../../../../src/automation/dsl/runtime';
+import {runDslSource} from '@rpa/executor/language';
 import {DslRuntimeError} from '@rpa/script/syntax';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 
 const deps = {} as RunStepsDeps;
 

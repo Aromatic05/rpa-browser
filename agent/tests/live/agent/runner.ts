@@ -6,8 +6,8 @@ import type {AgentEvalScenarioReport} from '../../../src/agent/execution/eval/ha
 import type {AgentEvalScenario} from '../../../src/agent/execution/eval/contracts';
 import type {AgentRunResult, AgentRunner} from '../../../src/agent/execution/types';
 import type {AgentEvalWorld} from '../../../src/agent/execution/eval/world';
-import {createWorkflowOnFs} from '../../../src/automation/workflow';
-import {stepExecutors, type ExecutorFn} from '../../../src/automation/runner/steps/executors';
+import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {stepExecutors, type ExecutorFn} from '@rpa/executor/steps';
 import {createWorkspaceHarness} from '../../helpers/workspace_harness';
 import {createAgentEvalPageWorld} from '../../helpers/agent_eval_page_world';
 import {resolveLiveModelConfig, type LiveModelConfig} from './model_config';

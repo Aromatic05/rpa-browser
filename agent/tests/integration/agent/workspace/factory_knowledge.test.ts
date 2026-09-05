@@ -6,10 +6,10 @@ import type {WorkspaceAgentService} from '../../../../src/agent/service/runtime'
 import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
 import {defaultRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
-import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
-import {createWorkflowOnFs} from '../../../../src/automation/workflow';
-import {createWorkspaceCheckpointProvider} from '../../../../src/automation/checkpoint/provider';
-import {createWorkspaceEntityRulesProvider} from '../../../../src/automation/snapshot/rules';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {createWorkspaceCheckpointProvider} from '@rpa/executor/checkpoint';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 import {
     createScriptedModelRuntime,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../../debug/execution/contracts';
-import type {DslDebugPort} from '../../../../automation/dsl/debug/contracts';
+import type {DslDebugPort} from '@rpa/executor/debug';
 import type {AgentProgram, AgentProgramExecutionStart} from '../../../execution/program/contracts';
 import type {AgentLoadedProgram} from '../../../execution/program/library';
 import type {RunExecutionPort} from '../contracts';

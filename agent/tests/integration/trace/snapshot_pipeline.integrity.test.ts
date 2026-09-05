@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {getDomTree, type DomTreeNode} from '../../../src/automation/runner/trace/dom/getDomTree';
+import {getDomTree, type DomTreeNode} from '@rpa/executor/trace';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
-import {PageSnapshotSessionStore, buildEntityRuleComponentSnapshots, buildSnapshotProjection, resolveSnapshotContentRef, type SnapshotProjectionNode} from '../../../src/automation/snapshot';
+import {buildSnapshotProjection, resolveSnapshotContentRef, type SnapshotProjectionNode} from '@rpa/executor/projection';
+import {buildEntityRuleComponentSnapshots} from '@rpa/executor/rules';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 
 const COMPLEX_HTML = `
 <!doctype html>

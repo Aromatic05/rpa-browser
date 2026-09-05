@@ -6,8 +6,8 @@ import {
 } from '../../../../../src/agent/debug/effects/lineage';
 import type {DebugEffectRecord} from '../../../../../src/agent/debug/effects/contracts';
 import type {WorldView} from '../../../../../src/agent/worldview/contracts';
-import type {StepUnion} from '../../../../../src/automation/runner/steps/types';
-import type {DslStatementLocation} from '../../../../../src/automation/dsl/debug/contracts';
+import type {StepUnion} from '@rpa/executor/steps';
+import type {DslStatementLocation} from '@rpa/executor/debug';
 
 const location: DslStatementLocation = Object.freeze({
     programId: 'main',

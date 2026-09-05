@@ -6,12 +6,9 @@ import os from 'node:os';
 import test from 'node:test';
 import net from 'node:net';
 
-import {startActionWsClient} from '../../../src/automation/runtime/actions/ws_client';
+import {startActionWsClient} from '@rpa/executor/actions';
 import {readBrowserProfileOwner} from '@rpa/browser/profile';
-import {
-    buildStartPageUrl,
-    resolveInteractiveStartUrl,
-} from '../../../src/automation/runtime/browser/browser_session';
+import {buildStartPageUrl, resolveInteractiveStartUrl} from '@rpa/executor/browser';
 
 const reservePort = async (): Promise<number> => await new Promise((resolve, reject) => {
     const server = net.createServer();

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslDebugController} from '../../../../src/automation/dsl/debug/controller';
-import {DslDebugAbortError} from '../../../../src/automation/dsl/debug/errors';
-import {runDsl} from '../../../../src/automation/dsl/runtime/run_dsl';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
+import {createDslDebugController} from '@rpa/executor/debug';
+import {DslDebugAbortError} from '@rpa/executor/debug';
+import {runDsl} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 
 const deps = {} as RunStepsDeps;
 

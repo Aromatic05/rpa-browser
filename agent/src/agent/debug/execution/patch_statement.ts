@@ -1,6 +1,6 @@
 import type {DslStmt} from '@rpa/script/syntax';
 import type {DslDiagnostic} from '@rpa/script/syntax';
-import {linkDsl, type DslEntityRulesResolver, type DslResolveResolver} from '../../../automation/dsl/link';
+import {linkDsl, type DslEntityRulesResolver, type DslResolveResolver} from '@rpa/executor/language';
 import {normalizeDsl} from '@rpa/script/syntax';
 import {collectAvailableVariablesAtPath} from '@rpa/script/syntax';
 import {validateDsl} from '@rpa/script/syntax';

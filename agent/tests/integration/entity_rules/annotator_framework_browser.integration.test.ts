@@ -4,10 +4,10 @@ import {promises as fs} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {chromium, type Page} from 'playwright';
-import {createRunnerAnnotatorController} from '../../../src/automation/runner/annotator';
-import {createEntityRulesRuntime} from '../../../src/automation/snapshot/rules/runtime';
+import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
+import {createEntityRulesRuntime} from '@rpa/executor/rules';
 import type {Action} from '@rpa/control/actions';
-import type {Workflow} from '../../../src/automation/workflow';
+import type {Workflow} from '@rpa/executor/workflow';
 import type {
     AnnotatorPickReply,
     AnnotatorProjection,

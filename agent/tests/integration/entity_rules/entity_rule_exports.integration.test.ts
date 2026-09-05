@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildEntityRuleExportIndex, validateWorkflowEntityRules} from '../../../src/automation/workflow';
-import {createWorkspaceEntityRulesProvider} from '../../../src/automation/snapshot/rules/runtime';
-import type {WorkflowEntityRules} from '../../../src/automation/workflow';
+import {buildEntityRuleExportIndex, validateWorkflowEntityRules} from '@rpa/executor/workflow';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {WorkflowEntityRules} from '@rpa/executor/workflow';
 
 const profile = (overrides: Partial<WorkflowEntityRules> = {}): WorkflowEntityRules => ({
     kind: 'entity_rules',

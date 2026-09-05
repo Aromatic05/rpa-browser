@@ -3,8 +3,8 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createWorkflowOnFs, deleteWorkflowFromFs} from '../../../automation/workflow';
-import type {DslCheckpointProvider} from '../../../automation/dsl/emit';
+import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/executor/workflow';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
 import {createProgramDocumentService} from './service';
 
 const provider: DslCheckpointProvider = {getCheckpoint: () => null};

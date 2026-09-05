@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/execution/dsl_session';
 import {createPausedDslDebugAgentTools} from '../../../../../src/agent/debug/execution/agent_tools';
 import {tryRetainedRecovery} from '../../../../../src/agent/debug/recovery/retained_recovery';
-import type {CheckpointRuntimeSnapshot} from '../../../../../src/automation/runner/checkpoint';
-import type {DslCheckpointProvider} from '../../../../../src/automation/dsl/emit';
-import type {DslEntityRulesResolver} from '../../../../../src/automation/dsl/link';
-import type {StepExecutionPort} from '../../../../../src/automation/dsl/runtime/run_dsl';
-import type {RunStepsDeps} from '../../../../../src/automation/runner/run_steps';
-import type {Checkpoint} from '../../../../../src/automation/runner/checkpoint/types';
-import type {StepResolve, StepUnion} from '../../../../../src/automation/runner/steps/types';
+import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {DslEntityRulesResolver} from '@rpa/executor/language';
+import type {StepExecutionPort} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {StepResolve, StepUnion} from '@rpa/executor/steps';
 import type {WorldView} from '../../../../../src/agent/worldview/contracts';
-import {PageSnapshotSessionStore} from '../../../../../src/automation/snapshot';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 
 const buildView = async (): Promise<WorldView> => {

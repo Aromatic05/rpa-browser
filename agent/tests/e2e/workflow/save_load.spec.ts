@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import YAML from 'yaml';
 import { sendControlEval } from '@rpa/control/channel';
 import type { Action } from '@rpa/control/actions';
-import type { StepUnion } from '../../../src/automation/runner/steps/types';
+import type {StepUnion} from '@rpa/executor/steps';
 import { dispatch, runStep, startAgent } from '../../helpers/e2e_multitab_helper';
 import { startFixtureServer } from '../../helpers/server';
 

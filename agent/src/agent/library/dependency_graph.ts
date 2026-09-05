@@ -1,9 +1,5 @@
 import {scanDslAssetReferences} from '@rpa/script/syntax';
-import {
-    workflowArtifactRevision,
-    type Workflow,
-    type WorkflowArtifact,
-} from '../../automation/workflow';
+import {workflowArtifactRevision, type Workflow, type WorkflowArtifact} from '@rpa/executor/workflow';
 import type {LibraryAssetEvidenceDependency} from './contracts';
 
 export const dependencyGraphForSource = (options: {

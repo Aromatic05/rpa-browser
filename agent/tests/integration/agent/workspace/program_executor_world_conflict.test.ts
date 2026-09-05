@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
 import type {WorldView} from '../../../../src/agent/worldview/contracts';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
-import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepUnion} from '@rpa/executor/steps';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {
     createMemoryCredentialResolver,
     serializeCredentialRef,

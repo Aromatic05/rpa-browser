@@ -4,14 +4,14 @@ import { chromium } from 'playwright';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
 
 const executorPaths = {
-    click: '../../../src/automation/runner/steps/executors/click.ts',
-    fill: '../../../src/automation/runner/steps/executors/fill.ts',
-    type: '../../../src/automation/runner/steps/executors/type.ts',
-    hover: '../../../src/automation/runner/steps/executors/hover.ts',
-    pressKey: '../../../src/automation/runner/steps/executors/press_key.ts',
-    scroll: '../../../src/automation/runner/steps/executors/scroll.ts',
-    screenshot: '../../../src/automation/runner/steps/executors/take_screenshot.ts',
-    drag: '../../../src/automation/runner/steps/executors/drag_and_drop.ts',
+    click: '../../../../packages/executor/src/runner/steps/executors/click.ts',
+    fill: '../../../../packages/executor/src/runner/steps/executors/fill.ts',
+    type: '../../../../packages/executor/src/runner/steps/executors/type.ts',
+    hover: '../../../../packages/executor/src/runner/steps/executors/hover.ts',
+    pressKey: '../../../../packages/executor/src/runner/steps/executors/press_key.ts',
+    scroll: '../../../../packages/executor/src/runner/steps/executors/scroll.ts',
+    screenshot: '../../../../packages/executor/src/runner/steps/executors/take_screenshot.ts',
+    drag: '../../../../packages/executor/src/runner/steps/executors/drag_and_drop.ts',
 };
 
 const importExecutors = async () => ({

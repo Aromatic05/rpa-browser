@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {compileBrowserQuery} from '@rpa/script/query';
 import {queryIrJsonSchema} from '@rpa/script/query';
 import {debugQueryJsonSchema} from '../../../src/agent/debug/tools/schemas';
-import {executePageSessionQueryIR} from '../../../src/automation/runner/session/query_ir';
-import {PageSnapshotSessionStore} from '../../../src/automation/snapshot';
+import {executePageSessionQueryIR} from '@rpa/executor/session';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../helpers/v2_business_page';
 
 test('structural browser.query compiles to scan/traverse/filter/limit IR', () => {

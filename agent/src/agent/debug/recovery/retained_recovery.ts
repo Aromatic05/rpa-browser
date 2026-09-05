@@ -1,4 +1,4 @@
-import type {CheckpointRuntimeSnapshot} from '../../../automation/runner/checkpoint/runtime_snapshot';
+import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
 import type {
     DslDebugAdvanceResult,
     DslDebugExecutionSession,

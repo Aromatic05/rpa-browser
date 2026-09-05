@@ -1,7 +1,7 @@
-import type {DslEffectDescriptor} from '../../../automation/dsl/debug/contracts';
-import type {BrowserQueryResult, StepArgsMap} from '../../../automation/runner/steps/types';
-import {observedRevisionFromMeta} from '../../../automation/dsl/runtime/run_dsl';
-import type {SelectOptionKind} from '../../../automation/runner/steps/executors/select_option/types';
+import type {DslEffectDescriptor} from '@rpa/executor/debug';
+import type {BrowserQueryResult, StepArgsMap} from '@rpa/executor/steps';
+import {observedRevisionFromMeta} from '@rpa/executor/language';
+import type {SelectOptionKind} from '@rpa/executor/steps';
 
 const SELECT_OPTION_KINDS = new Set<SelectOptionKind>([
     'native_select',

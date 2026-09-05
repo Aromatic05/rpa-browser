@@ -4,17 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const sourceRoot = path.resolve(import.meta.dirname, '../../../src');
-const contexts = ['agent', 'app', 'automation', 'interface', 'platform', 'program', 'security'] as const;
+const contexts = ['agent', 'app'] as const;
 type Context = typeof contexts[number];
 
 const allowedDependencies: Record<Context, ReadonlySet<Context>> = {
-    security: new Set(),
-    platform: new Set(['security']),
-    program: new Set(),
-    interface: new Set(['platform', 'security']),
-    automation: new Set(['interface', 'platform', 'program', 'security']),
-    agent: new Set(['automation', 'interface', 'platform', 'program', 'security']),
-    app: new Set(['agent', 'automation', 'interface', 'platform', 'program', 'security']),
+    agent: new Set(),
+    app: new Set(['agent']),
 };
 
 const walkTypescript = (directory: string): string[] => fs

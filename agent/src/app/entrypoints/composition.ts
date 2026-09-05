@@ -3,7 +3,7 @@ import type {AgentModelRuntime} from '../../agent/model/runtime';
 import {createAgentModelSettings, type AgentModelSettings} from '../../agent/model/settings';
 import {createGovernancePolicy, type GovernancePolicy} from '../../agent/governance';
 import {createWorkspaceAgentFactory} from '../../agent/workspace/factory';
-import type {WorkspaceAgentFactory} from '../../automation/runtime/workspace/agent';
+import type {WorkspaceAgentFactory} from '@rpa/executor/workspace';
 import type {AgentServiceSecurityOptions} from '../../agent/service/security/contracts';
 import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
 import type {CredentialResolver, SecretValue} from '@rpa/platform/security';

@@ -4,9 +4,9 @@ import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/exe
 import {createPausedDslDebugAgentTools} from '../../../../../src/agent/debug/execution/agent_tools';
 import {classifyPausedDslDebugToolCall} from '../../../../../src/agent/debug/execution/tool_policy';
 import type {WorldView, WorldViewSource} from '../../../../../src/agent/worldview/contracts';
-import {PageSnapshotSessionStore} from '../../../../../src/automation/snapshot';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
-import type {RunStepsDeps} from '../../../../../src/automation/runner/run_steps';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 
 const deps = {} as RunStepsDeps;

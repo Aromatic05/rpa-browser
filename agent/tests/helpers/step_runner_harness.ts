@@ -3,15 +3,15 @@ import type { Page } from '@playwright/test';
 import path from 'node:path';
 import { createPageRegistry } from '@rpa/browser/registry';
 import { createWorkspaceHarness } from './workspace_harness';
-import { createWorkflowOnFs } from '../../src/automation/workflow';
-import { createExecutionBindings } from '../../src/automation/runtime/execution/bindings';
-import { createNoopHooks } from '../../src/automation/runner/trace/hooks';
-import { runStepList } from '../../src/automation/runner/run_steps';
+import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {createExecutionBindings} from '@rpa/executor/execution';
+import {createNoopHooks} from '@rpa/executor/trace';
+import {runStepList} from '@rpa/executor/runner';
 import { getRunnerConfig } from '@rpa/platform/config';
-import type { StepArgsMap, StepName, StepUnion } from '../../src/automation/runner/steps/types';
-import { RunnerPluginHost } from '../../src/automation/runner/hotreload/plugin_host';
-import {PageSnapshotSessionStore} from '../../src/automation/snapshot/session';
-import {SnapshotProjectionBaselineStore} from '../../src/automation/runner/session';
+import type {StepArgsMap, StepName, StepUnion} from '@rpa/executor/steps';
+import {RunnerPluginHost} from '@rpa/executor/plugin';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 
 export const createStep = <TName extends StepName>(name: TName, args: StepArgsMap[TName]): StepUnion => ({
     id: crypto.randomUUID(),
@@ -20,7 +20,7 @@ export const createStep = <TName extends StepName>(name: TName, args: StepArgsMa
 } as StepUnion);
 
 export const createTestPluginHost = async () => {
-    const entryFile = path.resolve(process.cwd(), 'src/automation/runner/plugin_entry.ts');
+    const entryFile = path.resolve(process.cwd(), '../packages/executor/src/runner/plugin_entry.ts');
     const host = new RunnerPluginHost(entryFile);
     await host.load();
     return host;

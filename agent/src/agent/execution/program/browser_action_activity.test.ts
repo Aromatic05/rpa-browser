@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type {DslAfterEffectEvent, DslBeforeEffectEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslAfterEffectEvent, DslBeforeEffectEvent} from '@rpa/executor/debug';
 import type {AgentRunActivityEvent} from '../types';
 import {createAgentBrowserActionObserver, projectBrowserEffectPresentation} from './browser_action_activity';
 

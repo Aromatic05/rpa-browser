@@ -1,17 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseDsl } from '@rpa/script/syntax';
-import {
-    createDslEntityRulesResolver,
-    linkDsl,
-    type DslEntityRulesProfile,
-    type DslEntityRulesResolver,
-    type DslResolveResolver,
-} from '../../../src/automation/dsl/link';
-import { runDslSource, validateDslSource } from '../../../src/automation/dsl/runtime';
-import { createWorkspaceEntityRulesProvider } from '../../../src/automation/snapshot/rules/runtime';
-import type { RunStepsDeps } from '../../../src/automation/runner/run_steps';
-import type { BrowserQueryResult, StepUnion } from '../../../src/automation/runner/steps/types';
+import {createDslEntityRulesResolver, linkDsl, type DslEntityRulesProfile, type DslEntityRulesResolver, type DslResolveResolver} from '@rpa/executor/language';
+import {runDslSource, validateDslSource} from '@rpa/executor/language';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {BrowserQueryResult, StepUnion} from '@rpa/executor/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 
 const profile: DslEntityRulesProfile = {

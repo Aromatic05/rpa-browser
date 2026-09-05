@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDsl} from '../../../../src/automation/dsl/runtime/run_dsl';
+import {runDsl} from '@rpa/executor/language';
 import {DslRuntimeError} from '@rpa/script/syntax';
-import type {DslAfterEffectEvent, DslDebugPort} from '../../../../src/automation/dsl/debug/contracts';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
+import type {DslAfterEffectEvent, DslDebugPort} from '@rpa/executor/debug';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 
 const deps = {} as RunStepsDeps;
 const debugPort = (events: DslAfterEffectEvent[]): DslDebugPort => ({

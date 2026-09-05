@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
+import {createPortAllocator} from '@rpa/executor/runtime';
 import {createWorkspaceAgentService} from '../../../../src/agent/service/runtime';
 import type {AgentRunRequest, AgentRunResult, AgentRunner} from '../../../../src/agent/execution/types';
 import {createBearerAuthenticator, type BearerAuthenticator} from '@rpa/platform/security';

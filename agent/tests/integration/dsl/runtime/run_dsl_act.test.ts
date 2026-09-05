@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeDsl, parseDsl, runDsl } from '../../../../src/automation/dsl';
-import type { RunStepsDeps } from '../../../../src/automation/runner/run_steps';
-import type { StepUnion } from '../../../../src/automation/runner/steps/types';
+import {normalizeDsl, parseDsl, runDsl} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepUnion} from '@rpa/executor/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 type StubCall = {

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type {AgentProgramExecutionStart} from '../../../execution/program/contracts';
 import type {DslDebugAdvanceResult, DslDebugExecutionSession, PausedDslDebugExecution} from '../../../debug/execution/contracts';
-import type {DslBreakpoint} from '../../../../automation/dsl/debug/contracts';
+import type {DslBreakpoint} from '@rpa/executor/debug';
 import type {RunEventInput, RunExecutionPort, RunPause} from '../contracts';
 import {createDslRunDebugPort} from '../projection';
 import {createAutomationRunCoordinator} from '../service';

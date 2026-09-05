@@ -1,5 +1,5 @@
 import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '../../../execution/program/contracts';
-import type {DslBreakpoint, DslDebugPort} from '../../../../automation/dsl/debug/contracts';
+import type {DslBreakpoint, DslDebugPort} from '@rpa/executor/debug';
 import type {DslDebugExecutionSession} from '../../../debug/execution/contracts';
 import type {AgentProgramLibrary} from '../../../execution/program/library';
 import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';

@@ -4,11 +4,11 @@ import {createDslDebugExecutionSession} from '../../../../../src/agent/debug/exe
 import {createPausedDslDebugAgentTools} from '../../../../../src/agent/debug/execution/agent_tools';
 import {classifyPausedDslDebugToolCall} from '../../../../../src/agent/debug/execution/tool_policy';
 import type {WorldView} from '../../../../../src/agent/worldview/contracts';
-import type {DslEntityRulesProfile, DslEntityRulesResolver} from '../../../../../src/automation/dsl/link';
-import {PageSnapshotSessionStore} from '../../../../../src/automation/snapshot';
+import type {DslEntityRulesProfile, DslEntityRulesResolver} from '@rpa/executor/language';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
-import type {RunStepsDeps} from '../../../../../src/automation/runner/run_steps';
-import type {StepExecutionPort} from '../../../../../src/automation/dsl/runtime/run_dsl';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepExecutionPort} from '@rpa/executor/language';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 
 const withRuntimeValue = (view: WorldView, value: string, captureRevision: number): WorldView => {

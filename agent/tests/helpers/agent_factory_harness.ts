@@ -1,11 +1,11 @@
 import type { Page } from 'playwright';
-import { createExecutionBindings } from '../../src/automation/runtime/execution/bindings';
-import { PageSnapshotSessionStore } from '../../src/automation/snapshot/session';
-import { SnapshotProjectionBaselineStore } from '../../src/automation/runner/session';
-import type { RunStepsDeps } from '../../src/automation/runner/run_steps_types';
+import {createExecutionBindings} from '@rpa/executor/execution';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 import type { RunnerConfig } from '@rpa/platform/config';
-import type { WorkspaceAgentFactoryDeps } from '../../src/automation/runtime/workspace/agent';
-import { createPortAllocator } from '../../src/automation/runtime/service/ports';
+import type {WorkspaceAgentFactoryDeps} from '@rpa/executor/workspace';
+import {createPortAllocator} from '@rpa/executor/runtime';
 import type { AgentModelRuntime } from '../../src/agent/model/runtime';
 import type { Action } from '@rpa/control/actions';
 import {

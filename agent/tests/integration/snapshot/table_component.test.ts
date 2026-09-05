@@ -6,7 +6,7 @@ import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/semantics/query';
-import type { EntityRuleMatchRecord } from '../../../src/automation/workflow';
+import type {EntityRuleMatchRecord} from '@rpa/executor/workflow';
 
 const active = () => ({ hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true });
 

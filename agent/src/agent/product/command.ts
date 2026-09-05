@@ -11,8 +11,8 @@ import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {ProductCommandError, type ProductController} from './controller';
 import type {WorkbenchFacade} from '../workbench/facade';
 import {normalizeChatAttachments, type ChatAttachmentPayload} from '../workbench/chat';
-import type {DslBreakpoint} from '../../automation/dsl/debug/contracts';
-import {compileDslBreakpoint} from '../../automation/dsl/debug/breakpoints';
+import type {DslBreakpoint} from '@rpa/executor/debug';
+import {compileDslBreakpoint} from '@rpa/executor/debug';
 
 export type ProductCommand =
     | {verb: 'workspaceView'}

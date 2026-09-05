@@ -1,5 +1,5 @@
-import type {CheckpointRuntimeSnapshotImage} from '../../automation/runner/checkpoint/runtime_snapshot';
-import {parseCheckpointRuntimeSnapshotImage} from '../../automation/runner/checkpoint/runtime_snapshot';
+import type {CheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
+import {parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
 import {parseProgramExecutionImage} from './image';
 import type {ProgramContinuationErrorCode, ProgramExecutionImage} from './contracts';
 

@@ -1,4 +1,4 @@
-import type {DslAfterStatementEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslAfterStatementEvent} from '@rpa/executor/debug';
 import type {DebugStatementExecutionRecord, DebugStatementHistoryStore} from './contracts';
 
 export const createDebugStatementHistoryStore = (

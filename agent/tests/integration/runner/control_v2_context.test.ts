@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRunnerControl} from '../../../src/automation/runner/control';
-import {setRunStepsDeps, type RunStepsDeps, type RunStepsExecutionContext} from '../../../src/automation/runner/run_steps';
-import type {StepResolve, StepResult, StepUnion} from '../../../src/automation/runner/steps/types';
-import type {Checkpoint} from '../../../src/automation/runner/checkpoint';
+import {createRunnerControl} from '@rpa/executor/runner';
+import {setRunStepsDeps, type RunStepsDeps, type RunStepsExecutionContext} from '@rpa/executor/runner';
+import type {StepResolve, StepResult, StepUnion} from '@rpa/executor/steps';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
 import type {Action} from '@rpa/control/actions';
 import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 import {getRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
-import {executeBrowserCheckpoint} from '../../../src/automation/runner/steps/executors/checkpoint';
-import type {ExecutorFn} from '../../../src/automation/runner/steps/executors';
+import {executeBrowserCheckpoint} from '@rpa/executor/steps';
+import type {ExecutorFn} from '@rpa/executor/steps';
 
 const action = (type: string, payload: Record<string, unknown>): Action => ({
     v: 1,

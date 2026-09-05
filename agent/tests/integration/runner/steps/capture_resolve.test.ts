@@ -7,9 +7,9 @@ import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {type SemanticBusinessBinding, type SemanticBindings} from '@rpa/semantics/binding';
-import {type PageSnapshotCapture} from '../../../../src/automation/snapshot';
-import {executeBrowserCaptureResolve} from '../../../../src/automation/runner/steps/executors/capture_resolve';
-import type {Step} from '../../../../src/automation/runner/steps/types';
+import {type PageSnapshotCapture} from '@rpa/executor/session';
+import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
+import type {Step} from '@rpa/executor/steps';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});

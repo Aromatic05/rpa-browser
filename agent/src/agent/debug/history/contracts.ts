@@ -1,5 +1,5 @@
 import type {DslStmt} from '@rpa/script/syntax';
-import type {DslAfterStatementEvent, DslStatementLocation} from '../../../automation/dsl/debug/contracts';
+import type {DslAfterStatementEvent, DslStatementLocation} from '@rpa/executor/debug';
 
 export type DebugStatementExecutionRecord = Readonly<{
     sequence: number;

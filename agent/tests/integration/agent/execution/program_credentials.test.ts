@@ -5,7 +5,7 @@ import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/pro
 import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
 import {createCredentialRef, serializeCredentialRef} from '@rpa/platform/security';
 import type {AgentProgramSaveRequest} from '../../../../src/agent/execution/program/persistence';
-import {isCredentialRefString} from '../../../../src/automation/dsl/runtime/credentials';
+import {isCredentialRefString} from '@rpa/executor/language';
 
 const CANARY = 'tok_canary_3f9a2c_d0e1f2';
 

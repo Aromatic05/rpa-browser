@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCheckpointScope, resolveCheckpointValue, runCheckpointProcedure } from '../../../../src/automation/runner/checkpoint/runtime';
-import type { Checkpoint } from '../../../../src/automation/runner/checkpoint/types';
+import {createCheckpointScope, resolveCheckpointValue, runCheckpointProcedure} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
 
 test('resolveCheckpointValue reads input/local/output refs', () => {
     const scope = createCheckpointScope({ x: 1 });

@@ -1,5 +1,5 @@
-import type {RunStepsDeps} from '../../automation/runner/run_steps';
-import {ensureFreshPageSession} from '../../automation/runner/session';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {ensureFreshPageSession} from '@rpa/executor/session';
 import type {WorldViewSource} from './contracts';
 
 export const createWorkspaceWorldViewSource = (input: {

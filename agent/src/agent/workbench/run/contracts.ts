@@ -1,13 +1,5 @@
-import type {
-    DslDebugPort,
-    DslEffectDescriptor,
-    DslExecutionFrameSnapshot,
-    DslFailureDescriptor,
-    DslScopeSnapshot,
-    DslStatementLocation,
-    DslProgramEvent,
-} from '../../../automation/dsl/debug/contracts';
-import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules';
+import type {DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation, DslProgramEvent} from '@rpa/executor/debug';
+import type {EntityRulePageKind} from '@rpa/executor/workflow';
 import type {EffectReversibility} from '@rpa/script/effects';
 
 export type AutomationRunStatus =

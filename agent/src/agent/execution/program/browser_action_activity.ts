@@ -1,9 +1,4 @@
-import type {
-    DslAfterEffectEvent,
-    DslBeforeEffectEvent,
-    DslDebugPort,
-    DslEffectDescriptor,
-} from '../../../automation/dsl/debug/contracts';
+import type {DslAfterEffectEvent, DslBeforeEffectEvent, DslDebugPort, DslEffectDescriptor} from '@rpa/executor/debug';
 import type {AgentRunActivityEvent} from '../types';
 
 const PHYSICAL_VERBS: Readonly<Record<string, string>> = {

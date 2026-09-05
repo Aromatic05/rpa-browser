@@ -1,21 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    closeStepsQueue,
-    createResultPipe,
-    createSignalChannel,
-    createStepsQueue,
-    readResultPipe,
-    runStepList,
-    runSteps,
-    setRunStepsDeps,
-} from '../../../../src/automation/runner/run_steps';
+import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runStepList, runSteps, setRunStepsDeps} from '@rpa/executor/runner';
 import { loadRunnerConfig } from '@rpa/platform/config';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
-import type { Checkpoint } from '../../../../src/automation/runner/checkpoint';
-import type { RunStepsDeps } from '../../../../src/automation/runner/run_steps';
-import type { StepResolve, StepUnion } from '../../../../src/automation/runner/steps/types';
-import {executeBrowserCheckpoint} from '../../../../src/automation/runner/steps/executors/checkpoint';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepResolve, StepUnion} from '@rpa/executor/steps';
+import {executeBrowserCheckpoint} from '@rpa/executor/steps';
 
 const createRuntime = () => ({
     ensureActivePage: async () => ({

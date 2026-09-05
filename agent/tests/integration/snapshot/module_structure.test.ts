@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const agentRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const repoRoot = path.resolve(agentRoot, '..');
-const snapshotRoot = path.join(agentRoot, 'src/automation/snapshot');
+const snapshotRoot = path.join(repoRoot, 'packages/executor/src/snapshot');
 const snapshotCoreRoot = path.join(repoRoot, 'packages/snapshot/src');
 const semanticsRoot = path.join(repoRoot, 'packages/semantics/src');
 

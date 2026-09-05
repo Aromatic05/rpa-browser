@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import YAML from 'yaml';
-import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '../../../src/automation/workflow';
-import {workflowManifestPath} from '../../../src/automation/workflow/fs';
+import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
+import {workflowManifestPath} from '@rpa/executor/workflow';
 import {createWorkbenchResourceService} from '../../../src/agent/workbench/resource';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;

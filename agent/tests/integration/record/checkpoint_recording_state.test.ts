@@ -1,16 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    clearCheckpointRecording,
-    createRecordingState,
-    finishCheckpointRecording,
-    getCheckpointRecordingSession,
-    getRecordingBundle,
-    getWorkspaceUnsavedRecordingBundle,
-    resetWorkspaceUnsavedRecording,
-    startCheckpointRecording,
-} from '../../../src/automation/recording/recording';
-import type {StepUnion} from '../../../src/automation/runner/steps/types';
+import {clearCheckpointRecording, createRecordingState, finishCheckpointRecording, getCheckpointRecordingSession, getRecordingBundle, getWorkspaceUnsavedRecordingBundle, resetWorkspaceUnsavedRecording, startCheckpointRecording} from '@rpa/executor/recording';
+import type {StepUnion} from '@rpa/executor/steps';
 
 const snapshotPort = {
     markDirty: () => undefined,
@@ -55,9 +46,9 @@ test('canceling checkpoint recording removes only its isolated buffer', () => {
     assert.deepEqual(getWorkspaceUnsavedRecordingBundle(state, 'ws-1').steps.map((step) => step.id), ['ordinary']);
 });
 
-import {createRecordControl} from '../../../src/automation/recording/control';
+import {createRecordControl} from '@rpa/executor/recording';
 import type {Action} from '@rpa/control/actions';
-import type {WorkflowArtifact, WorkflowCheckpoint, WorkflowEntityRules} from '../../../src/automation/workflow';
+import type {WorkflowArtifact, WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/executor/workflow';
 
 const checkpointSaveAction = (payload: Record<string, unknown>): Action => ({
     v: 1,

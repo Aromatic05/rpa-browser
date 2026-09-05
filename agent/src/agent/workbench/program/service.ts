@@ -1,16 +1,13 @@
 import {DslError, DslValidationError} from '@rpa/script/syntax';
 import type {DslDiagnostic} from '@rpa/script/syntax';
-import {workflowArtifactRevision, type Workflow, type WorkflowDsl} from '../../../automation/workflow';
-import {saveWorkflowDsl} from '../../../automation/dsl/save';
-import {
-    createDslResolveResolver,
-    type DslEntityRulesResolver,
-} from '../../../automation/dsl/link';
-import {validateDslSource} from '../../../automation/dsl/runtime';
-import {validateDslCheckpointGraph} from '../../../automation/dsl/validate';
-import type {DslCheckpointProvider} from '../../../automation/dsl/emit';
-import type {StepResolve} from '../../../automation/runner/steps/types';
-import {WorkflowError} from '../../../automation/workflow/errors';
+import {workflowArtifactRevision, type Workflow, type WorkflowDsl} from '@rpa/executor/workflow';
+import {saveWorkflowDsl} from '@rpa/executor/language';
+import {createDslResolveResolver, type DslEntityRulesResolver} from '@rpa/executor/language';
+import {validateDslSource} from '@rpa/executor/language';
+import {validateDslCheckpointGraph} from '@rpa/executor/language';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {StepResolve} from '@rpa/executor/steps';
+import {WorkflowError} from '@rpa/executor/workflow';
 import type {
     ProgramCloseResult,
     ProgramCreateInput,

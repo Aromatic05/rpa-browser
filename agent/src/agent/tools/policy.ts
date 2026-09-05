@@ -1,9 +1,4 @@
-import {
-    classifyBrowserOperation,
-    getBrowserOperationStaticClassification,
-    type BrowserOperationClassification,
-    type BrowserOperationStaticClassification,
-} from '../../automation/runner/steps/effects';
+import {classifyBrowserOperation, getBrowserOperationStaticClassification, type BrowserOperationClassification, type BrowserOperationStaticClassification} from '@rpa/executor/steps';
 
 export type AgentToolClassification = BrowserOperationClassification | 'control';
 type AgentToolStaticClassification = BrowserOperationStaticClassification;

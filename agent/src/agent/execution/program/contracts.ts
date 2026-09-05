@@ -1,6 +1,6 @@
 import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../debug/execution/contracts';
 import type {AgentProgramExecutionSummary, AgentProgramPause} from '../types';
-import type {DslBreakpoint} from '../../../automation/dsl/debug/contracts';
+import type {DslBreakpoint} from '@rpa/executor/debug';
 
 export type AgentProgramDebugOptions = Readonly<{
     breakpoints?: readonly DslBreakpoint[];

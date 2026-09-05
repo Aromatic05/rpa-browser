@@ -2,19 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validateStepFileForSerialization, validateStepResolveFileForSerialization } from '../../../../src/automation/runner/serialization/types';
-import type { Step } from '../../../../src/automation/runner/steps/types';
+import {validateStepFileForSerialization, validateStepResolveFileForSerialization} from '@rpa/executor/serialization';
+import type {Step} from '@rpa/executor/steps';
 
 const repoRoot = process.cwd();
 const read = (relativePath: string) => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
-const stepTypesSource = read('src/automation/runner/steps/types.ts');
-const legacyResolveTargetPath = path.join(repoRoot, 'src/automation/runner/steps/helpers/resolve_target.ts');
-const serializationSource = read('src/automation/runner/serialization/types.ts');
-const runStepsTypesSource = read('src/automation/runner/run_steps_types.ts');
-const runStepsSource = read('src/automation/runner/run_steps.ts');
-const captureResolveExecutorSource = read('src/automation/runner/steps/executors/capture_resolve.ts');
-const checkpointRuntimeSource = read('src/automation/runner/checkpoint/runtime.ts');
+const stepTypesSource = read('../packages/executor/src/runner/steps/types.ts');
+const legacyResolveTargetPath = path.join(repoRoot, '../packages/executor/src/runner/steps/helpers/resolve_target.ts');
+const serializationSource = read('../packages/executor/src/runner/serialization/types.ts');
+const runStepsTypesSource = read('../packages/executor/src/runner/run_steps_types.ts');
+const runStepsSource = read('../packages/executor/src/runner/run_steps.ts');
+const captureResolveExecutorSource = read('../packages/executor/src/runner/steps/executors/capture_resolve.ts');
+const checkpointRuntimeSource = read('../packages/executor/src/runner/checkpoint/runtime.ts');
 
 const readStepArgsBlock = (stepName: string): string => {
     const start = stepTypesSource.indexOf(`'${stepName}':`);

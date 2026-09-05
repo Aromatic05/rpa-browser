@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslDebugController} from '../../../../src/automation/dsl/debug/controller';
-import {runDslSource} from '../../../../src/automation/dsl/runtime';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
+import {createDslDebugController} from '@rpa/executor/debug';
+import {runDslSource} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepUnion} from '@rpa/executor/steps';
 
 const deps = {} as RunStepsDeps;
 const noopPort = {

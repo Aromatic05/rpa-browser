@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDsl, parseDslDocument} from '@rpa/script/syntax';
-import {createDslDebugController} from '../../../../src/automation/dsl/debug/controller';
-import {runDslSource} from '../../../../src/automation/dsl/runtime';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
+import {createDslDebugController} from '@rpa/executor/debug';
+import {runDslSource} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 
 test('parseDslDocument maps executable paths to source lines without changing the AST', () => {
     const source = [

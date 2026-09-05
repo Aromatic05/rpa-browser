@@ -1,6 +1,6 @@
-import type {DslAfterEffectEvent, DslBeforeEffectEvent, DslEffectDescriptor, DslEffectOutcome, DslStatementLocation} from '../../../automation/dsl/debug/contracts';
+import type {DslAfterEffectEvent, DslBeforeEffectEvent, DslEffectDescriptor, DslEffectOutcome, DslStatementLocation} from '@rpa/executor/debug';
 import type {WorldView, WorldViewDescriptor} from '../../worldview/contracts';
-import type {SnapshotProjectionDiffResult} from '../../../automation/snapshot/projection';
+import type {SnapshotProjectionDiffResult} from '@rpa/executor/projection';
 
 export type DebugEffectRecord = Readonly<{
     sequence: number;

@@ -1,26 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    closeStepsQueue,
-    createResultPipe,
-    createSignalChannel,
-    createStepsQueue,
-    readResultPipe,
-    runSteps,
-} from '../../../../src/automation/runner/run_steps';
-import type { Checkpoint } from '../../../../src/automation/runner/checkpoint';
-import type { CheckpointAction } from '../../../../src/automation/runner/checkpoint/types';
-import { executeBrowserCheckpoint } from '../../../../src/automation/runner/steps/executors/checkpoint';
-import { executeBrowserCompute } from '../../../../src/automation/runner/steps/executors/compute';
-import { executeBrowserQuery } from '../../../../src/automation/runner/steps/executors/query';
-import type { StepUnion } from '../../../../src/automation/runner/steps/types';
+import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps} from '@rpa/executor/runner';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {CheckpointAction} from '@rpa/executor/checkpoint';
+import {executeBrowserCheckpoint} from '@rpa/executor/steps';
+import {executeBrowserCompute} from '@rpa/executor/steps';
+import {executeBrowserQuery} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/executor/steps';
 import {buildControlSnapshot} from '@rpa/snapshot/control';
 import {buildFormSnapshot} from '@rpa/snapshot/form';
 import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {type PageSnapshotCapture} from '../../../../src/automation/snapshot';
+import {type PageSnapshotCapture} from '@rpa/executor/session';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});

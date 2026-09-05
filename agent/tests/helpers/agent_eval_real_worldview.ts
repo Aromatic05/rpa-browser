@@ -4,7 +4,7 @@ import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import type {PageSnapshotSessionEntry} from '../../src/automation/snapshot';
+import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
 import type { WorldView, WorldViewSource } from '../../src/agent/worldview/contracts';
 import type { AgentEvalFixtureSpec } from '../../src/agent/execution/eval/world';

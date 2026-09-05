@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    classifyBrowserOperation,
-    getBrowserOperationStaticClassification,
-} from '../../../../src/automation/runner/steps/effects';
+import {classifyBrowserOperation, getBrowserOperationStaticClassification} from '@rpa/executor/steps';
 
 test('browser operation classification belongs to the runner step layer', () => {
     for (const name of [

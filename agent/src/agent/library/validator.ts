@@ -1,15 +1,10 @@
-import {createDslEntityRulesResolver, createDslResolveResolver} from '../../automation/dsl/link';
-import type {DslCheckpointProvider} from '../../automation/dsl/emit';
-import {validateDslSource} from '../../automation/dsl/runtime';
-import {validateDslCheckpointGraph} from '../../automation/dsl/validate';
-import type {WorkspaceEntityRulesProvider} from '../../automation/snapshot/rules';
-import type {Checkpoint} from '../../automation/runner/checkpoint';
-import {
-    buildEntityRuleExportIndex,
-    workflowArtifactRevision,
-    type Workflow,
-    type WorkflowArtifact,
-} from '../../automation/workflow';
+import {createDslEntityRulesResolver, createDslResolveResolver} from '@rpa/executor/language';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import {validateDslSource} from '@rpa/executor/language';
+import {validateDslCheckpointGraph} from '@rpa/executor/language';
+import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import {buildEntityRuleExportIndex, workflowArtifactRevision, type Workflow, type WorkflowArtifact} from '@rpa/executor/workflow';
 import type {DslDiagnostic} from '@rpa/script/syntax';
 import {dependencyGraphForSource} from './dependency_graph';
 import type {

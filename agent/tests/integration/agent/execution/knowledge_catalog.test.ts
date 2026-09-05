@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {EntityRulesRuntime} from '../../../../src/automation/snapshot/rules';
+import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import type {Library} from '../../../../src/agent/library/contracts';
-import type {Workflow} from '../../../../src/automation/workflow';
+import type {Workflow} from '@rpa/executor/workflow';
 import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL, type KnowledgeSeamDeps} from '../../../../src/agent/execution/knowledge';
 import {queryKnowledgeCatalog} from '../../../../src/agent/execution/knowledge/catalog';
 import {PROGRAM_FIRST_SYSTEM_PROMPT} from '../../../../src/agent/execution/program/runner';

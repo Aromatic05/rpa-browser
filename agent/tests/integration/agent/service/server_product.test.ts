@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
+import {createPortAllocator} from '@rpa/executor/runtime';
 import {createAgentHttpServer} from '../../../../src/agent/service/server';
 import {createSessionManager} from '../../../../src/agent/service/session/manager';
 import {createProductController} from '../../../../src/agent/product';

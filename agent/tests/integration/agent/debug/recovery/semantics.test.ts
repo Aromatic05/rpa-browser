@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {DslEffectDescriptor, DslFailureDescriptor} from '../../../../../src/automation/dsl/debug/contracts';
+import type {DslEffectDescriptor, DslFailureDescriptor} from '@rpa/executor/debug';
 import type {DebugEffectRecord} from '../../../../../src/agent/debug/effects/contracts';
 import type {WorldViewDescriptor} from '../../../../../src/agent/worldview/contracts';
 import {

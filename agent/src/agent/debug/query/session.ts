@@ -1,5 +1,5 @@
 import {evaluateComputeExpression, type ComputeEvalScope} from '@rpa/script/compute';
-import {executePageSessionQueryIR} from '../../../automation/runner/session/query_ir';
+import {executePageSessionQueryIR} from '@rpa/executor/session';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
 import {describeWorldView} from '../../worldview/descriptor';

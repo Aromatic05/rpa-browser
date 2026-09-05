@@ -4,7 +4,7 @@ import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadObservationFixtures} from '@rpa/snapshot/replay';
-import {runSnapshotFullPipelineBenchmark, type SnapshotFullPipelineBenchmarkReport} from '../../../../src/automation/snapshot';
+import {runSnapshotFullPipelineBenchmark, type SnapshotFullPipelineBenchmarkReport} from '@rpa/executor/performance';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 
 const enabled = process.env.SNAPSHOT_V2_FULL_PERF_BASELINE === '1';

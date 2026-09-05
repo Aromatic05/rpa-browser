@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps_types';
+import type {StepUnion} from '@rpa/executor/steps';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {WorldView} from '../../../../src/agent/worldview/contracts';
-import type {WorkspaceEntityRulesProvider} from '../../../../src/automation/snapshot/rules/runtime/contracts';
-import type {WorkflowEntityRules} from '../../../../src/automation/workflow';
-import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
-import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
+import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {WorkflowEntityRules} from '@rpa/executor/workflow';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import {createPortAllocator} from '@rpa/executor/runtime';
 import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
 import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
 import {createWorkspaceAgentService} from '../../../../src/agent/service/runtime';

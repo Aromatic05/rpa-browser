@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
+import {createPortAllocator} from '@rpa/executor/runtime';
 import {createWorkspaceAgentService} from '../../../../src/agent/service/runtime';
 import {createAgentControl} from '../../../../src/agent/service/control';
 import type {AgentRunResult} from '../../../../src/agent/execution/types';

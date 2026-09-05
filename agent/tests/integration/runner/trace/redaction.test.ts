@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { traceCall } from '../../../../src/automation/runner/trace/trace_call';
-import { MemorySink, FileSink } from '../../../../src/automation/runner/trace/sink';
-import { redactTraceEvent } from '../../../../src/automation/runner/trace/redact';
-import type { TraceContext, TraceEvent, TraceHooks, ToolError } from '../../../../src/automation/runner/trace/types';
-import { createNoopHooks } from '../../../../src/automation/runner/trace/hooks';
+import {traceCall} from '@rpa/executor/trace';
+import {MemorySink, FileSink} from '@rpa/executor/trace';
+import {redactTraceEvent} from '@rpa/executor/trace';
+import type {TraceContext, TraceEvent, TraceHooks, ToolError} from '@rpa/executor/trace';
+import {createNoopHooks} from '@rpa/executor/trace';
 import { createRedactionPolicy } from '@rpa/platform/security';
 
 const SECRET = 'c0rrect-h0rse-batt3ry';

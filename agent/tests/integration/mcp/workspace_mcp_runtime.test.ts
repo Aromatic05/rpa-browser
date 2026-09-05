@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { createMcpControl } from '../../../src/automation/runtime/mcp/control';
-import { createPortAllocator } from '../../../src/automation/runtime/service/ports';
-import { createWorkspaceToolHandlers } from '../../../src/automation/runtime/mcp/tool_handlers';
-import { createWorkspaceTabs } from '../../../src/automation/runtime/workspace/tabs';
-import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
-import type { WorkspaceRegistry } from '../../../src/automation/runtime/workspace/registry';
-import type { WorkspaceService } from '../../../src/automation/runtime/service/types';
+import {createMcpControl} from '@rpa/executor/mcp';
+import {createPortAllocator} from '@rpa/executor/runtime';
+import {createWorkspaceToolHandlers} from '@rpa/executor/mcp';
+import {createWorkspaceTabs} from '@rpa/executor/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import type {WorkspaceRegistry} from '@rpa/executor/workspace';
+import type {WorkspaceService} from '@rpa/executor/runtime';
 import type { Action } from '@rpa/control/actions';
-import type { Workflow } from '../../../src/automation/workflow';
+import type {Workflow} from '@rpa/executor/workflow';
 
 const stubWorkflow = (name: string) => ({ name }) as Workflow;
 

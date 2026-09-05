@@ -1,11 +1,4 @@
-import type {
-    DslBeforeEffectEvent,
-    DslBeforeStatementEvent,
-    DslDebugPort,
-    DslFailureEvent,
-    DslAfterEffectEvent,
-    PausedDslExecution,
-} from '../../../automation/dsl/debug/contracts';
+import type {DslBeforeEffectEvent, DslBeforeStatementEvent, DslDebugPort, DslFailureEvent, DslAfterEffectEvent, PausedDslExecution} from '@rpa/executor/debug';
 import type {RunEventInput, DslRunDebugPort, DslRunProjectionOptions, RunPause} from './contracts';
 
 const verbFor = (stepName: string): string => {

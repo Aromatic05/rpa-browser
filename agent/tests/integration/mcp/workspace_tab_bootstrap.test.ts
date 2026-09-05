@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
-import { createWorkspaceToolHandlers } from '../../../src/automation/runtime/mcp/tool_handlers';
-import { createWorkspaceTabs } from '../../../src/automation/runtime/workspace/tabs';
-import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
-import { runWorkspaceExecution } from '../../../src/automation/runtime/workspace/execution_coordinator';
-import type { StepUnion } from '../../../src/automation/runner/steps/types';
+import {createWorkspaceToolHandlers} from '@rpa/executor/mcp';
+import {createWorkspaceTabs} from '@rpa/executor/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import {runWorkspaceExecution} from '@rpa/executor/workspace';
+import type {StepUnion} from '@rpa/executor/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 

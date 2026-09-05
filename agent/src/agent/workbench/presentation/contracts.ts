@@ -1,4 +1,4 @@
-import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules';
+import type {EntityRulePageKind} from '@rpa/executor/workflow';
 import type {EffectReversibility} from '@rpa/script/effects';
 
 /**

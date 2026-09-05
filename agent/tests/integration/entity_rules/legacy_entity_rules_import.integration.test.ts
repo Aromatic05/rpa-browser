@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    importWorkflowEntityRules,
-    validateWorkflowEntityRules,
-} from '../../../src/automation/workflow';
+import {importWorkflowEntityRules, validateWorkflowEntityRules} from '@rpa/executor/workflow';
 import {compileEntityRuleQueryPlan} from '@rpa/semantics/query';
 
 const legacyMatch = {

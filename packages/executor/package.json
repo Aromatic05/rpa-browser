@@ -1,0 +1,48 @@
+{
+  "name": "@rpa/executor",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./actions": "./src/public/actions.ts",
+    "./annotator": "./src/public/annotator.ts",
+    "./browser": "./src/public/browser.ts",
+    "./checkpoint": "./src/public/checkpoint.ts",
+    "./debug": "./src/public/debug.ts",
+    "./execution": "./src/public/execution.ts",
+    "./language": "./src/public/language.ts",
+    "./mcp": "./src/public/mcp.ts",
+    "./performance": "./src/public/performance.ts",
+    "./plugin": "./src/public/plugin.ts",
+    "./projection": "./src/public/projection.ts",
+    "./recording": "./src/public/recording.ts",
+    "./rules": "./src/public/rules.ts",
+    "./runner": "./src/public/runner.ts",
+    "./runtime": "./src/public/runtime.ts",
+    "./serialization": "./src/public/serialization.ts",
+    "./session": "./src/public/session.ts",
+    "./steps": "./src/public/steps.ts",
+    "./trace": "./src/public/trace.ts",
+    "./workflow": "./src/public/workflow.ts",
+    "./workspace": "./src/public/workspace.ts"
+  },
+  "dependencies": {
+    "@rpa/browser": "workspace:*",
+    "@rpa/control": "workspace:*",
+    "@rpa/platform": "workspace:*",
+    "@rpa/script": "workspace:*",
+    "@rpa/semantics": "workspace:*",
+    "@rpa/snapshot": "workspace:*",
+    "chokidar": "^3.6.0",
+    "playwright": "^1.57.0",
+    "ws": "^8.19.0",
+    "yaml": "2.8.1",
+    "zod": "3.23.8",
+    "esbuild": "^0.25.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.10"
+  }
+}

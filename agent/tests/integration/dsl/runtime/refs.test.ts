@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDslScope, resolveDslValue, setDslValue } from '../../../../src/automation/dsl/runtime';
+import {createDslScope, resolveDslValue, setDslValue} from '@rpa/executor/language';
 import { DslRuntimeError } from '@rpa/script/syntax';
 
 test('resolveDslValue resolves ref nested objects and arrays', () => {

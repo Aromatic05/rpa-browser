@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { traceCall } from '../../../src/automation/runner/trace/trace_call';
-import { MemorySink } from '../../../src/automation/runner/trace/sink';
-import type { TraceContext } from '../../../src/automation/runner/trace/types';
-import { createNoopHooks } from '../../../src/automation/runner/trace/hooks';
+import {traceCall} from '@rpa/executor/trace';
+import {MemorySink} from '@rpa/executor/trace';
+import type {TraceContext} from '@rpa/executor/trace';
+import {createNoopHooks} from '@rpa/executor/trace';
 
 test('traceCall success writes start/end and returns ok', async () => {
     const sink = new MemorySink();

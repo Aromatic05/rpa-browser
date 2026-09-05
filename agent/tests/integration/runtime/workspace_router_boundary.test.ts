@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createWorkspaceRouter } from '../../../src/automation/runtime/workspace/router';
-import type { WorkspaceRouterInput, WorkspaceRouterDeps } from '../../../src/automation/runtime/workspace/router';
-import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
-import type { WorkspaceRegistry } from '../../../src/automation/runtime/workspace/registry';
-import type { ControlPlaneResult } from '../../../src/automation/runtime/control_plane';
+import {createWorkspaceRouter} from '@rpa/executor/workspace';
+import type {WorkspaceRouterInput, WorkspaceRouterDeps} from '@rpa/executor/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import type {WorkspaceRegistry} from '@rpa/executor/workspace';
+import type {ControlPlaneResult} from '@rpa/executor/runtime';
 import type { Action } from '@rpa/control/actions';
 import { replyAction } from '@rpa/control/actions';
 
@@ -341,8 +341,8 @@ test('unknown action returns unsupported action', async () => {
 });
 
 // ---- TabsControl boundary tests ----
-import { createTabsControl } from '../../../src/automation/runtime/workspace/tabs';
-import { createWorkspaceTabs } from '../../../src/automation/runtime/workspace/tabs';
+import {createTabsControl} from '@rpa/executor/workspace';
+import {createWorkspaceTabs} from '@rpa/executor/workspace';
 import { createTestRecordingState } from '../../helpers/recording_state';
 
 test('TabsControl handles tab.list', async () => {
@@ -427,8 +427,8 @@ test('TabsControl rejects inbound tab.bind', async () => {
 });
 
 // ---- McpControl boundary tests ----
-import { createMcpControl } from '../../../src/automation/runtime/mcp/control';
-import type { WorkspaceService } from '../../../src/automation/runtime/service/types';
+import {createMcpControl} from '@rpa/executor/mcp';
+import type {WorkspaceService} from '@rpa/executor/runtime';
 
 test('McpControl handles mcp.start', async () => {
     let started = false;
@@ -550,7 +550,7 @@ test('WorkspaceRouter does not handle workflow.create', async () => {
 
 test('WorkspaceRouter source has prefix-forwarder discipline comment', () => {
     const src = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/automation/runtime/workspace/router.ts'),
+        path.resolve(process.cwd(), '../packages/executor/src/runtime/workspace/router.ts'),
         'utf-8',
     );
     assert.ok(src.includes('prefix-only forwarder'));

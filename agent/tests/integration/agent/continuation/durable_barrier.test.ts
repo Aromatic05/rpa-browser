@@ -8,11 +8,12 @@ import {
     rehydrateProgramExecutionImage,
 } from '../../../../src/agent/continuation';
 import type {WorldView} from '../../../../src/agent/worldview/contracts';
-import type {DslEntityRulesProfile, DslEntityRulesResolver} from '../../../../src/automation/dsl/link';
-import type {StepExecutionPort} from '../../../../src/automation/dsl/runtime/run_dsl';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
+import type {DslEntityRulesProfile, DslEntityRulesResolver} from '@rpa/executor/language';
+import type {StepExecutionPort} from '@rpa/executor/language';
+import type {StepUnion} from '@rpa/executor/steps';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
-import {buildEntityRuleComponentSnapshots, PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
+import {buildEntityRuleComponentSnapshots} from '@rpa/executor/rules';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 
 const CANARY = 'durable-secret-canary-should-never-be-persisted';

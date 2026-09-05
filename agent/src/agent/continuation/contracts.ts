@@ -1,18 +1,11 @@
-import type {
-    DslBeforeStatementEvent,
-    DslEffectDescriptor,
-    DslExecutionFrameSnapshot,
-    DslScopeSnapshot,
-    DslStatementLocation,
-    DslValueProvenanceEvent,
-} from '../../automation/dsl/debug/contracts';
+import type {DslBeforeStatementEvent, DslEffectDescriptor, DslExecutionFrameSnapshot, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent} from '@rpa/executor/debug';
 import type {DebugEffectJournalState} from '../debug/effects/contracts';
 import type {DebugStatementExecutionRecord} from '../debug/history/contracts';
 import type {DebugProgramView} from '../debug/program/view';
 import type {DebugTransactionState} from '../debug/transaction/contracts';
 import type {DebugExecutionSavepoint, DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/execution/contracts';
 import type {WorldView} from '../worldview/contracts';
-import type {CreateDslDebugControllerOptions} from '../../automation/dsl/debug/controller';
+import type {CreateDslDebugControllerOptions} from '@rpa/executor/debug';
 
 export const PROGRAM_EXECUTION_IMAGE_SCHEMA = 'rpa.program-execution-image';
 export const PROGRAM_EXECUTION_IMAGE_VERSION = 1;

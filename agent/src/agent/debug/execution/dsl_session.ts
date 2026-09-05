@@ -1,33 +1,14 @@
-import {
-    createDslDebugController,
-    type CreateDslDebugControllerOptions,
-} from '../../../automation/dsl/debug/controller';
-import type {
-    DslBeforeStatementEvent,
-    DslDebugPort,
-    DslEffectDescriptor,
-    DslExecutionFrameSnapshot,
-    DslFailureDescriptor,
-    DslScopeSnapshot,
-    DslStatementLocation,
-    DslValueProvenanceEvent,
-    PausedDslExecution,
-} from '../../../automation/dsl/debug/contracts';
-import {DslDebugAbortError} from '../../../automation/dsl/debug/errors';
-import {runCheckpointRecovery, selectRecovery, enterRecovery, isAutomaticRecoveryCheckpoint, entityExistsInPageSessionEntities, textVisibleInPageSession} from '../../../automation/runner/checkpoint/recovery';
-import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '../../../automation/runner/checkpoint/recovery/types';
-import type {Checkpoint} from '../../../automation/runner/checkpoint/types';
-import {classifyBrowserOperation} from '../../../automation/runner/steps/effects';
-import {injectStepResolve} from '../../../automation/runner/step_resolve';
-import type {StepResolve, StepResult, StepUnion} from '../../../automation/runner/steps/types';
+import {createDslDebugController, type CreateDslDebugControllerOptions} from '@rpa/executor/debug';
+import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
+import {DslDebugAbortError} from '@rpa/executor/debug';
+import {runCheckpointRecovery, selectRecovery, enterRecovery, isAutomaticRecoveryCheckpoint, entityExistsInPageSessionEntities, textVisibleInPageSession} from '@rpa/executor/checkpoint';
+import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import {classifyBrowserOperation} from '@rpa/executor/steps';
+import {injectStepResolve} from '@rpa/executor/runner';
+import type {StepResolve, StepResult, StepUnion} from '@rpa/executor/steps';
 import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
-import {
-    compileDslSource,
-    runDslSource,
-    type RunDslContext,
-    type RunDslSourceResult,
-    type StepExecutionPort,
-} from '../../../automation/dsl/runtime';
+import {compileDslSource, runDslSource, type RunDslContext, type RunDslSourceResult, type StepExecutionPort} from '@rpa/executor/language';
 import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';

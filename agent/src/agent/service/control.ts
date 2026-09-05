@@ -1,12 +1,8 @@
 import {replyAction} from '@rpa/control/actions';
 import {ActionError, ERROR_CODES, type ErrorCode} from '@rpa/control/actions';
-import type {ControlPlaneResult} from '../../automation/runtime/control_plane';
-import type {WorkspaceRouterInput} from '../../automation/runtime/workspace/router';
-import type {
-    WorkspaceServiceStartResult,
-    WorkspaceServiceStatusResult,
-    WorkspaceServiceStopResult,
-} from '../../automation/runtime/service/types';
+import type {ControlPlaneResult} from '@rpa/executor/runtime';
+import type {WorkspaceRouterInput} from '@rpa/executor/workspace';
+import type {WorkspaceServiceStartResult, WorkspaceServiceStatusResult, WorkspaceServiceStopResult} from '@rpa/executor/runtime';
 import {AgentRequestError, parseAgentRunRequest} from '../execution/request';
 import {
     InteractionConcurrencyError,

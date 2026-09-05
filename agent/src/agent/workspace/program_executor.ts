@@ -1,19 +1,10 @@
-import {
-    executeStepWithRuntimeContracts,
-    type RunStepsDeps,
-} from '../../automation/runner/run_steps';
-import {materializeReferencedCheckpointRuntimeSnapshot, isAutomaticRecoveryCheckpoint} from '../../automation/runner/checkpoint';
-import {
-    checkpointRuntimeSnapshotFromImage,
-    type CheckpointRuntimeSnapshotImage,
-} from '../../automation/runner/checkpoint/runtime_snapshot';
-import type {Checkpoint} from '../../automation/runner/checkpoint/types';
-import {
-    compileDslSource,
-    type StepExecutionPort,
-} from '../../automation/dsl/runtime';
-import {DslDebugAbortError} from '../../automation/dsl/debug/errors';
-import {createCredentialResolvingStepExecutor} from '../../automation/dsl/runtime/credentials';
+import {executeStepWithRuntimeContracts, type RunStepsDeps} from '@rpa/executor/runner';
+import {materializeReferencedCheckpointRuntimeSnapshot, isAutomaticRecoveryCheckpoint} from '@rpa/executor/checkpoint';
+import {checkpointRuntimeSnapshotFromImage, type CheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import {compileDslSource, type StepExecutionPort} from '@rpa/executor/language';
+import {DslDebugAbortError} from '@rpa/executor/debug';
+import {createCredentialResolvingStepExecutor} from '@rpa/executor/language';
 import {createDenyAllCredentialResolver, type CredentialResolver} from '@rpa/platform/security';
 import {
     DslParseError,
@@ -21,7 +12,7 @@ import {
     UnsupportedError,
 } from '@rpa/script/syntax';
 import {createDslDebugExecutionSession} from '../debug/execution/dsl_session';
-import type {DslDebugPort} from '../../automation/dsl/debug/contracts';
+import type {DslDebugPort} from '@rpa/executor/debug';
 import type {
     DslDebugExecutionSession,
     DslDebugTerminalFailure,

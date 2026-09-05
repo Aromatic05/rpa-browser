@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createAutomationRunCoordinator} from './service';
 import {createDslRunDebugPort} from './projection';
-import type {DslExecutionFrameSnapshot, DslStatementLocation} from '../../../automation/dsl/debug/contracts';
-import type {DslProgramEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslExecutionFrameSnapshot, DslStatementLocation} from '@rpa/executor/debug';
+import type {DslProgramEvent} from '@rpa/executor/debug';
 
 const location = (path: string, callStack: readonly string[] = []): DslStatementLocation => ({
     programId: callStack.length ? 'checkpoint:fulfil' : 'main',

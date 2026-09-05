@@ -1,18 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {
-    createEntityRulesRuntime,
-    createWorkspaceEntityRulesProvider,
-    resolveStepEntityRulesExecution,
-} from '../../../src/automation/snapshot/rules/runtime';
+import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider, resolveStepEntityRulesExecution} from '@rpa/executor/rules';
 import type { EntityRuleConfig } from '@rpa/platform/config';
-import {
-    createWorkflowOnFs,
-    deleteWorkflowFromFs,
-    type Workflow,
-    type WorkflowEntityRules,
-} from '../../../src/automation/workflow';
+import {createWorkflowOnFs, deleteWorkflowFromFs, type Workflow, type WorkflowEntityRules} from '@rpa/executor/workflow';
 import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 
 const action = (type: string, workspaceName: string, payload?: Record<string, unknown>) => ({

@@ -5,7 +5,7 @@ import {classifyEffectSemanticRisk} from '../../../../../../src/agent/debug/tran
 import type {DebugEffectJournalEntry} from '../../../../../../src/agent/debug/effects/contracts';
 import type {WorldView} from '../../../../../../src/agent/worldview/contracts';
 import {describeWorldView} from '../../../../../../src/agent/worldview/descriptor';
-import {PageSnapshotSessionStore} from '../../../../../../src/automation/snapshot';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
 import {createV2BusinessPage} from '../../../../../helpers/v2_business_page';
 

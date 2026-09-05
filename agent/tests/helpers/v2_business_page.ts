@@ -6,7 +6,8 @@ import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {buildSemanticLayer, type SemanticAnnotationRecord} from '@rpa/semantics/binding';
 import {type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult} from '@rpa/semantics/query';
-import {type EntityRuleProfileMatchResult, type EntityRulesExecutionResult, type PageSnapshotCapture} from '../../src/automation/snapshot';
+import {type EntityRuleProfileMatchResult, type EntityRulesExecutionResult} from '@rpa/executor/rules';
+import {type PageSnapshotCapture} from '@rpa/executor/session';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});
 

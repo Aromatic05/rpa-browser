@@ -2,8 +2,8 @@ import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {getToolSpecs, type ToolSpec} from '@rpa/control/mcp';
 import type {McpToolHandler} from '@rpa/control/mcp';
-import type {WorkspaceMcpToolDeps} from '../../automation/runtime/mcp/tool_handlers';
-import {getToolHandlers} from '../../automation/runtime/mcp/tool_registry';
+import type {WorkspaceMcpToolDeps} from '@rpa/executor/mcp';
+import {getToolHandlers} from '@rpa/executor/mcp';
 import type {AgentWorldRevision} from '../trace/collector';
 import {
     resolveAgentBrowserPlanningControlToolNames,

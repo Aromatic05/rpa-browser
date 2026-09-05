@@ -1,12 +1,6 @@
 import path from 'node:path';
-import type {PortAllocator} from '../../automation/runtime/service/ports';
-import type {
-    WorkspaceService,
-    WorkspaceServiceStartResult,
-    WorkspaceServiceStatus,
-    WorkspaceServiceStatusResult,
-    WorkspaceServiceStopResult,
-} from '../../automation/runtime/service/types';
+import type {PortAllocator} from '@rpa/executor/runtime';
+import type {WorkspaceService, WorkspaceServiceStartResult, WorkspaceServiceStatus, WorkspaceServiceStatusResult, WorkspaceServiceStopResult} from '@rpa/executor/runtime';
 import type {AgentExecutionMode, AgentRunRequest, AgentRunResult, AgentRunner} from '../execution/types';
 import type {AgentProgramSaver} from '../execution/program/persistence';
 import type {AgentModelSettings} from '../model/settings';

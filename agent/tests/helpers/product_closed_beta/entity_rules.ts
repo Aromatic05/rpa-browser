@@ -1,4 +1,4 @@
-import type {EntityRuleMatchArtifact, EntityRuleAnnotationArtifact, EntityRulePageApplicability} from '../../../src/automation/workflow/entity_rules';
+import type {EntityRuleMatchArtifact, EntityRuleAnnotationArtifact, EntityRulePageApplicability} from '@rpa/executor/workflow';
 import type {EffectReversibility} from '@rpa/script/effects';
 import type {ClosedBetaSession} from './session';
 

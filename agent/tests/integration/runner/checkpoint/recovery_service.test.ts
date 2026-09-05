@@ -1,19 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {maybePickCheckpoint} from '../../../../src/automation/runner/checkpoint/match';
-import {selectRecovery} from '../../../../src/automation/runner/checkpoint/recovery';
-import type {RecoveryWorldProbe} from '../../../../src/automation/runner/checkpoint/recovery/types';
-import type {FailedCtx} from '../../../../src/automation/runner/failed_ctx';
-import type {Checkpoint} from '../../../../src/automation/runner/checkpoint/types';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
-import {
-    closeStepsQueue,
-    createResultPipe,
-    createSignalChannel,
-    createStepsQueue,
-    readResultPipe,
-    runSteps,
-} from '../../../../src/automation/runner/run_steps';
+import {maybePickCheckpoint} from '@rpa/executor/checkpoint';
+import {selectRecovery} from '@rpa/executor/checkpoint';
+import type {RecoveryWorldProbe} from '@rpa/executor/checkpoint';
+import type {FailedCtx} from '@rpa/executor/runner';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {StepUnion} from '@rpa/executor/steps';
+import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps} from '@rpa/executor/runner';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 
 const failure = {

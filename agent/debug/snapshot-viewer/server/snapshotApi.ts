@@ -6,7 +6,9 @@ import fs from 'node:fs/promises';
 import type {Plugin} from 'vite';
 import {chromium} from 'playwright';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
-import {buildEntityRuleComponentSnapshots, buildSnapshotProjection, PageSnapshotSessionStore} from '../../../src/automation/snapshot';
+import {buildSnapshotProjection} from '@rpa/executor/projection';
+import {buildEntityRuleComponentSnapshots} from '@rpa/executor/rules';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 
 type SnapshotRequest = {url?: string; mode?: 'overview' | 'interaction' | 'annotation' | 'debug' | 'full'};
 type CaptureEnvelope = {

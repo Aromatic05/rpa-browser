@@ -5,12 +5,12 @@ import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/pro
 import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
 import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
 import type {WorldView} from '../../../../src/agent/worldview/contracts';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
-import type {Checkpoint} from '../../../../src/automation/runner/checkpoint/types';
-import type {DslCheckpointProvider} from '../../../../src/automation/dsl/emit';
-import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
-import type {WorkspaceEntityRulesProvider} from '../../../../src/automation/snapshot/rules/runtime/contracts';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepUnion} from '@rpa/executor/steps';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 

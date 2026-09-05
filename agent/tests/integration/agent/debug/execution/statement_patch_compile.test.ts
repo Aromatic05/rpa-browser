@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileStatementPatch} from '../../../../../src/agent/debug/execution/patch_statement';
-import type {
-    DslEntityRulesProfile,
-    DslEntityRulesResolver,
-    DslResolveResolver,
-} from '../../../../../src/automation/dsl/link';
+import type {DslEntityRulesProfile, DslEntityRulesResolver, DslResolveResolver} from '@rpa/executor/language';
 
 const profile: DslEntityRulesProfile = {
     profileName: 'order-page',

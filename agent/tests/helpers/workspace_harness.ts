@@ -1,17 +1,17 @@
 import type { Page } from 'playwright';
-import { createWorkspaceRegistry } from '../../src/automation/runtime/workspace/registry';
-import { createRecordingState, type RecordingState } from '../../src/automation/recording/recording';
-import {createRecordingSnapshotPort} from '../../src/automation/recording/pipeline/snapshot';
-import {SnapshotProjectionBaselineStore} from '../../src/automation/runner/session';
-import {PageSnapshotSessionStore} from '../../src/automation/snapshot';
-import type { PageSnapshotSessionPort } from '../../src/automation/snapshot/session';
-import type { RunStepsDeps } from '../../src/automation/runner/run_steps';
+import {createWorkspaceRegistry} from '@rpa/executor/workspace';
+import {createRecordingState, type RecordingState} from '@rpa/executor/recording';
+import {createRecordingSnapshotPort} from '@rpa/executor/recording';
+import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import type {PageSnapshotSessionPort} from '@rpa/executor/session';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 import { getRunnerConfig } from '@rpa/platform/config';
 import type { Action } from '@rpa/control/actions';
-import { createPortAllocator } from '../../src/automation/runtime/service/ports';
-import { createExecutionBindings } from '../../src/automation/runtime/execution/bindings';
+import {createPortAllocator} from '@rpa/executor/runtime';
+import {createExecutionBindings} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/browser/registry';
-import type { WorkspaceBrowserSession } from '../../src/automation/runtime/browser/browser_session';
+import type {WorkspaceBrowserSession} from '@rpa/executor/browser';
 import type { AgentModelRuntime } from '../../src/agent/model/runtime';
 import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '../../src/agent/workspace/factory';
 

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runDslSource } from '../../../../src/automation/dsl/runtime';
-import {createDslDebugController} from '../../../../src/automation/dsl/debug/controller';
+import {runDslSource} from '@rpa/executor/language';
+import {createDslDebugController} from '@rpa/executor/debug';
 import { DslValidationError } from '@rpa/script/syntax';
-import type { DslCheckpointProvider } from '../../../../src/automation/dsl/emit';
-import type { RunStepsDeps } from '../../../../src/automation/runner/run_steps';
-import type { Checkpoint } from '../../../../src/automation/runner/checkpoint';
-import type { StepUnion } from '../../../../src/automation/runner/steps/types';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {StepUnion} from '@rpa/executor/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 const createDeps = (calls: Array<Record<string, unknown>>): RunStepsDeps =>

@@ -8,7 +8,7 @@ import type {
     RunProgramNode,
     RunProgramProjection,
 } from './contracts';
-import type {DslStatementLocation, DslExecutionFrameSnapshot, DslProgramEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslStatementLocation, DslExecutionFrameSnapshot, DslProgramEvent} from '@rpa/executor/debug';
 import type {DslStmt} from '@rpa/script/syntax';
 
 const unsupportedControls: AutomationRunControls = Object.freeze({

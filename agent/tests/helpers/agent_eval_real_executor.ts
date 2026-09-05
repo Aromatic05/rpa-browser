@@ -1,6 +1,6 @@
-import type { RunStepsDeps } from '../../src/automation/runner/run_steps';
-import type { StepExecutionPort } from '../../src/automation/dsl/runtime';
-import { compileDslSource } from '../../src/automation/dsl/runtime';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepExecutionPort} from '@rpa/executor/language';
+import {compileDslSource} from '@rpa/executor/language';
 import { createDslDebugExecutionSession } from '../../src/agent/debug/execution/dsl_session';
 import type { PausedDslDebugExecution } from '../../src/agent/debug/execution/contracts';
 import type {

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { chromium, type Page } from 'playwright';
 import { createWorkspaceHarness } from '../../../helpers/workspace_harness';
 import { createWorkspaceProgramExecutor } from '../../../../src/agent/workspace/program_executor';
-import { executeBrowserCaptureResolve } from '../../../../src/automation/runner/steps/executors/capture_resolve';
-import { stepExecutors } from '../../../../src/automation/runner/steps/executors';
-import type { RunStepsDeps } from '../../../../src/automation/runner/run_steps_types';
-import type { Step, StepUnion } from '../../../../src/automation/runner/steps/types';
-import type { Workflow } from '../../../../src/automation/workflow';
+import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
+import {stepExecutors} from '@rpa/executor/steps';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {Step, StepUnion} from '@rpa/executor/steps';
+import type {Workflow} from '@rpa/executor/workflow';
 
 const step = <T extends StepUnion['name']>(
     id: string,

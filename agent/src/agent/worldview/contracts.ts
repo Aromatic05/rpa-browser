@@ -1,4 +1,4 @@
-import type {PageSnapshotSessionEntry} from '../../automation/snapshot';
+import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 
 export type WorldRevision = Readonly<{
     pageEpoch: string;

@@ -12,8 +12,8 @@
         "dev:cdp": "RPA_BROWSER_MODE=cdp tsx src/app/entrypoints/agent.ts",
         "dev:watch": "tsx watch src/app/entrypoints/agent.ts",
         "dev:hot": "concurrently -k \"pnpm test:runner:bundle:watch\" \"pnpm dev\"",
-        "build:runner": "esbuild src/automation/runner/plugin_entry.ts --bundle --format=esm --platform=node --packages=external --outfile=.runner-dist/plugin.mjs --sourcemap",
-        "build:recorder-payload": "esbuild src/automation/recording/capture/payload/index.ts --bundle --format=iife --platform=browser --target=es2018 --outfile=src/automation/recording/capture/payload.bundle.js --sourcemap",
+        "build:runner": "esbuild ../packages/executor/src/runner/plugin_entry.ts --bundle --format=esm --platform=node --packages=external --outfile=.runner-dist/plugin.mjs --sourcemap",
+        "build:recorder-payload": "esbuild ../packages/executor/src/recording/capture/payload/index.ts --bundle --format=iife --platform=browser --target=es2018 --outfile=../packages/executor/src/recording/capture/payload.bundle.js --sourcemap",
         "build:app": "pnpm build:recorder-payload && esbuild src/app/entrypoints/agent.ts --bundle --format=esm --platform=node --packages=external --outfile=.dist/agent.mjs --sourcemap && node scripts/copy_product_assets.mjs",
         "build:product": "pnpm build:runner && pnpm build:app",
         "mcp": "tsx src/app/entrypoints/mcp.ts",
@@ -21,7 +21,7 @@
         "mcp:hot": "concurrently -k \"pnpm test:runner:bundle:watch\" \"pnpm mcp:dev\"",
         "control": "tsx src/app/entrypoints/control.ts",
         "test:runner:bundle": "pnpm build:runner",
-        "test:runner:bundle:watch": "esbuild src/automation/runner/plugin_entry.ts --bundle --format=esm --platform=node --packages=external --outfile=.runner-dist/plugin.mjs --sourcemap --watch",
+        "test:runner:bundle:watch": "esbuild ../packages/executor/src/runner/plugin_entry.ts --bundle --format=esm --platform=node --packages=external --outfile=.runner-dist/plugin.mjs --sourcemap --watch",
         "test:unit": "node scripts/run_tests_isolated.mjs --import tsx --test \"tests/integration/agent/**/*.test.ts\" \"tests/integration/compute/**/*.test.ts\" \"tests/integration/config/**/*.test.ts\" \"tests/integration/control/**/*.test.ts\" \"tests/integration/dsl/**/*.test.ts\" \"tests/integration/mcp/**/*.test.ts\" \"tests/integration/workflow/**/*.test.ts\" \"tests/integration/runner/**/*.test.ts\" tests/integration/protocol_stream.test.ts",
         "test:integration:run": "pnpm test:runner:bundle && pnpm -C .. build:extension && node scripts/run_tests_isolated.mjs --import tsx --test --test-timeout=30000 --test-concurrency=8 \"tests/integration/**/*.test.ts\"",
         "test:integration": "RPA_INTEGRATION_HEADED=false pnpm test:integration:run",
@@ -70,7 +70,8 @@
         "@rpa/script": "workspace:*",
         "@rpa/browser": "workspace:*",
         "@rpa/snapshot": "workspace:*",
-        "@rpa/semantics": "workspace:*"
+        "@rpa/semantics": "workspace:*",
+        "@rpa/executor": "workspace:*"
     },
     "devDependencies": {
         "@playwright/test": "^1.57.0",

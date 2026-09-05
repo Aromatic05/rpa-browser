@@ -1,4 +1,4 @@
-import type {DslBeforeEffectEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslBeforeEffectEvent} from '@rpa/executor/debug';
 import {describeWorldView} from '../../worldview/descriptor';
 import type {WorldView} from '../../worldview/contracts';
 import type {DebugEffectJournal, DebugEffectJournalEntry, DebugEffectJournalState} from './contracts';

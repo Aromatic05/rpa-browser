@@ -2,19 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {chromium} from 'playwright';
-import {createRunnerAnnotatorController} from '../../../src/automation/runner/annotator';
-import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '../../../src/automation/snapshot/rules/runtime';
-import {createDslEntityRulesResolver, linkDsl} from '../../../src/automation/dsl/link';
+import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
+import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';
 import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 import type {Action} from '@rpa/control/actions';
-import {
-    buildEntityRuleExportIndex,
-    entityRulesArtifactRevision,
-    type Workflow,
-    type WorkflowArtifact,
-    type WorkflowEntityRules,
-} from '../../../src/automation/workflow';
+import {buildEntityRuleExportIndex, entityRulesArtifactRevision, type Workflow, type WorkflowArtifact, type WorkflowEntityRules} from '@rpa/executor/workflow';
 import type {
     AnnotatorCheckReply,
     AnnotatorDraft,

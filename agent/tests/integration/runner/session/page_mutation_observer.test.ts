@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { installPageMutationObserver } from '../../../../src/automation/runner/session/page_mutation';
-import { PageSnapshotSessionStore } from '../../../../src/automation/snapshot/session';
+import {installPageMutationObserver} from '@rpa/executor/session';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 
 const settle = async (ms = 400): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, ms));

@@ -2,17 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {describeWorldView} from '../../../../../src/agent/worldview/descriptor';
 import type {WorldView, WorldViewDescriptor} from '../../../../../src/agent/worldview/contracts';
-import type {PageSnapshotSessionEntry} from '../../../../../src/automation/snapshot';
+import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {WorldViewDiffResult} from '../../../../../src/agent/worldview/diff';
-import type {SnapshotProjectionDiffResult} from '../../../../../src/automation/snapshot/projection';
+import type {SnapshotProjectionDiffResult} from '@rpa/executor/projection';
 import {createDebugTransaction} from '../../../../../src/agent/debug/transaction/state';
 import type {DebugSavepoint} from '../../../../../src/agent/debug/transaction/contracts';
 import type {DebugRollbackResult} from '../../../../../src/agent/debug/transaction/contracts';
 import type {DebugEffectRecord} from '../../../../../src/agent/debug/effects/contracts';
-import type {
-    DslEffectDescriptor,
-    DslFailureDescriptor,
-} from '../../../../../src/automation/dsl/debug/contracts';
+import type {DslEffectDescriptor, DslFailureDescriptor} from '@rpa/executor/debug';
 import type {PausedDslDebugExecution} from '../../../../../src/agent/debug/execution/contracts';
 import type {RecoveryOption} from '../../../../../src/agent/debug/recovery/contracts';
 import {

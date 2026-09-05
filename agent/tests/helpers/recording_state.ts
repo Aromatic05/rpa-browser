@@ -1,8 +1,5 @@
-import {
-    createRecordingState,
-    type RecordingState,
-} from '../../src/automation/recording/recording';
-import type {RecordingSnapshotPort} from '../../src/automation/recording/pipeline/snapshot';
+import {createRecordingState, type RecordingState} from '@rpa/executor/recording';
+import type {RecordingSnapshotPort} from '@rpa/executor/recording';
 
 export const unavailableRecordingSnapshotPort = (): RecordingSnapshotPort => ({
     markDirty: () => undefined,

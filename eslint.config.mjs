@@ -29,8 +29,8 @@ export default tseslint.config(
       // tree-sitter-cli and are not ordinary Node/TypeScript runtime code.
       "agent/tree-sitter-rpa-dsl/**",
       "agent/src/demo/**",
-      "agent/src/automation/runner/demo/**",
-      "agent/src/automation/runner/trace/demo/**",
+      "packages/executor/src/runner/demo/**",
+      "packages/executor/src/runner/trace/demo/**",
       // Restored pre-V2 Vue annotator is verified by vue-tsc and its original component suite.
       // Keep its source unchanged instead of rewriting the historical interaction implementation
       // to satisfy rules introduced after the files were accidentally removed.
@@ -250,7 +250,7 @@ export default tseslint.config(
   // TypeScript narrows several defensive runtime checks as unnecessary, but they are
   // required at this external protocol boundary.
   {
-    files: ["agent/src/automation/runner/annotator/legacy.ts"],
+    files: ["packages/executor/src/runner/annotator/legacy.ts"],
     rules: {
       "@typescript-eslint/no-unnecessary-condition": "off"
     }

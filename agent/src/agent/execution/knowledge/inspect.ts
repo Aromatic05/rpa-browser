@@ -9,8 +9,8 @@ import type {
     ProcedureKnowledgeInspect,
 } from './contracts';
 import {KNOWLEDGE_INSPECT_MAX_ENTITIES} from './contracts';
-import type {EntityRuleExportEntry, WorkflowEntityRules} from '../../../automation/workflow';
-import {projectEntityRuleEntities} from '../../../automation/snapshot/rules';
+import type {EntityRuleExportEntry, WorkflowEntityRules} from '@rpa/executor/workflow';
+import {projectEntityRuleEntities} from '@rpa/executor/rules';
 
 type EntityNameView = Readonly<{
     businessTag: string;

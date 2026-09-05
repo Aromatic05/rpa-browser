@@ -1,4 +1,4 @@
-import type {DslEffectDescriptor} from '../../../../automation/dsl/debug/contracts';
+import type {DslEffectDescriptor} from '@rpa/executor/debug';
 import type {DebugEffectSemanticRisk} from './contracts';
 
 export const classifyEffectSemanticRisk = (

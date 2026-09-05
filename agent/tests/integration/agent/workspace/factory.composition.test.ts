@@ -10,7 +10,7 @@ import type {GovernedAgentRunResult} from '../../../../src/agent/execution/react
 import {createGovernancePolicy, type GovernanceController} from '../../../../src/agent/governance';
 import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
 import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '@rpa/platform/security';
-import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
+import {createPortAllocator} from '@rpa/executor/runtime';
 import {defaultRunnerConfig} from '@rpa/platform/config';
 import {
     buildAgentFactoryDeps,
@@ -20,9 +20,9 @@ import {
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/program_executor';
-import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps_types';
-import type {StepUnion} from '../../../../src/automation/runner/steps/types';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {StepUnion} from '@rpa/executor/steps';
 import type {WorldView} from '../../../../src/agent/worldview/contracts';
 
 const unique = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`;

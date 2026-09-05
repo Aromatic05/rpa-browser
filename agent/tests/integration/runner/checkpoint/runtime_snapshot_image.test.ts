@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    checkpointRuntimeSnapshotFromImage,
-    materializeCheckpointRuntimeSnapshot,
-    materializeReferencedCheckpointRuntimeSnapshot,
-    parseCheckpointRuntimeSnapshotImage,
-} from '../../../../src/automation/runner/checkpoint/runtime_snapshot';
-import type {WorkspaceEntityRulesProvider} from '../../../../src/automation/snapshot/rules';
-import type {Workflow} from '../../../../src/automation/workflow';
-import type {DslCheckpointProvider} from '../../../../src/automation/dsl/emit';
-import type {Checkpoint} from '../../../../src/automation/runner/checkpoint/types';
+import {checkpointRuntimeSnapshotFromImage, materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot, parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
+import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {Workflow} from '@rpa/executor/workflow';
+import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {Checkpoint} from '@rpa/executor/checkpoint';
 
 const entityProvider = (reversibility: () => 'reversible' | 'irreversible'): WorkspaceEntityRulesProvider => ({
     availability: 'ready',
@@ -114,10 +109,10 @@ test('runtime closure parser rejects unknown version and malformed nested maps',
 
 test('PageSession refresh uses the frozen Entity Rules provider instead of edited live Page Knowledge', async () => {
     const {chromium} = await import('playwright');
-    const {ensureFreshPageSession} = await import('../../../../src/automation/runner/session/capture');
-    const {buildPageSessionEntityView} = await import('../../../../src/automation/runner/session/entity_view');
+    const {ensureFreshPageSession} = await import('@rpa/executor/session');
+    const {buildPageSessionEntityView} = await import('@rpa/executor/session');
     const {completeRunStepsDeps} = await import('../../../helpers/run_steps_workspace');
-    const {buildEntityRuleExportIndex} = await import('../../../../src/automation/workflow');
+    const {buildEntityRuleExportIndex} = await import('@rpa/executor/workflow');
 
     const browser = await chromium.launch({headless: true});
     try {

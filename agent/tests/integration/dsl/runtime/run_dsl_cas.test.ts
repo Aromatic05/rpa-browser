@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    runDsl,
-    runDslSource,
-    type ExpectedWorldPrecondition,
-    type StepExecutionPort,
-} from '../../../../src/automation/dsl/runtime';
-import {normalizeDsl, parseDsl} from '../../../../src/automation/dsl';
-import type {DslEntityRulesResolver} from '../../../../src/automation/dsl/link';
-import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
+import {runDsl, runDslSource, type ExpectedWorldPrecondition, type StepExecutionPort} from '@rpa/executor/language';
+import {normalizeDsl, parseDsl} from '@rpa/executor/language';
+import type {DslEntityRulesResolver} from '@rpa/executor/language';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 
 type PortCall = {
     name: string;

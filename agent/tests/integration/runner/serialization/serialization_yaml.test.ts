@@ -3,15 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parse, stringify } from 'yaml';
-import {
-    type CheckpointFile,
-    type CheckpointHintFile,
-    type StepFile,
-    type StepResolveFile,
-    validateCheckpointFileForSerialization,
-    validateStepFileForSerialization,
-    validateStepResolveFileForSerialization,
-} from '../../../../src/automation/runner/serialization/types';
+import {type CheckpointFile, type CheckpointHintFile, type StepFile, type StepResolveFile, validateCheckpointFileForSerialization, validateStepFileForSerialization, validateStepResolveFileForSerialization} from '@rpa/executor/serialization';
 
 const examplesDir = path.resolve(process.cwd(), 'tests/fixtures/checkpoints');
 

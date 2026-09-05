@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import crypto from 'node:crypto';
 import type { Action } from '@rpa/control/actions';
 import { dispatch, startAgent } from '../../helpers/e2e_multitab_helper';
-import { deleteWorkflowFromFs } from '../../../src/automation/workflow';
+import {deleteWorkflowFromFs} from '@rpa/executor/workflow';
 
 const controlAction = (type: string, payload: Record<string, unknown> = {}): Action => ({
   v: 1,

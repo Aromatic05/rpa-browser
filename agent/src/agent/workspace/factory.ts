@@ -1,8 +1,8 @@
 import {getLogger} from '@rpa/platform/logging';
 import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa/platform/config';
-import type {WorkspaceAgentFactory} from '../../automation/runtime/workspace/agent';
-import type {WorkspaceMcpToolDeps} from '../../automation/runtime/mcp/tool_handlers';
-import type {RunStepsDeps} from '../../automation/runner/run_steps';
+import type {WorkspaceAgentFactory} from '@rpa/executor/workspace';
+import type {WorkspaceMcpToolDeps} from '@rpa/executor/mcp';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {KnowledgeEntityRulesPort} from '../execution/knowledge';
 import type {AgentExecutionMode} from '../execution/types';
 import {createReactAgentRunner} from '../execution/react_runner';
@@ -25,9 +25,9 @@ import {
 import {createWorkspaceProgramExecutor} from './program_executor';
 import {createWorkspaceProgramSaver} from './program_persistence';
 import {createWorkspaceProgramLibrary} from './program_library';
-import {createDslEntityRulesResolver, createDslResolveResolver} from '../../automation/dsl/link';
-import {validateDslSource} from '../../automation/dsl/runtime';
-import {validateDslCheckpointGraph} from '../../automation/dsl/validate';
+import {createDslEntityRulesResolver, createDslResolveResolver} from '@rpa/executor/language';
+import {validateDslSource} from '@rpa/executor/language';
+import {validateDslCheckpointGraph} from '@rpa/executor/language';
 import {createWorkbenchFacade} from '../workbench/facade';
 import {createSavedAutomationRunService} from '../workbench/run/runtime';
 import {createWorkbenchEntityService} from '../workbench/entity';

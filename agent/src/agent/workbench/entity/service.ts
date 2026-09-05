@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import type {Page} from 'playwright';
-import type {RunStepsDeps} from '../../../automation/runner/run_steps_types';
-import {buildPageSessionEntityView, ensurePageSessionForPage} from '../../../automation/runner/session';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {buildPageSessionEntityView, ensurePageSessionForPage} from '@rpa/executor/session';
 import {resolveExecutableLocator} from '@rpa/snapshot/locator';
-import {highlightElementFourCorners} from '../../../automation/runner/trace/highlight/four_corner';
-import type {WorkspaceTabs} from '../../../automation/runtime/workspace/tabs';
+import {highlightElementFourCorners} from '@rpa/executor/trace';
+import type {WorkspaceTabs} from '@rpa/executor/workspace';
 import type {EntityKind, EntityRef} from '../presentation/contracts';
 
 export type EntityRevealMode = 'hover' | 'reveal';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {createWorkspaceHarness} from '../../../helpers/workspace_harness';
-import {createWorkflowOnFs} from '../../../../src/automation/workflow';
+import {createWorkflowOnFs} from '@rpa/executor/workflow';
 import {createWorkspaceProgramSaver} from '../../../../src/agent/workspace/program_persistence';
 import {createWorkspaceProgramLibrary} from '../../../../src/agent/workspace/program_library';
 

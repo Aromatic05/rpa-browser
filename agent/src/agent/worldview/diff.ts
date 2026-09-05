@@ -1,8 +1,4 @@
-import {
-    buildSnapshotProjection,
-    diffSnapshotProjection,
-    type SnapshotProjectionDiffResult,
-} from '../../automation/snapshot/projection';
+import {buildSnapshotProjection, diffSnapshotProjection, type SnapshotProjectionDiffResult} from '@rpa/executor/projection';
 import type {WorldView, WorldViewDescriptor} from './contracts';
 import {describeWorldView} from './descriptor';
 

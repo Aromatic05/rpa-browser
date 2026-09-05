@@ -1,5 +1,5 @@
 import {agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '../../../src/agent/execution/eval/corpus';
-import {stepExecutors, type ExecutorFn} from '../../../src/automation/runner/steps/executors';
+import {stepExecutors, type ExecutorFn} from '@rpa/executor/steps';
 import {runLiveBenchmark} from './corpus_cli';
 
 const injectedFill: ExecutorFn = async (step, deps, workspaceName, executionContext) => {

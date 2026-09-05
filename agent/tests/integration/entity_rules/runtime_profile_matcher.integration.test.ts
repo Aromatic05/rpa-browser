@@ -7,11 +7,12 @@ import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {executeEntityRules, PageSnapshotSessionStore} from '../../../src/automation/snapshot';
+import {executeEntityRules} from '@rpa/executor/rules';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type { EntityRuleConfig } from '@rpa/platform/config';
-import {importWorkflowEntityRules, type Workflow, type WorkflowEntityRules} from '../../../src/automation/workflow';
-import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '../../../src/automation/runner/session/entity_view';
-import { createEntityRulesRuntime, createWorkspaceEntityRulesProvider } from '../../../src/automation/snapshot/rules/runtime';
+import {importWorkflowEntityRules, type Workflow, type WorkflowEntityRules} from '@rpa/executor/workflow';
+import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '@rpa/executor/session';
+import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 
 const config: EntityRuleConfig = {
     enabled: false,

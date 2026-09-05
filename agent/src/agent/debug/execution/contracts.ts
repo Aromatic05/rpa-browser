@@ -1,19 +1,13 @@
 import type {ComputeEvalScope} from '@rpa/script/compute';
-import type {RunDslSourceResult} from '../../../automation/dsl/runtime/run_dsl_source';
-import type {
-    DslEffectDescriptor,
-    DslExecutionFrameSnapshot,
-    DslFailureDescriptor,
-    DslScopeSnapshot,
-    DslStatementLocation,
-} from '../../../automation/dsl/debug/contracts';
-import type {StepName, StepResult} from '../../../automation/runner/steps/types';
-import type {CheckpointRuntimeSnapshot} from '../../../automation/runner/checkpoint/runtime_snapshot';
+import type {RunDslSourceResult} from '@rpa/executor/language';
+import type {DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation} from '@rpa/executor/debug';
+import type {StepName, StepResult} from '@rpa/executor/steps';
+import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
 import type {DslStmt} from '@rpa/script/syntax';
 import type {DebugComputeResult, DebugQueryReadResult} from '../query/contracts';
-import type {QueryIRExecutionError} from '../../../automation/runner/session/query_ir';
+import type {QueryIRExecutionError} from '@rpa/executor/session';
 import type {DebugEffectDiffResult, DebugEffectRecord} from '../effects/contracts';
 import type {WorldViewDescriptor} from '../../worldview/contracts';
 import type {WorldCatalog} from '../../worldview/catalog';

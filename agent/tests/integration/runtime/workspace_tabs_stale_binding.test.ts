@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
-import { createTabsControl, createWorkspaceTabs } from '../../../src/automation/runtime/workspace/tabs';
-import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
+import {createTabsControl, createWorkspaceTabs} from '@rpa/executor/workspace';
+import type {RuntimeWorkspace} from '@rpa/executor/workspace';
 import { createTestRecordingState } from '../../helpers/recording_state';
 import type { Action } from '@rpa/control/actions';
 

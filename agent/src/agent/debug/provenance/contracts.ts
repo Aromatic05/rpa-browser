@@ -1,4 +1,4 @@
-import type {DslValueProvenanceEvent} from '../../../automation/dsl/debug/contracts';
+import type {DslValueProvenanceEvent} from '@rpa/executor/debug';
 
 export type DebugValueExplanation = Readonly<{
     programId: string;
