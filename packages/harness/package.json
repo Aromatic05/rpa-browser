@@ -1,0 +1,44 @@
+{
+  "name": "@rpa/harness",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./continuation": "./src/public/continuation.ts",
+    "./conversation": "./src/public/conversation.ts",
+    "./debug": "./src/public/debug.ts",
+    "./execution": "./src/public/execution.ts",
+    "./governance": "./src/public/governance.ts",
+    "./guidance": "./src/public/guidance.ts",
+    "./interaction": "./src/public/interaction.ts",
+    "./library": "./src/public/library.ts",
+    "./loop": "./src/public/loop.ts",
+    "./model": "./src/public/model.ts",
+    "./observation": "./src/public/observation.ts",
+    "./product": "./src/public/product.ts",
+    "./report": "./src/public/report.ts",
+    "./service": "./src/public/service.ts",
+    "./tools": "./src/public/tools.ts",
+    "./trace": "./src/public/trace.ts",
+    "./workbench": "./src/public/workbench.ts",
+    "./workspace": "./src/public/workspace.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "0.83.0",
+    "@earendil-works/pi-ai": "0.83.0",
+    "@earendil-works/pi-coding-agent": "0.83.0",
+    "@rpa/control": "workspace:*",
+    "@rpa/executor": "workspace:*",
+    "@rpa/platform": "workspace:*",
+    "@rpa/script": "workspace:*",
+    "@rpa/semantics": "workspace:*",
+    "@rpa/snapshot": "workspace:*",
+    "playwright": "^1.57.0",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

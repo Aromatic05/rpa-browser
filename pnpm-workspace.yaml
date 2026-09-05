@@ -1,6 +1,7 @@
 packages:
-  - agent
-  - extension
-  - agent/debug/snapshot-viewer
+  - packages/*
+  - app/agent
+  - app/extension
+  - app/agent/debug/snapshot-viewer
 allowBuilds:
   esbuild: true

@@ -25,10 +25,10 @@ const lockDir = path.resolve(
 );
 const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const watchedPaths = [
-    'extension/src',
-    'extension/manifest.json',
-    'extension/build.mjs',
-    'extension/newtab.html',
+    'app/extension/src',
+    'app/extension/manifest.json',
+    'app/extension/build.mjs',
+    'app/extension/newtab.html',
 ].map((entry) => path.join(root, entry)).filter(existsSync);
 
 let instanceLock = null;
@@ -137,7 +137,7 @@ const monitorChild = (child, label, isCurrent = () => true) => {
 
 const startAgent = () => {
     const agentScript = mode === 'cdp' ? 'dev:cdp' : 'dev';
-    const child = spawnManagedProcess(pnpmCommand, ['--filter', './agent', agentScript], {
+    const child = spawnManagedProcess(pnpmCommand, ['--filter', './app/agent', agentScript], {
         cwd: root,
         env: {...process.env, RPA_EXTENSION_AUTO_RELOAD: 'false'},
         stdio: 'inherit',
@@ -160,9 +160,9 @@ const main = async () => {
     try {
         instanceLock = await acquireInstanceLock({lockDir});
         await runCommand(['build:extension']);
-        await runCommand(['--filter', './agent', 'test:runner:bundle']);
+        await runCommand(['--filter', './app/agent', 'test:runner:bundle']);
 
-        runnerWatch = spawnManagedProcess(pnpmCommand, ['--filter', './agent', 'test:runner:bundle:watch'], {
+        runnerWatch = spawnManagedProcess(pnpmCommand, ['--filter', './app/agent', 'test:runner:bundle:watch'], {
             cwd: root,
             stdio: 'inherit',
             detached: false,

@@ -21,35 +21,35 @@ export default tseslint.config(
       "**/test-results/**",
       "**/docs/**",
       // sample/demo/test-case fixtures: skip lint to keep signal focused on runtime code
-      "agent/tests/**",
-      "agent/tests/integration/scenarios/**",
-      "agent/scripts/**",
-      "agent/debug/snapshot-viewer/**",
+      "app/agent/tests/**",
+      "app/agent/tests/integration/scenarios/**",
+      "app/agent/scripts/**",
+      "app/agent/debug/snapshot-viewer/**",
       // Generated Tree-sitter grammar package; its DSL globals are provided by
       // tree-sitter-cli and are not ordinary Node/TypeScript runtime code.
-      "agent/tree-sitter-rpa-dsl/**",
-      "agent/src/demo/**",
-      "agent/src/automation/runner/demo/**",
-      "agent/src/automation/runner/trace/demo/**",
+      "app/agent/tree-sitter-rpa-dsl/**",
+      "app/agent/src/demo/**",
+      "packages/executor/src/runner/demo/**",
+      "packages/executor/src/runner/trace/demo/**",
       // Restored pre-V2 Vue annotator is verified by vue-tsc and its original component suite.
       // Keep its source unchanged instead of rewriting the historical interaction implementation
       // to satisfy rules introduced after the files were accidentally removed.
-      "extension/src/annotator/__tests__/**",
-      "extension/src/content/__tests__/**",
-      "extension/src/annotator/canvas/**",
-      "extension/src/annotator/labels/**",
-      "extension/src/annotator/layout/**",
-      "extension/src/annotator/picking/**",
-      "extension/src/annotator/protocol/**",
-      "extension/src/annotator/recommend/**",
-      "extension/src/annotator/state/**",
-      "extension/src/annotator/keyboard.ts",
-      "extension/src/annotator/main.ts",
-      "extension/src/annotator/mount.ts",
-      "extension/src/annotator/styles.ts",
-      "extension/src/annotator/types.ts",
-      "extension/src/annotator/visual_ids.ts",
-      "extension/vite.config.ts",
+      "app/extension/src/annotator/__tests__/**",
+      "app/extension/src/content/__tests__/**",
+      "app/extension/src/annotator/canvas/**",
+      "app/extension/src/annotator/labels/**",
+      "app/extension/src/annotator/layout/**",
+      "app/extension/src/annotator/picking/**",
+      "app/extension/src/annotator/protocol/**",
+      "app/extension/src/annotator/recommend/**",
+      "app/extension/src/annotator/state/**",
+      "app/extension/src/annotator/keyboard.ts",
+      "app/extension/src/annotator/main.ts",
+      "app/extension/src/annotator/mount.ts",
+      "app/extension/src/annotator/styles.ts",
+      "app/extension/src/annotator/types.ts",
+      "app/extension/src/annotator/visual_ids.ts",
+      "app/extension/vite.config.ts",
       "**/*.bundle.js",
       "**/*.d.ts"
     ]
@@ -187,7 +187,7 @@ export default tseslint.config(
   // browser extension runtime globals
   {
     files: [
-      "extension/**/*.{ts,tsx,js,jsx,mjs,cjs}"
+      "app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}"
     ],
     languageOptions: {
       globals: {
@@ -211,7 +211,7 @@ export default tseslint.config(
 
   // Vite configuration files are tooling entrypoints outside the extension runtime tsconfig.
   {
-    files: ["extension/vite*.config.ts"],
+    files: ["app/extension/vite*.config.ts"],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: {
@@ -234,15 +234,15 @@ export default tseslint.config(
   // these paths are intentionally outside agent/tsconfig include set
   {
     files: [
-      "agent/scripts/**/*.{ts,tsx}",
-      "agent/tests/**/*.{ts,tsx}",
-      "agent/debug/snapshot-viewer/**/*.{ts,tsx}"
+      "app/agent/scripts/**/*.{ts,tsx}",
+      "app/agent/tests/**/*.{ts,tsx}",
+      "app/agent/debug/snapshot-viewer/**/*.{ts,tsx}"
     ],
     extends: [tseslint.configs.disableTypeChecked]
   },
 
   {
-    files: ["extension/src/product/language/*.test.ts"],
+    files: ["app/extension/src/product/language/*.test.ts"],
     extends: [tseslint.configs.disableTypeChecked]
   },
 
@@ -250,7 +250,7 @@ export default tseslint.config(
   // TypeScript narrows several defensive runtime checks as unnecessary, but they are
   // required at this external protocol boundary.
   {
-    files: ["agent/src/automation/runner/annotator/legacy.ts"],
+    files: ["packages/executor/src/runner/annotator/legacy.ts"],
     rules: {
       "@typescript-eslint/no-unnecessary-condition": "off"
     }
@@ -258,13 +258,13 @@ export default tseslint.config(
 
   // agent runtime uses async-compatible handler signatures and rich string interpolation
   {
-    files: ["agent/src/interface/actions/**/*.{ts,tsx}"],
+    files: ["packages/control/src/actions/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/require-await": "off"
     }
   },
   {
-    files: ["agent/src/**/*.{ts,tsx}"],
+    files: ["app/agent/src/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-unnecessary-type-conversion": "warn",
       "@typescript-eslint/require-await": "off",

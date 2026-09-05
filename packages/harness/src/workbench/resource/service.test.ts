@@ -1,0 +1,303 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type {Workflow, WorkflowArtifact} from '@rpa/executor/workflow';
+import {workflowArtifactRevision} from '@rpa/executor/workflow';
+import {createWorkbenchResourceService} from './service';
+
+const procedure = (): Extract<WorkflowArtifact, {kind: 'checkpoint'}> => ({
+    kind: 'checkpoint',
+    name: 'login',
+    checkpoint: {
+        id: 'login',
+        kind: 'procedure',
+        name: 'Login portal',
+        input: {username: null},
+        output: {ready: null},
+        body: {language: 'dsl', source: 'body.dsl'},
+    },
+    stepResolves: {},
+    hints: {},
+    bodyDsl: 'output ready = true',
+});
+
+const recovery = (): Extract<WorkflowArtifact, {kind: 'checkpoint'}> => ({
+    kind: 'checkpoint',
+    name: 'relogin',
+    checkpoint: {
+        id: 'relogin',
+        kind: 'recovery',
+        name: 'Re-login',
+        trigger: {matchRules: []},
+        body: {language: 'dsl', source: 'body.dsl'},
+    },
+    stepResolves: {},
+    hints: {},
+    bodyDsl: 'output recovered = true',
+});
+
+const recordedProcedure = (): Extract<WorkflowArtifact, {kind: 'checkpoint'}> => ({
+    kind: 'checkpoint',
+    name: 'recorded-login',
+    checkpoint: {
+        id: 'recorded-login',
+        kind: 'procedure',
+        name: 'Recorded login',
+        content: [],
+    },
+    stepResolves: {},
+    hints: {},
+});
+
+const pageKnowledge = (): Extract<WorkflowArtifact, {kind: 'entity_rules'}> => ({
+    kind: 'entity_rules',
+    name: 'orders',
+    page: {kind: 'table', urlPattern: 'https://example.test/orders*'},
+    match: {version: 2, rules: [
+        {ruleId: 'orders-table', source: 'region', expect: 'unique', match: {role: 'table'}},
+    ]},
+    annotation: {version: 2, bindings: [{ruleId: 'orders-table', businessTag: 'orders'}]},
+});
+
+const fakeWorkflow = () => {
+    const artifacts = new Map<string, WorkflowArtifact>();
+    for (const artifact of [procedure(), recovery(), recordedProcedure(), pageKnowledge()]) {
+        artifacts.set(`${artifact.kind}:${artifact.name}`, artifact);
+    }
+    let saves = 0;
+    const workflow: Workflow = {
+        name: 'ws',
+        get: (name, dummy) => structuredClone(artifacts.get(`${dummy.kind}:${name}`) ?? null),
+        list: (dummy) => [...artifacts.values()]
+            .filter((artifact) => artifact.kind === dummy.kind)
+            .map((artifact) => ({
+                kind: artifact.kind,
+                name: artifact.name,
+                title: artifact.name,
+                createdAt: 1,
+                updatedAt: 1,
+                summary: artifact.kind,
+            })),
+        save: (artifact, options) => {
+            const key = `${artifact.kind}:${artifact.name}`;
+            const current = artifacts.get(key);
+            const actual = current ? workflowArtifactRevision(current) : null;
+            if (options && Object.prototype.hasOwnProperty.call(options, 'expectedRevision') && options.expectedRevision !== actual) {
+                throw Object.assign(new Error(`revision conflict: expected=${String(options.expectedRevision)} actual=${String(actual)}`), {code: 'ERR_STALE'});
+            }
+            saves += 1;
+            artifacts.set(key, structuredClone(artifact));
+            return structuredClone(artifact);
+        },
+        delete: () => false,
+        mutateBatch: (mutations, options) => {
+            const inventory = [...artifacts.values()].map((artifact) => ({
+                kind: artifact.kind,
+                name: artifact.name,
+                revision: workflowArtifactRevision(artifact),
+            })).sort((left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name));
+            const expected = [...(options?.expectedInventory ?? inventory)]
+                .sort((left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name));
+            if (JSON.stringify(inventory) !== JSON.stringify(expected)) {
+                throw Object.assign(new Error('inventory conflict'), {code: 'ERR_CONFLICT'});
+            }
+            for (const mutation of mutations) {
+                const kind = mutation.op === 'save' ? mutation.value.kind : mutation.dummy.kind;
+                const name = mutation.op === 'save' ? mutation.value.name : mutation.name;
+                const current = artifacts.get(`${kind}:${name}`);
+                const actual = current ? workflowArtifactRevision(current) : null;
+                const expectedRevision = mutation.options?.expectedRevision;
+                if (expectedRevision !== undefined && expectedRevision !== actual) {
+                    throw Object.assign(new Error('revision conflict'), {code: 'ERR_CONFLICT'});
+                }
+            }
+            const before = structuredClone([...artifacts.entries()]);
+            try {
+                for (const mutation of mutations) {
+                    if (mutation.op === 'save') {
+                        artifacts.set(`${mutation.value.kind}:${mutation.value.name}`, structuredClone(mutation.value));
+                    } else {
+                        artifacts.delete(`${mutation.dummy.kind}:${mutation.name}`);
+                    }
+                }
+            } catch (error) {
+                artifacts.clear();
+                for (const [key, artifact] of before) {artifacts.set(key, artifact);}
+                throw error;
+            }
+        },
+    };
+    return {
+        workflow,
+        saves: () => saves,
+        mutate: (artifact: WorkflowArtifact) => artifacts.set(`${artifact.kind}:${artifact.name}`, structuredClone(artifact)),
+    };
+};
+
+test('Procedure body is a source-backed resource draft with explicit validation and CAS save', async () => {
+    const fake = fakeWorkflow();
+    const validated: string[] = [];
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: (_kind, _name, source) => {
+            validated.push(source);
+            return source.includes('invalid')
+                ? {valid: false, diagnostics: [{code: 'ERR_DSL_PARSE', message: 'invalid source'}]}
+                : {valid: true, diagnostics: []};
+        },
+    });
+    const opened = service.open('procedure', 'login');
+    assert.equal(opened.kind, 'procedure');
+    assert.equal(opened.edit.kind, 'dsl_source');
+    assert.equal(opened.draftSource, 'output ready = true');
+    assert.deepEqual(opened.inputs, ['username']);
+    assert.deepEqual(opened.outputs, ['ready']);
+
+    const edited = service.updateDraft(opened.documentId, 'output ready = input.username');
+    assert.equal(edited.dirty, true);
+    assert.equal(fake.saves(), 0, 'editing never persists');
+    const saved = await service.save(opened.documentId);
+    assert.equal(saved.ok, true);
+    assert.equal(fake.saves(), 1);
+    assert.equal(saved.document.dirty, false);
+    assert.deepEqual(validated, ['output ready = input.username']);
+});
+
+test('invalid Procedure source never persists and concurrent external save becomes a visible conflict', async () => {
+    const fake = fakeWorkflow();
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: (_kind, _name, source) => source === 'invalid'
+            ? {valid: false, diagnostics: [{code: 'ERR_DSL_PARSE', message: 'invalid source'}]}
+            : {valid: true, diagnostics: []},
+    });
+    const opened = service.open('procedure', 'login');
+    service.updateDraft(opened.documentId, 'invalid');
+    const invalid = await service.save(opened.documentId);
+    assert.deepEqual(invalid.ok, false);
+    assert.equal(invalid.code, 'ERR_RESOURCE_INVALID');
+    assert.equal(fake.saves(), 0);
+
+    service.updateDraft(opened.documentId, 'output ready = false');
+    const external = procedure();
+    external.bodyDsl = 'output ready = input.external';
+    fake.mutate(external);
+    const conflict = await service.save(opened.documentId);
+    assert.equal(conflict.ok, false);
+    assert.equal(conflict.code, 'ERR_RESOURCE_CONFLICT');
+    assert.ok(conflict.document.saveConflict);
+    assert.equal(fake.saves(), 0);
+});
+
+test('recorded Procedure and Page Knowledge remain reference resources with explicit Teach/Annotate authoring paths', () => {
+    const fake = fakeWorkflow();
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const recorded = service.open('procedure', 'recorded-login');
+    assert.equal(recorded.edit.kind, 'teach_required');
+    assert.equal(recorded.dirty, false);
+    assert.equal(recorded.kind === 'procedure' ? recorded.draftSource : undefined, undefined);
+
+    const page = service.open('page_knowledge', 'orders');
+    assert.equal(page.edit.kind, 'annotate_required');
+    assert.equal(page.kind, 'page_knowledge');
+    assert.equal(page.ruleCount, 1);
+    assert.equal(page.bindingCount, 1);
+    assert.equal(page.urlPattern, 'https://example.test/orders*');
+});
+
+test('Procedure rename atomically rewrites DSL, nested checkpoint bodies and recorded checkpoint steps', () => {
+    const fake = fakeWorkflow();
+    fake.mutate({kind: 'dsl', name: 'main', content: 'use checkpoint "login"\noutput ready = input.ready', stepResolves: {}});
+    const nested = recovery();
+    nested.bodyDsl = 'use checkpoint "login"';
+    fake.mutate(nested);
+    fake.mutate({
+        kind: 'recording',
+        name: 'demo',
+        recording: {version: 1, recordingName: 'demo', workspaceName: 'ws', activeTabRef: 'tab', initialTabs: [], tabs: []},
+        steps: [{id: 'checkpoint-step', name: 'browser.checkpoint', args: {checkpointId: 'login'}}],
+        stepResolves: {},
+    });
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const opened = service.open('procedure', 'login');
+    const renamed = service.rename(opened.documentId, 'sign-in');
+    assert.equal(renamed.ok, true);
+    assert.equal(renamed.document.name, 'sign-in');
+    assert.equal(renamed.referencesChanged, 3);
+    assert.equal(renamed.artifactsChanged, 4);
+    assert.equal(fake.workflow.get('login', {kind: 'checkpoint'}), null);
+    const target = fake.workflow.get('sign-in', {kind: 'checkpoint'});
+    assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.id : undefined, 'sign-in');
+    const main = fake.workflow.get('main', {kind: 'dsl'});
+    assert.match(main?.kind === 'dsl' ? main.content : '', /use checkpoint "sign-in"/u);
+    const updatedNested = fake.workflow.get('relogin', {kind: 'checkpoint'});
+    assert.equal(updatedNested?.kind === 'checkpoint' ? updatedNested.bodyDsl : undefined, 'use checkpoint "sign-in"');
+    const recording = fake.workflow.get('demo', {kind: 'recording'});
+    const recordedStep = recording?.kind === 'recording' ? recording.steps[0] : undefined;
+    assert.equal(recordedStep?.name === 'browser.checkpoint' ? recordedStep.args.checkpointId : undefined, 'sign-in');
+});
+
+test('Page Knowledge rename rewrites DSL imports and explicit entity_rules controls', () => {
+    const fake = fakeWorkflow();
+    fake.mutate({kind: 'dsl', name: 'main', content: 'use entity_rules "orders" as order\noutput ready = input.ready', stepResolves: {}});
+    const nested = recovery();
+    nested.checkpoint.trigger = {
+        matchRules: [],
+        entityRules: {selection: 'explicit', profiles: ['orders'], strict: true},
+    };
+    fake.mutate(nested);
+    fake.mutate({
+        kind: 'recording',
+        name: 'demo',
+        recording: {version: 1, recordingName: 'demo', workspaceName: 'ws', activeTabRef: 'tab', initialTabs: [], tabs: []},
+        steps: [{id: 'snapshot-step', name: 'browser.snapshot', args: {}, entityRules: {selection: 'explicit', profiles: ['orders']}}],
+        stepResolves: {},
+    });
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const opened = service.open('page_knowledge', 'orders');
+    const renamed = service.rename(opened.documentId, 'purchase-orders');
+    assert.equal(renamed.ok, true);
+    assert.equal(renamed.referencesChanged, 3);
+    assert.equal(renamed.artifactsChanged, 4);
+    assert.equal(fake.workflow.get('orders', {kind: 'entity_rules'}), null);
+    assert.ok(fake.workflow.get('purchase-orders', {kind: 'entity_rules'}));
+    const main = fake.workflow.get('main', {kind: 'dsl'});
+    assert.match(main?.kind === 'dsl' ? main.content : '', /use entity_rules "purchase-orders"/u);
+    const updatedNested = fake.workflow.get('relogin', {kind: 'checkpoint'});
+    assert.deepEqual(updatedNested?.kind === 'checkpoint' ? updatedNested.checkpoint.trigger?.entityRules?.profiles : undefined, ['purchase-orders']);
+    const recording = fake.workflow.get('demo', {kind: 'recording'});
+    assert.deepEqual(recording?.kind === 'recording' ? recording.steps[0]?.entityRules?.profiles : undefined, ['purchase-orders']);
+});
+
+test('resource rename refuses dirty source and existing target without partial mutation', () => {
+    const fake = fakeWorkflow();
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const opened = service.open('procedure', 'login');
+    service.updateDraft(opened.documentId, 'output ready = false');
+    const dirty = service.rename(opened.documentId, 'sign-in');
+    assert.equal(dirty.ok, false);
+    assert.equal(dirty.code, 'ERR_RESOURCE_DIRTY');
+    assert.ok(fake.workflow.get('login', {kind: 'checkpoint'}));
+
+    service.reload(opened.documentId);
+    const existing = procedure();
+    existing.name = 'sign-in';
+    existing.checkpoint.id = 'sign-in';
+    fake.mutate(existing);
+    const conflict = service.rename(opened.documentId, 'sign-in');
+    assert.equal(conflict.ok, false);
+    assert.equal(conflict.code, 'ERR_RESOURCE_CONFLICT');
+    assert.ok(fake.workflow.get('login', {kind: 'checkpoint'}));
+    assert.ok(fake.workflow.get('sign-in', {kind: 'checkpoint'}));
+});

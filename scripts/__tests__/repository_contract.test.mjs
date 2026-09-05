@@ -23,8 +23,8 @@ test('root package scripts only address existing workspace directories', () => {
 });
 
 test('root typecheck delegates to package typecheck contracts', () => {
-    assert.equal(packageJson.scripts['typecheck:agent'], 'pnpm --filter ./agent typecheck');
-    assert.equal(packageJson.scripts['typecheck:extension'], 'pnpm --filter ./extension typecheck');
+    assert.equal(packageJson.scripts['typecheck:agent'], 'pnpm --filter ./app/agent typecheck');
+    assert.equal(packageJson.scripts['typecheck:extension'], 'pnpm --filter ./app/extension typecheck');
 });
 
 test('default test gate has a five minute hard upper bound', () => {

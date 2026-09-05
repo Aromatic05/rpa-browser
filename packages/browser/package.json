@@ -1,0 +1,17 @@
+{
+  "name": "@rpa/browser",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./context": "./src/public/context.ts",
+    "./profile": "./src/public/profile.ts",
+    "./registry": "./src/public/registry.ts",
+    "./reload": "./src/public/reload.ts"
+  },
+  "dependencies": {
+    "@rpa/platform": "workspace:*",
+    "chokidar": "^3.6.0",
+    "playwright": "^1.57.0"
+  },
+  "scripts": {"typecheck": "tsc --noEmit -p tsconfig.json"}
+}

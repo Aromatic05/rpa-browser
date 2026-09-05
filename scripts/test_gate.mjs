@@ -7,7 +7,7 @@ export const TEST_GATE_STAGES = Object.freeze([
     ['repo-contract', ['test:repo-contract']],
     ['typecheck', ['typecheck']],
     ['lint', ['lint']],
-    ['agent-ci', ['--filter', './agent', 'test:ci']],
+    ['agent-ci', ['--filter', './app/agent', 'test:ci']],
     ['extension', ['test:extension']],
     ['product-gui', ['test:product:gui']],
     ['dev-cdp', ['test:dev-cdp']],
