@@ -16,6 +16,7 @@ import { collectDefinitelyAssignedVariables } from '../analysis/definite_assignm
 type ValidateScope = {
     vars: Set<string>;
     allowFailureRoot?: boolean;
+    input?: Readonly<Record<string, unknown>>;
 };
 
 const ROOT_REFS = new Set(['input', 'vars', 'output']);
@@ -23,6 +24,8 @@ const ROOT_REFS = new Set(['input', 'vars', 'output']);
 export type ValidateDslOptions = {
     allowFailureRoot?: boolean;
     initialVars?: Iterable<string>;
+    /** Runtime-only input shape. Omit for editor/save-time structural validation. */
+    input?: Readonly<Record<string, unknown>>;
 };
 
 export const validateDsl = (program: DslProgram, options: ValidateDslOptions = {}): DslDiagnostic[] => {
@@ -30,6 +33,7 @@ export const validateDsl = (program: DslProgram, options: ValidateDslOptions = {
     const scope: ValidateScope = {
         vars: new Set(options.initialVars ?? []),
         allowFailureRoot: options.allowFailureRoot,
+        input: options.input,
     };
 
     for (let index = 0; index < program.body.length; index += 1) {
@@ -94,11 +98,11 @@ const validateStmt = (
             return;
         case 'if': {
             validateExpr(stmt.condition, scope, diagnostics, `${path}.condition`);
-            const thenScope = {vars: new Set(scope.vars), allowFailureRoot: scope.allowFailureRoot};
+            const thenScope = {vars: new Set(scope.vars), allowFailureRoot: scope.allowFailureRoot, input: scope.input};
             for (let index = 0; index < stmt.then.length; index += 1) {
                 validateStmt(stmt.then[index], thenScope, diagnostics, `${path}.then.${index}`);
             }
-            const elseScope = {vars: new Set(scope.vars), allowFailureRoot: scope.allowFailureRoot};
+            const elseScope = {vars: new Set(scope.vars), allowFailureRoot: scope.allowFailureRoot, input: scope.input};
             for (let index = 0; index < (stmt.else?.length || 0); index += 1) {
                 validateStmt(stmt.else![index], elseScope, diagnostics, `${path}.else.${index}`);
             }
@@ -107,7 +111,7 @@ const validateStmt = (
         }
         case 'for': {
             validateExpr(stmt.iterable, scope, diagnostics, `${path}.iterable`);
-            const loopScope = {vars: new Set(scope.vars), allowFailureRoot: scope.allowFailureRoot};
+            const loopScope = {vars: new Set(scope.vars), allowFailureRoot: scope.allowFailureRoot, input: scope.input};
             loopScope.vars.add(stmt.item);
             for (let index = 0; index < stmt.body.length; index += 1) {
                 validateStmt(stmt.body[index], loopScope, diagnostics, `${path}.body.${index}`);
@@ -373,7 +377,26 @@ const validateRef = (
             `DSL variable is not defined: ${expr.ref}`,
             path,
         ));
+        return;
     }
+    if (root === 'input' && scope.input !== undefined && !hasInputPath(scope.input, expr.ref)) {
+        diagnostics.push(createDiagnostic(
+            'ERR_DSL_INPUT_REF_NOT_FOUND',
+            `DSL input ref is not provided: ${expr.ref}`,
+            path,
+        ));
+    }
+};
+
+const hasInputPath = (input: Readonly<Record<string, unknown>>, ref: string): boolean => {
+    const segments = ref.split('.').slice(1);
+    if (segments.length === 0) {return true;}
+    let cursor: unknown = input;
+    for (const segment of segments) {
+        if (typeof cursor !== 'object' || cursor === null || !Object.hasOwn(cursor, segment)) {return false;}
+        cursor = (cursor as Record<string, unknown>)[segment];
+    }
+    return true;
 };
 
 const isRefExpr = (value: unknown): value is RefExpr =>

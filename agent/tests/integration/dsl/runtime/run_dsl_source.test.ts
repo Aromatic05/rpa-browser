@@ -105,6 +105,51 @@ click buyer
     );
 });
 
+test('runDslSource rejects missing runtime input refs before an earlier browser effect can execute', async () => {
+    let clickCalls = 0;
+    await assert.rejects(
+        () => runDslSource(
+            'click input.target\noutput ok = input.ok',
+            {
+                workspaceName: 'ws-input-preflight',
+                deps: {} as RunStepsDeps,
+                input: {target: {nodeId: 'sync', ok: 'nested-wrongly'}},
+                stepExecutionPort: {
+                    execute: async (step) => {
+                        if (step.name === 'browser.click') {clickCalls += 1;}
+                        return {stepId: step.id, ok: true, data: {}};
+                    },
+                },
+            },
+        ),
+        (error: unknown) => error instanceof DslValidationError
+            && error.diagnostics.some((diagnostic) =>
+                diagnostic.code === 'ERR_DSL_INPUT_REF_NOT_FOUND'
+                && diagnostic.message === 'DSL input ref is not provided: input.ok'),
+    );
+    assert.equal(clickCalls, 0, 'input-shape errors must fail before browser effects');
+});
+
+test('runDslSource accepts present top-level and nested runtime input refs', async () => {
+    let clickCalls = 0;
+    const result = await runDslSource(
+        'click input.target\noutput ok = input.ok\noutput name = input.user.name',
+        {
+            workspaceName: 'ws-input-preflight',
+            deps: {} as RunStepsDeps,
+            input: {target: {nodeId: 'sync'}, ok: true, user: {name: 'alice'}},
+            stepExecutionPort: {
+                execute: async (step) => {
+                    if (step.name === 'browser.click') {clickCalls += 1;}
+                    return {stepId: step.id, ok: true, data: {}};
+                },
+            },
+        },
+    );
+    assert.equal(clickCalls, 1);
+    assert.deepEqual(result.scope.output, {ok: true, name: 'alice'});
+});
+
 test('runDslSource unwraps production browser.query envelopes before using query values and targets', async () => {
     const calls: Array<Record<string, unknown>> = [];
     const result = await runDslSource(

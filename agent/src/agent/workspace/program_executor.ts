@@ -203,7 +203,9 @@ export const createWorkspaceProgramExecutor = (
                     workflow: workspace.workflow,
                     entityRulesProvider: workspace.entityRules.getProvider(workspace.workflow),
                 });
-                compileDslSource(program.source, runtime.entityRulesResolver, runtime.resolveResolver);
+                compileDslSource(program.source, runtime.entityRulesResolver, runtime.resolveResolver, {
+                    input: program.input,
+                });
             } catch (error) {
                 if (error instanceof DslParseError || error instanceof DslValidationError || error instanceof UnsupportedError) {
                     return invalidProgram(program, error);
