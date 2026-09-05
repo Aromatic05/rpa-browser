@@ -51,6 +51,13 @@ export const fillUi = async (session: ClosedBetaSession, selector: string, value
     `, {selector, value});
 };
 
+export const selectUiByIndex = async (session: ClosedBetaSession, selector: string, index: number): Promise<void> => {
+    await runOnPage(session, `
+        await page.locator(input.selector).selectOption({index: input.index});
+        return true;
+    `, {selector, index});
+};
+
 export const pressUi = async (session: ClosedBetaSession, selector: string, key: string): Promise<void> => {
     await runOnPage(session, `
         await page.locator(input.selector).press(input.key, {timeout: 10_000});
@@ -61,6 +68,21 @@ export const pressUi = async (session: ClosedBetaSession, selector: string, key:
 export const uiText = async (session: ClosedBetaSession, selector = '#rpa-product-panel'): Promise<string> =>
     await runOnPage<string>(session, `
         return (await page.locator(input.selector).textContent()) || '';
+    `, {selector});
+
+export const uiValue = async (session: ClosedBetaSession, selector: string): Promise<string> =>
+    await runOnPage<string>(session, `
+        return await page.locator(input.selector).evaluate((element) => {
+            if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
+                return element.value;
+            }
+            if (element.classList.contains('cm-content') || element.getAttribute('contenteditable') === 'true') {
+                return Array.from(element.querySelectorAll(':scope > .cm-line'))
+                    .map((line) => line.textContent || '')
+                    .join('\\n');
+            }
+            throw new Error('product UI value target is neither a form control nor a CodeMirror content surface');
+        });
     `, {selector});
 
 export const uiCount = async (session: ClosedBetaSession, selector: string): Promise<number> =>
@@ -74,11 +96,15 @@ export const uiMetric = async (
     selector: string,
 ): Promise<{width: number; height: number; scrollWidth: number; scrollHeight: number}> =>
     await runOnPage(session, `
-        const node = page.locator(input.selector);
-        const box = await node.boundingBox();
-        const scroll = await node.evaluate((el) => ({scrollWidth: el.scrollWidth, scrollHeight: el.scrollHeight}));
-        if (!box) throw new Error('target has no bounding box: ' + input.selector);
-        return {width: box.width, height: box.height, ...scroll};
+        return await page.locator(input.selector).evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return {
+                width: box.width,
+                height: box.height,
+                scrollWidth: el.scrollWidth,
+                scrollHeight: el.scrollHeight,
+            };
+        });
     `, {selector});
 
 export const screenshotUi = async (session: ClosedBetaSession): Promise<Buffer> => {
