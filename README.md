@@ -1,18 +1,36 @@
 # RPA Browser Monorepo
 
-仓库包含产品运行时与开发/集成链路：
-
-- `start`：正式本地产品运行时；单实例启动 Agent 与主 Chrome MV3 Extension，不启用源码 watcher/hot reload。
-- `dev`：开发运行时，构建并监听 Extension/runner 变更。
-- `mcp`：Agent 提供 HTTP MCP JSON-RPC 服务，供外部程序调用工具。
-
-后端统一由 `runner + step + trace` 执行链路提供能力。
+`rpa-browser` 是浏览器自动化 Agent / Automation Workbench 的 monorepo。当前代码按 **application composition root** 与 **reusable packages** 分离：`app/` 只负责可执行应用与浏览器扩展装配，核心能力位于 `packages/`，package 之间保持有向无环依赖。
 
 ## 目录
 
-- `extension/`：Chrome MV3 扩展
-- `agent/`：Node + Playwright Agent、MCP、Step 和 Trace
-- `docs/`：当前契约、运行时和开发文档
+```text
+app/
+├── agent/        # Node/Playwright 可执行应用、entrypoints、E2E/integration tests
+└── extension/    # Chrome MV3 Extension 与 Automation Workbench UI
+
+packages/
+├── platform/     # config / logging / security / storage
+├── control/      # Action、Control/MCP 协议与 transport contracts
+├── script/       # Automation language syntax / query / compute / effects
+├── browser/      # BrowserContext、CDP、PageRegistry 等浏览器基础设施
+├── snapshot/     # canonical observation、indexes、form/table/control 结构模型
+├── semantics/    # Entity Rules、semantic binding 与跨端 annotation contracts
+├── executor/     # runner/runtime/workflow/recording/checkpoint 与执行集成
+└── harness/      # Agent loop/session/continuation/workbench/model orchestration
+```
+
+Package 依赖、public facade 和后续拆包约束见 `docs/Architecture/Packages.md`。
+
+## 运行模式
+
+- `pnpm start`：正式本地产品运行时；单实例启动 Agent 与主 Chrome MV3 Extension，不启用源码 watcher。
+- `pnpm dev`：Extension 模式开发运行时，构建并监听 Extension/runner 变更。
+- `pnpm dev:cdp`：CDP 模式开发运行时。
+- `pnpm mcp`：启动 workspace-scoped MCP HTTP 服务入口。
+- `pnpm mcp:hot`：MCP 与 runner bundle 热重载。
+
+后端 Automation 执行统一收敛到 `@rpa/executor` 的 DSL / Step / runtime 链路；Agent orchestration 位于 `@rpa/harness`，不在 app entrypoint 内实现业务运行时。
 
 ## 环境
 
@@ -35,7 +53,7 @@ pnpm start
 # 显式刷新产品构建产物
 pnpm build:product
 
-# 扩展模式开发运行时（源码监听 / 自动重构建）
+# Extension 模式开发运行时
 pnpm dev
 
 # CDP 模式开发运行时
@@ -58,8 +76,12 @@ pnpm control --source "ctx.log('hello')"
 ## 验证
 
 ```bash
-# 非发布合并门禁
+# 默认合并门禁：repo contract -> typecheck -> lint -> agent integration
+# -> extension -> product GUI -> dev-cdp
 pnpm test
+
+# 架构/文档/package 边界
+pnpm test:repo-contract
 
 # 单独运行核心套件
 pnpm test:agent:snapshot
@@ -71,4 +93,4 @@ pnpm test:dev-cdp
 pnpm test:agent:headed
 ```
 
-`agent/src/app/entrypoints/mcp.ts` 是 MCP HTTP 服务入口。Snapshot V2 和 Entity Rules V2 的运行时边界见 `docs/Runtime/`。
+MCP 可执行入口是 `app/agent/src/entrypoints/mcp.ts`。Snapshot、Entity Rules、Workflow、DSL 与 Checkpoint 的当前运行时边界见 `docs/Runtime/`。

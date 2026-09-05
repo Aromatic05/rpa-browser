@@ -2,58 +2,116 @@
 
 ## 概述
 
-Recording 负责步骤采集、事件归一化、录制清理与持久化关联。
+Recording 归 `@rpa/executor`，负责从真实 Workspace/Browser lifecycle 采集 canonical Step、tab timeline、resolve/enrichment，并通过 Workflow facade 持久化。
 
-## 规范
+主要实现：`packages/executor/src/recording/`。
 
-### 动作
+## Workspace ownership
 
-- `record.start`：按 `workspaceName` 开启 workspace 级录制并安装 recorder。
-- `record.stop`：停止录制。
-- `record.get`：返回 steps/manifest/enrichments。
-- `record.clear`：清空当前录制。
-- `record.list`：列出 workspace 录制。
-- `record.event`：接收 step 或 raw recorder event。
+Recording 是 workspace-scoped execution owner：
 
-`record.start` 约束：
+- `record.start` 在 browser/page preflight 前取得 ownership。
+- recording 期间新绑定到该 workspace 的 Page 可加入 recorder。
+- `record.stop` 等待 recorder teardown、已进入 normalization 的 event、pending choice/fill flush 与 enhancement 收尾后才释放 ownership。
+- 关闭录制入口后迟到 event 不再重新建立 page binding。
 
-- 必须提供顶层 `workspaceName`。
-- 不要求 `payload.tabName`。
-- 录制对象是 workspace 下所有已绑定真实 Page。
-- workspace 下无已绑定 Page 时返回明确业务失败。
+因此不能只把 UI 状态设为 stopped 就认为 Recording 已完全结束。
 
-### 数据结构
-
-- steps：`StepUnion[]`
-- manifest：`workspaceName`、入口 tab、tabs 时间轴与 URL
-- enrichments：resolveHint/resolvePolicy 等增强
-
-### 录制上下文
-
-`record.event` 会补写 meta：
-
-- `source=record`
-- `workspaceName/tabName/tabName/tabRef`
-- `urlAtRecord`
-
-`tabName` 语义：
-
-- `workspaceName` 是唯一录制地址。
-- `tabName` 仅作为事件来源与 manifest 中的 tab 标识。
-- Page 绑定依赖统一 bridge key：`__rpa_tab_name`。
-- 不允许恢复旧 token 路由。
-
-Page 绑定行为：
-
-- workspace 下所有 bound Page 参与同一个 workspace recording。
-- `record.start` 之后新绑定 Page 自动加入当前 workspace recording。
-
-## 示例
+## Action
 
 ```text
-record.start -> user actions -> record.event* -> record.stop -> record.get
+record.start
+record.stop
+record.get
+record.save
+record.load
+record.clear
+record.list
+record.event
 ```
 
-## 限制
+`record.start` 使用顶层 `action.workspaceName`，不要求 `payload.tabName`；它面向整个 workspace 下的已绑定页面集合。
 
-- raw event 与 step event 兼容共存，调试时需区分 mode。
+## 数据模型
+
+内存 Recording 主要包含：
+
+- canonical `StepUnion[]`
+- Recording manifest / tab timeline
+- resolve/enrichment
+- workspace/tab source metadata
+
+Step runtime metadata 只用于运行/诊断，不直接写入 `steps.yaml`。
+
+## Tab lifecycle
+
+WorkspaceTabs 是 tab identity authority。Recording 会记录：
+
+- tab create/open
+- active tab changes
+- tab close
+- 每个 Step 的来源 tabName / URL context
+
+多 tab recording 必须通过真实 TabsControl/WorkspaceTabs lifecycle；不能在 recorder 内维护第二套 tab registry。
+
+## Event normalization
+
+`record.event` 可以来自 browser recorder/raw event，并进入 normalization pipeline：
+
+```text
+raw event
+-> normalize semantic action
+-> target binding
+-> canonical Step
+-> optional resolve/enrichment
+-> ordered recording state
+```
+
+对于 fill/select/choice 等存在多事件合并的交互，stop 前必须 flush pending semantic state。
+
+## Resolve / enrichment
+
+Recording 可以为 Step 构建：
+
+```text
+ResolveHint
+ResolvePolicy
+locatorCandidates
+semantic/entity evidence
+```
+
+这些信息最终保存为 resolve sidecar/enrichment，不能替代 Snapshot V2 的 live canonical locator validation。
+
+详见 `Runtime/TargetResolve.md`。
+
+## 持久化
+
+Workflow recording artifact：
+
+```text
+recordings/<name>/
+├── recording.yaml
+├── steps.yaml
+└── step_resolve.yaml
+```
+
+- `recording.yaml.recordingName` 必须等于 artifact name。
+- `recording.yaml.workspaceName` 保留录制来源 identity。
+- `steps.yaml` 只保存 canonical core Step fields。
+- `step_resolve.yaml` 保存 runtime resolve sidecar。
+- `RPA_RECORD_DEBUG_STEPS=1` 可额外写 `steps.debug.yaml`，但它不是正式 artifact contract。
+
+完整格式见 `Contract/ArtifactContract.md`。
+
+## Replay
+
+Recording 本身不实现回放 browser operation；`play.start` 读取 Recording 后进入 `replayRecording`，再逐 Step 调用统一 runner。
+
+详见 `Runtime/Replay.md`。
+
+## 失败边界
+
+- workspace 无可执行/绑定页面时，start 返回明确失败。
+- target 无法 canonicalize 时不得用任意 selector 兜底。
+- save failure 不得伪造已保存 resource；authoring reservation 必须真实释放/保留。
+- stop 不能在 in-flight recorder ingestion 还没完成时提前释放 workspace ownership。

@@ -2,58 +2,121 @@
 
 ## 概述
 
-系统把多入口自动化请求统一收敛到同一执行内核。产品架构围绕真实运行时层级组织：**Entity Rules（页面语义）-> DSL / Workflow Checkpoint（业务流程）-> Step runtime（执行 ABI）**，详见 [AutomationModel.md](./AutomationModel.md)。
+`rpa-browser` 当前同时有两个结构视角：
 
-## 规范
+1. **部署结构**：`app/agent` 与 `app/extension` 是最终应用。
+2. **领域/运行时结构**：核心能力位于 `packages/*`，通过单向 package DAG 组合。
 
-### 1. 分层架构
+Automation 的主执行模型仍是：
 
 ```text
-入口层          extension（content / newtab）/ MCP / Control RPC
-                  -> action/tool bridge -> action handlers
-产品交互层        Task（Agent 自主执行）、Teach / Annotate（人工 authoring）、Library
-语义层           Entity Rules：页面业务语义 schema/bindings（nouns/fields/actions/primary-key）
-                 DSL：顶层业务编排语言（use entity_rules / use checkpoint）
-                 Workflow Checkpoint：Procedure / Recovery 子程序（body 即 DSL）
-执行层           Step runtime：runSteps 调度 -> executors 实现 -> trace 原子层 -> Playwright
+observe/query -> compute -> transact -> commit / rollback
 ```
 
--   **Entity Rules** 是页面语义 schema/bindings，消费 Snapshot V2 观测，保存时编译成 QueryPlan；运行时选择后进入 PageSession，提供 form/table/dialog/list/panel/toolbar/kv 的字段、动作、行、分页视图。
--   **DSL** 是顶层业务程序/组合语言，编译流水线 `parse -> link -> normalize -> validate`；`link` 把 entity_rules / resolves 符号降到可执行目标，`normalize` 展开 sugar，动作最终统一走 Step runner。
--   **Workflow Checkpoint 不是第二种语言**：Procedure（显式 `use checkpoint` 调用）与 Recovery（失败触发 + trigger/policy 元数据）的 body 都是 DSL，通过同一流水线编译/校验、经 Step 执行。
--   **Step 是执行 ABI / runtime IR，不是持久化产品资产**：统一 MCP/play/script/record/DSL 的最小执行单元，只描述"要做什么"，不携带 Page/Locator 运行时对象。
+具体到浏览器场景：
 
-### 2. 产品交互
+```text
+Browser primitives
+    -> Snapshot structural model
+    -> Semantics / Entity Rules
+    -> Script / Workflow / Checkpoint
+    -> Step / runtime execution
+    -> Agent Harness / Workbench
+```
 
--   产品形态固定为 **Browser World + 右侧 Automation Workbench**。Workbench 顶部使用 document tabs 复用空间，底部使用统一 Agent Composer；没有 Welcome/Home/Library/Result 作为主产品页面。
--   **Agent / Build** 是 Composer interaction mode：Agent = Ask+Act，Build = 以真实 Automation DSL Source 为 canonical state 的 Agent-assisted programming。**Run** 是执行冻结 Automation revision 的 runtime document tab，不是第三种聊天模式。
--   Script / Chat 是核心 document；Run / Procedure / Recovery / Page Knowledge 等按需打开。Teach/Annotate 是 resource authoring operation，不是顶层导航。
--   产品术语：Automation = 保存的 Program/DSL；Procedure / Recovery = Workflow Checkpoint；Demonstration = 通用 Recording；Page Knowledge = Entity Rules。除 Developer Mode 外不使用歧义的 "Checkpoint"。
--   Workbench 语义、HITL、ownership、Build/Run 边界见 [AgentProductInteraction.md](./AgentProductInteraction.md)；具体布局、Script/Chat/Run tabs、四角 Entity 高亮见 [AgentProductUI.md](./AgentProductUI.md)。
+Package ownership 与依赖限制见 [Packages.md](./Packages.md)。
 
-### 3. workflow 与 workspace/tab
+## 代码分层
 
--   workflow identity 与 workspaceName 相同；workspace 维护 tab 集合和 activeTab；tab 通过 `tabName` 与扩展侧生命周期绑定。
+```text
+app/extension
+    └─ 浏览器侧 Action transport、content surface、Annotator、Automation Workbench
 
-### 4. 录制与回放
+app/agent
+    └─ agent / mcp / control entrypoints 与 composition
 
--   录制：recording state + recorder event，得到 Step 序列（Demonstration 资产）。
--   回放：replayRecording -> runStepList；支持 tab 重映射和缺失 tab 补建。
--   Demonstration 是低层录制源/回放资产，不提供语义映射，不等价于 Procedure。
+packages/harness
+    └─ Agent loop、model、conversation、session、continuation、debug、workbench
 
-### 5. MCP 与 Control 的定位差异
+packages/executor
+    └─ DSL linker/runtime、runner/Step、workflow、recording、checkpoint、workspace runtime
 
--   MCP：对外标准工具接口，schema 完整，工具数量多。
--   Control RPC：本地调试控制接口，方法较少，强调轻量桥接。
+packages/semantics
+    └─ Entity Rules、semantic binding、跨端 annotation/entity contracts
 
-## 运行闭包快照
+packages/snapshot
+    └─ canonical observation、relation/locator indexes、control/form/table structural model
 
-`dsl.run` 在 workspace `executing` 生命周期内先物化并冻结本次引用的 checkpoint graph、body、resolve 与 entity-rule exports，再做 source + 整图 preflight，之后才执行；因此运行开始后的 artifact 修改只会影响下一次 run，不会改变已启动的本次 run。详见 [AutomationModel.md](./AutomationModel.md) §4 与 docs/Runtime/Workflow.md。
+packages/browser
+    └─ BrowserContext、CDP、profile、PageRegistry 等 primitive
 
-## 示例
+packages/script
+    └─ syntax/AST、query、compute、effect semantics
 
--   UI 先 `workflow.open` 获得目标 `workspaceName`，再调用 `dsl.run`，最终进入 `runDslSource -> runSteps`。
+packages/control
+    └─ Action/MCP/Control contracts 与 transport schema
 
-## 限制
+packages/platform
+    └─ config、logging、security、storage
+```
 
--   入口层的 pageless 范围在 WS 主入口与 dispatcher 存在实现差异。
+`app/*` 可以组合多个 package；任何 `packages/*` 不得依赖 `app/*`。
+
+## Automation 模型
+
+### Snapshot
+
+Snapshot 是 canonical browser observation，不是 Agent prompt dump。它负责稳定 identity、scope、relation、locator、control/form/table structural model；runtime/semantic 层只能基于公开 Snapshot contract 构建上层事实。
+
+### Semantics / Entity Rules
+
+`@rpa/semantics` 负责把结构事实提升为业务可理解的 binding / Entity Rule contract。持久化仍由 `@rpa/executor/workflow` ownership 管理；Snapshot 自身不读取 workflow artifact。
+
+### Script
+
+`@rpa/script` 只拥有语言本身的 syntax/query/compute/effect semantics。链接、runtime、checkpoint/resolve 注入属于 `@rpa/executor`，避免语言包反向依赖 runtime。
+
+### Executor
+
+`@rpa/executor` 是当前执行强连通分量的 owner：
+
+```text
+DSL compile/link/runtime
+    -> Step
+    -> runSteps
+    -> browser operations / snapshot / transaction effects
+```
+
+Workflow、Recording、Checkpoint 与 workspace runtime 当前也位于此包；它们保留独立内部目录，待依赖进一步单向化后继续拆包。
+
+### Harness
+
+`@rpa/harness` 建立在 executor 之上，负责 Agent loop、conversation/session、continuation、debug/recovery 与 Workbench backend。它不负责浏览器 primitive 的实现。
+
+## 产品交互
+
+产品形态固定为 **Browser + 右侧 Automation Workbench**：
+
+- Script / Chat 是核心 document。
+- Run / Procedure / Recovery / Page Knowledge 是按需 document。
+- Agent / Build 是 Composer mode，不是顶层页面。
+- Teach / Annotate 是 authoring operation，不是独立 runtime。
+- Run 展示真实 Program/Runtime 状态，不伪造百分比进度。
+
+详见 [AgentProductInteraction.md](./AgentProductInteraction.md) 与 [AgentProductUI.md](./AgentProductUI.md)。
+
+## Workspace / Workflow
+
+- `workspaceName === workflowName` 是当前运行时不变量。
+- Workspace 是 runtime aggregate，维护 browser session、tabs、record/dsl/checkpoint/entityRules/runner/mcp/agent controls 与执行 ownership。
+- Workflow 是 workspace-scoped artifact persistence boundary；artifact identity 与运行时对象分离。
+
+详见 [RuntimeArchitecture.md](./RuntimeArchitecture.md)、[WorkflowLifecycle.md](./WorkflowLifecycle.md) 与 `docs/Runtime/Workflow.md`。
+
+## MCP 与 Control
+
+- MCP：标准 HTTP JSON-RPC tool surface，工具以 `browser.*` 命名。
+- Action：Extension 与 Agent 之间的产品/生命周期协议。
+- Control RPC：本地调试控制通道，可启用 Control Eval。
+
+三者共享同一 executor，不各自实现浏览器执行器。

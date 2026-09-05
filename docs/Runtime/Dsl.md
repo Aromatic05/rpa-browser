@@ -2,9 +2,9 @@
 
 ## 定位
 
-DSL 是 workflow 的业务自动化编排语言。它描述业务对象、查询、页面动作、控制流和可复用 checkpoint procedure，不直接调用 Playwright。
+DSL 是 workflow 的业务自动化编排语言。语言 syntax/AST/query/effect semantics 归 `@rpa/script`；workflow-specific link/normalize/runtime/control 归 `@rpa/executor`。它描述业务对象、查询、页面动作、控制流和可复用 checkpoint procedure，不直接调用 Playwright。
 
-当前编译/执行流水线为：
+当前编译/执行流水线为（跨两个 package，但依赖始终 `executor -> script`）：
 
 ```text
 parse -> link -> normalize -> validate -> runDsl -> runSteps

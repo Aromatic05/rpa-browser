@@ -1,357 +1,436 @@
-# Browser Automation Workbench 基础设施清单
+# Browser Automation Workbench 基础设施现状
 
-Status: Current-source audit. 本文按当前代码核查 Browser Automation Workbench 所依赖的基础设施，区分“已具备”“已有底座但仍需产品化”“缺失/需要新建”。产品语义以 [AgentProductInteraction.md](./AgentProductInteraction.md) 和 [AgentProductUI.md](./AgentProductUI.md) 为准，Automation/DSL 运行模型以 [AutomationModel.md](./AutomationModel.md) 为准。
+Status: Current-source audit. 本文描述当前已经落地的 Workbench infrastructure 与仍存在的明确缺口。产品交互 authority 见 `AgentProductInteraction.md` / `AgentProductUI.md`，package ownership 见 `Packages.md`。
 
-## 1. 状态定义
+## 1. 当前总体状态
 
-- **Ready**：当前实现已经具备稳定 runtime/contract，可直接被 Workbench 复用。
-- **Partial**：关键底座已存在，但还缺 Workbench-facing contract、projection 或 UI。
-- **Missing**：当前没有对应的一等基础设施，需要新建。
-
-本文是实施清单，不重新定义 DSL、Entity Rules、Procedure/Recovery 或产品交互语义。
-
-## 2. 总体结论
-
-当前项目的执行内核已经明显领先于产品层：DSL、Program-before-Act、Entity Rules、Procedure/Recovery、run closure、effect journal、transaction、rollback/rewind、debug execution、continuation、revision/CAS 等基础设施已经存在。
-
-Workbench 的主要缺口集中在三层：
-
-1. **Document / Editor layer**：Script、Chat、Run、Resource document，以及 editor-facing language service；
-2. **Product projection layer**：Semantic Browser Action、EntityRef、Run projection、Chat transcript；
-3. **Workbench shell layer**：document tabs、shared Composer、resource documents、Run/Debug UI。
-
-因此当前工作的重点不是重写 Automation runtime，而是把现有 runtime 能力提升成稳定的 Workbench 产品 contract。
-
-## 3. 基础设施清单
-
-| 基础设施 | 状态 | 当前能力 | Workbench 还需要什么 |
-| --- | --- | --- | --- |
-| Automation DSL Source | Ready | `.dsl` 是真实持久源码 | 直接作为 Script document canonical source |
-| DSL AST | Ready | `if/for/query/compute/action/checkpoint/entity` 等正式 AST | 与 editor CST/symbol 建映射 |
-| DSL Parser | Partial | 手写 parser 可编译真实 DSL | incremental Tree-sitter parser |
-| Source Map | Partial | statement path -> line/column range | token/symbol 级 range |
-| Compiler pipeline | Ready | `parse -> link -> normalize -> validate` | editor/build service 直接调用 |
-| Diagnostics | Partial | code/message/path | path -> 精确 source range、实时 diagnostics |
-| Program-before-Act | Ready | Program-first Agent mutation 只能通过 DSL Program | Build 产品层接入 |
-| Program execution | Ready | `agent.execute_program`、`runDslSource` | Formal Run service/product projection |
-| Program patch | Partial | statement patch + materialize back to Source | structural patch / stable syntax-node identity |
-| DSL persistence | Ready | `dsl.get/save/validate/run` | Workbench document API |
-| Revision / CAS | Ready | artifact revision + `expectedRevision` | dirty/conflict UX |
-| Workflow mutation lock | Ready | mutation lock + artifact snapshot/restore | 直接复用 |
-| Automation catalog | Ready | workflow catalog + Program list/load | document/resource index |
-| Dependency graph | Ready | 扫描 Procedure/Page Knowledge/resolve 引用 | Build/Run provenance projection |
-| Frozen run closure | Ready | 执行前冻结 reachable Procedure/Page Knowledge/resolve closure | Product Run 记录 revision identity |
-| Procedure | Ready | DSL body、持久化、调用、Teach | Resource document + symbol navigation |
-| Recovery | Partial | 普通 runner 自动 Recovery 已存在 | Program-first retained Agent 接入 Workflow Recovery selector |
-| Page Knowledge / Entity Rules | Ready | schema、semantic binding、DSL linker、runtime | Source symbol <-> Page Entity bridge |
-| Annotate | Ready | Annotator Canvas 已存在 | 作为 Resource authoring operation 接入 Workbench |
-| Teach | Ready | Procedure/Recovery/Demonstration recorder | 作为 Resource authoring operation 接入 Workbench |
-| Effect semantics | Ready | reversible/compensatable/irreversible 从 Entity Rules 进入 DSL | HITL/Run/BrowserAction prominence |
-| World precondition | Ready | effect 可绑定 observed World revision | 作为 Run/Agent execution guard |
-| Effect journal | Ready | before/after WorldView + effect history | Run/Transaction debugger projection |
-| Transaction | Ready | baseline/savepoint/commit/rollback | 产品化 |
-| Rollback / rewind | Ready | retained debug execution 已支持 | Run/Developer UI |
-| Debugger hooks | Ready | before/after statement/effect、failure、value provenance | ProductRun + Developer projection |
-| Loop runtime state | Ready | `item/items/iteration` frame | 真进度，例如 `17 / 43` |
-| Call stack | Ready | Program location 有 call stack | Run tree / source reveal |
-| Program continuation | Ready | execution image 可序列化/rehydrate | Formal Run/Chat durability |
-| Workspace execution ownership | Ready | agent/dsl/runner 等 execution lease | 与 Product activity reservation 收敛 |
-| Pause / Resume / Stop | Partial | Agent 与 runner 均有控制能力 | Formal Run 统一控制接口 |
-| Persistent execution state | Ready | metadata/report/continuation 持久化 | Run document projection/retention |
-| Persistent Chat document | Missing | Session 不是多轮 Chat document | 新建 Chat/Transcript store |
-| Assistant streaming | Partial | 已有 assistant output stream | message identity + start/delta/finish |
-| Semantic Browser Action | Missing | 当前 product stream 仍可暴露 raw tool/effect | runtime-side semantic projection |
-| Action retry coalescing | Missing | runtime 有 retry/recovery 信息 | `presentationActionId` 聚合 |
-| Product EntityRef | Partial | runtime semantic Entity 已存在 | opaque product EntityRef contract |
-| Entity reveal API | Missing | locator/runtime 能 resolve | hover/reveal/scroll/tab-switch 协议 |
-| Page highlight | Partial | locator highlight + Annotator geometry 可复用 | 四角 overlay + EntityRef bridge |
-| Workbench shell | Partial | 右侧 panel、resize、collapse、Shadow DOM | 从 surface router 改成 document shell |
-| Document tabs | Missing | 当前实现仍以 product surface 为主 | Script/Chat/Run/Resource documents |
-| Shared Composer | Partial | 当前有 Task composer | 提升为 Workbench 全局 Composer |
-| Agent / Build interaction mode | Missing | 当前 Product 无正式 context model | Composer context + mode contract |
-| Script editor | Missing | 无正式 DSL editor | CodeMirror/Monaco + document service |
-| Tree-sitter | Missing | 无 DSL grammar/parser | editor CST/incremental parse |
-| Language Service | Missing | compiler 能力分散存在 | diagnostics/symbols/definition/references 聚合 |
-| Symbol table | Partial | linker/validator 隐式持有 symbol knowledge | editor-facing symbol index |
-| Go to Definition | Missing | 无产品 API | Script -> Procedure/Page Knowledge/Resource |
-| Find References | Missing | 只有资产级 dependency scan | source symbol references |
-| Structural editing | Missing | 只有 statement source patch | Tree-sitter node based patch |
-| Resource documents | Missing | 当前还是 Library/Teach/Annotate surfaces | Procedure/Recovery/Page Knowledge documents |
-| Formal Run Instance | Partial | runner/debug/transaction 基础完整 | 一等 `AutomationRun` service |
-| Run current Program node | Partial | debug runtime 已提供 location | ProductRun projection |
-| Run true progress | Partial | loop frame 已有 iteration/items | Run event/UI contract |
-| Run history | Partial | task checkpoint/session history 存在 | Automation revision-bound Run history |
-| Automation revision history | Partial | revision hash/CAS 已有 | durable revision history/index |
-| Transaction debugger UI | Missing | backend debug information 已充分 | Developer Mode UI |
-| Developer raw trace | Partial | report/trace 已有 | Workbench Developer document |
-| Connection / reconnect | Partial | Product shell 已有状态 | 新 Workbench shell 继承并统一恢复 document state |
-
-## 4. 可直接复用的 runtime 主干
-
-Workbench 不应重写以下基础设施：
+Workbench 已不再是“未来要做的 UI 壳”。当前实现已经形成完整的 document/workbench 主干：
 
 ```text
-DSL Source
-  -> parse
-  -> AST + SourceMap
-  -> link
-     -> Page Knowledge
-     -> Procedure
-     -> Resolve
-  -> normalize
-  -> validate
-  -> Program execution
-  -> Step execution ABI
-  -> effect journal
-  -> transaction / savepoint
-  -> commit / rollback / rewind
+persistent Chat
++ Script/Resource source editor
++ Tree-sitter language service
++ typed Workbench facade
++ Formal Automation Run service
++ HITL / debugger controls
++ Resource authoring / rename / CAS
++ Entity reveal
++ Quick Open / Settings / keybindings
++ real Extension product shell
 ```
 
-执行期间已经能获得：
+当前主要工程问题已经从“有没有这些能力”变成：
 
-- Program/statement path；
-- source range；
-- call stack；
-- loop item/items/iteration；
-- scope；
-- value provenance；
-- effect + effect semantics；
-- World before/after；
-- transaction/savepoint；
-- failure/recovery context。
+1. package 继续拆分与依赖收敛；
+2. Run durability / long-lived history 进一步产品化；
+3. retained Agent 与 ordinary runner 的 Recovery 语义继续收敛；
+4. 更深的 structural editing / transaction debugger；
+5. Extension app 内 `content <-> product` 循环继续解开。
 
-这些数据足以支撑 Run document 和 Transaction debugger，缺的是稳定的产品 projection，而不是新的执行器。
+## 2. Backend ownership
 
-## 5. 六个 Workbench 主干缺口
-
-### 5.1 Workbench Document Model
-
-需要新增统一 document abstraction：
+Workbench backend 位于 `@rpa/harness/workbench`，当前内部边界：
 
 ```text
-WorkbenchDocument
-  |- ScriptDocument
-  |- ChatDocument
-  |- RunDocument
-  |- ProcedureDocument
-  |- RecoveryDocument
-  |- PageKnowledgeDocument
-  `- DeveloperDocument
+packages/harness/src/workbench/
+├── facade/        # WorkbenchFacade 聚合 API
+├── chat/          # persistent Chat document / event log / branch
+├── program/       # Script document / draft / validate / save CAS
+├── resource/      # Procedure/Recovery/Page Knowledge/other resources
+├── run/           # AutomationRun projection/coordinator/runtime service
+├── entity/        # reveal/highlight contract
+├── authoring/     # Teach/Annotate authoring bridge
+└── presentation/  # semantic action/value/entity projection
 ```
 
-至少包含：`openDocuments`、`activeDocument`、`pin`、`close`、`dirty`、`attention`。
-
-### 5.2 Program Document Service
-
-现有 `dsl.get/save/validate/run` 和 revision/CAS 可以作为底座，但需要一层 editor-facing protocol：
+UI 位于：
 
 ```text
-openProgram
-createProgram
-readProgram
-updateDraft
-validateProgram
-saveProgram
-closeProgram
+app/extension/src/product/
+├── components/
+├── documents/
+├── language/
+├── model/
+└── shell/
 ```
 
-推荐状态模型：
+当前 package refactor 暂时把 Workbench backend 保留在 `harness` 内；等其对 harness 内部依赖进一步单向化后，`workbench/` 是明确的下一轮独立 package 候选。
+
+## 3. WorkbenchFacade
+
+`packages/harness/src/workbench/facade/contracts.ts` 已提供 typed facade，主要能力包括：
+
+### Chat
 
 ```text
-persisted Source @ revision A
-        -> open
-Editor Buffer
-        -> edit
-dirty Source
-        -> validate
-diagnostics
-        -> save(expected=A)
-persisted Source @ revision B
+chatOpen/create/rename/archive/get
+chatAppendUser
+chatBranch / chatSelectBranch
+chatEditUser
+chatRegenerate
+pauseTurn / resumeTurn / stopTurn
 ```
 
-### 5.3 Semantic Execution Projection
-
-普通 Workbench 不消费 raw tool stream。需要 runtime-side 产品 projection：
+### Build / Program
 
 ```text
-AssistantMessage
-BrowserAction {
-  presentationActionId
-  verb
-  entity
-  valuePresentation
-  effectSemantics
-  state
-  sourceLocation?
-}
+buildPropose / buildCommit / buildDiscard
+programList/open/create/updateDraft/validate/validateSource/save/reload/close
 ```
 
-`snapshot/query/resolve` 等 observation 默认 silent；多个机械动作与 retry 应聚合为一个业务动作。
-
-### 5.4 Entity Bridge
-
-现有 Entity Rules 已能完成 DSL symbol -> semantic entity -> runtime target。Workbench 还需要：
+### Run
 
 ```text
-Source token
-    -> Symbol
-    -> EntityRef
-    <-> Current Page Entity
+runStart
+runStartSource
+runGet / runEvents
+runPause / runResume
+runStepInto / runStepOver / runStepOut
+runRestart / runStop
 ```
 
-统一 API：
+### Resource / Entity
 
 ```text
-resolveEntityReference()
-highlightEntity()
-revealEntity()
-clearHighlight()
+resourceList/open/read/updateDraft/validate/save/rename/reload/close
+entityReveal
 ```
 
-其中 hover 只 highlight；click 可 reveal/scroll/tab-switch，但绝不能执行业务动作。
+UI 不应 deep-import harness session/runtime internal；通过 facade/product transport 获取 sanitized contracts。
 
-### 5.5 Formal Run Service
+## 4. Document model
 
-需要把现有 runner/debug/transaction 能力收敛成一等产品对象：
+当前 Workbench document model 已落地：
 
 ```text
-AutomationRun {
-  runId
-  automation
-  revision
-  input
-  status
-  currentLocation
-  frames
-  currentEntity
-  currentAction
-  output
-  interaction
-  recovery
-  startedAt
-  endedAt
-}
+Script     pinned core document
+Chat       pinned core document
+Run        on-demand document
+Resource   on-demand document
 ```
 
-Run 事件需要表达真实 runtime state，而不是伪进度：`run_started`、`statement_started`、`iteration_changed`、`browser_action_started/finished`、`interaction_requested`、`recovery_started`、`run_completed/failed`。
-
-### 5.6 Script Editor
-
-第一阶段不要求 Tree-sitter 完成后才能交付。可以先用 editor + 现有 compiler：
+Resource kind：
 
 ```text
-CodeMirror / Monaco
-      +
-compileDslSource()
-      +
-sourceMap
-      +
-revision/CAS save
+procedure
+recovery
+page_knowledge
+demonstration
+automation
 ```
 
-第一版至少支持：编辑、syntax highlighting、validate、inline diagnostics、Agent patch/diff、save、Test Run。
+能力：
 
-## 6. Tree-sitter / Language Service 阶段
+- pinned core documents 永远存在；
+- Run/Resource 可打开、关闭、pin；
+- MRU activation；
+- drag reorder；
+- tab preferences persistence；
+- dirty Script/Resource close guard；
+- Close Others；
+- Run tab close 只关 view，不停止 runtime；
+- resource rename 时 document identity 与 tab preference 同步迁移。
 
-Tree-sitter 不是第一版 Workbench blocker。初期允许两个 parser 各司其职：
+实现：`app/extension/src/product/model/documents.ts`。
+
+## 5. Persistent Chat
+
+Persistent Chat 已落地，不再把“一次 Agent Session”当完整 Chat document。
+
+Backend：`packages/harness/src/workbench/chat/`。
+
+当前能力：
+
+- event-sourced Chat log；
+- monotonic sequence；
+- filesystem / in-memory storage；
+- 多 turn；
+- branch / branch select；
+- edit user turn；
+- regenerate；
+- rename/archive/prune；
+- text/image attachment；
+- assistant start/delta/finish；
+- thinking/tool-call/tool-output semantic blocks；
+- BrowserAction / ProgramChange / HITL projection；
+- Chat projection 不回放成 model context；model conversation 保持结构化 Pi conversation。
+
+产品 projection 不暴露 raw tool args、selector、transport id 或隐藏 reasoning。
+
+## 6. Script / Program document
+
+Program document service 已落地：`packages/harness/src/workbench/program/`。
+
+能力：
 
 ```text
-             compiler parser
-Source --------------------------> executable AST
-   |
-   `---- Tree-sitter ------------> editor CST / symbols
+open/create
+update in-memory draft
+validate
+validate arbitrary unsaved source
+save with persisted revision CAS
+reload
+close/discard
 ```
 
-后续 Language Service 补齐：
+关键语义：
 
-- incremental parse；
-- syntax nodes/token ranges；
+- editor buffer 是当前工作 source；
+- dirty source 不会自动覆盖 persisted DSL；
+- Run 可以冻结当前 unsaved buffer；
+- Build proposal 基于 source CAS，不能覆盖用户已经继续编辑的新 source；
+- Save 才持久化；
+- conflict 保持用户 draft，不伪造成功。
+
+## 7. Source editor / Language Service
+
+Script/Procedure/Recovery 共用 persistent CodeMirror SourceEditor：
+
+`app/extension/src/product/components/sourceEditor.ts`
+
+已具备：
+
+- persistent editor identity；
+- undo/redo；
+- multi-cursor；
+- Find/Replace；
+- diagnostics；
+- Problems；
+- Outline；
+- breadcrumbs；
 - folding；
-- symbol index；
-- go to definition；
-- find references；
-- rename；
-- semantic selection；
-- structural patch。
+- semantic completion；
+- Go to Definition；
+- Find References；
+- Rename；
+- Ctrl/Cmd+Click definition；
+- remappable editor/debug keybindings；
+- streaming/tab switch/collapse/overlay 后保持 cursor/selection/scroll/focus。
 
-compiler parser 在此阶段仍是执行语义权威。
-
-## 7. Chat durability 边界
-
-现有 Session storage 持久化的是：
-
-- metadata；
-- report；
-- continuation image。
-
-它并不等于 Workbench Chat document。推荐保持现有 Session 为一次 Agent turn 的执行生命周期，在其上新增 Chat document：
+Tree-sitter language service 已存在：
 
 ```text
-Chat Document
-  |- Turn -> Agent Session
-  |- Turn -> Agent Session
-  `- Turn -> Agent Session
+app/extension/src/product/language/
 ```
 
-这样可以保留已经成熟的 Session/HITL/continuation 生命周期，同时得到连续多轮 Chat transcript。
-
-## 8. Run closure 与 revision
-
-当前 `rpa.dsl-runtime-closure` 已能在执行开始时冻结 reachable：
-
-- Procedures；
-- Procedure DSL bodies；
-- step resolves；
-- Page Knowledge profiles；
-- resolve bundles。
-
-因此运行中的 Automation 不会被中途保存的新资源内容污染；修改只影响下一次 run。
-
-Workbench 还需要给 Formal Run 增加显式 provenance，例如：
+`LanguageSnapshot` 当前公开：
 
 ```text
-Run #42
-Automation: invoice
-Automation revision: ...
-Dependencies:
-  Login procedure @ ...
-  Invoice page knowledge @ ...
+diagnostics
+symbols
+folds
+definitionAt
+referencesAt
+renameAt
+selectionRangesAt
+breadcrumbsAt
+completionsAt
 ```
 
-## 9. 已确认的 runtime 缺口
+执行语义仍以 compiler pipeline 为 authority；Tree-sitter 负责 editor CST/language interaction，不建立第二套执行语义。
 
-普通 `runSteps` 已支持 Workflow Recovery 自动选择；Program-first retained Agent 使用独立的 transaction/debug recovery，目前尚未消费同一套 Workflow Recovery selector。
+## 8. Resource documents
 
-这个差异需要收敛，否则会出现：
+Resource backend：`packages/harness/src/workbench/resource/`。
 
-- Formal runner 能使用 Teach 出来的 Recovery；
-- Agent Build/Test execution 却无法自动消费相同 Recovery。
+当前能力：
 
-这是 Workbench runtime integration 的明确缺口。
+- list/open/read；
+- DSL-backed Procedure/Recovery source draft；
+- validate/save/reload；
+- CAS conflict；
+- rename + persisted reference refactor；
+- dirty close decision；
+- Page Knowledge 保持 typed/Annotate authoring，不伪装成 JSON text editor；
+- Demonstration Replay；
+- Teach / Annotate authoring operation；
+- source resource 复用 Script Language Service。
 
-## 10. 实施顺序
+Quick Open 已替代旧 Library page；资源以 document 打开。
 
-建议按以下顺序推进：
+## 9. Formal Automation Run
 
-1. **Workbench shell + document tabs**；
-2. **Script document + real editable DSL Source**；
-3. **Chat document + shared Composer**；
-4. **Semantic BrowserAction + Entity bridge + 四角高亮**；
-5. **Formal Run service + Run document**；
-6. **Tree-sitter / Language Service**；
-7. **Transaction debugger / structural editing**。
+Formal Run service 已落地：`packages/harness/src/workbench/run/`。
 
-完成前五项后，产品应已经稳定呈现为 **Browser Automation Workbench**；第六、七项继续把它推进成更完整的 Automation IDE。
+`AutomationRun` 当前包含：
 
-## 11. Source pointers
+```text
+runId
+Automation identity + frozen revision
+input
+status
+time
+location / callStack / loops / true progress
+Program tree + current node
+EntityRef / semantic BrowserAction
+output
+HITL
+Recovery state
+failure / pause
+frozen dependency provenance
+capability-driven controls
+eventSequence
+```
 
-- DSL compiler/runtime：`agent/src/program/dsl`、`agent/src/automation/dsl`；
-- Program-first Agent：`agent/src/agent/execution/program`；
-- debug/transaction/continuation：`agent/src/agent/debug`、`agent/src/agent/continuation`；
-- Program persistence/library：`agent/src/agent/workspace/program_*`、`agent/src/agent/library`；
-- Workflow/CAS：`agent/src/automation/workflow`；
-- Entity Rules：`agent/src/automation/snapshot/rules`、`agent/src/automation/dsl/link/entity_rules.ts`；
-- runner/checkpoint/recovery：`agent/src/automation/runner`；
-- current product shell：`extension/src/product`；
-- current product transport：`agent/src/agent/product`、`extension/src/shared/product_transport.ts`。
+Run event model包括：
 
+```text
+run_started
+statement_started / finished
+program_observed
+browser_action_started / finished
+iteration_changed
+interaction_requested / resolved
+recovery_started / finished
+run_paused / resumed / stop_requested
+run_completed / failed / stopped
+```
+
+### Runtime controls
+
+当前 Saved/Frozen Automation Run 支持：
+
+- start saved revision；
+- start exact unsaved source revision；
+- pause；
+- continue/resume；
+- Step Into / Over / Out；
+- stop；
+- restart 为**新 runId**，不会重写旧 terminal run；
+- breakpoint/conditional breakpoint；
+- commit barrier 通过明确 Continue crossing；
+- source location -> Script navigation；
+- Program tree / node-link overview；
+- multiple Run compare。
+
+UI 只显示 backend capability 标记为 supported 的控制项。
+
+### 当前 durability 限制
+
+Run coordinator/event store 当前主要是进程内 `Map`。Task/session history 已有 durable infrastructure，但 Workbench-native `AutomationRun` event log 还没有像 Chat 那样形成独立 filesystem persistence contract。
+
+因此：
+
+- **live Run runtime/projection：Ready**
+- **跨进程 durable Workbench Run history：Partial**
+
+这是当前明确缺口之一。
+
+## 10. Composer
+
+Shared Composer 当前有三个 mode：
+
+```text
+Agent
+Build
+Run
+```
+
+- Agent：append 到当前 persistent Chat。
+- Build：对当前 Script draft 提出/提交 source proposal。
+- Run：冻结当前 Script buffer 或启动已保存 Automation。
+
+Composer draft 与 attachment 在 mode/tab/collapse/streaming 变化中保持；大文本 paste 会转换为 attachment，支持 text/image drop，拒绝不支持的 binary attachment。
+
+模型未配置时 Agent/Build 明确进入 first-run setup state；Run 不依赖重新调用模型，因此不被 model setup 阻断。
+
+## 11. Semantic presentation / Entity bridge
+
+`packages/harness/src/workbench/presentation/` 已把低层执行事件投影成 product semantic action/value/entity。
+
+Chat/Run 共用 EntityRef 思路：
+
+- opaque business identity；
+- human-readable label；
+- optional page/tab context；
+- reveal target；
+- resolvability。
+
+`entityReveal` 支持 hover highlight / explicit reveal；点击 Entity chip 不直接执行业务 action。
+
+Tool renderer registry 位于 `app/extension/src/product/components/toolRenderers.ts`，不同 tool family 使用不同 renderer class，不直接 JSON dump。
+
+## 12. HITL / state machine
+
+Chat 与 Run 都消费明确状态机，不通过“Working…”假状态遮盖 runtime。
+
+Chat turn UI 区分：
+
+```text
+pending
+thinking
+tool
+responding
+waiting_for_user
+paused / stopping / terminal
+```
+
+HITL 支持：
+
+```text
+approval
+clarification
+recovery_decision
+takeover / return-control
+```
+
+interaction 使用 opaque token/revision；stale token 只触发 authoritative refresh，不自动重试旧决定。
+
+## 13. Product shell
+
+当前 Extension Workbench shell 已具备：
+
+- right-docked panel；
+- resize：360..820，默认 520；
+- collapse / launcher；
+- pinned Script + Chat；
+- horizontal tab scroll；
+- MRU switch；
+- context menu；
+- Quick Open / Command Palette；
+- Settings overlay；
+- keybinding override/conflict detection；
+- developer surface；
+- reconnect；
+- snapshot-ignore；
+- streaming 不抢 editor/composer focus；
+- Annotate 时自动 collapse，退出后恢复 document。
+
+Product UI 当前实现仍在 `app/extension` 内，而不是独立 package；这是因为 content/product 仍存在应用级互相协作。后续拆包应先消除该循环，再整体 `mv`。
+
+## 14. 当前明确缺口
+
+### 14.1 Workbench package 抽取
+
+Backend `harness/src/workbench` 已形成清晰子域，但仍与 harness 同包。后续应在内部 dependency 单向后直接抽成单独 package，不能先建立 harness <-> workbench 循环。
+
+### 14.2 Extension product package 抽取
+
+`app/extension/src/product` 与 content bridge 尚未完全单向化。先在 app 内整理 contract/adapter，再抽 package。
+
+### 14.3 Durable Run history
+
+AutomationRun event store 需要独立 durable storage/retention/reload contract，达到 Chat storage 同等级别；不能把 legacy Task history 当成 Workbench Run persistence 的替代品。
+
+### 14.4 Recovery convergence
+
+ordinary `runSteps` Workflow Recovery selector 与 retained Program-first Agent/debug recovery 仍不是同一条选择链。Teach 出来的 Recovery 要最终在 Agent/Run 两条路径保持一致消费语义。
+
+### 14.5 Structural editing / deeper debugger
+
+现有 Language Service 已有 rename/navigation，但 source patch 仍主要是文本/statement-level CAS。下一阶段才需要更稳定的 syntax-node structural edit，以及更完整的 transaction/effect journal Developer UI。
+
+## 15. 回归证据
+
+当前 Workbench 主要由以下测试锁定：
+
+```text
+app/extension/src/product/__tests__/
+app/extension/src/content/__tests__/
+packages/harness/src/workbench/**/**/*.test.ts
+app/agent/tests/e2e/product_gui/product_interaction.spec.ts
+```
+
+默认根门禁还会覆盖 Extension build、Product GUI 与 dev-cdp。
+
+因此本文不再把已受这些测试保护的能力标为 Missing。

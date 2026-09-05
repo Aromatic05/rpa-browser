@@ -1,6 +1,6 @@
 # Browser Automation Workbench 产品交互规范
 
-Status: Design. 本文定义 rpa-browser 的产品语义、Agent/Build 交互边界、Automation Program、Run Instance、HITL、workspace ownership 和跨文档 projection contract。
+Status: Current product contract. 本文定义 rpa-browser 的产品语义、Agent/Build 交互边界、Automation Program、Run Instance、HITL、workspace ownership 和跨文档 projection contract。
 
 UI authority 见 [AgentProductUI.md](./AgentProductUI.md)。Automation 资产与运行层级见 [AutomationModel.md](./AutomationModel.md)。
 

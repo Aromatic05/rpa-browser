@@ -1,19 +1,20 @@
 # 文档总览
 
-## 概述
+## 文档状态
 
-`docs/` 是 `rpa-browser/dsl` 分支的唯一可信文档体系，供开发、测试、UI 调用与 Codex 生成统一参考。
+`docs/` 描述当前 `main` 的产品契约、运行时和架构。当前文档必须与 `app/` + `packages/` 的真实 ownership 一致；历史实现、已完成计划与阶段 handoff 统一放入 `Archive/`，不作为当前契约。
 
-## 权威文档顺序
+## 权威顺序
 
-1. `Contract/*`：协议与契约（最高优先级）
-2. `Runtime/*`：运行时行为与边界
-3. `Architecture/*`：模块关系与集成链路
-4. `Development/*`：开发命令、测试与任务治理
+1. `Contract/*`：协议、artifact 与对外契约
+2. `Runtime/*`：运行时行为、不变量与失败边界
+3. `Architecture/*`：package ownership、依赖方向、产品与集成链路
+4. `Development/*`：开发、测试、baseline 与仓库治理
+5. `Archive/*`：历史材料，仅用于追溯
 
-`Archive/*` 仅用于历史追溯，不是当前契约。
+若不同层级文档冲突，以上顺序优先；最终仍以当前代码和 repo-contract 测试为准。
 
-## 目录索引
+## 当前目录
 
 ### Contract
 
@@ -23,6 +24,7 @@
 - `Contract/TraceProtocol.md`
 - `Contract/MCPProtocol.md`
 - `Contract/ControlRPCProtocol.md`
+- `Contract/ControlEvalProtocol.md`
 
 ### Runtime
 
@@ -41,6 +43,7 @@
 ### Architecture
 
 - `Architecture/Overview.md`
+- `Architecture/Packages.md`
 - `Architecture/WorkflowLifecycle.md`
 - `Architecture/RuntimeArchitecture.md`
 - `Architecture/Extension.md`
@@ -54,14 +57,24 @@
 ### Development
 
 - `Development/DevelopmentGuide.md`
+- `Development/Running.md`
 - `Development/TestGuide.md`
 - `Development/TestGovernance.md`
-- `Development/TaskBoard.md`
-- `Development/SnapshotEntityRecognitionV2Plan.md`
+- `Development/AgentTestsLayout.md`
+- `Development/baselines/*.json`：仍被 Snapshot 性能/回放测试读取的机器 baseline
+
+## 历史材料
+
+- `Archive/SnapshotV2/`：Snapshot V2 分阶段实施计划、handoff 与 parity audit。
+- `Archive/*.old.md`：被当前架构取代的旧设计、旧治理文档和历史 roadmap。
+
+历史文档中的旧源码路径按历史事实保留，不用于定位当前实现。
 
 ## 使用建议
 
-- 需要定义 artifact：先读 `ArtifactContract`，再读 `Runtime/Workflow`。
-- 需要接 UI/扩展 Action：先读 `ActionProtocol`，再读 `Runtime/WorkspaceAndTab` 与 `Architecture/Extension`。
-- 需要推进 Browser Automation Workbench：先读 `Architecture/AgentProductInteraction` 与 `Architecture/AgentProductUI`，再用 `Architecture/WorkbenchInfrastructure` 核查现有基础设施、缺口和实施顺序。
-- 需要排障：优先看 `Runtime/Logging`、`Runtime/Snapshot`、`Contract/TraceProtocol`。
+- 查 package owner / dependency DAG：先读 `Architecture/Packages.md`。
+- 定义 artifact：先读 `Contract/ArtifactContract.md`，再读 `Runtime/Workflow.md`。
+- 接 UI / Extension Action：先读 `Contract/ActionProtocol.md`，再读 `Runtime/WorkspaceAndTab.md` 与 `Architecture/Extension.md`。
+- 推进 Automation Workbench：先读 `Architecture/AgentProductInteraction.md` 与 `Architecture/AgentProductUI.md`，再用 `Architecture/WorkbenchInfrastructure.md` 核查后端能力。
+- 查浏览器执行模型：读 `Architecture/AutomationModel.md`、`Contract/StepProtocol.md` 与 `Runtime/Snapshot.md`。
+- 排障：优先看 `Runtime/Logging.md`、`Runtime/Snapshot.md`、`Contract/TraceProtocol.md`。

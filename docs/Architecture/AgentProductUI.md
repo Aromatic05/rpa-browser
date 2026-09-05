@@ -1,6 +1,6 @@
 # Browser Automation Workbench UI Specification
 
-Status: Design. 本文定义 rpa-browser 的最终产品界面：**左侧 Browser World + 右侧固定 Automation IDE**。
+Status: Current product contract. 本文定义 rpa-browser 的最终产品界面：**左侧 Browser World + 右侧固定 Automation IDE**。
 
 > 2026-09-02 interaction reset：废弃此前“卡片式侧栏 / Welcome / Script 选择页 / 操作按钮排”的实现方式。产品交互以 VS Code 类 IDE 为参照：document tab 直接进入工作对象，编辑器占满可用空间，运行/诊断是代码级交互而不是表单按钮。
 
@@ -70,9 +70,9 @@ Search or enter address
 - 固定于页面右侧；
 - full viewport height；
 - overlay 网页，不修改站点自身 DOM layout；
-- 默认宽度：420px；
-- 最小宽度：340px；
-- 推荐最大宽度：720px；
+- 默认宽度：520px；
+- 最小宽度：360px；
+- 最大宽度：820px；
 - 左边缘可拖动调整宽度；
 - 宽度按浏览器 profile/workspace 持久化；
 - collapse 后变成右侧窄 launcher；
@@ -324,7 +324,7 @@ details           -> progressive disclosure
 
 ### 2.8 Resize / collapse / persistence
 
-- Workbench resize 时只改变自身宽度，不触发 active document 重建；Monaco 使用 layout/reflow，cursor/selection 保持；
+- Workbench resize 时只改变自身宽度，不触发 active document 重建；persistent CodeMirror SourceEditor 使用 layout/reflow，cursor/selection 保持；
 - resize 过程中关闭重型动画和 tooltip，鼠标释放后再做最终 layout；
 - 左边缘 resize hit zone 约 6-10px，视觉 separator 仍可保持 1px；
 - 双击 resize edge 恢复用户默认宽度；

@@ -15,7 +15,7 @@ Workflow 负责保存和组织 DSL、checkpoint、recording、entity rules；wor
 默认根目录：
 
 ```text
-agent/.artifacts/workflows/<workflowName>/
+app/agent/.artifacts/workflows/<workflowName>/
 ```
 
 单个 workflow：
@@ -43,7 +43,7 @@ agent/.artifacts/workflows/<workflowName>/
 
   entity_rules/
     <profileName>/
-      page.yaml
+      page.yaml       # optional
       match.yaml
       annotation.yaml
 ```
@@ -110,7 +110,7 @@ Control-plane workflow actions：
 
 命名只来自显式 payload，例如 `workflowName`、`fromName/toName`、`sourceName/targetName`，不使用隐式 active-workspace fallback。
 
-`workflow.open` 会创建/绑定同名 workspace、启动 browser session，并在没有 live tab 时创建一个 `about:blank` tab；它不会自动运行 entry DSL。
+`workflow.open` 只加载 artifact 并创建/选择同名 RuntimeWorkspace；它**不启动 BrowserSession、不创建业务 tab、不导航**。返回值中的 `browserStarted` 反映既有 browser session 状态，不触发启动。
 
 ## Workspace authoring actions
 

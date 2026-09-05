@@ -2,127 +2,155 @@
 
 ## 概述
 
-MCP 是面向外部程序与 AI 工具调用的 HTTP JSON-RPC 协议层，对应实现在 `agent/src/interface/mcp/server.ts`、`agent/src/app/entrypoints/mcp.ts`、`agent/src/interface/mcp/tool_registry.ts`。MCP 的职责是把工具调用转换成受控的 browser Step 执行，不直接替代 Action 协议或 Control RPC。
+MCP 是 workspace-scoped 的 HTTP JSON-RPC tool protocol。Protocol/server/schema 归 `@rpa/control/mcp`，tool 到 Step/runtime 的绑定归 `@rpa/executor`。
 
-## 协议入口
+实现边界：
 
-- 默认地址：`http://127.0.0.1:17654`
-- 健康检查：`GET /health`
-- MCP 请求入口：`POST /mcp`
-- 环境变量：
-  - `RPA_MCP_HOST`
-  - `RPA_MCP_PORT`
-  - `RPA_MCP_PATH`
-  - `RPA_MCP_HEALTH_PATH`
+- `packages/control/src/mcp/server_runtime.ts`
+- `packages/control/src/mcp/schemas.ts`
+- `packages/control/src/mcp/tool_registry.ts`
+- `packages/executor/src/runtime/mcp/tool_handlers.ts`
+- `packages/executor/src/runtime/mcp/runtime.ts`
+- `app/agent/src/entrypoints/mcp.ts`
 
-最小健康响应示例：
+## Transport
 
-```json
-{
-  "ok": true,
-  "transport": "http",
-  "mcpPath": "/mcp"
-}
+每个 workspace MCP service 通过 PortAllocator 获得端口：
+
+- 默认 allocator base：`17600`
+- 可通过 `RPA_RUNTIME_PORT_BASE` 修改 base
+- allocator 会跳过占用端口
+- `(workspaceName, serviceName)` 在生命周期内保持同一 allocation
+
+HTTP server 默认：
+
+```text
+host: 127.0.0.1
+MCP path: /mcp
+health path: /health
 ```
 
-## 请求与响应
+可覆盖：
 
-MCP 使用 JSON-RPC 消息体，核心请求包括：
+```text
+RPA_MCP_HOST
+RPA_MCP_PATH
+RPA_MCP_HEALTH_PATH
+```
 
-1. `initialize`
-2. `tools/list`
-3. `tools/call`
+`GET /health` 返回 transport/mcpPath；`POST /mcp` 接收 MCP JSON-RPC message。
 
-`tools/call` 响应由 MCP SDK封装为 `content[].text`，其中 `text` 为项目内部统一结果：
+## MCP requests
+
+当前 server 处理 SDK schema：
+
+```text
+initialize
+tools/list
+tools/call
+```
+
+`tools/list` 返回当前 workspace runtime policy 允许的 tool specs。
+
+`tools/call`：
+
+1. 验证 tool name/arguments。
+2. 找到显式注册 handler。
+3. handler 转为 Step/runtime operation。
+4. 返回 MCP `content:[{type:'text', text: JSON.stringify(compactResult)}]`。
+
+未知 tool 返回 `ERR_UNSUPPORTED`。
+
+## Compact result
+
+普通成功：
 
 ```json
 {"ok":true,"data":{}}
 ```
 
-失败示例：
+无 data：
+
+```json
+{"ok":true}
+```
+
+失败：
 
 ```json
 {"ok":false,"error":{"code":"ERR_BAD_ARGS","message":"..."}}
 ```
 
-## 工具注册与分组
+`browser.batch` 保留多 result 数组；其他 tool 使用第一个 canonical result data。
 
-工具清单来自 `tool_registry.ts`，运行时通过 `resolveEnabledToolNames` 与 `mcpPolicy` 过滤：
+默认错误不会返回内部 details；`RPA_MCP_DEBUG` 才允许附带 details。
 
-- `enabledToolGroups`
-- `enableTools`
-- `disableTools`
+## Tool registry
 
-默认禁用项在 `defaultRunnerConfig.mcpPolicy.disableTools` 中定义。
+工具必须同时有：
 
-## tool schema 来源
+1. `packages/control/src/mcp/schemas.ts` 输入 schema。
+2. `packages/control/src/mcp/tool_registry.ts` tool spec。
+3. `packages/executor/src/runtime/mcp/tool_handlers.ts` workspace handler。
 
-工具输入 schema 由 MCP 层显式定义并暴露，不从文档推断。新增工具必须同步：
+不允许因为某 StepName 存在就自动暴露 tool。
 
-1. `mcp/schemas.ts`
-2. `mcp/tool_handlers.ts`
-3. `mcp/tool_registry.ts`
+所有 browser tool 保持 `browser.*` namespace，例如：
 
-## tabName 与 workspace 注入规则
+```text
+browser.goto
+browser.click
+browser.snapshot
+browser.query
+browser.batch
+```
 
-MCP handler 侧会把工具请求转换为 Step，并通过 runtime 解析目标页面。目标解析顺序遵循 runner/runtime 当前实现：
+`browser.*` 不是 Action request type。
 
-1. 显式 `workspaceName`
-2. scope 已绑定 token
-3. active workspace
+## Workspace scope
 
-未命中目标时返回错误，不自动创建 workspace。
+`createWorkspaceMcpRuntime` 只消费缩窄 workspace：
 
-## MCP 到 Step 的映射
+```ts
+{ name: string; tabs: WorkspaceTabs }
+```
 
-MCP 是“工具协议”，不是浏览器直接 RPC。典型映射：
+它不持有全局 WorkspaceRegistry/PageRegistry。Tool 需要 Page 时通过 workspace-owned tab ports 获取；缺失 tab/active tab 时返回明确错误，不扫描别的 workspace 作为 fallback。
 
-- `browser.snapshot` -> `StepName: browser.snapshot`
-- `browser.query` -> `StepName: browser.query`
-- `browser.capture_resolve` -> `StepName: browser.capture_resolve`
-- `browser.entity` -> `StepName: browser.entity`
+MCP service lifecycle 通过 workspace Action：
 
-执行主链是 `runSteps`，不是 MCP 自己实现一套执行器。
+```text
+mcp.start
+mcp.stop
+mcp.status
+```
 
-## 关键工具用途
+这些都是 workspace-scoped command，要求顶层 `action.workspaceName`。
 
-- `browser.snapshot`：构建 DOM/A11y/overlay 统一快照。
-- `browser.query`：在 snapshot 或节点集合上执行查询表达式。
-- `browser.capture_resolve`：采集目标解析草稿，不直接修改 artifact。
-- `browser.entity`：查询/维护实体视图（受当前实现能力限制）。
+## Policy
 
-## MCP 在 AI 探索页面中的角色
+`RunnerConfig.mcpPolicy` 决定可见工具：
 
-AI 侧通过 MCP 获取“可观察事实”：
+```text
+enabledToolGroups
+enableTools
+disableTools
+```
 
-1. snapshot 结构
-2. query 结果
-3. capture_resolve 提示
+`resolveEnabledToolNames` 产生最终集合，server 的 `tools/list` 与 handler map 使用同一 policy。
 
-AI 不能绕过 MCP 直接调用内部运行时对象。
+## 与其他 surface 的关系
 
-## 与 ActionProtocol 的区别
+- Action：Extension/Product/browser lifecycle message protocol。
+- MCP：外部 tool discovery/call protocol。
+- Control RPC：本地调试/eval 控制通道。
 
-- Action：extension（content/newtab）UI 与 agent 的会话协议，强调 `workspaceName/replyTo`。
-- MCP：面向外部工具调用，强调 schema 与工具可发现。
-
-两者共享同一执行内核，但协议层完全不同。
-
-## 与 Control RPC 的区别
-
-- MCP：HTTP JSON-RPC + tools/list + tools/call。
-- Control RPC：本地控制通道，方法集合固定（`dsl.run`、`browser.query` 等）。
-
-Control RPC 不提供 MCP 的工具发现能力。
-
-## 当前限制
-
-- 当前是 HTTP POST 模式，不是 SSE 推送模型。
-- MCP 返回内容在 SDK `content` 文本中，调用方需做一次 JSON 反序列化。
-- 工具可见性受 `mcpPolicy` 影响，文档示例不代表一定启用。
+它们共享 executor，但不是别名关系。
 
 ## 禁止事项
 
-- 禁止把 MCP 写成 Action 协议别名。
-- 禁止假设所有 Step 都自动对外暴露为 MCP 工具。
-- 禁止把 Control RPC 方法写进 MCP `tools/list`。
+- 禁止恢复一个绕过 RuntimeWorkspace 的全局 MCP runtime。
+- 禁止让 `@rpa/control` import executor。
+- 禁止 tool handler 直接持有全局 PageRegistry/WorkspaceRegistry。
+- 禁止把 Control RPC method 塞入 `tools/list`。
+- 禁止依赖 root/app hoist 提供 MCP runtime dependency。

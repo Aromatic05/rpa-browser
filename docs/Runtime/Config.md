@@ -2,149 +2,174 @@
 
 ## 概述
 
-配置系统定义 agent 运行时策略，代码位于 `agent/src/platform/config/*`。配置源由默认值、本地文件、环境变量三级合并，最终产出 `RunnerConfig`。
+Runner 配置归 `@rpa/platform/config`，源码位于 `packages/platform/src/config/`。配置由默认值、配置文件和环境变量合并为 `RunnerConfig`；应用 entrypoint 只消费结果，不重新定义配置 schema。
 
-## 配置职责
+## 来源与优先级
 
-- `defaults.ts`：提供默认配置。
-- `loader.ts`：加载 `.rpa/runner_config.json` 并应用环境变量覆盖。
-- `config_schema.ts`：类型约束。
+1. `defaultRunnerConfig`
+2. 配置文件：`RUNNER_CONFIG_PATH`，默认 `.rpa/runner_config.json`
+3. 环境变量覆盖
 
-## 覆盖优先级
-
-1. 默认值：`defaultRunnerConfig`
-2. 文件覆盖：`RUNNER_CONFIG_PATH` 指定文件，默认 `.rpa/runner_config.json`
-3. 环境变量覆盖：`RUNNER_*`
-
-同一字段按后者覆盖前者。
+后者覆盖前者。模型 API key、Agent auth token 等 secret 使用 secret ref 解析，不应直接持久化进普通 runner config。
 
 ## waitPolicy
 
-默认字段：
+当前默认值：
 
-- `defaultTimeoutMs: 5000`
-- `interactionTimeoutMs: 12000`
-- `navigationTimeoutMs: 15000`
-- `a11ySnapshotTimeoutMs: 5000`
-- `visibleTimeoutMs: 5000`
-- `settleTimeoutMs: 800`
+| 字段 | 默认值 |
+| --- | ---: |
+| `defaultTimeoutMs` | 1000 |
+| `interactionTimeoutMs` | 6000 |
+| `navigationTimeoutMs` | 15000 |
+| `a11ySnapshotTimeoutMs` | 5000 |
+| `visibleTimeoutMs` | 5000 |
+| `pageReadyTimeoutMs` | 1500 |
+| `candidateClickTimeoutMs` | 800 |
+| `highlightBeforeActionMs` | 250 |
+| `settleTimeoutMs` | 800 |
 
-环境变量：
-
-- `RUNNER_DEFAULT_TIMEOUT_MS`
-- `RUNNER_INTERACTION_TIMEOUT_MS`
-- `RUNNER_NAVIGATION_TIMEOUT_MS`
-- `RUNNER_A11Y_SNAPSHOT_TIMEOUT_MS`
-- `RUNNER_VISIBLE_TIMEOUT_MS`
-- `RUNNER_SETTLE_TIMEOUT_MS`
+Wait policy 属于 executor/browser action 的默认预算；具体操作仍可有更窄的局部 timeout。
 
 ## retryPolicy
 
-默认：
+当前默认：
 
-- `enabled: false`
-- `maxAttempts: 2`
-- `backoffMs: 300`
-- `retryableErrorCodes: [ERR_TIMEOUT, ERR_NOT_INTERACTABLE]`
+```text
+enabled: false
+maxAttempts: 2
+backoffMs: 300
+retryableErrorCodes:
+  - ERR_TIMEOUT
+  - ERR_NOT_INTERACTABLE
+```
 
-环境变量：
-
-- `RUNNER_RETRY_ENABLED`
-- `RUNNER_RETRY_MAX_ATTEMPTS`
-- `RUNNER_RETRY_BACKOFF_MS`
+默认关闭自动 retry，避免把真实状态冲突/副作用失败隐藏成“多试几次就行”。
 
 ## humanPolicy
 
-默认开启，控制拟人延迟与滚动节奏：
+默认：
 
-- 点击、输入、滚动步长与延迟区间
-- `idleBehavior`
+```text
+enabled: true
+clickDelayMsRange: 200..600
+typeDelayMsRange: 20..80
+scrollStepPxRange: 160..360
+scrollDelayMsRange: 30..90
+idleBehavior: none
+```
 
-环境变量：
+该配置只控制交互节奏，不改变 Step/transaction 语义。
 
-- `RUNNER_HUMAN_ENABLED`
-- `RUNNER_CLICK_DELAY_MIN_MS` / `MAX_MS`
-- `RUNNER_TYPE_DELAY_MIN_MS` / `MAX_MS`
+## observability
 
-## observability（trace/logging）
+Logger 的全局级别：
 
-关键字段：
+```text
+consoleLogLevel: warning
+fileLogLevel: info
+```
 
-- `traceEnabled`
-- `traceLogArgs`
-- `traceConsoleEnabled`
-- `traceFileEnabled`
-- `traceFilePath`
-- `actionConsoleEnabled`
-- `actionFileEnabled`
-- `actionFilePath`
-- `recordConsoleEnabled`
-- `recordFileEnabled`
-- `recordFilePath`
-- `actionLogLevel` / `recordLogLevel` / `traceLogLevel` / `stepLogLevel`
+当前 8 个日志类别均有独立 console/file enable 与 file path：
 
-环境变量同名映射为 `RUNNER_TRACE_*`、`RUNNER_ACTION_*`、`RUNNER_RECORD_*`、`RUNNER_STEP_LOG_LEVEL`。
+| 类别 | console 默认 | file 默认 | 默认路径 |
+| --- | --- | --- | --- |
+| `action` | true | true | `.artifacts/logs/action/action-{ts}.log` |
+| `record` | true | true | `.artifacts/logs/record/record-{ts}.log` |
+| `trace` | false | true | `.artifacts/logs/trace/trace-{ts}.log` |
+| `step` | true | true | `.artifacts/logs/step/step-{ts}.log` |
+| `entity` | false | true | `.artifacts/logs/entity/entity-{ts}.log` |
+| `dsl` | false | true | `.artifacts/logs/dsl/dsl-{ts}.log` |
+| `infra` | true | true | `.artifacts/logs/infra/infra-{ts}.log` |
+| `ext` | false | true | `.artifacts/logs/ext/ext-{ts}.log` |
+
+其他关键字段：
+
+```text
+traceEnabled: true
+traceLogArgs: false
+screenshotOnError: false
+```
 
 ## checkpointPolicy
 
-用于 task.run checkpoint 持久化：
+Task runner durable checkpoint 默认：
 
-- `enabled`
-- `filePath`
-- `flushIntervalMs`
+```text
+enabled: true
+filePath: .artifacts/checkpoints/task_runs.json
+flushIntervalMs: 1200
+```
 
-环境变量：
+这里的 task-run checkpoint 与 Workflow 中的 Procedure/Recovery checkpoint 是不同概念。
 
-- `RUNNER_CHECKPOINT_ENABLED`
-- `RUNNER_CHECKPOINT_FILE_PATH`
-- `RUNNER_CHECKPOINT_FLUSH_INTERVAL_MS`
+## entityRules
+
+Entity Rules 细节由 `packages/platform/src/config/entity_rules.ts` 的默认配置提供，供 Snapshot/semantic runtime 使用。修改相关字段时必须同时验证 Entity Rules integration。
 
 ## mcpPolicy
 
-控制 MCP 工具可见性：
+MCP tool visibility 由：
 
-- `enabledToolGroups`
-- `enableTools`
-- `disableTools`
-
-环境变量：
-
-- `RUNNER_MCP_TOOL_GROUPS`
-- `RUNNER_MCP_ENABLE_TOOLS`
-- `RUNNER_MCP_DISABLE_TOOLS`
-
-## runner 与 extension 的关系
-
-配置属于 agent 运行时，不直接由 extension 加载。extension 通过 Action/WS 与 agent 交互，间接受配置影响。
-
-## 最小配置示例
-
-```json
-{
-  "waitPolicy": { "defaultTimeoutMs": 8000 },
-  "checkpointPolicy": {
-    "enabled": true,
-    "filePath": ".artifacts/checkpoints/task_runs.json",
-    "flushIntervalMs": 1000
-  },
-  "mcpPolicy": {
-    "enabledToolGroups": [],
-    "enableTools": [],
-    "disableTools": ["browser.mouse"]
-  }
-}
+```text
+enabledToolGroups
+enableTools
+disableTools
 ```
 
-## 配置变更联动要求
+共同决定。
 
-修改配置字段时必须同步：
+默认显式禁用：
 
-1. `config_schema.ts` 与默认值。
-2. `loader.ts` 环境变量映射。
-3. 配置相关测试（`agent/tests/config/*`）。
-4. 文档：本文件与关联协议文档。
+```text
+browser.read_console
+browser.read_network
+browser.take_screenshot
+browser.mouse
+```
 
-## 禁止事项
+最终 `tools/list` 与 handler map 使用同一 `resolveEnabledToolNames` 结果，不能出现“列表看不到但还能调用”的旁路。
 
-- 禁止在文档声明代码中不存在的配置项。
-- 禁止跳过默认值与环境变量映射校验。
+## agent
+
+`RunnerConfig.agent` 当前包含：
+
+```text
+model
+service
+governance
+sessions
+reports
+auth
+interaction
+```
+
+默认 model provider/model/baseUrl 为空，表示尚未完成首次模型配置；这不是服务故障。
+
+关键默认：
+
+```text
+service.host: 127.0.0.1
+service.port: 0          # 自动分配
+service.agentPath: /agent
+service.healthPath: /health
+interaction: interactive
+sessions.storageRoot: .artifacts/sessions
+```
+
+Model secret 使用 `apiKeyRef`，默认 `env:RPA_AGENT_API_KEY`。Agent auth token 默认 ref 为 `env:RPA_AGENT_AUTH_TOKEN`，auth 默认关闭。
+
+## Extension 与配置
+
+Extension 不直接加载 `RunnerConfig`。它通过 Action/Product transport 与 Agent runtime 交互；需要展示/修改用户可配置项时，必须经过明确的 product/settings contract，而不是读取 backend config 文件。
+
+## 修改纪律
+
+修改配置字段至少同步：
+
+1. `packages/platform/src/config/config_schema.ts`
+2. `packages/platform/src/config/defaults.ts`
+3. `packages/platform/src/config/loader.ts`（若支持 env/file override）
+4. `app/agent/tests/integration/config/`
+5. 本文和相关 Runtime/Contract 文档
+
+禁止文档声明不存在的字段，也禁止修改默认值后只改代码不改测试/文档。

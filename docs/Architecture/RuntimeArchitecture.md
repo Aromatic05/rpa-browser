@@ -2,232 +2,199 @@
 
 ## 概述
 
-本文档描述 rpa-browser agent 最终运行时架构，覆盖 action 路由、workspace 聚合、MCP 集成边界、tab 生命周期及已删除的旧版概念。
+本文描述当前 `app/agent` 装配出的 workspace runtime，包括 Action 路由、RuntimeWorkspace、browser session、MCP/Agent service 与执行 ownership。Package 依赖本身见 [Packages.md](./Packages.md)。
 
 ## 1. Action 路由
 
-### 1.1 核心规则
+Action contract 由 `@rpa/control/actions` 提供，Agent 运行时 dispatcher 位于 `packages/executor/src/runtime/actions/`。
 
-Action 路由由 `classifyActionRoute` 单函数决定，不再使用白名单：
+### 1.1 Envelope
 
-- `action.workspaceName` 存在且 `payload.workspaceName` 不存在 → **workspace 路由**
-- `action.workspaceName` 不存在 → **control 路由**
-- `action.workspaceName` 与 `payload.workspaceName` 同时存在 → **非法**
+- `v === 1`。
+- 顶层 runtime address 只允许 `workspaceName`。
+- 顶层禁止 `scope/workspaceId/tabToken/tabName/tabId/windowId/chromeTabNo`。
+- payload 禁止 `scope/workspaceId/tabToken/tabId`。
+- `payload.tabName` 是具体 workspace action 的业务参数，可以存在。
+- 顶层 `workspaceName` 与 `payload.workspaceName` 不能同时存在。
 
-路由类型仅依赖 `workspaceName` 的存在性，不依赖 action type 或任何白名单集合。
+### 1.2 Route classification
 
-### 1.2 合法性校验
+`classifyActionType` 先区分 command/reply/event。command 再由 `classifyActionRoute` 路由：
 
-`classifyActionType` 仅校验 action type 是否在 `REQUEST_ACTION_TYPES` 集合中。不在集合中的 action type 一律路由为 `invalid`。
+- 明确的 control command（如 `workspace.*` lifecycle、`workflow.*` lifecycle）进入 control plane。
+- `tab.* / record.* / play.* / dsl.* / checkpoint.* / entity_rules.* / task.run.* / mcp.* / agent.*` 进入 workspace route。
+- 其他 command 若显式带 `workspaceName`，进入 workspace route；否则进入 control route。
+- 顶层与 payload 同时声明 workspaceName 时为 invalid。
 
-### 1.3 已删除的 action
+Extension 侧保留自己的 browser-adapter classifier；两侧通过 routing integration tests 锁定共同 Action 的一致性，而不是依赖源码共址。
 
-| Action | 替代方案 |
-|--------|---------|
-| `tab.init` | extension background 使用 `crypto.randomUUID()` 本地生成 binding name |
-| `workspace.save` | 删除，无替代 |
-| `workspace.restore` | 删除，无替代 |
-| `workflow.status` | 删除，无替代 |
+## 2. RuntimeWorkspace
 
-### 1.4 一致性要求
+`RuntimeWorkspace` 定义在 `packages/executor/src/runtime/workspace/workspace.ts`：
 
-agent 和 extension 的 `classifyActionRoute` 实现逻辑完全相同，均接受完整 `Action` 对象作为参数。
-
-## 2. RuntimeWorkspace 聚合
-
-### 2.1 聚合结构
-
-`RuntimeWorkspace` 是 workflow workspace 的聚合根，单次构造（无 `null as unknown` 两阶段回填）：
-
-```
+```text
 RuntimeWorkspace
-├── name: string
-├── workflow: Workflow
-├── tabs: WorkspaceTabs
-├── record: RecordControl
-├── dsl: DslControl
-├── checkpoint: CheckpointControl
-├── runner: RunnerControl
-├── mcp: McpControl
-├── router: WorkspaceRouter
-├── createdAt: number
-└── updatedAt: number
+├── name
+├── workflow
+├── browserSession
+├── tabs
+├── record
+├── dsl
+├── checkpoint
+├── entityRules
+├── runner
+├── mcp
+├── agent
+├── router
+├── state
+├── executionOwner
+├── executionLease
+├── createdAt
+└── updatedAt
 ```
 
-### 2.2 不持有的字段
+关键不变量：
 
-`RuntimeWorkspace` 明确**不持有**：
+- `workspace.name === workflow.name`。
+- Browser lifecycle 由 workspace-owned `browserSession` 管理。
+- Workspace execution 通过 `executionOwner/executionLease` 做互斥 ownership；record/play/task/dsl 等不能无条件并发修改同一 workspace。
+- `mcp` 与 `agent` 是独立 `WorkspaceService`，没有额外的 `serviceLifecycle` 聚合对象。
 
-- `tabRegistry` — 已从聚合移除，tab 管理统一由 `WorkspaceTabs` 负责
-- `getPage` — page 获取由 `WorkspaceTabs.ensurePage` 内部调用
-- `controls` — 各 domain control 直接挂在聚合上
-- `serviceLifecycle` — 已删除，生命周期由外部调度
+## 3. WorkspaceRouter
 
-### 2.3 协议不变量
+`packages/executor/src/runtime/workspace/router.ts` 只负责 workspace command 前缀转发，不承担 control-plane lifecycle：
 
-- `workspaceName === workflowName` — workspace 名称必须等于其绑定的 workflow 名称
-- workspace 不再附加 `workflow:` 前缀；workflow identity 直接作为 workspaceName
-
-## 3. WorkspaceRouter 前缀转发
-
-`WorkspaceRouter` 是每 workspace 的 action 转发器，仅做前缀匹配：
-
-| 前缀 | 目标 Control | 说明 |
-|------|-------------|------|
-| `tab.*` | TabsControl | tab 生命周期管理 |
-| `mcp.*` | McpControl | MCP 服务器生命周期 |
-| `record.*` / `play.*` | RecordControl | 录制与回放 |
-| `dsl.*` | DslControl | DSL 读写与执行 |
-| `checkpoint.*` | CheckpointControl | checkpoint 管理 |
-| `task.run.*` | RunnerControl | 任务运行 |
-
-Router 不负责 action 合法性判断——已由上层 `classifyActionRoute` 完成。router 收到不支持的 action 时返回 `ERR_UNSUPPORTED`。
-
-## 4. MCP 集成
-
-### 4.1 依赖边界
-
-MCP 层使用缩窄的 workspace 依赖类型：
-
-```typescript
-{ name: string; tabs: WorkspaceTabs }
+```text
+tab.*          -> TabsControl
+record.*       -> RecordControl
+play.*         -> RecordControl
+dsl.*          -> DslControl
+checkpoint.*   -> CheckpointControl
+entity_rules.* -> EntityRulesRuntime
+task.run.*     -> RunnerControl
+mcp.*          -> McpControl
+agent.*        -> Agent control adapter
 ```
 
-而非完整的 `RuntimeWorkspace`。这打破了构造时的循环依赖：MCP service 可在 `RuntimeWorkspace` 对象形成前创建。
+未支持的 workspace action 返回结构化 unsupported failure。
 
-### 4.2 工具名称约定
+## 4. Browser session 与 tabs
 
-所有 MCP 工具以 `browser.` 为前缀（`browser.goto`、`browser.click`、`browser.snapshot` 等）。MCP tool handler 通过 `createWorkspaceToolHandlers` 创建，接收缩窄的 workspace deps。
+Browser primitive 位于 `@rpa/browser`，workspace-level browser lifecycle glue 位于 `@rpa/executor`：
 
-### 4.3 启动入口
-
-MCP 通过 `workspace.mcp.start` 启动（非 `startMcpServer` 或 `createMcpServer` 旧接口）。`mcp_main.ts` 调用 `workspace.mcp.start` 完成初始化。
-
-## 5. Tab 生命周期
-
-### 5.1 命名生成
-
-`bindingName` 由 extension background 使用 `crypto.randomUUID()` 本地生成，通过 `pushBindingNameToTab` 写入 tab。background 不再依赖 agent 侧 `tab.init` 生成 tabName。
-
-### 5.2 WorkspaceTabs 职责
-
-`WorkspaceTabs` 负责单个 workspace 内的 tab 生命周期：
-
-- `createTab` — 创建 tab 元数据并设置 active
-- `ensurePage` — 确保 Page 存在并绑定 tab（通过 `PageRegistry` 低层基础设施）
-- `closeTab` — 移除 tab
-- `setActiveTab` — 切换 active tab
-- `report/ping` — CDP 侧生命周期同步
-- `reassign` — tab 重分配到当前 workspace
-
-### 5.3 绑定流程
-
-1. 页面发送 `RPA_ENSURE_BOUND_TOKEN`
-2. background 检查已绑定 token；若无则本地 `crypto.randomUUID()` 生成并 `SET_TOKEN` 回写
-3. background 解析 workspace 归属
-4. background 发送 `tab.opened` 给 agent
-5. agent 的 `bindTabOpenedAction` 执行 claim/bind
-6. 绑定成功后页面方可发送 `tab.ping/tab.report/workflow.*`
-
-## 6. 已删除的旧版概念
-
-以下概念已从代码库完全移除，测试以负向断言（验证不存在）覆盖：
-
-| 旧概念 | 清理状态 |
-|--------|---------|
-| `CONTROL_ACTIONS` 白名单 | agent/extension 均不导出 |
-| `WORKSPACE_ACTIONS` 白名单 | agent/extension 均不导出 |
-| `startMcpServer` | 无任何源码引用 |
-| `createMcpServer` | 无任何 export/import |
-| `McpToolDeps`（未带 Workspace 前缀） | 仅 `WorkspaceMcpToolDeps` 存在 |
-| `RuntimeWorkspaceControls` | 不存在 |
-| `WorkspaceControlServices` | 不存在 |
-| `controls` 属性（on RuntimeWorkspace） | 不存在 |
-| `serviceLifecycle` | 不存在 |
-| `getLifecycle` | 不存在 |
-| `tabRegistry` 属性（on RuntimeWorkspace） | 不存在 |
-| `getPage` 属性（on RuntimeWorkspace） | 不存在 |
-| `workspace.save/restore` action | 不合法 action |
-| `workflow.status` action | 不合法 action |
-| `tab.init` action | 不合法 action |
-
-## 7. 测试覆盖
-
-### 7.1 Action 路由测试
-
-`agent/tests/actions/classify_discipline.test.ts` — 38 个测试用例：
-- tab.init / workspace.save / workspace.restore / workflow.status 不是合法 request action
-- workspaceName → workspace 路由
-- 无 workspaceName → control 路由
-- workspaceName 与 payload.workspaceName 共存 → invalid
-- agent 与 extension 一致性
-- CONTROL_ACTIONS / WORKSPACE_ACTIONS 不在模块导出中
-
-### 7.2 Router 与控制边界测试
-
-`agent/tests/runtime/workspace_router_boundary.test.ts` — 33 个测试用例：
-- Router 拒绝 control action
-- Router 拒绝已删除 action
-- TabsControl 拒绝 tab.init
-
-### 7.3 Workspace 聚合测试
-
-`agent/tests/runtime/workspace_router_aggregate.test.ts` — 33 个测试用例：
-- RuntimeWorkspace 聚合结构验证
-- workspace.ts 构造纪律（无 null as unknown、无回填）
-- tab 生命周期通过 router
-- tab.create/opened/reassign 通过 TabsControl
-
-### 7.4 MCP 边界测试
-
-`agent/tests/mcp/legacy_guard.test.ts` — 22 个测试用例：
-- 旧版 MCP 入口不存在
-- 旧版类型/函数不存在
-- browser.* 工具名在 handler map 中保留
-- browser.* 未注册为 action type
-- `workspace.mcp.start` 为正确入口
-- `ensurePage` 在 runtime.ts 中传递
-
-## 8. 目录结构
-
+```text
+@rpa/browser
+    BrowserContext / CDP / PageRegistry primitives
+        ^
+        |
+@rpa/executor/runtime/browser
+    WorkspaceBrowserSession / lifecycle
+        ^
+        |
+RuntimeWorkspace.tabs
 ```
-agent/src/
+
+`WorkspaceTabs` 负责业务 tab identity 与 Page binding：
+
+- 创建/关闭/切换 tab identity。
+- 等待或创建真实 Page binding。
+- 维护 active tab。
+- 接受 Extension lifecycle report/ping/reassign。
+
+Extension background 产生 binding name，并通过 Action 生命周期将浏览器 tab 绑定到 workspace；Agent 不再提供 `tab.init`。
+
+## 5. MCP service
+
+协议/schema/server implementation 归属 `@rpa/control/mcp`；workspace tool binding 与 service lifecycle 归属 `@rpa/executor/runtime/mcp`。
+
+```text
+app/agent/src/entrypoints/mcp.ts
+    -> workspace.mcp.start()
+    -> createWorkspaceMcpService
+    -> createWorkspaceMcpRuntime
+    -> @rpa/control/mcp createMcpHttpServer
+    -> createWorkspaceToolHandlers
+    -> Step / runSteps
+```
+
+`WorkspaceMcpRuntime` 只需要缩窄的 workspace `{name, tabs}`，不会持有全局 WorkspaceRegistry/PageRegistry。端口通过 `PortAllocator` 按 `(workspaceName, serviceName)` 分配。
+
+## 6. Agent service
+
+Agent runtime 归属 `@rpa/harness`。`app/agent/src/entrypoints/composition.ts` 负责把：
+
+- model settings
+- credential resolver
+- governance
+- session/report storage
+- auth/redaction
+
+组合为 `createWorkspaceAgentFactory`，再由 RuntimeWorkspace 持有 workspace-scoped `agent` service/control。
+
+`app/agent` 不实现 Agent loop 本身。
+
+## 7. Execution ownership
+
+`packages/executor/src/runtime/workspace/execution_coordinator.ts` 是 workspace 执行互斥边界。需要产生真实 browser/workflow side effect 的 operation 必须通过 workspace execution lease，而不是各自维护互不知情的 busy flag。
+
+典型 owner：
+
+- record
+- play/replay
+- DSL run
+- task/Agent run
+- authoring takeover
+
+这使 Stop/Pause/Resume、workflow lifecycle 与 destructive mutation 能基于统一 ownership 判断。
+
+## 8. 代码位置
+
+```text
+app/agent/src/entrypoints/
+├── agent.ts
+├── composition.ts
+├── control.ts
+└── mcp.ts
+
+packages/control/src/
 ├── actions/
-│   ├── classify.ts          # classifyActionRoute / classifyActionType
-│   ├── action_types.ts      # REQUEST_ACTION_TYPES 集合
-│   ├── action_protocol.ts   # Action 类型定义
-│   ├── results.ts           # ErrorCode 定义
-│   ├── dispatcher.ts        # Action dispatch 入口
-│   └── control_gateway.ts   # Control 路由处理
-├── mcp/
-│   ├── index.ts             # 仅导出 WorkspaceMcp*
-│   ├── runtime.ts           # createWorkspaceMcpService
-│   ├── tool_handlers.ts     # createWorkspaceToolHandlers
-│   ├── tool_registry.ts     # WorkspaceMcpToolRegistry
-│   └── control.ts           # createMcpControl
+├── control/
+└── mcp/
+
+packages/browser/src/runtime/
+
+packages/executor/src/
 ├── runtime/
-│   ├── workspace/
-│   │   ├── workspace.ts     # createRuntimeWorkspace
-│   │   ├── router.ts        # createWorkspaceRouter
-│   │   ├── tabs.ts          # createWorkspaceTabs
-│   │   └── registry.ts      # createWorkspaceRegistry
+│   ├── actions/
 │   ├── browser/
-│   │   └── page_registry.ts # PageRegistry（低层基础设施）
-│   ├── execution/           # ExecutionBindings
-│   └── service/             # WorkspaceService 类型
-├── workflow/                # Workflow 持久化门面
-└── mcp_main.ts              # MCP 启动入口
+│   ├── control/
+│   ├── execution/
+│   ├── mcp/
+│   ├── service/
+│   └── workspace/
+├── runner/
+├── dsl/
+├── workflow/
+├── recording/
+├── checkpoint/
+└── snapshot/
 
-extension/src/
-├── actions/
-│   ├── classify.ts          # classifyActionRoute（与 agent 一致）
-│   ├── action_types.ts      # REQUEST_ACTION_TYPES
-│   ├── action_protocol.ts
-│   └── results.ts
-├── background/
-│   ├── life.ts              # ensureBoundTabName（本地 crypto.randomUUID()）
-│   ├── cmd_router.ts
-│   └── action.ts
-└── content/
-    └── token_bridge.ts
+packages/harness/src/
+├── loop/
+├── conversation/
+├── execution/
+├── continuation/
+├── service/
+└── workbench/
 ```
+
+## 9. 关键回归测试
+
+- `app/agent/tests/integration/actions/classify_discipline.test.ts`
+- `app/agent/tests/integration/runtime/workspace_router_boundary.test.ts`
+- `app/agent/tests/integration/runtime/workspace_router_aggregate.test.ts`
+- `app/agent/tests/integration/runtime/workspace_browser_session_boundaries.test.ts`
+- `app/agent/tests/integration/mcp/legacy_guard.test.ts`
+- `scripts/__tests__/package_architecture.test.mjs`
+
+这些测试分别锁定 Action routing、workspace aggregate、browser-session ownership、MCP legacy 边界和 package DAG。

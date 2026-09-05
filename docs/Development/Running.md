@@ -11,7 +11,7 @@
 pnpm dev
 
 # 或仅启动 agent（需提前构建扩展）
-pnpm -C agent dev
+pnpm -C app/agent dev
 ```
 
 ### 无头模式（headless）
@@ -36,7 +36,7 @@ RPA_HEADLESS=true pnpm dev
 |------|--------|------|
 | `RPA_HEADLESS` | `false` | `true` 时启用无头模式 |
 | `RPA_BROWSER_MODE` | `extension` | `extension` — 扩展模式（默认）；`cdp` — CDP 远程调试模式 |
-| `RPA_USER_DATA_DIR` | `agent/.user-data` | Chromium 用户数据目录路径 |
+| `RPA_USER_DATA_DIR` | `app/agent/.user-data` | Chromium 用户数据目录路径 |
 | `RPA_START_URL` | `chrome://newtab/` | 浏览器启动后打开的起始页 |
 | `RPA_WS_PORT` | `17333` | Agent WebSocket 服务端口 |
 | `RPA_WS_TAP` | — | `1` 时启用 WebSocket 消息透传日志（调试用） |
@@ -88,22 +88,22 @@ agent 自带 CLI 客户端 `pnpm control`，通过 Unix socket（Linux/macOS）�
 
 ```bash
 # 内联执行 JavaScript
-pnpm -C agent control --source "ctx.log('hello')"
+pnpm -C app/agent control --source "ctx.log('hello')"
 
 # 从文件读取脚本执行
-pnpm -C agent control --file ./script.js
+pnpm -C app/agent control --file ./script.js
 
 # 指定 workspace
-pnpm -C agent control --source "ctx.log(ctx.workspaceName)" --workspace my-ws
+pnpm -C app/agent control --source "ctx.log(ctx.workspaceName)" --workspace my-ws
 
 # 传入输入参数
-pnpm -C agent control --source "return ctx.input.foo" --input '{"foo":"bar"}'
+pnpm -C app/agent control --source "return ctx.input.foo" --input '{"foo":"bar"}'
 
 # 自定义超时（默认 10s）
-pnpm -C agent control --source "await ctx.sleep(5000)" --timeout-ms 30000
+pnpm -C app/agent control --source "await ctx.sleep(5000)" --timeout-ms 30000
 
 # 连接到非默认端点
-pnpm -C agent control --source "ctx.log('hi')" --endpoint /tmp/rpa-browser-1000/agent.sock
+pnpm -C app/agent control --source "ctx.log('hi')" --endpoint /tmp/rpa-browser-1000/agent.sock
 ```
 
 ### 运行时上下文（ctx）

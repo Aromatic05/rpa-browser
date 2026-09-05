@@ -2,7 +2,7 @@
 
 ## 概述
 
-Step 是 agent 内部统一执行单元，服务于 MCP、DSL、record/play、control-rpc。对应 `agent/src/automation/runner/steps/types.ts` 与 `agent/src/automation/runner/run_steps*.ts`。
+Step 是 `@rpa/executor` 内部统一执行单元，服务于 MCP、DSL、record/play、control-rpc。对应 `packages/executor/src/runner/steps/types.ts` 与 `packages/executor/src/runner/run_steps*.ts`。
 
 ## 规范
 
@@ -38,7 +38,7 @@ Step 是 agent 内部统一执行单元，服务于 MCP、DSL、record/play、co
 - `control-rpc`
 - `dsl`
 
-其他字段：`ts/workspaceName/tabName/tabName/tabRef/urlAtRecord`。
+其他字段：`requestId/ts/recordSeq/workspaceName/tabName/urlAtRecord`。
 
 ### 4. StepResolve
 
@@ -101,7 +101,7 @@ const step = {
   id: 's1',
   name: 'browser.click',
   args: { selector: '#submit' },
-  meta: { source: 'dsl', workspaceName: 'workflow:order_scene' }
+  meta: { source: 'dsl', workspaceName: 'order_scene' }
 };
 ```
 

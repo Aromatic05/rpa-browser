@@ -2,154 +2,184 @@
 
 ## 概述
 
-本文档定义 workflow artifact 的目录、字段、落盘与兼容规则。该契约对应 `agent/src/automation/workflow/*`、`agent/src/interface/actions/workflow.ts`、`agent/src/automation/recording/persistence.ts` 的当前实现。
+Workflow 是 workspace-scoped artifact persistence boundary，当前实现归属 `@rpa/executor/workflow`：
 
-## 规范
+- public facade：`packages/executor/src/public/workflow.ts`
+- persistence：`packages/executor/src/workflow/`
+- runtime lifecycle/control：`packages/executor/src/runtime/control_plane.ts` 与 workspace controls
 
-### 1. 根路径与场景目录
+`workspaceName === workflowName` 是运行时 identity 不变量，但 Workflow artifact 本身不持有 Browser/Page runtime object。
 
-- 全局根路径：`agent/.artifacts/`
-- workflow 根路径：`agent/.artifacts/workflows/<scene>/`
-- workflow 与 workspace 一一对应：`workspaceName = workflowName`
+## 根目录
 
-### 2. workflow 目录结构
+`packages/executor/src/workflow/fs.ts` 定义 workflow root：
+
+1. 若设置 `RPA_WORKFLOW_ROOT`，使用该绝对化目录。
+2. 否则使用 `path.resolve(process.cwd(), '.artifacts', 'workflows')`。
+
+通过 `pnpm` 从 `app/agent` 运行时，默认通常落在：
 
 ```text
-agent/.artifacts/workflows/<scene>/
-├─ workflow.yaml
-├─ workspace.yaml                         # 可选；由 workflow.workspace.binding 指向
-├─ dsl/
-│  ├─ main.dsl
-│  └─ inputs.example.yaml                # 可选；由 workflow.entry.inputs 指向
-├─ records/
-│  └─ <recording-name>/
-│     ├─ steps.yaml
-│     ├─ step_resolve.yaml               # 可选
-│     └─ manifest.yaml
-├─ checkpoints/
-│  └─ <checkpoint-name>/
-│     ├─ checkpoint.yaml
-│     ├─ checkpoint_resolve.yaml         # 可选
-│     └─ checkpoint_hints.yaml           # 可选
-   └─ <rule-pack>/
-      ├─ match.yaml
-      └─ annotation.yaml
+app/agent/.artifacts/workflows/
 ```
 
-### 3. workflow.yaml schema
+测试/E2E 应优先显式设置 `RPA_WORKFLOW_ROOT` 到隔离临时目录。
 
-字段契约：
+## Workflow 目录
 
-- `version: 1` 必填。
-- `id: string` 必填。
-- `entry.dsl: string` 必填，相对路径。
-- `entry.inputs: string` 可选，相对路径。
-- `records: string[]` 可选，每项是相对目录。
-- `checkpoints: string[]` 可选，每项是相对目录。
-- `workspace.binding: string` 可选，相对路径。
-
-校验约束：
-
-- 禁止 `workflow.inputs` 顶级字段。
-- `records` 与 `checkpoints` 仅允许字符串数组。
-- 任何路径必须落在 `<scene>` 目录内，禁止 path escape。
-
-### 4. workspace binding schema
-
-`workspace.yaml` 结构：
-
-- `version: 1`
-- `workspace.strategy`: `restoreOrCreate | createOnly | restoreOnly`
-- `workspace.entryUrl?: string`
-- `workspace.expectedTabs?: [{ ref, urlIncludes?, exactUrl? }]`
-
-运行时规则：
-
-- `restoreOrCreate`：先恢复失败再创建。
-- `createOnly`：仅创建。
-- `restoreOnly`：仅恢复。
-- `expectedTabs` 当前只校验活动页 URL（`main` 优先，否则第一项）。
-
-### 5. recordings 规则
-
-- 主写路径：`recordings/<recording-name>/`
-- 默认录制名：`recording-YYYYMMDD-HHmmss`
-- `record.save` 当前默认 `includeStepResolve: false`
-
-`steps.yaml` 是 core steps，`step_resolve.yaml` 是 sidecar；不得混写运行时字段。
-
-### 6. checkpoints 规则
-
-- `checkpoint.yaml` 为主文件。
-- `checkpoint_resolve.yaml` 为 step resolve sidecar。
-- `checkpoint_hints.yaml` 为提示信息文件。
-- `workflow.checkpoints[]` 声明的每个目录必须包含 `checkpoint.yaml`。
-
-
-### 8. legacy fallback
-
-- `workflows/<scene>/steps/<recording-name>/`：仅 legacy 读兼容。
-
-禁止将 fallback 作为主写路径。
-
-### 9. 文件职责
-
-- `workflow.yaml`：manifest 入口。
-- `workspace.yaml`：workspace 绑定策略。
-- `dsl/main.dsl`：DSL 主流程源码。
-- `records/*/steps.yaml`：可执行步骤。
-- `records/*/manifest.yaml`：录制上下文快照。
-- `checkpoints/*/checkpoint.yaml`：checkpoint 过程定义。
-
-## 示例
-
-### workflow.yaml
-
-```yaml
-version: 1
-id: order_scene
-name: 订单流程
-entry:
-  dsl: dsl/main.dsl
-  inputs: dsl/inputs.example.yaml
-records:
-  - records/order-create-v1
-checkpoints:
-  - checkpoints/ensure_logged_in
-workspace:
-  binding: workspace.yaml
+```text
+<workflow-root>/<workflowName>/
+├── workflow.yaml
+├── dsls/
+│   ├── <dslName>.dsl
+│   └── <dslName>.resolve.yaml
+├── recordings/
+│   └── <recordingName>/
+│       ├── recording.yaml
+│       ├── steps.yaml
+│       └── step_resolve.yaml
+├── checkpoints/
+│   └── <checkpointId>/
+│       ├── checkpoint.yaml
+│       ├── checkpoint_resolve.yaml
+│       ├── checkpoint_hints.yaml
+│       └── body.dsl                  # 仅 body metadata 指向时存在
+├── entity_rules/
+│   └── <profileName>/
+│       ├── match.yaml
+│       ├── annotation.yaml
+│       └── page.yaml                 # 可选
+└── .locks/                           # runtime transaction internals
 ```
 
-### workspace.yaml
+`steps/`、单数 `dsl/` 与 scene-based 主路径已经不是当前主格式。
 
-```yaml
-version: 1
-workspace:
-  strategy: restoreOrCreate
-  expectedTabs:
-    - ref: main
+## Workflow manifest
+
+`workflow.yaml` 当前 schema：
+
+```ts
+type WorkflowManifest = {
+  version: 1;
+  name: string;
+  entry: { dsl: string };
+  createdAt: number;
+  updatedAt: number;
+  catalog: WorkflowCatalogItem[];
+};
 ```
 
-### records/<recording-name>/manifest.yaml
+约束：
 
-```yaml
-version: 1
-workspaceName: order_scene
-tabs:
-  - tabName: tab-1
-    title: Entity Rules
-    active: true
+- `name` 必须与目录/RuntimeWorkspace identity 一致。
+- `entry.dsl` 是默认 DSL 的唯一 authority，默认新 workflow 为 `main`。
+- `catalog` 是 cache/display metadata，不是 artifact existence 的 authority。
+- artifact 是否存在由 `dsls/recordings/checkpoints/entity_rules` 的真实文件决定。
+- stale catalog item 不得让已删除 artifact 重新出现；部分损坏 artifact 必须报告 invalid，而不是静默消失。
+
+## Artifact kinds
+
+当前持久化 kind：
+
+```text
+dsl
+recording
+checkpoint
+entity_rules
 ```
 
-## 限制
+所有 workflow/artifact 名称使用同一安全边界：必须匹配安全 artifact-name 规则，禁止空名、`.`、`..`、路径分隔符和 traversal。
 
-- `record.save` 在 `includeStepResolve` 未显式开启时不会写 `step_resolve.yaml`。
-- `expectedTabs` 当前不做多 tab 全量校验。
-- `records[]`、`checkpoints[]` 在 manifest 中声明后会严格检查目标文件存在。
+所有读写路径都必须 canonical-containment 于目标 workflow root。
+
+## DSL
+
+```text
+dsls/<name>.dsl
+dsls/<name>.resolve.yaml
+```
+
+实际目录名为 `dsls/`。`<name>.resolve.yaml` 保存 Step resolve sidecar；读取 DSL 时缺失 sidecar 可解释为无 resolves，但存在且格式错误的 sidecar 必须使 artifact invalid。
+
+`workflow.yaml.entry.dsl` 决定 `dsl.get/save/test/run` 的默认目标；不能在 entry DSL 丢失时随意 fallback 到另一个 DSL。
+
+## Recording
+
+```text
+recordings/<name>/recording.yaml
+recordings/<name>/steps.yaml
+recordings/<name>/step_resolve.yaml
+```
+
+`recording.yaml.recordingName` 必须与 artifact name 一致。`steps.yaml` 只保存 canonical Step 字段，不持久化 runtime-only result/locator object。调试环境可通过 `RPA_RECORD_DEBUG_STEPS=1` 额外写 `steps.debug.yaml`，该文件不是正式 artifact contract。
+
+## Checkpoint / Procedure / Recovery
+
+```text
+checkpoints/<id>/checkpoint.yaml
+checkpoints/<id>/checkpoint_resolve.yaml
+checkpoints/<id>/checkpoint_hints.yaml
+checkpoints/<id>/body.dsl
+```
+
+约束：
+
+- `checkpoint.id === artifact name`。
+- `checkpoint.yaml` 是 metadata/source-of-truth。
+- `body.dsl` 只有在 checkpoint body metadata 声明 `language: dsl` 且 `source: body.dsl` 时才允许存在。
+- metadata 要求 body 时缺失 `body.dsl` 为 invalid；没有 body metadata 却残留 `body.dsl` 也为 invalid。
+- runtime 接收已加载的 checkpoint/body/resolves，不在执行阶段重新读取 YAML。
+
+## Entity Rules / Page Knowledge
+
+```text
+entity_rules/<profile>/match.yaml
+entity_rules/<profile>/annotation.yaml
+entity_rules/<profile>/page.yaml     # optional
+```
+
+当前 canonical schema 为 V2：
+
+- `match.version = 2`
+- `annotation.version = 2`
+- `page.kind` 可为 `form/table/dialog/list/panel/toolbar/kv`
+
+V1 entity-rules import 只属于明确的 migration/import path；保存后的 canonical artifact 使用当前 V2 schema。
+
+## Revision / CAS
+
+Workflow mutation 支持 semantic `artifactRevision` 与 optional `expectedRevision`：
+
+- DSL/checkpoint/product editor 用 revision 做 stale-write CAS。
+- revision 来自加载后的 semantic content，不依赖额外 revision sidecar。
+- 直接文件系统修改会使旧 revision 失效。
+
+`mutateBatch` 提供同 workflow 多 artifact 原子 mutation：
+
+1. 先检查所有 CAS/inventory precondition。
+2. 再执行写入。
+3. 任一写入失败则恢复已触碰 artifact 与 prior manifest。
+
+`.locks/` 和 reclaimed lock tombstone 属于 transaction implementation，不是用户 artifact。
+
+## Workflow facade
+
+公开 facade 通过 `@rpa/executor/workflow` 暴露。核心对象保持窄接口：
+
+```ts
+workflow.save(value, options?)
+workflow.get(name, {kind})
+workflow.list({kind})
+workflow.delete(name, {kind}, options?)
+workflow.mutateBatch?(mutations, options?)
+```
+
+调用方不能传 filesystem path 或 runtime object 绕过 codec。
 
 ## 禁止事项
 
-- 禁止把 `steps/` 写成主路径。
-- 禁止把 `workflow.yaml` 替换为 `manifest.yaml`。
-- 禁止跨目录路径逃逸。
-- 禁止把 runtime-only 数据写入 core `steps.yaml`。
+- 不恢复 `steps/<name>/`、`dsl/<name>.dsl` 等旧主路径。
+- 不把 `workflow.yaml.catalog` 当 artifact existence authority。
+- 不让 Snapshot/Script 低层 package 直接读取 workflow filesystem。
+- 不在 runtime effect 执行期间重新读取可变 artifact 文件。
+- 不把 runtime-only Page/Locator/session object 写入 workflow artifact。

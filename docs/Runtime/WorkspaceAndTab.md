@@ -1,165 +1,141 @@
-# WorkspaceAndTab
+# Workspace 与 Tab
 
-## 1. 强约束（唯一来源）
+## 定位
 
-- `bindingName` 由 extension background 使用 `crypto.randomUUID()` 本地生成，不依赖 agent。
-- extension background 通过 `pushBindingNameToTab` 将 binding name 写入 tab。
-- content 与新标签页 **禁止**直接发送 `tab.opened`。
-- `tab.opened` 的唯一发送入口：**extension background**。
-- content 只能通过 `RPA_ENSURE_BOUND_TOKEN` 申请 background 已绑定的 token。
-- 主扩展的新标签页通过本地 WS 查询 background 已发布到 agent 的 tab，再发送 `tab.report/tab.ping`；不得自行创建生命周期绑定。
+Workspace 是运行时 aggregate；Workflow 是同名的持久化 artifact 容器：
 
-## 2. 运行时对象
-
-- agent: `PageRegistry` 作为低层 page 绑定基础设施，供 `WorkspaceTabs` 内部使用。
-- extension background: `RouterState` 维护 `tabState`、`bindingNameToWorkspaceTab`、`windowToWorkspace`。
-- 绑定目标：每个 `tabName` 必须映射到唯一 `(workspaceName, tabName)`。
-
-## 3. 通信总线
-
-### 3.1 runtime message（页面 <-> background）
-
-- `RPA_ENSURE_BOUND_TOKEN`
-- `RPA_GET_TOKEN`
-- `RPA_SET_TOKEN`
-- `ACTION`
-- `RPA_HELLO`
-
-### 3.2 action（background <-> agent）
-
-- 绑定相关：`tab.opened`
-- 生命周期：`tab.report`、`tab.ping`、`tab.activated`、`tab.closed`、`tab.reassign`
-- workspace：`workspace.list`、`workspace.create`、`workspace.setActive`
-
-新标签页是同一主扩展内的独立页面 surface，使用 `chrome.storage.local` 中的 session 配置直接连接本地 WS。它只查询或报告 background 已发布的 tab，不发送 `tab.init/tab.opened`。
-
-## 4. 绑定流程（硬规则）
-
-1. 页面发 `RPA_ENSURE_BOUND_TOKEN`。
-2. background `ensureBoundTabName` 处理：
-- 先尝试 `state` / `preferredToken` / `GET_TOKEN`。
-- 无 token 时由 background 用 `crypto.randomUUID()` 本地生成 binding name，并通过 `pushBindingNameToTab` 写入页面。
-- 解析 workspace（`tokenScope -> window mapping -> active workspace -> workspace.list`）。
-- 发 `tab.opened` 完成 agent 绑定；必须拿到 `tabName` 才算成功。
-3. 返回 `{ tabName, workspaceName, tabName }` 给页面。
-4. 页面拿到绑定结果后，才允许发 `tab.ping/tab.report/workflow.*`。
-
-## 5. chrome://newtab 阶段规则
-
-- `chrome://newtab` 阶段不发送生命周期动作。
-- `ensureBoundTabName` 在该阶段直接返回不可用（null），调用方不得继续发送业务 action。
-
-## 6. agent 侧严格语义
-
-- Action 入口分流仅按 `workspaceName` 存在与否；缺失或非法地址返回 `ERR_BAD_ARGS`。
-- `workspaceName` 与 `payload.workspaceName` 同时存在 → 非法路由。
-- 未知 token 不做降级、不吞错。
-- `tab.opened` 由 `bindTabOpenedAction` 专门处理，并执行 claim/bind。
-
-## 7. 关键失败定义
-
-- `resolve_scope_from_token.miss`：agent 未找到 token->scope 映射。
-- `tab.opened.defer_claim`：agent 尚未完成 token page 绑定，`tab.opened` 暂未拿到 `tabName`。
-
-## 8. 详细通信图
-
-### 8.1 分层拓扑
-
-```mermaid
-flowchart LR
-  subgraph PAGE["Page Context"]
-    C["content/新标签页"]
-  end
-
-  subgraph BG["Extension Background"]
-    R["cmd_router"]
-    L["life.ensureBoundTabName"]
-    S["RouterState"]
-  end
-
-  subgraph AG["Agent"]
-    W["WS server"]
-    P["PageRegistry (low-level)"]
-    H["RuntimeWorkspace / router"]
-  end
-
-  C -- "content: RPA_ENSURE_BOUND_TOKEN" --> R
-  R --> L
-  L -- "RPA_GET_TOKEN / RPA_SET_TOKEN" --> C
-  L -- "tab.opened / workspace.list" --> W
-  C -- "content: ACTION(tab.ping/report/workflow.*)" --> R
-  C -- "newtab: tab.list/report/ping/workflow.* via local WS" --> W
-  R -- "scoped ACTION" --> W
-  W --> P
-  W --> H
-  W -- "tab.bound/workspace.sync" --> R
-  R --> S
+```text
+workspace.name === workflow.name
 ```
 
-### 8.2 ENSURE_BOUND_TOKEN 分支
+Workspace 负责 browser session、runtime tabs、execution ownership 和各 domain controls。Workflow lifecycle 本身不等于 browser lifecycle。
 
-```mermaid
-flowchart TD
-  A["ENSURE_BOUND_TOKEN"] --> B["resolve tab/window"]
-  B --> C{"has token?"}
-  C -- yes --> D["use token"]
-  C -- no --> E["GET_TOKEN"]
-  E --> F{"token returned?"}
-  F -- yes --> D
-  F -- no --> G["crypto.randomUUID() by background"]
-  G --> H["pushBindingNameToTab"]
-  H --> D
+## RuntimeWorkspace
 
-  D --> I{"url is chrome://newtab?"}
-  I -- yes --> J["return unavailable (null)"]
-  I -- no --> K["resolve workspace"]
-  K --> L["tab.opened"]
-  L --> M{"tabName returned?"}
-  M -- no --> N["strict failure"]
-  M -- yes --> O["upsert binding workspace mapping"]
-  O --> P["return bound tab reference/scope"]
+当前 aggregate 定义于 `packages/executor/src/runtime/workspace/workspace.ts`：
+
+```text
+RuntimeWorkspace
+├── workflow
+├── browserSession
+├── tabs
+├── record
+├── dsl
+├── checkpoint
+├── entityRules
+├── runner
+├── mcp
+├── agent
+├── router
+├── state
+└── executionLease
 ```
 
-### 8.3 ACTION 入口
+`workflow.open/create/saveAs` 可以创建 RuntimeWorkspace shell，但不会因为“打开 workflow”自动启动浏览器。
 
-```mermaid
-flowchart TD
-  A["ACTION ingress"] --> B{"action.workspaceName present?"}
-  B -- yes --> C["workspace route"]
-  B -- no --> D["control route"]
-  D --> E["ensureTabName(sender tab)"]
-  E --> F{"token resolved?"}
-  F -- no --> G["failed: tab token unavailable"]
-  F -- yes --> H["attach workspaceName/tabName payload"]
-  C --> I["dispatch to agent"]
-  H --> I
-  I --> J["agent reply"]
-  J --> K["applyReplyProjection"]
-  K --> L["update bindingNameToWorkspaceTab/window mapping"]
+## BrowserSession ownership
+
+Workspace 级 browser lifecycle 位于 `packages/executor/src/runtime/browser/browser_session.ts`，底层 browser primitive 位于 `@rpa/browser`。
+
+`WorkspaceBrowserSession` 拥有：
+
+- workspace-specific user-data directory；
+- BrowserContext lifecycle；
+- `PageRegistry` binding primitive；
+- Extension session WebSocket port；
+- CDP port（CDP mode）；
+- Extension runtime configure/readiness；
+- start/stop。
+
+Runtime browser session 不属于 `@rpa/harness`，也不由 Extension UI 自己创建。
+
+## WorkspaceTabs
+
+`packages/executor/src/runtime/workspace/tabs.ts` 是 workspace 内 tab identity 的唯一 owner。
+
+一个 `RuntimeTab` 包含：
+
+```text
+tabId
+name (= tabName)
+page | null
+binding = unbound | bound | stale
+url
+title
+createdAt / updatedAt
 ```
 
-## 9. 代码定位
+主要操作：
 
-- extension
-- `src/background/life.ts`
-- `src/background/cmd_router.ts`
-- `src/background/action.ts`
-- `src/content/token_bridge.ts`
-- `src/entry/content.ts`
-- 主扩展新标签页
-- `src/start/newtab.ts`
-- agent
-- `src/app/entrypoints/agent.ts`
-- `src/automation/runtime/workspace/workspace.ts`
-- `src/automation/runtime/workspace/tabs.ts`
-- `src/automation/runtime/workspace/router.ts`
-- `src/automation/runtime/browser/page_registry.ts`
+- `createTab`
+- `awaitTabPage`
+- `createTabPage`
+- `bindPage`
+- `closeTab`
+- `setActiveTab`
+- `getActiveTab`
+- `resolveTab`
+- `reportTab / pingTab`
+- `reassignTab`
+- `reset`
 
-## 10. 当前运行时边界
+PageRegistry 只提供低层 page binding/等待能力；tab 的业务 identity、active 状态和 lifecycle 归 `WorkspaceTabs`。
 
-- `RuntimeWorkspace` 不持有：`tabRegistry`、`getPage`、`controls`、`serviceLifecycle`。
-- `WorkspaceTabs` 负责 tab 生命周期管理（create、close、activate、report、ping、reassign），内部持有 `Page` 句柄。
-- `PageRegistry` 退化为 `WorkspaceTabs` 内部使用的低层 page 绑定基础设施。
-- `WorkspaceRouter` 按 action type 前缀转发到对应 domain control（`tab.*` → TabsControl、`mcp.*` → McpControl 等）。
-- `workspaceName === workflowName` 是协议不变量。
-- 已删除的 action：`tab.init`、`workspace.save`、`workspace.restore`、`workflow.status`。
+## Extension binding
+
+Extension browser adapter 位于 `app/extension/src/background/`。
+
+Extension 维护 Chrome tab/window 与 runtime bindingName 的本地映射，并把 browser lifecycle 转成 workspace-scoped Action。重要约束：
+
+- Extension 不创建第二套 Workspace/Tab runtime。
+- 已有 bindingName 必须映射到唯一 workspace/tab identity。
+- 未绑定的 Chrome tab 不通过“猜 active workspace + 随机 fallback”伪造成已绑定 tab。
+- `tabName` 不出现在 Action 顶层；具体 `tab.*` payload 可以携带 `tabName`。
+- `tab.opened/report/ping/activated/closed/reassign` 最终都由 workspace runtime 消费。
+
+Extension 生命周期细节由 `app/extension/src/background/life.ts` 与 `state.ts` 维护；Action envelope 见 `docs/Contract/ActionProtocol.md`。
+
+## Action scope
+
+Action routing 不是“所有无 workspaceName 都自动属于当前 workspace”。
+
+- workspace command：`tab.* / record.* / play.* / dsl.* / checkpoint.* / entity_rules.* / task.run.* / mcp.* / agent.*`
+- control command：workspace/workflow lifecycle 等 control-plane operation
+- workspace command 使用顶层 `action.workspaceName`
+- control command 需要目标 workspace 时使用该 action 自己的 payload field
+- 顶层和 payload 同时声明 workspaceName 为 invalid
+
+详细规则见 `docs/Architecture/RuntimeArchitecture.md`。
+
+## Tab lifecycle 与 Recording
+
+`TabsControl` 将 tab lifecycle 统一映射到 runtime tab：
+
+- `tab.list` 只读返回当前 workspace tabs；
+- `tab.setActive` 切换 runtime active tab；
+- create/opened/report/ping/reassign/closed 更新同一个 WorkspaceTabs；
+- workspace 处于 recording state 时，create/activate/close 会进入 tab lifecycle recording。
+
+录制测试不能绕过 TabsControl 直接修改 registry 来证明多 tab recording 正确。
+
+## Browser 启动时机
+
+Workflow selection 与 BrowserSession start 分离：
+
+- `workflow.open`：选择/创建 runtime workspace shell，不导航、不创建业务 tab。
+- 真正需要浏览器的 operation（例如执行 Automation、显式 browser operation）才启动/使用 BrowserSession。
+- 关闭/rename/reset 等 destructive lifecycle 在 active execution 时会被 workspace execution ownership 阻止。
+
+## New Tab / Product surface
+
+主 Extension newtab 是同一 BrowserSession/Extension runtime 的控制面，不是第二个 app/runtime。它读取已配置的 Extension session，并通过同一 Action/WebSocket contract 访问 Product Library 与 Automation run。
+
+参见 `docs/Architecture/ExtensionStartPage.md`。
+
+## 失败边界
+
+- tabName 不存在：返回 not-found/bad-args，不选择任意 tab。
+- Page binding stale/closed：RuntimeTab 标记 stale，后续显式重新绑定。
+- active tab 缺失且调用方没有显式 tabName：需要 active tab 的 operation 明确失败。
+- BrowserSession stop 后 runtime-only tabs 被 reset，不能继续持有旧 Page。
+- workspace 有 active execution lease 时 destructive lifecycle 不得拆掉 browser/runtime。

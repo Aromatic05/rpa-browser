@@ -1,5 +1,7 @@
 # Checkpoint 运行时
 
+Workflow Checkpoint 的 persistence、graph validation、recovery/runtime integration 当前归 `@rpa/executor`；它不是 `@rpa/script` 的语言内部模块。
+
 ## 两个不同的 checkpoint domain
 
 项目中存在两个不同概念，不能混用：

@@ -2,10 +2,16 @@
 
 ## 概述
 
-Action 是 extension（content/newtab）UI 与 agent 之间唯一的协议数据包，不是 RPC 返回壳。
-实现入口在 `agent/src/automation/runtime/actions/ws_client.ts`、`agent/src/app/entrypoints/agent.ts`（装配）与 `agent/src/automation/runtime/actions/dispatcher.ts`。
+Action 是 Extension 与 Agent/runtime 之间的消息 envelope。协议与 action catalog 归 `@rpa/control/actions`；实际 control/workspace dispatch 归 `@rpa/executor`。
 
-## Action Envelope
+关键实现：
+
+- `packages/control/src/actions/`：Action 类型、catalog、envelope/classify/result contract。
+- `packages/executor/src/runtime/actions/`：WS client、dispatcher、control/workspace gateway。
+- `app/agent/src/entrypoints/agent.ts`：应用装配。
+- `app/extension/src/actions/`：Extension adapter 侧 envelope/classifier/gateway。
+
+## Envelope
 
 ```ts
 {
@@ -20,126 +26,178 @@ Action 是 extension（content/newtab）UI 与 agent 之间唯一的协议数据
 }
 ```
 
-规则：
+### Address 规则
 
-- 顶层运行时地址只允许 `workspaceName`。
-- `tabName` 只允许出现在 payload 业务参数内。
-- 禁止顶层 `tabName`、`scope`、`workspaceId`、`tabToken`、`windowId`、`chromeTabNo`。
-- 禁止 payload 中出现 `scope`、`workspaceId`、`tabToken`、`tabId`。
+顶层禁止：
 
-## 路由规则
+```text
+scope
+workspaceId
+tabToken
+tabName
+tabId
+windowId
+chromeTabNo
+```
 
-Action routing 由两层判定：
+payload 禁止作为 legacy runtime address 的字段：
 
-1. **action type catalog**：`classifyActionType` 判断 action type 是否为合法 request action。
-2. **workspaceName 路由**：`classifyActionRoute` 根据 `action.workspaceName` 决定进入 control route 或 workspace route。
+```text
+scope
+workspaceId
+tabToken
+tabId
+```
 
-禁止使用 `CONTROL_ACTIONS` 白名单。
-禁止使用 `WORKSPACE_ACTIONS` 白名单。
-禁止用 action type 白名单决定 control/workspace 路由。
+`payload.tabName` **允许**，由具体 workspace action schema 管理。
 
-### 路由分流
+`action.workspaceName` 与 `payload.workspaceName` 不能同时出现。
 
-- reply action（`*.result` / `*.failed`）→ reply route。
-- event action（`*.started` / `*.progress` / `*.completed` / `*.canceled` / 固定 event type）→ event route。
-- command action 带顶层 `action.workspaceName` → workspace route。
-- command action 不带顶层 `action.workspaceName` → control route。
-- 非法 action type → invalid。
+## Message kind
 
-## workspaceName 协议
+`classifyActionType` 把 type 分为：
 
-- `action.workspaceName` 只用于路由分流：有则 workspace route，无则 control route。
-- `payload.workspaceName` 只作为 control action 的业务参数。
-- `action.workspaceName` 与 `payload.workspaceName` 绝对不可以同时存在。
-- workspace route 禁止 payload 中出现 `workspaceName`。
+- `command`：显式注册于 `REQUEST_ACTION_TYPES`
+- `reply`：合法 request type 的 `.result/.failed`
+- `event`：固定 event 或合法 domain 的 `.started/.progress/.completed/.canceled/.event/.step.started/.step.finished`
+- `invalid`
 
-## 路由架构
+不存在未注册 command 的隐式执行。
 
-- 无 `workspaceName` 的 command action → control gateway → `control_plane`。
-- 有 `workspaceName` 的 command action → workspace gateway → `WorkspaceRouter`。
+## Command routing
 
-## Control action
+Routing 不再仅靠“有没有 workspaceName”一个条件；先识别明确 control/workspace domain，再用 workspaceName 作为 fallback。
 
-`control_plane` 处理的 control action：
+### Control command
 
-- `workspace.list`
-- `workspace.create`
-- `workspace.setActive`
-- `workflow.list`
-- `workflow.create`
-- `workflow.open`
-- `workflow.rename`
+当前 control-plane lifecycle 包括：
 
-### workspace.setActive 协议
+```text
+workspace.list
+workspace.create
+workspace.setActive
+workspace.close
+workflow.list
+workflow.create
+workflow.open
+workflow.saveAs
+workflow.rename
+workflow.resetDefault
+log.ext
+```
 
-- `workspace.setActive` 是 control route action。
-- `workspace.setActive` 使用 `payload.workspaceName` 指定目标 workspace。
-- `workspace.setActive` 禁止携带顶层 `action.workspaceName`。
+Control command 不使用顶层 `workspaceName` 作为 route address；需要指定目标 workspace/workflow 时使用该 action 的 payload field，例如：
 
-## WorkspaceRouter 纪律
+```text
+workspace.setActive {workspaceName}
+workspace.close {workspaceName}
+workflow.open {workflowName}
+workflow.rename {fromName,toName}
+workflow.saveAs {sourceName,targetName}
+```
 
-- `WorkspaceRouter` 只做前缀转发，不解析领域 payload，不构造领域业务 reply。
-- `tab.*` 转发给 `TabsControl.handle`。
-- `record.*` / `play.*` 转发给 `RecordControl.handle`。
-- `dsl.*` 转发给 `DslControl.handle`。
-- `checkpoint.*` 转发给 `CheckpointControl.handle`。
-- `task.run.*` 转发给 `RunnerControl.handle`。
-- `mcp.*` 转发给 `McpControl.handle`。
+### Workspace command
 
+以下 domain 进入 workspace route：
 
-## Control 命名
+```text
+tab.*
+record.*
+play.*
+dsl.*
+checkpoint.*
+entity_rules.*
+task.run.*
+mcp.*
+agent.*
+```
 
-- 领域 action 处理入口统一叫 Control（如 `TabsControl`、`McpControl`、`RecordControl`）。
-- `TabsControl` 处理 `tab.*` action。
-- `McpControl` 处理 `mcp.*` action。
+这些 command 使用顶层 `action.workspaceName` 选择 RuntimeWorkspace。
 
-## tabName 来源
+### Fallback
 
-`tabName` 的产生来源收束为：
+对未列入显式 control/workspace category、但仍属于合法 request catalog 的 command：
 
-- `tab.create`：workspace 内创建新 tab。
-- `tab.opened`：extension 将已有 chrome tab 绑定到 workspace。
-- `tab.reassign`：将 tab 重新分配到指定 workspace。
-- PageRegistry binding：runtime 层面的 page 绑定。
+- 有顶层 `workspaceName` -> workspace route
+- 无顶层 `workspaceName` -> control route
 
-已删除 `tab.init`。extension 不再发送 `tab.init`。extension 内部使用本地随机 token 作为 binding name，不再依赖 agent 生成 tabName。
+顶层与 payload 同时声明 workspaceName -> invalid。
 
-## Agent 与 Extension 一致性
+## WorkspaceRouter
 
-- agent 和 extension 使用同一套 `classifyActionRoute` 逻辑（workspaceName 路由）。
-- agent 和 extension 使用同一套 `classifyActionType` 逻辑（action type catalog）。
-- 禁止使用"有 workspaceName 就 workspace、无 workspaceName 就 control"之外的隐式分类规则。
+`packages/executor/src/runtime/workspace/router.ts` 只做 prefix forwarding：
 
-## 结果消息
+```text
+tab.*                    -> TabsControl
+record.* / play.*        -> RecordControl
+checkpoint.record.*      -> RecordControl
+dsl.*                    -> DslControl
+checkpoint.*             -> CheckpointControl
+entity_rules.*           -> EntityRulesRuntime
+task.run.*               -> RunnerControl
+mcp.*                    -> McpControl
+agent.*                  -> Agent control adapter
+```
 
-- 成功：`<action>.result`
-- 失败：`<action>.failed`
-- `replyTo` 关联请求 ID。
+Router 不解析 control-plane lifecycle，不应承担 workspace lookup 或 workflow filesystem mutation。
 
-## 关键约束
+## Tab identity
 
-- `workspaceName = workflowName`（协议层命名约定）。
-- `activeWorkspace` 仅用于 UI selection，不参与 action dispatch。
-- dispatch 入口不依赖 `resolveActionTarget`。
-- extension 内部 chrome tab id、tabName 映射仅限 adapter 本地状态，不进入 Action 协议。
-- workspace.list 广播必须输出 `workspaces[].workspaceName`、`workspaces[].activeTabName`。
-- extension projection 不得依赖 Action payload `tabName` 做 scope 更新。
-- `MSG.ENSURE_BOUND_TOKEN` 属于 extension 内部消息协议，不属于 Action 协议验收范围。
-- `page_registry/runtime_registry` 内部仍可使用旧命名字段，但不构成对外协议承诺。
+- Action 顶层没有 `tabName`。
+- workspace browser operation 需要指定 tab 时，在 action/tool payload 使用 `tabName`。
+- Runtime tab identity 归 `WorkspaceTabs`。
+- Chrome tab/window/bindingName 映射只存在于 Extension adapter 与 browser-session binding 层，不进入通用 Action address schema。
 
-## 已删除的 action
+已删除 `tab.init`。
 
-- `tab.init` — 已删除
-- `workspace.save` — 已删除
-- `workspace.restore` — 已删除
-- `workflow.status` — 已删除
+## Reply 与 event
 
-## 本阶段边界
+成功 reply：
 
-本阶段只做协议入口迁移，不涉及以下深层迁移：
+```text
+<request-type>.result
+```
 
-- record/play 执行链路
-- workflow artifact 读写逻辑
-- checkpoint runtime
-- DSL
-- browser action 执行链路
+失败 reply：
+
+```text
+<request-type>.failed
+```
+
+`replyTo` 指向原 request id。
+
+Event 不应伪造成 reply；WS client 只用 reply action resolve pending request。
+
+## Agent / Product
+
+Agent 相关 request 仍是 workspace-scoped Action：
+
+```text
+agent.start / stop / status / run
+agent.sessions.*
+agent.product
+```
+
+`agent.product` 是 Product Workbench transport surface；UI projection/sanitization contract 不等于 Agent internal session object。
+
+## 已删除/禁止恢复
+
+```text
+tab.init
+workspace.save
+workspace.restore
+workflow.status
+workflow.init
+workflow.record.save
+```
+
+禁止为了旧调用方重新注册这些 request type 或增加 fallback route。
+
+## 一致性验证
+
+Agent/Extension adapter 不要求源码文件逐字相同，但共同 Action 的 envelope 与 route semantics 必须通过 integration tests 保持一致：
+
+- `app/agent/tests/integration/actions/classify_discipline.test.ts`
+- `app/agent/tests/integration/actions/agent_sessions_action_routing.test.ts`
+- `app/extension/src/__tests__/action_resolution.test.mjs`
+- `app/extension/src/__tests__/action_flow.test.mjs`

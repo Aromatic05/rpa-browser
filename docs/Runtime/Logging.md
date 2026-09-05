@@ -2,112 +2,142 @@
 
 ## 概述
 
-日志系统位于 `agent/src/platform/logging/logger.ts`，用于统一 Action、record、trace、step、entity、dsl 六类日志输出，并支持 console/file 双通道。
+统一 logger 归 `@rpa/platform/logging`，实现位于 `packages/platform/src/logging/logger.ts`。它负责日志类别、console/file policy 与 JSONL 输出；业务 package 只通过 `getLogger(type)` 使用，不各自实现日志后端。
 
-## 日志类别
+## LogType
 
-`LogType` 当前固定为：
+当前固定 8 类：
 
-- `action`
-- `record`
-- `trace`
-- `step`
-- `entity`
-- `dsl`
+```text
+action
+record
+trace
+step
+entity
+dsl
+infra
+ext
+```
 
-新增类别需要改类型定义与配置映射。
+典型 ownership：
 
-## 输出策略
+- `action`：Action dispatch、workspace/browser session 业务事件。
+- `record`：Recording pipeline 与 enhancement。
+- `trace`：原子 browser trace / tool trace。
+- `step`：Step/checkpoint/replay execution。
+- `entity`：Entity Rules / semantic 相关诊断。
+- `dsl`：DSL parse/link/validate/runtime。
+- `infra`：Browser/CDP/Extension reload、Agent infra lifecycle。
+- `ext`：Extension 侧批量转发回 backend 的日志。
 
-每个类别由 `observability` 决定：
+新增类别必须更新 `LogType`、RunnerConfig observability schema/default 与本文。
 
-- `consoleEnabled`
-- `fileEnabled`
-- `filePath`
-- `minLevel`
+## Level
 
-文件输出格式为 JSONL，每行结构：
+```text
+debug
+info
+warning
+error
+```
+
+Console 与 file 使用独立全局最低级别：
+
+```text
+observability.consoleLogLevel
+observability.fileLogLevel
+```
+
+每个 LogType 再有独立的 `consoleEnabled/fileEnabled/filePath`。
+
+## 默认输出
+
+当前默认：
+
+- console：`action`、`record`、`step`、`infra` 开启；其余关闭。
+- file：8 类全部开启。
+- console 最低级别：`warning`。
+- file 最低级别：`info`。
+
+详细默认路径见 `Runtime/Config.md`。
+
+## JSONL
+
+File logger 每行：
 
 ```json
 {"ts":1710000000000,"type":"action","level":"warning","message":["..."]}
 ```
 
-## 路径模板
+`resolveLogPath` 支持 `{ts}`；模板未包含 `{ts}` 时会在扩展名前追加本次进程 run id。
 
-`resolveLogPath` 支持 `{ts}` 占位符；未包含时会自动追加时间戳后缀。
+## 关键诊断链路
 
-## 关键类别事件（代码事实）
+### Action / workspace
 
-- `action`：Action 请求、目标解析、生命周期事件、WS 通道事件。
-- `record`：录制启动/停止、录制事件落盘。
-- `trace`：`op.start/op.end`。
-- `step`：`step.start/step.end`。
-- `entity`：entity 规则加载、overlay 合并相关日志。
-- `dsl`：DSL 解析、规范化、校验和执行诊断。
+优先看 `action`：
 
-## 关键排查场景
+- control/workspace route failure
+- browser session start/stop
+- workspace lifecycle
+- WS/action transport failure
 
-### workflow.open 失败
+### DSL / Step / Trace
 
-优先看：
+执行失败按层向下排：
 
-1. `action` 日志中 `workflow.open` 的失败码。
-2. `ERR_WORKFLOW_*` 细节（manifest、路径、workspace 绑定）。
-3. 是否命中 `missing action target`（WS pageless 范围不足时）。
+```text
+dsl diagnostic
+  -> step failure
+  -> trace/browser primitive failure
+```
 
-### dsl.validate / dsl.save 失败
+不要只看最后一个 `ERR_*`，应找到第一处语义失败或真实 side effect failure。
 
-优先看：
+### Recording
 
-1. `dsl` 类别中的语法/校验诊断。
-2. entity-rules / resolve import 的 link diagnostic。
-3. checkpoint dependency graph 的 missing/non-callable/body/recursion diagnostic。
+`record` 覆盖：
 
-### dsl.run 失败
+- start/stop
+- normalized step insertion
+- target binding
+- select/fill choice handling
+- snapshot enhancement
+- persistence pipeline
 
-优先看：
+### Browser / Extension infra
 
-1. `dsl` 类别中的运行诊断。
-2. `step` 与 `trace` 的首个失败 step。
-3. 关联 recovery checkpoint 或 resolve 失败码。
+`infra` 用于：
 
-### resolve_scope_from_token.miss
+- CDP launcher
+- BrowserContext lifecycle
+- Extension dev reload
+- Agent infrastructure lifecycle
 
-该事件在 `runtime/page_registry.ts` 记录，表示 token 无法映射到 workspace/tab。需检查：
+`ext` 用于 Extension 侧通过 `log.ext` Action 汇入 backend 的日志；它不是直接共享一个 filesystem logger 实例。
 
-1. token 是否已过期。
-2. extension background 是否完成 tab binding 与 `tab.opened`。
-3. 是否跨窗口拖拽导致映射漂移。
+## 敏感信息
 
-### tab.opened.defer_claim
+日志不得保存：
 
-该事件在 `agent/src/app/entrypoints/agent.ts`，表示 `tab.opened` 到达时 workspace 尚未可直接 claim，进入延迟认领重试流程。需检查窗口映射与 token 绑定先后顺序。
+- API key / bearer token / credential plaintext
+- 原始敏感 input value
+- 未经 sanitization 的 Agent tool payload
 
-### checkpoint 失败
+Agent/Harness 的 redaction 与 logger 是两层边界：调用 logger 前仍应避免构造包含 secret 的业务对象。
 
-查看 `runner/checkpoint/*` 相关事件：
+## 实现约束
 
-- resolve 失败
-- guard/assert 未通过
-- recover 未收敛
+- production code 不用裸 `console.log` 替代分类 logger。
+- 事件名保持稳定，方便 grep/自动诊断。
+- 错误事件应包含必要 identity（workspaceName/tabName/runId/stepId 等），但不泄漏内部 secret。
+- `infra` error file path 使用同步 append 以尽量保留进程级 fatal 诊断；其他类别使用复用 WriteStream。
 
-并结合 `step` 与 `trace` 定位原子操作失败点。
+## 相关实现
 
-## 日志新增规则
-
-新增日志必须满足：
-
-1. 归属明确类别。
-2. 事件名稳定，可用于检索。
-3. 不输出敏感信息明文。
-4. 错误日志包含可复现的上下文字段（workspaceName/tabName/stepId）。
-
-## 限制
-
-- `step` 类别默认 console/file 都关闭，仅保留 `stepLogLevel`，属于当前实现限制。
-- logger 是轻量封装，不包含集中式聚合与索引功能。
-
-## 禁止事项
-
-- 禁止用 `console.log` 替代分类 logger。
-- 禁止新增不可检索的随意文本日志。
+- `packages/platform/src/logging/logger.ts`
+- `packages/platform/src/config/defaults.ts`
+- `packages/executor/src/runner/trace/`
+- `packages/executor/src/runner/run_steps.ts`
+- `packages/executor/src/recording/`
+- `packages/browser/src/runtime/`

@@ -2,7 +2,7 @@
 
 ## 概述
 
-Entity Rules V2 把页面业务语义描述为 QueryPlan 和 SemanticBindings。规则只消费 Snapshot V2 的 canonical observation、FormComponent、TableComponent 或明确的 generic node domain，不运行独立 DOM 识别器。
+Entity Rules V2 把页面业务语义描述为 QueryPlan 和 SemanticBindings。纯 semantic binding/query/control contract 归 `@rpa/semantics`；artifact persistence、PageSession/runtime integration 和 DSL linker adapter 归 `@rpa/executor`。规则只消费 `@rpa/snapshot` 的 canonical observation、FormComponent、TableComponent 或明确的 generic node domain，不运行独立 DOM 识别器。
 
 ## Artifact
 
@@ -10,7 +10,7 @@ Entity Rules V2 把页面业务语义描述为 QueryPlan 和 SemanticBindings。
 
 ```text
 workflows/<workflow>/entity_rules/<profile>/
-  page.yaml
+  page.yaml       # optional
   match.yaml
   annotation.yaml
 ```
@@ -79,7 +79,7 @@ V1 的 `page.kind` 和 `urlPattern` 是独立的页面适用信息。导入器�
 
 ## 排障
 
-- profile 不显示：检查 manifest catalog、artifact 读取错误和迁移 diagnostics。
+- profile 不显示：检查 workflow artifact discovery、artifact 读取错误和迁移 diagnostics；manifest catalog 不是 artifact existence authority。
 - query 命中错误组件：检查 binding 的 componentIds/nodeIds 与 scope 隔离。
 - 保存覆盖他人修改：检查 artifact revision 比较和原子写入。
 - 规则可见但当前页不生效：检查 `page.kind`、`urlPattern` 和当前 PageSession URL。

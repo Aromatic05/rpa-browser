@@ -1,44 +1,61 @@
-# TestGuide
+# 测试指南
 
-## 概述
+## 默认门禁
 
-本文档定义当前仓库的有效测试入口。
+```bash
+pnpm test
+```
 
-## 核心门禁
+默认 gate 顺序固定为：
+
+```text
+repo-contract
+-> typecheck
+-> lint
+-> agent-ci
+-> extension
+-> product-gui
+-> dev-cdp
+```
+
+其中 repo-contract 同时验证 package DAG、精准 public exports 与禁止 deep import。
+
+## 常用入口
 
 ```bash
 pnpm test:repo-contract
 pnpm typecheck
 pnpm lint
-pnpm test
-```
-
-## 核心子系统
-
-```bash
 pnpm test:agent:snapshot
 pnpm test:agent:entity-rules
 pnpm test:extension
+pnpm test:product:gui
 pnpm test:dev-cdp
 pnpm test:agent:headed
 ```
 
-测试应验证行为和失败边界，不以字符串、配置文件存在性或模拟成功结果替代真实执行。新增回归先证明测试在修复前失败，再实施代码修复。
+## 测试层级
 
-## Snapshot 和 Entity Rules
+- package-local：单 package 行为与小模块状态机。
+- integration：`app/agent/tests/integration/`，验证多个 package 的真实协作。
+- Extension：`app/extension/src/**/__tests__/` 及 build/import boundary。
+- product GUI：`app/agent/tests/e2e/product_gui/`，真实 Chromium + Workbench。
+- E2E：`app/agent/tests/e2e/`，真实 browser/session/workflow/action 产品路径。
 
-- 固定采集回放：`agent/tests/fixtures/observation-v2/`。
-- Form/Table corpus：`agent/tests/fixtures/form-v2/`。
-- Agent 集成：`agent/tests/integration/snapshot/`、`agent/tests/integration/entity_rules/`。
-- 真实浏览器：`agent/tests/e2e/entity_rules/` 及相关 Playwright 页面。
+## Snapshot / Entity Rules
 
-仓库不再依赖独立 mock 站点。
+- fixed observation corpus：`app/agent/tests/fixtures/observation-v2/`
+- Form/Table corpus：`app/agent/tests/fixtures/form-v2/`
+- Snapshot integration：`app/agent/tests/integration/snapshot/`
+- Entity Rules integration：`app/agent/tests/integration/entity_rules/`
+- performance baselines：`docs/Development/baselines/`
 
-## Workflow artifact
+## 回归测试原则
 
-1. 载入 workflow，确认 catalog 和 artifact 可读取。
-2. 执行 `dsl.test`，并按需要执行 `dsl.run`。
-3. 验证普通 Step、Checkpoint、task.run 和 DSL 使用同一 runtime contract。
-4. 验证 artifact 保存、重新载入和错误诊断。
+1. 先证明 regression test 在问题存在时失败。
+2. 修复后跑最小相关测试。
+3. 再跑受影响 package typecheck / integration。
+4. package/runtime ownership 变化必须跑真实 E2E，防止 pnpm hoist 掩盖缺失 runtime dependency。
+5. 合并前跑 `pnpm test`。
 
-手工验证不能替代自动化测试。
+本轮 package 化曾实际发现 `@axe-core/playwright` 被错误声明在 app 而非 runtime owner；typecheck 因 monorepo hoist 没暴露，Product GUI 才失败。因此“包能编译”不能替代真实 runtime 测试。

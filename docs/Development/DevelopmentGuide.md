@@ -1,8 +1,4 @@
-# DevelopmentGuide
-
-## 概述
-
-本文档描述本地开发、联调和回归验证的当前流程。
+# 开发指南
 
 ## 安装
 
@@ -14,53 +10,87 @@ pnpm pw:install
 ## 主链路
 
 ```bash
+pnpm start
 pnpm dev
 pnpm dev:cdp
 pnpm mcp
 pnpm mcp:hot
 ```
 
-- `pnpm dev`：构建扩展并启动受管的 extension 开发运行时。
-- `pnpm dev:cdp`：启动受管的 CDP 开发运行时。
-- `pnpm mcp`：启动 MCP HTTP 服务。
-- `pnpm mcp:hot`：MCP 与 runner bundle 热重载。
+- `pnpm start`：正式本地产品运行时，不启用源码 watcher。
+- `pnpm dev`：Extension 模式开发运行时。
+- `pnpm dev:cdp`：CDP 模式开发运行时。
+- `pnpm mcp`：workspace MCP HTTP 服务入口。
+- `pnpm mcp:hot`：MCP + runner bundle 热重载。
 
-仓库已经移除独立 `mock/` 应用。页面识别开发应使用：
+## 修改代码时先确认 owner
 
-- `agent/tests/fixtures/observation-v2/` 浏览器采集 fixture；
-- `agent/tests/fixtures/form-v2/` 组件 replay corpus；
-- `agent/tests/e2e/` 中由 Playwright 创建的真实页面；
-- 必要时新增可重复采集脚本，而不是恢复未维护的静态 mock 站点。
+当前架构先按 package ownership 找实现：
 
-## 测试
+```text
+platform   config/logging/security/storage
+control    Action/MCP/Control contract
+script     syntax/query/compute/effect semantics
+browser    BrowserContext/CDP/PageRegistry primitive
+snapshot   canonical observation + structural model
+semantics  Entity Rules / semantic binding contract
+executor   DSL runtime / runner / workflow / recording / checkpoint / workspace runtime
+harness    Agent loop/session/continuation/workbench/model
+```
+
+不要从 `app/agent` 新增可复用业务 runtime；不要从某 package 用 relative path 穿入另一 package。详见 `docs/Architecture/Packages.md`。
+
+## 页面识别与浏览器 fixture
+
+仓库没有独立 `mock/` 应用。页面识别开发使用：
+
+- `app/agent/tests/fixtures/observation-v2/` 浏览器采集 fixture；
+- `app/agent/tests/fixtures/form-v2/` Form/Table replay corpus；
+- `app/agent/tests/integration/snapshot/` 与 `app/agent/tests/integration/entity_rules/` 的真实浏览器 integration；
+- `app/agent/tests/e2e/` 的完整产品路径。
+
+仍被性能测试消费的 Snapshot baseline 位于 `docs/Development/baselines/`；历史 Stage handoff 已归档到 `docs/Archive/SnapshotV2/`。
+
+## 验证
 
 ```bash
+# 快速架构门禁
 pnpm test:repo-contract
+
+# 编译与 lint
 pnpm typecheck
 pnpm lint
+
+# 子系统
 pnpm test:agent:snapshot
 pnpm test:agent:entity-rules
 pnpm test:extension
 pnpm test:dev-cdp
+
+# 完整默认门禁
 pnpm test
 ```
 
-`pnpm test` 是非发布合并门禁，会执行仓库契约、类型、lint、Agent CI 套件、Extension 测试和开发运行时契约测试。
+`pnpm test` 当前顺序：repo-contract -> typecheck -> lint -> agent-ci -> extension -> product-gui -> dev-cdp。
 
-## Workflow artifact 验证
+## Workflow artifact
 
-1. 准备 `agent/.artifacts/workflows/<scene>/workflow.yaml`。
-2. 调用 `workflow.open`，确认 workspace 和 tab 绑定。
-3. 调用 `dsl.get/save/test` 验证 DSL 读写与校验，并用 `dsl.run` 验证执行。
-4. 使用普通 Step/Checkpoint 路径验证同一 runtime contract。
-5. 按需执行 `record.start/stop + record.save` 验证录制落盘。
+Workflow root 优先由 `RPA_WORKFLOW_ROOT` 指定；默认是运行进程 `cwd/.artifacts/workflows`。开发/测试不要手写旧 `steps/` 或 `dsl/` 格式，当前主目录为：
 
-发布运行和发布构建不属于日常开发门禁，未经明确授权不得执行。
+```text
+dsls/
+recordings/
+checkpoints/
+entity_rules/
+```
 
-## 常见问题
+详见 `docs/Contract/ArtifactContract.md`。
 
-- Snapshot 或业务实体异常：先读 `Runtime/Snapshot.md` 和 `Runtime/EntityRules.md`。
-- `workflow.open` 失败：检查 manifest 与 workspace binding。
-- `dsl.test` 失败：检查 DSL diagnostics、变量引用和 checkpoint 声明。
-- `tab.ping` 异常：检查 token 映射与 stale 清理日志。
-- Control RPC：见 `Contract/ControlRPCProtocol.md`。
+## 常见排障入口
+
+- package/import/cycle：`docs/Architecture/Packages.md`
+- Snapshot / Entity Rules：`docs/Runtime/Snapshot.md`、`docs/Runtime/EntityRules.md`
+- Workflow artifact：`docs/Contract/ArtifactContract.md`、`docs/Runtime/Workflow.md`
+- Action routing：`docs/Contract/ActionProtocol.md`
+- MCP：`docs/Architecture/MCPIntegration.md`
+- Control RPC/Eval：`docs/Contract/ControlRPCProtocol.md`、`docs/Contract/ControlEvalProtocol.md`

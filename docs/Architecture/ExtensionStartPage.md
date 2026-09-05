@@ -2,7 +2,7 @@
 
 ## 概述
 
-`newtab.html` 是主 `extension` 的启动控制面，不再存在独立的 `start_extension` 包、manifest、extension id 或 service worker。页面代码位于 `extension/src/start/newtab.ts`，由主扩展 manifest 的 `chrome_url_overrides.newtab` 接管。
+`newtab.html` 是主 `extension` 的启动控制面，不再存在独立的 `start_extension` 包、manifest、extension id 或 service worker。页面代码位于 `app/extension/src/start/newtab.ts`，由主扩展 manifest 的 `chrome_url_overrides.newtab` 接管。
 
 单扩展运行时必须保持以下不变量：
 
@@ -39,10 +39,10 @@ workflow/workspace 是运行容器，不是普通用户可见的 Automation 身�
 
 ## 失败处理
 
-- `workflow.list` 失败：显示错误并保留刷新入口；
-- `workflow.open` 失败：不执行后续 DSL action；
-- `dsl.run` 失败：直接显示后端返回的失败信息；
+- `agent.product {verb: "librarySummary"}` 失败：显示真实错误并保留刷新入口，不伪造空 Library。
+- `dsl.run` 失败：直接显示后端返回的失败信息，不创建 fake Run。
 - session config 或 tab binding 不可用：启动页保持 offline，不伪造 connected 状态。
+- 浏览 Automation 列表本身不得隐式调用 `workflow.open` 或启动第二个 BrowserSession。
 
 ## 验收要求
 
