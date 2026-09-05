@@ -1,4 +1,4 @@
-import type {EffectDeclaration} from '../../../program/effects/contracts';
+import type {EffectDeclaration} from '@rpa/script/effects';
 
 export type DslEntityRulesEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv';
 

@@ -6,9 +6,9 @@ import path from 'node:path';
 import {createRunnerControl} from '../../../src/automation/runner/control';
 import {setRunStepsDeps} from '../../../src/automation/runner/run_steps';
 import type {StepResult, StepUnion} from '../../../src/automation/runner/steps/types';
-import type {Action} from '../../../src/interface/actions/action_protocol';
-import {ActionError, ERROR_CODES} from '../../../src/interface/actions/results';
-import {getRunnerConfig} from '../../../src/platform/config';
+import type {Action} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {getRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import type {TaskCheckpointStore} from '../../../src/automation/runner/checkpoint_store';
 

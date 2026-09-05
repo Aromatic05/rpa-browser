@@ -1,6 +1,6 @@
-import {parseDslDocument} from '../../program/dsl/parser';
-import type {DslExpr, DslStmt} from '../../program/dsl/ast/types';
-import type {ComputeExpr, ComputeValue} from '../../program/compute/types';
+import {parseDslDocument} from '@rpa/script/syntax';
+import type {DslExpr, DslStmt} from '@rpa/script/syntax';
+import type {ComputeExpr, ComputeValue} from '@rpa/script/compute';
 
 export type DslSignature = Readonly<{
     inputs: readonly string[];

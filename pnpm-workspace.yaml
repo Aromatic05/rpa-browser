@@ -1,4 +1,5 @@
 packages:
+  - packages/*
   - agent
   - extension
   - agent/debug/snapshot-viewer

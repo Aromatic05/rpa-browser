@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import { replyAction, type Action } from '../../interface/actions/action_protocol';
-import { ActionError } from '../../interface/actions/results';
-import { ACTION_TYPES } from '../../interface/actions/action_types';
-import { ERROR_CODES } from '../../interface/actions/results';
+import { replyAction, type Action } from '@rpa/control/actions';
+import { ActionError } from '@rpa/control/actions';
+import { ACTION_TYPES } from '@rpa/control/actions';
+import { ERROR_CODES } from '@rpa/control/actions';
 import type { WorkspaceRouterInput } from '../runtime/workspace/router';
 import type { ControlPlaneResult } from '../runtime/control_plane';
 import { acquireWorkspaceExecution, enterWorkspaceState, getWorkspaceState, leaveWorkspaceState, requireWorkspaceState } from '../runtime/workspace/workspace';
@@ -44,8 +44,8 @@ import {
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { PageRegistry } from '../runtime/browser/page_registry';
-import type { Logger } from '../../platform/logging/logger';
-import { getLogger } from '../../platform/logging/logger';
+import type { Logger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/platform/logging';
 
 const RECORDING_DUMMY: WorkflowDummy = { kind: 'recording' };
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
-import { createControlServer, sendControlEval } from '../../../src/interface/control';
+import { createControlServer, sendControlEval } from '@rpa/control/channel';
 import {runControlEval} from '../../../src/automation/runtime/control/eval';
 
 const createTestEndpoint = (): string =>

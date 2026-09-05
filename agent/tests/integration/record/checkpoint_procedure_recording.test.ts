@@ -7,7 +7,7 @@ import {
     buildRecordedCheckpoint,
     checkpointEntityRuleOptions,
 } from '../../../src/automation/recording/checkpoint_recording';
-import {ActionError, ERROR_CODES} from '../../../src/interface/actions/results';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 import {runDslSource} from '../../../src/automation/dsl/runtime';
 import {runCheckpointDslBody} from '../../../src/automation/runner/checkpoint/dsl_body';
 import {createDslEntityRulesResolver} from '../../../src/automation/dsl/link';

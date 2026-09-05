@@ -4,7 +4,7 @@ import type { BrowserContext, Page } from 'playwright';
 import { createTabsControl, createWorkspaceTabs } from '../../../src/automation/runtime/workspace/tabs';
 import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
 import { createTestRecordingState } from '../../helpers/recording_state';
-import type { Action } from '../../../src/interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };
 

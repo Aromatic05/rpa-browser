@@ -8,8 +8,8 @@ import type { WorkspaceRouterInput, WorkspaceRouterDeps } from '../../../src/aut
 import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
 import type { WorkspaceRegistry } from '../../../src/automation/runtime/workspace/registry';
 import type { ControlPlaneResult } from '../../../src/automation/runtime/control_plane';
-import type { Action } from '../../../src/interface/actions/action_protocol';
-import { replyAction } from '../../../src/interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
+import { replyAction } from '@rpa/control/actions';
 
 const stubAction = (
     type: string,

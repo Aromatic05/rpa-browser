@@ -5,13 +5,13 @@ import { createWorkspaceRegistry } from '../../automation/runtime/workspace/regi
 import { createExecutionBindings } from '../../automation/runtime/execution/bindings';
 import { createRecordingState, cleanupRecording, ensureRecorder, isWorkspaceRecordingEnabled } from '../../automation/recording/recording';
 import { createConsoleStepSink, setRunStepsDeps } from '../../automation/runner/run_steps';
-import { getRunnerConfig } from '../../platform/config';
+import { getRunnerConfig } from '@rpa/platform/config';
 import { FileSink, createLoggingHooks, createNoopHooks } from '../../automation/runner/trace';
-import { getLogger, initLogger, resolveLogPath } from '../../platform/logging/logger';
+import { getLogger, initLogger, resolveLogPath } from '@rpa/platform/logging';
 import { RunnerPluginHost } from '../../automation/runner/hotreload/plugin_host';
 import { createActionDispatcher } from '../../automation/runtime/actions/dispatcher';
-import type {Action} from '../../interface/actions/action_protocol';
-import { createControlServer, registerControlShutdown } from '../../interface/control';
+import type {Action} from '@rpa/control/actions';
+import { createControlServer, registerControlShutdown } from '@rpa/control/channel';
 import {runControlEval} from '../../automation/runtime/control/eval';
 import { ensureWorkflowOnFs } from '../../automation/workflow';
 import { createPortAllocator } from '../../automation/runtime/service/ports';

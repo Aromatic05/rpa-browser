@@ -1,0 +1,1 @@
+{"name":"@rpa/platform","private":true,"type":"module","exports":{"./config":"./src/public/config.ts","./logging":"./src/public/logging.ts","./security":"./src/public/security.ts","./storage":"./src/public/storage.ts"},"scripts":{"typecheck":"tsc --noEmit -p tsconfig.json"}}

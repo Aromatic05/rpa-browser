@@ -1,4 +1,4 @@
-import type {DslProgram, DslStmt} from '../../../program/dsl/ast/types';
+import type {DslProgram, DslStmt} from '@rpa/script/syntax';
 import type {DebugProgramPatch} from './patches';
 import type {DebugProgramView} from './view';
 

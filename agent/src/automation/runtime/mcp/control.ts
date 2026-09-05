@@ -1,8 +1,8 @@
 import type { WorkspaceRouterInput } from '../workspace/router';
 import type { ControlPlaneResult } from '../control_plane';
-import { replyAction } from '../../../interface/actions/action_protocol';
-import { ActionError } from '../../../interface/actions/results';
-import { ERROR_CODES } from '../../../interface/actions/results';
+import { replyAction } from '@rpa/control/actions';
+import { ActionError } from '@rpa/control/actions';
+import { ERROR_CODES } from '@rpa/control/actions';
 import type {
     WorkspaceService,
     WorkspaceServiceStartResult,

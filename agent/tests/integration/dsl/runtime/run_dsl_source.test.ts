@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runDslSource } from '../../../../src/automation/dsl/runtime';
 import {createDslDebugController} from '../../../../src/automation/dsl/debug/controller';
-import { DslValidationError } from '../../../../src/program/dsl/diagnostics/errors';
+import { DslValidationError } from '@rpa/script/syntax';
 import type { DslCheckpointProvider } from '../../../../src/automation/dsl/emit';
 import type { RunStepsDeps } from '../../../../src/automation/runner/run_steps';
 import type { Checkpoint } from '../../../../src/automation/runner/checkpoint';

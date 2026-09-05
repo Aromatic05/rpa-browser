@@ -1,4 +1,4 @@
-import {ActionError, ERROR_CODES} from '../../../interface/actions/results';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
 import type {Checkpoint, MatchRule} from '../../runner/checkpoint';
 import type {StepName, StepResolve, StepUnion} from '../../runner/steps/types';

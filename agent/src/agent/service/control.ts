@@ -1,5 +1,5 @@
-import {replyAction} from '../../interface/actions/action_protocol';
-import {ActionError, ERROR_CODES, type ErrorCode} from '../../interface/actions/results';
+import {replyAction} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES, type ErrorCode} from '@rpa/control/actions';
 import type {ControlPlaneResult} from '../../automation/runtime/control_plane';
 import type {WorkspaceRouterInput} from '../../automation/runtime/workspace/router';
 import type {

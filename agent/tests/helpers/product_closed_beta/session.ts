@@ -3,11 +3,11 @@ import {spawn} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import {promises as fs} from 'node:fs';
-import {sendControlEval} from '../../../src/interface/control/client';
+import {sendControlEval} from '@rpa/control/channel';
 import {dispatch, runStep} from '../e2e_multitab_helper';
 import {e2eRuntimePortEnv} from '../e2e_runtime_env';
 import type {StepUnion} from '../../../src/automation/runner/steps/types';
-import type {Action} from '../../../src/interface/actions/action_protocol';
+import type {Action} from '@rpa/control/actions';
 import type {ClosedBetaModelHandle} from './faux_model_server';
 
 /**

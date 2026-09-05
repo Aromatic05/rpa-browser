@@ -1,4 +1,4 @@
-import {CAPABILITIES, createRedactionPolicy} from '../../../security';
+import {CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
 import type {AgentServiceSecurity, AgentServiceSecurityOptions} from './contracts';
 
 const DEFAULT_CAPABILITY = CAPABILITIES.AGENT_RUN;

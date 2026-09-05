@@ -1,10 +1,10 @@
-import { replyAction } from '../../interface/actions/action_protocol';
-import { ActionError, ERROR_CODES } from '../../interface/actions/results';
+import { replyAction } from '@rpa/control/actions';
+import { ActionError, ERROR_CODES } from '@rpa/control/actions';
 import type { WorkspaceRouterInput } from '../runtime/workspace/router';
 import type { ControlPlaneResult } from '../runtime/control_plane';
 import { runDslSource, validateDslSource } from './runtime';
 import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver } from './link';
-import { DslValidationError } from '../../program/dsl/diagnostics';
+import { DslValidationError } from '@rpa/script/syntax';
 import { runWorkspaceExecution } from '../runtime/workspace/execution_coordinator';
 import type { RunStepsDeps } from '../runner/run_steps';
 import type { WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime/contracts';

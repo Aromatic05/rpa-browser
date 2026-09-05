@@ -12,16 +12,16 @@ import {
     cleanupRecording,
 } from '../../automation/recording/recording';
 import { setRecorderRuntimeEnabled } from '../../automation/recording/capture/recorder';
-import { failedAction, type Action } from '../../interface/actions/action_protocol';
-import { ERROR_CODES } from '../../interface/actions/results';
+import { failedAction, type Action } from '@rpa/control/actions';
+import { ERROR_CODES } from '@rpa/control/actions';
 import { createRunnerScopeRegistry } from '../../automation/runner/runner_scope';
 import { createConsoleStepSink, setRunStepsDeps } from '../../automation/runner/run_steps';
-import { getRunnerConfig } from '../../platform/config';
+import { getRunnerConfig } from '@rpa/platform/config';
 import { FileSink, createLoggingHooks, createNoopHooks } from '../../automation/runner/trace';
-import { initLogger, getLogger, resolveLogPath } from '../../platform/logging/logger';
+import { initLogger, getLogger, resolveLogPath } from '@rpa/platform/logging';
 import { RunnerPluginHost } from '../../automation/runner/hotreload/plugin_host';
 import { createActionDispatcher } from '../../automation/runtime/actions/dispatcher';
-import { createControlServer, registerControlShutdown } from '../../interface/control';
+import { createControlServer, registerControlShutdown } from '@rpa/control/channel';
 import {runControlEval} from '../../automation/runtime/control/eval';
 import { ensureWorkflowOnFs } from '../../automation/workflow';
 import { createRuntimeLifecycle } from '../../automation/runtime/browser/lifecycle';

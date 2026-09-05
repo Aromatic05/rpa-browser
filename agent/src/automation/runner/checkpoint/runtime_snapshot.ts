@@ -14,7 +14,7 @@ import type {WorkspaceEntityRulesProvider} from '../../snapshot/rules';
 import type {StepResolve} from '../steps/types';
 import type {DslCheckpointProvider} from '../../dsl/emit';
 import type {Checkpoint} from './types';
-import {scanDslAssetReferences} from '../../../program/dsl/asset_references';
+import {scanDslAssetReferences} from '@rpa/script/syntax';
 
 export const CHECKPOINT_RUNTIME_IMAGE_SCHEMA = 'rpa.dsl-runtime-closure';
 export const CHECKPOINT_RUNTIME_IMAGE_VERSION = 1 as const;

@@ -8,7 +8,7 @@ import { createWorkspaceTabs } from '../../../src/automation/runtime/workspace/t
 import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
 import type { WorkspaceRegistry } from '../../../src/automation/runtime/workspace/registry';
 import type { WorkspaceService } from '../../../src/automation/runtime/service/types';
-import type { Action } from '../../../src/interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import type { Workflow } from '../../../src/automation/workflow';
 
 const stubWorkflow = (name: string) => ({ name }) as Workflow;

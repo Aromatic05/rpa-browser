@@ -5,19 +5,19 @@ import {createGovernancePolicy, type GovernancePolicy} from '../../agent/governa
 import {createWorkspaceAgentFactory} from '../../agent/workspace/factory';
 import type {WorkspaceAgentFactory} from '../../automation/runtime/workspace/agent';
 import type {AgentServiceSecurityOptions} from '../../agent/service/security/contracts';
-import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '../../security';
-import type {CredentialResolver, SecretValue} from '../../security/credentials';
-import type {Principal} from '../../security/context';
-import type {RunnerConfig} from '../../platform/config';
-import {runnerConfigSourcePath} from '../../platform/config/loader';
-import {parseSecretRef} from '../../platform/config/secret_ref';
+import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
+import type {CredentialResolver, SecretValue} from '@rpa/platform/security';
+import type {Principal} from '@rpa/platform/security';
+import type {RunnerConfig} from '@rpa/platform/config';
+import {runnerConfigSourcePath} from '@rpa/platform/config';
+import {parseSecretRef} from '@rpa/platform/config';
 import {
     createSecretRefResolver,
     credentialResolverFromSecretRefResolver,
     envOf,
     nodeFileSystem,
-} from '../../platform/security';
-import type {SecretFileSystem} from '../../platform/security/contracts';
+} from '@rpa/platform/security';
+import type {SecretFileSystem} from '@rpa/platform/security';
 
 const AGENT_PRINCIPAL: Principal = Object.freeze({
     id: 'rpa-agent',

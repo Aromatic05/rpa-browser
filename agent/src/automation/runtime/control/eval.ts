@@ -1,12 +1,12 @@
-import type { Action } from '../../../interface/actions/action_protocol';
-import type { RunnerConfig } from '../../../platform/config';
+import type { Action } from '@rpa/control/actions';
+import type { RunnerConfig } from '@rpa/platform/config';
 import { runDslSource } from '../../dsl/runtime';
 import type { DslCheckpointProvider } from '../../dsl/emit';
 import type { RunStepsDeps } from '../../runner/run_steps';
 import type { StepResult, StepUnion } from '../../runner/steps/types';
 import type { WorkspaceRegistry } from '../workspace/registry';
 import { runStepList } from '../../runner/run_steps';
-import type { ControlEvalRequest, ControlEvalResponse } from '../../../interface/control/protocol';
+import type { ControlEvalRequest, ControlEvalResponse } from '@rpa/control/channel';
 
 export type ControlEvalContextDeps = {
     deps: RunStepsDeps;

@@ -1,4 +1,4 @@
-import { DslRuntimeError } from '../../../program/dsl/diagnostics/errors';
+import { DslRuntimeError } from '@rpa/script/syntax';
 
 export type DslScope = {
     input: Record<string, unknown>;

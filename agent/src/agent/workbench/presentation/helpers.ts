@@ -1,4 +1,4 @@
-import type {EffectReversibility} from '../../../program/effects/contracts';
+import type {EffectReversibility} from '@rpa/script/effects';
 import type {BrowserAction as ChatBrowserAction} from '../chat/contracts';
 import type {RunAction, RunEntityRef, RunLocation} from '../run/contracts';
 import type {ActionProminence, BrowserAction, EntityRef} from './contracts';

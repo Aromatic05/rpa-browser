@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateComputeExpression} from '../../../src/program/compute/evaluate';
+import {evaluateComputeExpression} from '@rpa/script/compute';
 
 test('compute evaluator is pure over an explicit scope', () => {
     const scope = {

@@ -7,7 +7,7 @@ import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace
 import { runWorkspaceExecution } from '../../../src/automation/runtime/workspace/execution_coordinator';
 import type { StepUnion } from '../../../src/automation/runner/steps/types';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
-import {ActionError, ERROR_CODES} from '../../../src/interface/actions/results';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 
 const createStubPage = (url = 'about:blank'): Page => ({
     url: () => url,

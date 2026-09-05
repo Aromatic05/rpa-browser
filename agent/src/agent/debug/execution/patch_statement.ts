@@ -1,10 +1,10 @@
-import type {DslStmt} from '../../../program/dsl/ast/types';
-import type {DslDiagnostic} from '../../../program/dsl/diagnostics';
+import type {DslStmt} from '@rpa/script/syntax';
+import type {DslDiagnostic} from '@rpa/script/syntax';
 import {linkDsl, type DslEntityRulesResolver, type DslResolveResolver} from '../../../automation/dsl/link';
-import {normalizeDsl} from '../../../program/dsl/normalize';
-import {collectAvailableVariablesAtPath} from '../../../program/dsl/analysis/available_variables';
-import {validateDsl} from '../../../program/dsl/validate';
-import {parseDsl} from '../../../program/dsl/parser';
+import {normalizeDsl} from '@rpa/script/syntax';
+import {collectAvailableVariablesAtPath} from '@rpa/script/syntax';
+import {validateDsl} from '@rpa/script/syntax';
+import {parseDsl} from '@rpa/script/syntax';
 
 export type CompileStatementPatchResult =
     | Readonly<{ok: true; statement: DslStmt}>

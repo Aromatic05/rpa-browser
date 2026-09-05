@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
-import type { Action } from '../../../interface/actions/action_protocol';
-import { ActionError, ERROR_CODES } from '../../../interface/actions/results';
+import type { Action } from '@rpa/control/actions';
+import { ActionError, ERROR_CODES } from '@rpa/control/actions';
 import { createTraceTools, type BrowserAutomationTools } from '../../runner/trace';
 import { installPageMutationObserver } from '../../runner/session/page_mutation';
 import type { RunnerPluginHost } from '../../runner/hotreload/plugin_host';

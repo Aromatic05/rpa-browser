@@ -7,7 +7,7 @@ import type {
     WorkflowInventoryItem,
 } from '../../../automation/workflow';
 import {workflowArtifactRevision} from '../../../automation/workflow';
-import {rewriteDslAssetReference} from '../../../program/dsl/asset_references';
+import {rewriteDslAssetReference} from '@rpa/script/syntax';
 import type {ResourceKind} from './contracts';
 
 const WORKFLOW_KINDS: readonly WorkflowArtifactKind[] = Object.freeze([

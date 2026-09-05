@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
-import type { Action } from '../../../interface/actions/action_protocol';
-import { replyAction } from '../../../interface/actions/action_protocol';
-import { ActionError } from '../../../interface/actions/results';
-import { ERROR_CODES } from '../../../interface/actions/results';
+import type { Action } from '@rpa/control/actions';
+import { replyAction } from '@rpa/control/actions';
+import { ActionError } from '@rpa/control/actions';
+import { ERROR_CODES } from '@rpa/control/actions';
 import type { RuntimeWorkspace } from '../workspace/workspace';
 import type { GatewayDeps } from './control_gateway';
-import { toFailedAction } from '../../../interface/actions/results';
+import { toFailedAction } from '@rpa/control/actions';
 
 const requireWorkspaceName = (action: Action): string => {
     const workspaceName = action.workspaceName?.trim();

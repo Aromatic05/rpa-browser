@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDslDebugController} from '../../../../src/automation/dsl/debug/controller';
 import {runDsl} from '../../../../src/automation/dsl/runtime/run_dsl';
-import {DslRuntimeError} from '../../../../src/program/dsl/diagnostics/errors';
-import type {DslProgram} from '../../../../src/program/dsl/ast/types';
+import {DslRuntimeError} from '@rpa/script/syntax';
+import type {DslProgram} from '@rpa/script/syntax';
 import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
 
 const deps = {} as RunStepsDeps;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Action } from '../../../src/interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import { runControlEval, type ControlEvalContextDeps } from '../../../src/automation/runtime/control/eval';
 import { parseControlEvalCli } from '../../../src/app/entrypoints/control';
 

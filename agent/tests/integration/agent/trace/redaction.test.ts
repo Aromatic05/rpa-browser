@@ -5,7 +5,7 @@ import {createAgentTraceCollector} from '../../../../src/agent/trace/collector';
 import {mergeAgentTraceSnapshots} from '../../../../src/agent/trace/merge';
 import {buildAgentRunReport} from '../../../../src/agent/report/builder';
 import type {AgentRunResult} from '../../../../src/agent/execution/types';
-import {createRedactionPolicy} from '../../../../src/security/redaction';
+import {createRedactionPolicy} from '@rpa/platform/security';
 
 const SECRET = 's3cr3t-combo';
 

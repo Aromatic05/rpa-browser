@@ -4,7 +4,7 @@ import {
     type PageSnapshotSessionEntry,
     type SemanticBusinessBinding,
 } from '../../snapshot';
-import type {BusinessQueryName, BusinessTarget} from '../../../program/query/contracts';
+import type {BusinessQueryName, BusinessTarget} from '@rpa/script/query';
 
 export type RuntimeEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv';
 

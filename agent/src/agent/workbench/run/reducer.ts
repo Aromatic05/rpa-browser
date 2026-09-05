@@ -9,7 +9,7 @@ import type {
     RunProgramProjection,
 } from './contracts';
 import type {DslStatementLocation, DslExecutionFrameSnapshot, DslProgramEvent} from '../../../automation/dsl/debug/contracts';
-import type {DslStmt} from '../../../program/dsl/ast/types';
+import type {DslStmt} from '@rpa/script/syntax';
 
 const unsupportedControls: AutomationRunControls = Object.freeze({
     pause: Object.freeze({supported: false, reason: 'no execution control port configured'}),

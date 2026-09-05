@@ -2,9 +2,9 @@ import type { StepName, StepResolve, StepResult as ExecStepResult, StepUnion } f
 import type { Checkpoint as RunnerCheckpoint } from './checkpoint/types';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { RunnerPluginHost } from './hotreload/plugin_host';
-import type { RunnerConfig } from '../../platform/config';
+import type { RunnerConfig } from '@rpa/platform/config';
 import type { RuntimeWorkspace } from '../runtime/workspace/workspace';
-import type { Action } from '../../interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import type { Page } from 'playwright';
 import type { WorkspaceEntityRulesProvider } from '../snapshot/rules';
 import type { PageSnapshotSessionPort } from '../snapshot/session';

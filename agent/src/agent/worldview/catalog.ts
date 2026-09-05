@@ -1,11 +1,11 @@
-import {readEffectDeclaration, UNKNOWN_EFFECT_SEMANTICS} from '../../program/effects/declaration';
-import type {EffectSemantics} from '../../program/effects/contracts';
+import {readEffectDeclaration, UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
+import type {EffectSemantics} from '@rpa/script/effects';
 import {
     buildPageSessionEntityView,
     type PageSessionEntityRecord,
     type RuntimeEntityKind,
 } from '../../automation/runner/session/entity_view';
-import type {BusinessQueryName} from '../../program/query/contracts';
+import type {BusinessQueryName} from '@rpa/script/query';
 import type {SemanticBusinessBinding} from '../../automation/snapshot';
 import {describeWorldView} from './descriptor';
 import type {WorldView, WorldViewDescriptor} from './contracts';

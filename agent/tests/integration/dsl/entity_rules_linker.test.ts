@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDsl } from '../../../src/program/dsl/parser';
+import { parseDsl } from '@rpa/script/syntax';
 import {
     createDslEntityRulesResolver,
     linkDsl,

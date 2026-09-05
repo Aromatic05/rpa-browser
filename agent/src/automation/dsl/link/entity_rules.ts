@@ -1,8 +1,8 @@
-import type { DslImport, DslExpr, EntityActStmt, EntityReference, LinkedEntityActStmt } from '../../../program/dsl/ast/types';
-import type { DslDiagnostic } from '../../../program/dsl/diagnostics';
-import { createDiagnostic } from '../../../program/dsl/diagnostics';
+import type { DslImport, DslExpr, EntityActStmt, EntityReference, LinkedEntityActStmt } from '@rpa/script/syntax';
+import type { DslDiagnostic } from '@rpa/script/syntax';
+import { createDiagnostic } from '@rpa/script/syntax';
 import type { DslEntityRulesProfile, DslEntityRulesResolver } from './types';
-import type {EffectDeclaration, EffectSemantics} from '../../../program/effects/contracts';
+import type {EffectDeclaration, EffectSemantics} from '@rpa/script/effects';
 
 export type EntityRulesLinkContext = {
     profiles: ReadonlyMap<string, DslEntityRulesProfile>;

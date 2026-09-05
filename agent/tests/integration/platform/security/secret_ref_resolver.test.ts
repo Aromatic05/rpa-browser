@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseSecretRef } from '../../../../src/platform/config/secret_ref';
-import type { SecretFileStat, SecretFileSystem } from '../../../../src/platform/security/contracts';
-import { SecretResolutionError } from '../../../../src/platform/security/error';
+import { parseSecretRef } from '@rpa/platform/config';
+import type { SecretFileStat, SecretFileSystem } from '@rpa/platform/security';
+import { SecretResolutionError } from '@rpa/platform/security';
 import {
     createSecretRefResolver,
     credentialResolverFromSecretRefResolver,
     envOf,
     nodeFileSystem,
-} from '../../../../src/platform/security/secret_ref_resolver';
-import { credentialRefForEnv, createCredentialRef } from '../../../../src/security/credentials';
-import { sha256Hex } from '../../../../src/security/digest';
-import { SecurityError } from '../../../../src/security/errors';
+} from '@rpa/platform/security';
+import { credentialRefForEnv, createCredentialRef } from '@rpa/platform/security';
+import { sha256Hex } from '@rpa/platform/security';
+import { SecurityError } from '@rpa/platform/security';
 
 const withSecretsDir = async <T>(run: (baseDir: string, dir: string) => Promise<T> | T): Promise<T> => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'secret-resolver-'));

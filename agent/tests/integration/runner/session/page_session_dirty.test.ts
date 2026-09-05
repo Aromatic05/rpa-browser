@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shouldMarkPageSessionDirtyByStep} from '../../../../src/automation/runner/session/dirty';
 import {executeStepWithRuntimeContracts} from '../../../../src/automation/runner/run_steps';
-import {getRunnerConfig} from '../../../../src/platform/config';
+import {getRunnerConfig} from '@rpa/platform/config';
 
 test('page session dirty policy distinguishes page writes from high-frequency reads', () => {
     for (const step of ['browser.goto', 'browser.go_back', 'browser.reload', 'browser.click', 'browser.fill',

@@ -8,7 +8,7 @@ import type {
     DslProgramEvent,
 } from '../../../automation/dsl/debug/contracts';
 import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules';
-import type {EffectReversibility} from '../../../program/effects/contracts';
+import type {EffectReversibility} from '@rpa/script/effects';
 
 export type AutomationRunStatus =
     | 'queued'

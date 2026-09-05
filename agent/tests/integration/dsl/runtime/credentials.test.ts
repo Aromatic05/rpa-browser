@@ -11,7 +11,7 @@ import {
     createMemoryCredentialResolver,
     serializeCredentialRef,
     type CredentialResolver,
-} from '../../../../src/security/credentials';
+} from '@rpa/platform/security';
 import type {StepResult, StepUnion} from '../../../../src/automation/runner/steps/types';
 
 const CANARY = 'tok_canary_3f9a2c_d0e1f2';

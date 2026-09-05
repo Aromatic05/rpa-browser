@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseDslDocument} from '../../../../../src/program/dsl/parser';
+import {parseDslDocument} from '@rpa/script/syntax';
 import {materializeDebugProgramSource} from '../../../../../src/agent/debug/program/materialize';
 import {buildDebugProgramView} from '../../../../../src/agent/debug/program/view';
 import type {DebugProgramPatch} from '../../../../../src/agent/debug/program/patches';

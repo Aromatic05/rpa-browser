@@ -1,5 +1,5 @@
-import {DslError, DslValidationError} from '../../../program/dsl/diagnostics';
-import type {DslDiagnostic} from '../../../program/dsl/diagnostics';
+import {DslError, DslValidationError} from '@rpa/script/syntax';
+import type {DslDiagnostic} from '@rpa/script/syntax';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl} from '../../../automation/workflow';
 import {saveWorkflowDsl} from '../../../automation/dsl/save';
 import {

@@ -1,10 +1,10 @@
-import {normalizeDsl} from '../../../program/dsl/normalize';
-import {parseDslDocument} from '../../../program/dsl/parser';
-import type {DslSourceLocation, DslSourceMap} from '../../../program/dsl/parser/source_map';
-import type {DslExpr, DslProgram, DslStmt, EntityReference, RefExpr, ResolveReference} from '../../../program/dsl/ast/types';
-import {validateDsl} from '../../../program/dsl/validate';
-import type {DslDiagnostic} from '../../../program/dsl/diagnostics';
-import {DslError} from '../../../program/dsl/diagnostics/errors';
+import {normalizeDsl} from '@rpa/script/syntax';
+import {parseDslDocument} from '@rpa/script/syntax';
+import type {DslSourceLocation, DslSourceMap} from '@rpa/script/syntax';
+import type {DslExpr, DslProgram, DslStmt, EntityReference, RefExpr, ResolveReference} from '@rpa/script/syntax';
+import {validateDsl} from '@rpa/script/syntax';
+import type {DslDiagnostic} from '@rpa/script/syntax';
+import {DslError} from '@rpa/script/syntax';
 import {linkDsl, type DslEntityRulesResolver, type DslResolveResolver} from '../link';
 
 export type SemanticPath = string;

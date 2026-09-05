@@ -1,5 +1,5 @@
 import type {EntityRulePageKind} from '../../../automation/workflow/entity_rules';
-import type {EffectReversibility} from '../../../program/effects/contracts';
+import type {EffectReversibility} from '@rpa/script/effects';
 
 /**
  * Pure product presentation contracts (AgentProductInteraction §5.3, §13.1;

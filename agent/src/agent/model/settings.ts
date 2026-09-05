@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type {AgentModelDefaults} from '../../platform/config';
+import type {AgentModelDefaults} from '@rpa/platform/config';
 import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
-import {parseSecretRef} from '../../platform/config/secret_ref';
-import type {SecretRefResolver} from '../../platform/security/contracts';
+import {parseSecretRef} from '@rpa/platform/config';
+import type {SecretRefResolver} from '@rpa/platform/security';
 import {
     createOpenAICompatibleAgentModelRuntimeWithCredential,
     ModelCredentialError,

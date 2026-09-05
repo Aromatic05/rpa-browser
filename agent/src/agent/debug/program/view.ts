@@ -1,6 +1,6 @@
-import type {DslImport, DslProgram, DslStmt} from '../../../program/dsl/ast/types';
+import type {DslImport, DslProgram, DslStmt} from '@rpa/script/syntax';
 import type {DslProgramEvent} from '../../../automation/dsl/debug/contracts';
-import type {DslSourceLocation} from '../../../program/dsl/parser/source_map';
+import type {DslSourceLocation} from '@rpa/script/syntax';
 
 export type DebugProgramStatement = Readonly<{
     path: string;

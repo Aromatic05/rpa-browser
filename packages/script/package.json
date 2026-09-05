@@ -1,0 +1,1 @@
+{"name":"@rpa/script","private":true,"type":"module","exports":{"./compute":"./src/public/compute.ts","./syntax":"./src/public/syntax.ts","./effects":"./src/public/effects.ts","./query":"./src/public/query.ts"},"dependencies":{"yaml":"2.8.1"},"scripts":{"typecheck":"tsc --noEmit -p tsconfig.json"}}

@@ -1,12 +1,12 @@
-import { normalizeDsl } from '../../../program/dsl/normalize';
-import {parseDslDocument} from '../../../program/dsl/parser';
-import { validateDsl } from '../../../program/dsl/validate';
+import { normalizeDsl } from '@rpa/script/syntax';
+import {parseDslDocument} from '@rpa/script/syntax';
+import { validateDsl } from '@rpa/script/syntax';
 import { linkDsl, type DslEntityRulesResolver, type DslResolveResolver } from '../link';
-import { DslValidationError } from '../../../program/dsl/diagnostics/errors';
+import { DslValidationError } from '@rpa/script/syntax';
 import { runDsl, type RunDslContext, type RunDslResult } from './run_dsl';
-import type { DslDiagnostic } from '../../../program/dsl/diagnostics';
-import type {DslProgram} from '../../../program/dsl/ast/types';
-import type {DslSourceMap} from '../../../program/dsl/parser/source_map';
+import type { DslDiagnostic } from '@rpa/script/syntax';
+import type {DslProgram} from '@rpa/script/syntax';
+import type {DslSourceMap} from '@rpa/script/syntax';
 import type {StepResolve} from '../../runner/steps/types';
 
 export type RunDslSourceResult = RunDslResult & {

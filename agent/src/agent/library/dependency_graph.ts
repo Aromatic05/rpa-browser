@@ -1,4 +1,4 @@
-import {scanDslAssetReferences} from '../../program/dsl/asset_references';
+import {scanDslAssetReferences} from '@rpa/script/syntax';
 import {
     workflowArtifactRevision,
     type Workflow,

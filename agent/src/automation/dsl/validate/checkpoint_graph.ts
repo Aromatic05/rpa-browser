@@ -1,6 +1,6 @@
 import type { DslCheckpointProvider } from '../emit';
-import { scanDslAssetReferences } from '../../../program/dsl/asset_references';
-import { createDiagnostic, type DslDiagnostic } from '../../../program/dsl/diagnostics';
+import { scanDslAssetReferences } from '@rpa/script/syntax';
+import { createDiagnostic, type DslDiagnostic } from '@rpa/script/syntax';
 import type { Checkpoint } from '../../runner/checkpoint';
 import type { StepResolve } from '../../runner/steps/types';
 

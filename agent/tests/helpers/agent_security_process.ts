@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {promises as fs} from 'node:fs';
-import {sendControlEval} from '../../src/interface/control/client';
+import {sendControlEval} from '@rpa/control/channel';
 import {startSecurityFauxModel, type SecurityFauxModelHandle} from './agent_security_faux_model';
-import type {Action} from '../../src/interface/actions/action_protocol';
+import type {Action} from '@rpa/control/actions';
 import {e2eRuntimePortEnv} from './e2e_runtime_env';
 
 export const SECURITY_WORKSPACE = 'default';

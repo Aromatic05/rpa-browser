@@ -1,5 +1,5 @@
-import type { DslExpr, DslProgram, DslStmt } from '../../../program/dsl/ast/types';
-import type { DslDiagnostic } from '../../../program/dsl/diagnostics';
+import type { DslExpr, DslProgram, DslStmt } from '@rpa/script/syntax';
+import type { DslDiagnostic } from '@rpa/script/syntax';
 import type { StepResolve } from '../../runner/steps/types';
 import {
     linkEntityAction,

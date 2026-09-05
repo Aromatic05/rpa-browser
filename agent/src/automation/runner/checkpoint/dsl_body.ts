@@ -1,5 +1,5 @@
 import { runDslSource } from '../../dsl/runtime';
-import { DslRuntimeError } from '../../../program/dsl/diagnostics/errors';
+import { DslRuntimeError } from '@rpa/script/syntax';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../../dsl/link';
 import type { StepResolve, StepResult, StepUnion } from '../steps/types';
 import type { Checkpoint } from './types';

@@ -2,9 +2,9 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { sendControlEval } from '../../src/interface/control/client';
+import { sendControlEval } from '@rpa/control/channel';
 import type { StepUnion } from '../../src/automation/runner/steps/types';
-import type { Action } from '../../src/interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import {e2eRuntimePortEnv} from './e2e_runtime_env';
 
 export type AgentHandle = { endpoint: string; workflowRoot: string; close: () => Promise<void> };

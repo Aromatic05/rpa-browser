@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rewriteDslAssetReference, scanDslAssetReferences} from '../../../../src/program/dsl/asset_references';
+import {rewriteDslAssetReference, scanDslAssetReferences} from '@rpa/script/syntax';
 
 test('resource refactor rewrites only parser-confirmed checkpoint references', () => {
     const source = `use checkpoint "login"\nif input.retry:\n  let repaired = use checkpoint "login"\nelse:\n  use checkpoint "login-copy"\n`;

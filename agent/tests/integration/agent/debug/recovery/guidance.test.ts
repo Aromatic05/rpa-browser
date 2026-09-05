@@ -5,7 +5,7 @@ import type {WorldView, WorldViewDescriptor} from '../../../../../src/agent/worl
 import type {PageSnapshotSessionEntry} from '../../../../../src/automation/snapshot';
 import type {DslEffectDescriptor, DslFailureDescriptor} from '../../../../../src/automation/dsl/debug/contracts';
 import type {PausedDslDebugExecution} from '../../../../../src/agent/debug/execution/contracts';
-import type {QueryIR} from '../../../../../src/program/query/contracts';
+import type {QueryIR} from '@rpa/script/query';
 import {createRecoveryBudgetStore} from '../../../../../src/agent/debug/recovery/budget';
 import {recoveryBudgetKey} from '../../../../../src/agent/debug/recovery/key';
 import {

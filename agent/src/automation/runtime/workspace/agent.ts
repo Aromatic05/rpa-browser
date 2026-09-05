@@ -1,4 +1,4 @@
-import type {RunnerConfig} from '../../../platform/config';
+import type {RunnerConfig} from '@rpa/platform/config';
 import type {RunStepsDeps} from '../../runner/run_steps';
 import type {ControlPlaneResult} from '../control_plane';
 import type {PortAllocator} from '../service/ports';

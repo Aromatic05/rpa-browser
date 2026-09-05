@@ -4,8 +4,8 @@ import {
     bearerTokenDigest,
     createBearerAuthenticator,
     parseBearerToken,
-} from '../../../src/security/auth';
-import type {Principal} from '../../../src/security/context';
+} from '@rpa/platform/security';
+import type {Principal} from '@rpa/platform/security';
 
 const TOKEN = 'supersecret-token-abc';
 

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import type { QueryExpr, RefExpr } from '../../../program/dsl/ast/types';
-import { DslRuntimeError } from '../../../program/dsl/diagnostics/errors';
+import type { QueryExpr, RefExpr } from '@rpa/script/syntax';
+import { DslRuntimeError } from '@rpa/script/syntax';
 import type { Step, StepArgsMap, StepUnion } from '../../runner/steps/types';
 
 const createStep = <TName extends StepUnion['name']>(name: TName, args: Step<TName>['args'], profileName?: string): Step<TName> => ({

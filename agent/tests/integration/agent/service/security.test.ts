@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
 import {createWorkspaceAgentService} from '../../../../src/agent/service/runtime';
 import type {AgentRunRequest, AgentRunResult, AgentRunner} from '../../../../src/agent/execution/types';
-import {createBearerAuthenticator, type BearerAuthenticator} from '../../../../src/security/auth';
-import {createRedactionPolicy} from '../../../../src/security/redaction';
+import {createBearerAuthenticator, type BearerAuthenticator} from '@rpa/platform/security';
+import {createRedactionPolicy} from '@rpa/platform/security';
 import {makeResult} from './session/helpers';
 
 const VALID_TOKEN = 'valid-service-token';

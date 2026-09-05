@@ -8,10 +8,10 @@ import {createWorkspaceAgentFactory} from '../../../../src/agent/workspace/facto
 import type {WorkspaceAgentService} from '../../../../src/agent/service/runtime';
 import type {GovernedAgentRunResult} from '../../../../src/agent/execution/react_runner';
 import {createGovernancePolicy, type GovernanceController} from '../../../../src/agent/governance';
-import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '../../../../src/security';
-import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '../../../../src/security/credentials';
+import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
+import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '@rpa/platform/security';
 import {createPortAllocator} from '../../../../src/automation/runtime/service/ports';
-import {defaultRunnerConfig} from '../../../../src/platform/config/defaults';
+import {defaultRunnerConfig} from '@rpa/platform/config';
 import {
     buildAgentFactoryDeps,
     createFactoryRunStepsDeps,

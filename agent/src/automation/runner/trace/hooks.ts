@@ -7,7 +7,7 @@
  */
 
 import type { TraceEvent, TraceHooks } from './types';
-import { getLogger } from '../../../platform/logging/logger';
+import { getLogger } from '@rpa/platform/logging';
 
 const traceLog = getLogger('trace');
 

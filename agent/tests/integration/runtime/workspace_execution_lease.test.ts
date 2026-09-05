@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ActionError, ERROR_CODES } from '../../../src/interface/actions/results';
+import { ActionError, ERROR_CODES } from '@rpa/control/actions';
 import {
     acquireWorkspaceExecution,
     assertWorkspaceExecutionReplaceable,

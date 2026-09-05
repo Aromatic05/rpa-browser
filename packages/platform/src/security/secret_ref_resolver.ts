@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CredentialRef, CredentialResolver } from '../../security/credentials';
-import { sha256Hex } from '../../security/digest';
-import { SecurityError } from '../../security/errors';
+import type { CredentialRef, CredentialResolver } from './core/credentials';
+import { sha256Hex } from './core/digest';
+import { SecurityError } from './core/errors';
 import type { SecretRef } from '../config/secret_ref';
 import { parseSecretRef, secretRefToRefString } from '../config/secret_ref';
 import type {

@@ -6,14 +6,14 @@ import {
     createWorkspaceEntityRulesProvider,
     resolveStepEntityRulesExecution,
 } from '../../../src/automation/snapshot/rules/runtime';
-import type { EntityRuleConfig } from '../../../src/platform/config';
+import type { EntityRuleConfig } from '@rpa/platform/config';
 import {
     createWorkflowOnFs,
     deleteWorkflowFromFs,
     type Workflow,
     type WorkflowEntityRules,
 } from '../../../src/automation/workflow';
-import {ActionError, ERROR_CODES} from '../../../src/interface/actions/results';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 
 const action = (type: string, workspaceName: string, payload?: Record<string, unknown>) => ({
     v: 1 as const,

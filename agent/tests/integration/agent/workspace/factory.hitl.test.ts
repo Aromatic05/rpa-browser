@@ -13,7 +13,7 @@ import {createWorkspaceProgramExecutor} from '../../../../src/agent/workspace/pr
 import {createWorkspaceAgentFactory} from '../../../../src/agent/workspace/factory';
 import type {WorkspaceAgentService} from '../../../../src/agent/service/runtime';
 import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
-import {defaultRunnerConfig} from '../../../../src/platform/config/defaults';
+import {defaultRunnerConfig} from '@rpa/platform/config';
 import type {WorkspaceEntityRulesProvider} from '../../../../src/automation/snapshot/rules/runtime/contracts';
 import type {WorkflowEntityRules} from '../../../../src/automation/workflow';
 import {PageSnapshotSessionStore} from '../../../../src/automation/snapshot';

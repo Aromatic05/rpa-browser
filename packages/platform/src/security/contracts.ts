@@ -1,5 +1,5 @@
 import type {SecretRef} from '../config/secret_ref';
-import type {SecretValue} from '../../security/credentials';
+import type {SecretValue} from './core/credentials';
 
 export type SecretRefKind = SecretRef['kind'];
 

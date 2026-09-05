@@ -1,7 +1,7 @@
-import type {ComputeEvalScope} from '../../../program/compute/evaluate';
-import type {ComputeExpr} from '../../../program/compute/types';
-import type {QueryIR} from '../../../program/query/contracts';
-import {queryIrJsonSchema} from '../../../program/query/schema';
+import type {ComputeEvalScope} from '@rpa/script/compute';
+import type {ComputeExpr} from '@rpa/script/compute';
+import type {QueryIR} from '@rpa/script/query';
+import {queryIrJsonSchema} from '@rpa/script/query';
 
 export const debugQueryJsonSchema = queryIrJsonSchema;
 

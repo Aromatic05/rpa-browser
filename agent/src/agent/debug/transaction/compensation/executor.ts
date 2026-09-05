@@ -3,7 +3,7 @@ import type {DslEffectDescriptor, DslEffectOutcome, DslScopeSnapshot, DslStateme
 import type {StepResult, StepUnion} from '../../../../automation/runner/steps/types';
 import type {WorldView, WorldViewSource} from '../../../worldview/contracts';
 import type {DebugEffectJournal, DebugEffectJournalEntry, DebugEffectRecord} from '../../effects/contracts';
-import {UNKNOWN_EFFECT_SEMANTICS} from '../../../../program/effects/declaration';
+import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
 import type {
     DebugCompensationPort,
     DebugEffectSemanticRisk,

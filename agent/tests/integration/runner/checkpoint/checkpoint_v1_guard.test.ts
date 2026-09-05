@@ -80,8 +80,8 @@ test('artifacts guard', async () => {
 });
 
 test('query naming guard', async () => {
-    const queryContractSource = await readAgentFile('src/program/query/contracts.ts');
-    const mcpSchemaSource = await readAgentFile('src/interface/mcp/schemas.ts');
+    const queryContractSource = await readRepoFile('packages/script/src/query/contracts.ts');
+    const mcpSchemaSource = await readRepoFile('packages/control/src/mcp/schemas.ts');
 
     for (const source of [queryContractSource, mcpSchemaSource]) {
         assert.equal(source.includes('table.hasNextPage'), true);

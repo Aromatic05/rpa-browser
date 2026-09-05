@@ -1,5 +1,5 @@
 import type {EntityRuleMatchArtifact, EntityRuleAnnotationArtifact, EntityRulePageApplicability} from '../../../src/automation/workflow/entity_rules';
-import type {EffectReversibility} from '../../../src/program/effects/contracts';
+import type {EffectReversibility} from '@rpa/script/effects';
 import type {ClosedBetaSession} from './session';
 
 /**

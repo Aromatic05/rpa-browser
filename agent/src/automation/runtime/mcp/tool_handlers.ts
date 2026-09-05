@@ -2,11 +2,11 @@ import { type z } from 'zod';
 import crypto from 'crypto';
 import type { Page } from 'playwright';
 import type { WorkspaceTabs } from '../workspace/tabs';
-import type { RunnerConfig } from '../../../platform/config';
+import type { RunnerConfig } from '@rpa/platform/config';
 import { runStepList } from '../../runner/run_steps';
 import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { StepUnion } from '../../runner/steps/types';
-import type {McpToolHandler} from '../../../interface/mcp/contracts';
+import type {McpToolHandler} from '@rpa/control/mcp';
 import {
     browserClickInputSchema,
     browserGotoInputSchema,
@@ -62,7 +62,7 @@ import {
     type BrowserQueryInput,
     browserBatchInputSchema,
     type BrowserBatchInput,
-} from '../../../interface/mcp/schemas';
+} from '@rpa/control/mcp';
 
 export type WorkspaceMcpToolDeps = {
     workspace: { name: string; tabs: WorkspaceTabs };

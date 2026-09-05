@@ -1,4 +1,4 @@
-import {REDACTED_SECRET_PLACEHOLDER} from '../../security/redaction';
+import {REDACTED_SECRET_PLACEHOLDER} from '@rpa/platform/security';
 
 export {REDACTED_SECRET_PLACEHOLDER};
 

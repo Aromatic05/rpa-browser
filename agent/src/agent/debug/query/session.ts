@@ -1,7 +1,7 @@
-import {evaluateComputeExpression, type ComputeEvalScope} from '../../../program/compute/evaluate';
+import {evaluateComputeExpression, type ComputeEvalScope} from '@rpa/script/compute';
 import {executePageSessionQueryIR} from '../../../automation/runner/session/query_ir';
-import type {ComputeExpr} from '../../../program/compute/types';
-import type {QueryIR} from '../../../program/query/contracts';
+import type {ComputeExpr} from '@rpa/script/compute';
+import type {QueryIR} from '@rpa/script/query';
 import {describeWorldView} from '../../worldview/descriptor';
 import type {WorldView} from '../../worldview/contracts';
 import type {DebugQuerySession} from './contracts';

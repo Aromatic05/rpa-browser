@@ -1,10 +1,10 @@
 import path from 'node:path';
 import type { BrowserContext, Page, Worker } from 'playwright';
-import {getLogger} from '../../../platform/logging/logger';
+import {getLogger} from '@rpa/platform/logging';
 import { createContextManager } from './context_manager';
 import { createPageRegistry, type PageRegistry } from './page_registry';
 import { startActionWsClient, type ActionWsClient, type ActionWsTap } from '../actions/ws_client';
-import type { Action } from '../../../interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import type { WorkspaceRegistry } from '../workspace/registry';
 import type { PortAllocator } from '../service/ports';
 import {

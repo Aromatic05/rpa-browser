@@ -2,7 +2,7 @@ import type {AgentEvent} from '@earendil-works/pi-agent-core';
 import type {Usage} from '@earendil-works/pi-ai';
 import type {AgentToolClassification} from '../tools/policy';
 import {REDACTED_SECRET_PLACEHOLDER} from '../report/privacy';
-import {createRedactionPolicy, type RedactionPolicy} from '../../security/redaction';
+import {createRedactionPolicy, type RedactionPolicy} from '@rpa/platform/security';
 import type {AgentContextAccount} from '../tools/context/budget';
 import type {AgentRunActivityEvent} from '../execution/types';
 

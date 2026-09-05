@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import {classifyActionRoute, isWorkspaceAction} from '../../../src/interface/actions/classify';
-import {REQUEST_ACTION_TYPES, isRequestActionType} from '../../../src/interface/actions/action_types';
-import type {Action} from '../../../src/interface/actions/action_protocol';
+import {classifyActionRoute, isWorkspaceAction} from '@rpa/control/actions';
+import {REQUEST_ACTION_TYPES, isRequestActionType} from '@rpa/control/actions';
+import type {Action} from '@rpa/control/actions';
 
 const repoRoot = path.resolve(process.cwd(), '..');
 
@@ -45,7 +45,7 @@ test('agent.sessions commands are classified as workspace-scoped', () => {
 });
 
 test('agent.sessions reply types are derived replies', async () => {
-    const {isReplyActionType} = await import('../../../src/interface/actions/action_types');
+    const {isReplyActionType} = await import('@rpa/control/actions');
     for (const type of SESSION_TYPES) {
         assert.equal(isReplyActionType(`${type}.result`), true);
         assert.equal(isReplyActionType(`${type}.failed`), true);

@@ -19,10 +19,10 @@ import {
     createCredentialRef,
     createRedactionPolicy,
     serializeCredentialRef,
-} from '../../src/security';
-import type {CredentialResolver} from '../../src/security/credentials';
-import type {Principal} from '../../src/security/context';
-import {defaultRunnerConfig} from '../../src/platform/config/defaults';
+} from '@rpa/platform/security';
+import type {CredentialResolver} from '@rpa/platform/security';
+import type {Principal} from '@rpa/platform/security';
+import {defaultRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from './run_steps_workspace';
 import {createV2BusinessPage} from './v2_business_page';
 import {createFauxAgentModelRuntime} from './agent_factory_harness';

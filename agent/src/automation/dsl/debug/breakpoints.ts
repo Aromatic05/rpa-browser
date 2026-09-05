@@ -1,6 +1,6 @@
-import type {ComputeExpr, ComputeOp} from '../../../program/compute/types';
-import {evaluateComputeExpression} from '../../../program/compute/evaluate';
-import {parseComputeExpression} from '../../../program/dsl/parser/compute';
+import type {ComputeExpr, ComputeOp} from '@rpa/script/compute';
+import {evaluateComputeExpression} from '@rpa/script/compute';
+import {parseComputeExpression} from '@rpa/script/syntax';
 import type {DslBeforeStatementEvent, DslBreakpoint, DslScopeSnapshot} from './contracts';
 
 const BOOLEAN_COMPUTE_OPS = new Set<ComputeOp>(['exists', 'eq', 'not', 'and', 'or']);

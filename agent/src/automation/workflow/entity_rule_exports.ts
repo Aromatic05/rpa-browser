@@ -1,6 +1,6 @@
 import type {EntityRulePageKind, WorkflowEntityRules} from './entity_rules';
-import type {EffectDeclaration} from '../../program/effects/contracts';
-import {readEffectDeclaration} from '../../program/effects/declaration';
+import type {EffectDeclaration} from '@rpa/script/effects';
+import {readEffectDeclaration} from '@rpa/script/effects';
 
 export type EntityRuleExportDiagnostic = {
     code: string;

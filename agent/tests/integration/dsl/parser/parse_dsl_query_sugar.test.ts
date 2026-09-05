@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDsl } from '../../../../src/program/dsl/parser';
-import { DslParseError } from '../../../../src/program/dsl/diagnostics/errors';
+import { parseDsl } from '@rpa/script/syntax';
+import { DslParseError } from '@rpa/script/syntax';
 
 test('parseDsl parses table query sugar ops', () => {
     const program = parseDsl(`

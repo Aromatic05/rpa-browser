@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { classifyActionRoute, isControlAction, isWorkspaceAction } from '../../../src/interface/actions/classify';
-import { isRequestActionType } from '../../../src/interface/actions/action_types';
-import type { Action } from '../../../src/interface/actions/action_protocol';
+import { classifyActionRoute, isControlAction, isWorkspaceAction } from '@rpa/control/actions';
+import { isRequestActionType } from '@rpa/control/actions';
+import type { Action } from '@rpa/control/actions';
 
 const stubAction = (
     type: string,
@@ -275,12 +275,12 @@ test('browser.* action types are not request actions', () => {
 // ---- CONTROL_ACTIONS / WORKSPACE_ACTIONS must not exist ----
 
 test('agent classify does not export CONTROL_ACTIONS', async () => {
-    const mod = await import('../../../src/interface/actions/classify');
+    const mod = await import('@rpa/control/actions');
     assert.equal('CONTROL_ACTIONS' in mod, false);
 });
 
 test('agent classify does not export WORKSPACE_ACTIONS', async () => {
-    const mod = await import('../../../src/interface/actions/classify');
+    const mod = await import('@rpa/control/actions');
     assert.equal('WORKSPACE_ACTIONS' in mod, false);
 });
 

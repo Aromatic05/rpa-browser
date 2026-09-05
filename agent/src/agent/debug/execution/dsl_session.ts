@@ -20,7 +20,7 @@ import type {Checkpoint} from '../../../automation/runner/checkpoint/types';
 import {classifyBrowserOperation} from '../../../automation/runner/steps/effects';
 import {injectStepResolve} from '../../../automation/runner/step_resolve';
 import type {StepResolve, StepResult, StepUnion} from '../../../automation/runner/steps/types';
-import {UNKNOWN_EFFECT_SEMANTICS} from '../../../program/effects/declaration';
+import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
 import {
     compileDslSource,
     runDslSource,
@@ -28,9 +28,9 @@ import {
     type RunDslSourceResult,
     type StepExecutionPort,
 } from '../../../automation/dsl/runtime';
-import type {ComputeEvalScope} from '../../../program/compute/evaluate';
-import type {ComputeExpr} from '../../../program/compute/types';
-import type {QueryIR} from '../../../program/query/contracts';
+import type {ComputeEvalScope} from '@rpa/script/compute';
+import type {ComputeExpr} from '@rpa/script/compute';
+import type {QueryIR} from '@rpa/script/query';
 import type {WorldView, WorldViewDescriptor, WorldViewSource} from '../../worldview/contracts';
 import {describeWorldView} from '../../worldview/descriptor';
 import {buildWorldCatalog} from '../../worldview/catalog';
@@ -47,7 +47,7 @@ import {buildDebugProgramView, type DebugProgramView} from '../program/view';
 import {createDebugProgramPatchStore, isDurableProgramPatchStatement} from '../program/patches';
 import {buildDebugProgramOverlay} from '../program/overlay';
 import {materializeDebugProgramSource} from '../program/materialize';
-import {collectAvailableVariablesAtPath} from '../../../program/dsl/analysis/available_variables';
+import {collectAvailableVariablesAtPath} from '@rpa/script/syntax';
 import {createDebugStatementHistoryStore} from '../history/store';
 import {buildDebugExecutionHistory} from '../history/view';
 import {compileStatementPatch} from './patch_statement';

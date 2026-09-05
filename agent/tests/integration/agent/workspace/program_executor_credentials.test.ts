@@ -10,7 +10,7 @@ import {
     createMemoryCredentialResolver,
     serializeCredentialRef,
     type CredentialResolver,
-} from '../../../../src/security/credentials';
+} from '@rpa/platform/security';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 

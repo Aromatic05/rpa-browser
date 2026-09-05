@@ -1,4 +1,4 @@
-import { getLogger } from '../../../platform/logging/logger';
+import { getLogger } from '@rpa/platform/logging';
 import type { FailedCtx } from '../failed_ctx';
 import { failureContextOf, worldProbeOf } from './match';
 import { enterRecovery, executeRecovery, selectRecovery } from './recovery';

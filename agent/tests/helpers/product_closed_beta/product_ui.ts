@@ -1,4 +1,4 @@
-import {sendControlEval} from '../../../src/interface/control/client';
+import {sendControlEval} from '@rpa/control/channel';
 import type {ClosedBetaSession} from './session';
 
 const pagePrelude = `

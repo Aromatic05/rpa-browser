@@ -8,7 +8,7 @@ import type {
     RecoverySummary,
 } from '../../library/contracts';
 import type {EntityRuleExportEntry, EntityRuleExportResolution, WorkflowEntityRules} from '../../../automation/workflow';
-import type {EffectReversibility} from '../../../program/effects/contracts';
+import type {EffectReversibility} from '@rpa/script/effects';
 
 /**
  * Narrow read-only port over the workspace Entity Rules surface. It exposes

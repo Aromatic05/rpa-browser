@@ -10,7 +10,7 @@ import {
     type WorkflowCatalogItem,
     type WorkflowRecording,
 } from '../../automation/workflow';
-import type {EffectReversibility} from '../../program/effects/contracts';
+import type {EffectReversibility} from '@rpa/script/effects';
 import {capabilitiesFor} from './capabilities';
 import {
     LIBRARY_ASSET_KINDS,

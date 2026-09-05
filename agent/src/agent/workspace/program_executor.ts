@@ -14,12 +14,12 @@ import {
 } from '../../automation/dsl/runtime';
 import {DslDebugAbortError} from '../../automation/dsl/debug/errors';
 import {createCredentialResolvingStepExecutor} from '../../automation/dsl/runtime/credentials';
-import {createDenyAllCredentialResolver, type CredentialResolver} from '../../security/credentials';
+import {createDenyAllCredentialResolver, type CredentialResolver} from '@rpa/platform/security';
 import {
     DslParseError,
     DslValidationError,
     UnsupportedError,
-} from '../../program/dsl/diagnostics/errors';
+} from '@rpa/script/syntax';
 import {createDslDebugExecutionSession} from '../debug/execution/dsl_session';
 import type {DslDebugPort} from '../../automation/dsl/debug/contracts';
 import type {

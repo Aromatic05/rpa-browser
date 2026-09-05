@@ -5,9 +5,9 @@ import {chromium} from 'playwright';
 import {createRunnerAnnotatorController} from '../../../src/automation/runner/annotator';
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '../../../src/automation/snapshot/rules/runtime';
 import {createDslEntityRulesResolver, linkDsl} from '../../../src/automation/dsl/link';
-import {parseDsl} from '../../../src/program/dsl/parser';
-import {ActionError, ERROR_CODES} from '../../../src/interface/actions/results';
-import type {Action} from '../../../src/interface/actions/action_protocol';
+import {parseDsl} from '@rpa/script/syntax';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import type {Action} from '@rpa/control/actions';
 import {
     buildEntityRuleExportIndex,
     entityRulesArtifactRevision,

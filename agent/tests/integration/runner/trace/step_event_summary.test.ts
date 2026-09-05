@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeStepArgs } from '../../../../src/automation/runner/step_event_summary';
 import type { StepUnion } from '../../../../src/automation/runner/steps/types';
-import { createRedactionPolicy } from '../../../../src/security/redaction';
+import { createRedactionPolicy } from '@rpa/platform/security';
 
 const SECRET = 'exact-registered-secret';
 

@@ -14,8 +14,8 @@ import {
     createWorkspaceEntityRulesProvider,
 } from '../../../../src/automation/snapshot/rules/runtime';
 import {createDslEntityRulesResolver, linkDsl} from '../../../../src/automation/dsl/link';
-import {parseDsl} from '../../../../src/program/dsl/parser';
-import type {Action} from '../../../../src/interface/actions/action_protocol';
+import {parseDsl} from '@rpa/script/syntax';
+import type {Action} from '@rpa/control/actions';
 
 const ordersProfile = (): WorkflowEntityRules => ({
     kind: 'entity_rules',

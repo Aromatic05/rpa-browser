@@ -1,4 +1,4 @@
-import type {DslStmt} from '../../../program/dsl/ast/types';
+import type {DslStmt} from '@rpa/script/syntax';
 
 export type DebugProgramPatch = Readonly<{
     programId: string;

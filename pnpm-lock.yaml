@@ -59,6 +59,15 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
         version: 1.0.0
+      '@rpa/control':
+        specifier: workspace:*
+        version: link:../packages/control
+      '@rpa/platform':
+        specifier: workspace:*
+        version: link:../packages/platform
+      '@rpa/script':
+        specifier: workspace:*
+        version: link:../packages/script
       chokidar:
         specifier: ^3.6.0
         version: 3.6.0
@@ -182,6 +191,26 @@ importers:
       vue-tsc:
         specifier: ^2.2.12
         version: 2.2.12(typescript@5.9.3)
+
+  packages/control:
+    dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.0.0
+        version: 1.0.0
+      '@rpa/platform':
+        specifier: workspace:*
+        version: link:../platform
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
+
+  packages/platform: {}
+
+  packages/script:
+    dependencies:
+      yaml:
+        specifier: 2.8.1
+        version: 2.8.1
 
 packages:
 

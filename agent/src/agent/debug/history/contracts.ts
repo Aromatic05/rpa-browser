@@ -1,4 +1,4 @@
-import type {DslStmt} from '../../../program/dsl/ast/types';
+import type {DslStmt} from '@rpa/script/syntax';
 import type {DslAfterStatementEvent, DslStatementLocation} from '../../../automation/dsl/debug/contracts';
 
 export type DebugStatementExecutionRecord = Readonly<{

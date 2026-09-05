@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Workflow } from '../../../../src/automation/workflow';
 import type { WorkspaceServiceStopResult } from '../../../../src/automation/runtime/service/types';
-import { ActionError, ERROR_CODES } from '../../../../src/interface/actions/results';
+import { ActionError, ERROR_CODES } from '@rpa/control/actions';
 import { handleRuntimeControlAction } from '../../../../src/automation/runtime/control_plane';
 import { acquireWorkspaceExecution, runWorkspaceExecution } from '../../../../src/automation/runtime/workspace/execution_coordinator';
 import { createWorkspaceHarness } from '../../../helpers/workspace_harness';

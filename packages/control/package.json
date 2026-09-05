@@ -1,0 +1,1 @@
+{"name":"@rpa/control","private":true,"type":"module","exports":{"./actions":"./src/public/actions.ts","./channel":"./src/public/channel.ts","./mcp":"./src/public/mcp.ts"},"dependencies":{"@rpa/platform":"workspace:*","@modelcontextprotocol/sdk":"1.0.0","zod":"3.23.8"},"scripts":{"typecheck":"tsc --noEmit -p tsconfig.json"}}

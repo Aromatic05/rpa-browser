@@ -1,9 +1,9 @@
-import type {DslComputeExpr, DslExpr, DslProgram, DslStmt, PageQueryExpr, QueryExpr} from '../../../program/dsl/ast/types';
+import type {DslComputeExpr, DslExpr, DslProgram, DslStmt, PageQueryExpr, QueryExpr} from '@rpa/script/syntax';
 import type {StepName} from '../../runner/steps/types';
 import type {BrowserOperationClassification} from '../../runner/steps/effects';
-import type {EffectSemantics} from '../../../program/effects/contracts';
-import type {QueryIR} from '../../../program/query/contracts';
-import type {DslSourceLocation, DslSourceMap} from '../../../program/dsl/parser/source_map';
+import type {EffectSemantics} from '@rpa/script/effects';
+import type {QueryIR} from '@rpa/script/query';
+import type {DslSourceLocation, DslSourceMap} from '@rpa/script/syntax';
 
 export type DslLoopFrame = Readonly<{
     path: string;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateDsl } from '../../../../src/program/dsl/validate';
-import type { DslProgram } from '../../../../src/program/dsl/ast';
+import { validateDsl } from '@rpa/script/syntax';
+import type { DslProgram } from '@rpa/script/syntax';
 
 test('validateDsl reports ERR_DSL_NOT_NORMALIZED for querySugar', () => {
     const program: DslProgram = {

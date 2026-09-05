@@ -1,4 +1,4 @@
-import { ActionError, ERROR_CODES } from '../../../interface/actions/results';
+import { ActionError, ERROR_CODES } from '@rpa/control/actions';
 import type { RuntimeWorkspace, WorkspaceState } from './workspace';
 
 export type WorkspaceExecutionOwnerKind = 'agent' | 'mcp' | 'dsl' | 'runner' | 'recording' | 'control';

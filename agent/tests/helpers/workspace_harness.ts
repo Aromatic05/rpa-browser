@@ -6,8 +6,8 @@ import {SnapshotProjectionBaselineStore} from '../../src/automation/runner/sessi
 import {PageSnapshotSessionStore} from '../../src/automation/snapshot';
 import type { PageSnapshotSessionPort } from '../../src/automation/snapshot/session';
 import type { RunStepsDeps } from '../../src/automation/runner/run_steps';
-import { getRunnerConfig } from '../../src/platform/config';
-import type { Action } from '../../src/interface/actions/action_protocol';
+import { getRunnerConfig } from '@rpa/platform/config';
+import type { Action } from '@rpa/control/actions';
 import { createPortAllocator } from '../../src/automation/runtime/service/ports';
 import { createExecutionBindings } from '../../src/automation/runtime/execution/bindings';
 import type { PageRegistry } from '../../src/automation/runtime/browser/page_registry';

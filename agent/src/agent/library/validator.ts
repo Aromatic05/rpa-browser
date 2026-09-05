@@ -10,7 +10,7 @@ import {
     type Workflow,
     type WorkflowArtifact,
 } from '../../automation/workflow';
-import type {DslDiagnostic} from '../../program/dsl/diagnostics';
+import type {DslDiagnostic} from '@rpa/script/syntax';
 import {dependencyGraphForSource} from './dependency_graph';
 import type {
     AssetValidationEvidence,

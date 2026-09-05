@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import {createServer} from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { failedAction, isFailedAction, type Action } from '../../../interface/actions/action_protocol';
-import { ERROR_CODES } from '../../../interface/actions/results';
-import { isRequestActionType, isDerivedEventActionType, ACTION_TYPES } from '../../../interface/actions/action_types';
+import { failedAction, isFailedAction, type Action } from '@rpa/control/actions';
+import { ERROR_CODES } from '@rpa/control/actions';
+import { isRequestActionType, isDerivedEventActionType, ACTION_TYPES } from '@rpa/control/actions';
 import type { WorkspaceRegistry } from '../workspace/registry';
 
 export type ActionWsTap = (stage: string, data: Record<string, unknown>) => void;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDsl } from '../../../../src/program/dsl/parser';
-import { normalizeDsl } from '../../../../src/program/dsl/normalize';
+import { parseDsl } from '@rpa/script/syntax';
+import { normalizeDsl } from '@rpa/script/syntax';
 
 test('normalizeDsl expands table query sugar', () => {
     const normalized = normalizeDsl(

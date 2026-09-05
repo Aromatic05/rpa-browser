@@ -1,4 +1,4 @@
-import {ActionError, ERROR_CODES} from '../../../interface/actions/results';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
 import {createDslEntityRulesResolver, createDslResolveResolver} from '../../dsl/link';
 import {validateDslSource} from '../../dsl/runtime';
 import {createWorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';

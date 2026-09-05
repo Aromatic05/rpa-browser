@@ -10,7 +10,7 @@ import {
     writeYamlFile,
 } from './fs';
 import type { WorkflowCodec } from './store';
-import {isEffectReversibility} from '../../program/effects/declaration';
+import {isEffectReversibility} from '@rpa/script/effects';
 
 export type EntityRulePageKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv';
 

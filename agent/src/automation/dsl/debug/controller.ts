@@ -9,8 +9,8 @@ import type {
     PausedDslExecution,
 } from './contracts';
 import {compileDslBreakpoints, matchesDslBreakpoint} from './breakpoints';
-import type {DslStmt} from '../../../program/dsl/ast/types';
-import type {EffectReversibility} from '../../../program/effects/contracts';
+import type {DslStmt} from '@rpa/script/syntax';
+import type {EffectReversibility} from '@rpa/script/effects';
 
 export type CreateDslDebugControllerOptions = {
     initialMode?: 'continue' | 'step';

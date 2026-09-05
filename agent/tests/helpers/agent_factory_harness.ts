@@ -3,11 +3,11 @@ import { createExecutionBindings } from '../../src/automation/runtime/execution/
 import { PageSnapshotSessionStore } from '../../src/automation/snapshot/session';
 import { SnapshotProjectionBaselineStore } from '../../src/automation/runner/session';
 import type { RunStepsDeps } from '../../src/automation/runner/run_steps_types';
-import type { RunnerConfig } from '../../src/platform/config';
+import type { RunnerConfig } from '@rpa/platform/config';
 import type { WorkspaceAgentFactoryDeps } from '../../src/automation/runtime/workspace/agent';
 import { createPortAllocator } from '../../src/automation/runtime/service/ports';
 import type { AgentModelRuntime } from '../../src/agent/model/runtime';
-import type { Action } from '../../src/interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import {
     createFauxCore,
     fauxAssistantMessage,

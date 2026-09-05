@@ -1,6 +1,6 @@
-import type { DslImport, ResolveActStmt } from '../../../program/dsl/ast/types';
-import type { DslDiagnostic } from '../../../program/dsl/diagnostics';
-import { createDiagnostic } from '../../../program/dsl/diagnostics';
+import type { DslImport, ResolveActStmt } from '@rpa/script/syntax';
+import type { DslDiagnostic } from '@rpa/script/syntax';
+import { createDiagnostic } from '@rpa/script/syntax';
 import type { StepResolve } from '../../runner/steps/types';
 import type { DslResolveResolver } from './types';
 

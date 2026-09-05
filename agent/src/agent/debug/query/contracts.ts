@@ -1,8 +1,8 @@
-import type {ComputeEvalScope} from '../../../program/compute/evaluate';
+import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {QueryIRExecutionError} from '../../../automation/runner/session/query_ir';
 import type {BrowserQueryResult} from '../../../automation/runner/steps/types';
-import type {ComputeExpr} from '../../../program/compute/types';
-import type {QueryIR} from '../../../program/query/contracts';
+import type {ComputeExpr} from '@rpa/script/compute';
+import type {QueryIR} from '@rpa/script/query';
 import type {WorldViewDescriptor} from '../../worldview/contracts';
 
 export type DebugQueryReadResult =

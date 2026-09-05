@@ -1,10 +1,10 @@
 import {isDeepStrictEqual} from 'node:util';
-import {evaluateComputeExpression} from '../../../program/compute/evaluate';
-import type {QueryExpr} from '../../../program/dsl/ast/types';
+import {evaluateComputeExpression} from '@rpa/script/compute';
+import type {QueryExpr} from '@rpa/script/syntax';
 import type {DslScopeSnapshot} from '../../../automation/dsl/debug/contracts';
 import {adaptDslQueryResult} from '../../../automation/dsl/runtime/value_adapter';
-import {compileBrowserQuery} from '../../../program/query/compile';
-import type {BrowserQueryRequest, BusinessQueryName, BusinessTarget} from '../../../program/query/contracts';
+import {compileBrowserQuery} from '@rpa/script/query';
+import type {BrowserQueryRequest, BusinessQueryName, BusinessTarget} from '@rpa/script/query';
 import type {DebugQuerySession} from '../query/contracts';
 import type {
     DebugValueExplanation,

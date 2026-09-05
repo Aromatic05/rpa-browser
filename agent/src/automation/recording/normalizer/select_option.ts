@@ -1,5 +1,5 @@
 import type { StepUnion } from '../../runner/steps/types';
-import { getLogger } from '../../../platform/logging/logger';
+import { getLogger } from '@rpa/platform/logging';
 import type { RecorderEvent } from '../capture/recorder';
 import {
     readControlOptionByNodeId,

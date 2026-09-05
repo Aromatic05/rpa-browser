@@ -7,7 +7,7 @@
  * - op 名称使用字符串联合类型，避免拼写错误
  */
 
-import type { RedactionPolicy } from '../../../security/redaction';
+import type { RedactionPolicy } from '@rpa/platform/security';
 
 export type TraceOpName =
     | 'trace.tabs.create'

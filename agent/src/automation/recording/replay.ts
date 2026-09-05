@@ -17,7 +17,7 @@ import type { RuntimeWorkspace } from '../runtime/workspace/workspace';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { PageRegistry } from '../runtime/browser/page_registry';
 import { isValidStepResolve } from '../runner/steps/resolve_utils';
-import { getLogger } from '../../platform/logging/logger';
+import { getLogger } from '@rpa/platform/logging';
 
 export type ReplayOptions = {
     clickDelayMs: number;

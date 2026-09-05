@@ -1,6 +1,6 @@
-import {replyAction} from '../../../interface/actions/action_protocol';
-import {ActionError, ERROR_CODES} from '../../../interface/actions/results';
-import type {EffectDeclaration} from '../../../program/effects/contracts';
+import {replyAction} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import type {EffectDeclaration} from '@rpa/script/effects';
 import type {ControlPlaneResult} from '../../runtime/control_plane';
 import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
 import {

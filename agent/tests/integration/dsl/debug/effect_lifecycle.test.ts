@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runDsl} from '../../../../src/automation/dsl/runtime/run_dsl';
-import {DslRuntimeError} from '../../../../src/program/dsl/diagnostics/errors';
+import {DslRuntimeError} from '@rpa/script/syntax';
 import type {DslAfterEffectEvent, DslDebugPort} from '../../../../src/automation/dsl/debug/contracts';
 import type {RunStepsDeps} from '../../../../src/automation/runner/run_steps';
 

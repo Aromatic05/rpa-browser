@@ -1,4 +1,4 @@
-import { getLogger } from '../../../platform/logging/logger';
+import { getLogger } from '@rpa/platform/logging';
 import { ensureFreshPageSession } from '../session/capture';
 import { buildPageSessionEntityView, filterPageSessionEntities } from '../session/entity_view';
 import type {StepEntityRulesControl} from '../../snapshot/rules/model';

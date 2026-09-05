@@ -1,13 +1,13 @@
 import crypto from 'node:crypto';
 import type { RunStepsDeps, StepResult as TaskStepResult } from '../../runner/run_steps';
 import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '../../runner/steps/types';
-import {evaluateComputeExpression} from '../../../program/compute/evaluate';
+import {evaluateComputeExpression} from '@rpa/script/compute';
 import { runDslCheckpointCall, type DslCheckpointProvider } from '../emit/checkpoint_call';
-import { getLogger, type Logger } from '../../../platform/logging/logger';
+import { getLogger, type Logger } from '@rpa/platform/logging';
 import { buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep } from '../emit/step_builder';
-import { DslRuntimeError } from '../../../program/dsl/diagnostics/errors';
-import type { DslExpr, DslProgram, DslStmt } from '../../../program/dsl/ast/types';
-import { collectDefinitelyAssignedVariables } from '../../../program/dsl/analysis/definite_assignment';
+import { DslRuntimeError } from '@rpa/script/syntax';
+import type { DslExpr, DslProgram, DslStmt } from '@rpa/script/syntax';
+import { collectDefinitelyAssignedVariables } from '@rpa/script/syntax';
 import { createDslTaskRunner } from './task_runner';
 import {
     createChildDslScope,
@@ -34,10 +34,10 @@ import type {
 } from '../debug/contracts';
 import {snapshotDslScope} from '../debug/snapshot';
 import {collectDslExpressionDependencies, collectDslExpressionsDependencies} from '../debug/provenance';
-import type {DslSourceMap} from '../../../program/dsl/parser/source_map';
-import type {EffectSemantics} from '../../../program/effects/contracts';
-import {UNKNOWN_EFFECT_SEMANTICS} from '../../../program/effects/declaration';
-import {compileBrowserQuery} from '../../../program/query/compile';
+import type {DslSourceMap} from '@rpa/script/syntax';
+import type {EffectSemantics} from '@rpa/script/effects';
+import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
+import {compileBrowserQuery} from '@rpa/script/query';
 
 export type RunDslContext = {
     workspaceName: string;

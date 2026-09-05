@@ -1,6 +1,6 @@
-import { replyAction } from '../../interface/actions/action_protocol';
-import { ActionError } from '../../interface/actions/results';
-import { ERROR_CODES } from '../../interface/actions/results';
+import { replyAction } from '@rpa/control/actions';
+import { ActionError } from '@rpa/control/actions';
+import { ERROR_CODES } from '@rpa/control/actions';
 import type { WorkspaceRouterInput } from '../runtime/workspace/router';
 import type { ControlPlaneResult } from '../runtime/control_plane';
 import type { Checkpoint } from '../runner/checkpoint';
@@ -11,7 +11,7 @@ import { createWorkspaceCheckpointProvider } from './provider';
 import type { DslCheckpointProvider } from '../dsl/emit/checkpoint_call';
 import { validateDslSource } from '../dsl/runtime';
 import { createDslEntityRulesResolver, createDslResolveResolver } from '../dsl/link';
-import { DslValidationError } from '../../program/dsl/diagnostics';
+import { DslValidationError } from '@rpa/script/syntax';
 import { validateDslCheckpointGraph } from '../dsl/validate';
 
 export type CheckpointControl = {

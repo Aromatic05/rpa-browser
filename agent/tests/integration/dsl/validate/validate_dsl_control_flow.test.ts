@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { DslProgram } from '../../../../src/program/dsl/ast';
-import { normalizeDsl } from '../../../../src/program/dsl/normalize';
-import { validateDsl } from '../../../../src/program/dsl/validate';
+import type { DslProgram } from '@rpa/script/syntax';
+import { normalizeDsl } from '@rpa/script/syntax';
+import { validateDsl } from '@rpa/script/syntax';
 
 test('validateDsl allows for item refs inside loop body', () => {
     const program: DslProgram = {

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {createAgentModelSettings} from '../../../../src/agent/model/settings';
-import {createSecretRefResolver, envOf, nodeFileSystem} from '../../../../src/platform/security';
+import {createSecretRefResolver, envOf, nodeFileSystem} from '@rpa/platform/security';
 
 const emptyModel = {
     provider: '',

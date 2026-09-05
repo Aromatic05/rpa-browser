@@ -1,5 +1,5 @@
 import type {Page} from 'playwright';
-import {getLogger} from '../../../platform/logging/logger';
+import {getLogger} from '@rpa/platform/logging';
 import {
     resolveSemanticRole,
     type CanonicalLocator,

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDslControl } from '../../../src/automation/dsl/control';
-import { ActionError, toFailedAction } from '../../../src/interface/actions/results';
-import { DslValidationError } from '../../../src/program/dsl/diagnostics';
+import { ActionError, toFailedAction } from '@rpa/control/actions';
+import { DslValidationError } from '@rpa/script/syntax';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 import type { StepUnion } from '../../../src/automation/runner/steps/types';
 import type { EntityRuleExportIndex } from '../../../src/automation/workflow';

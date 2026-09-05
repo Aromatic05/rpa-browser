@@ -1,5 +1,5 @@
-import {ActionError, ERROR_CODES} from '../../interface/actions/results';
-import {DslValidationError} from '../../program/dsl/diagnostics';
+import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {DslValidationError} from '@rpa/script/syntax';
 import type {StepResolve} from '../runner/steps/types';
 import {validateStepResolveFileForSerialization} from '../runner/serialization/types';
 import type {Workflow, WorkflowDsl} from '../workflow';

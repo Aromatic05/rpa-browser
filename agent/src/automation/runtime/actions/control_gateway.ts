@@ -1,7 +1,7 @@
-import type { Action } from '../../../interface/actions/action_protocol';
-import { ActionError, unsupportedActionFailure } from '../../../interface/actions/results';
+import type { Action } from '@rpa/control/actions';
+import { ActionError, unsupportedActionFailure } from '@rpa/control/actions';
 import { handleRuntimeControlAction } from '../control_plane';
-import { ERROR_CODES } from '../../../interface/actions/results';
+import { ERROR_CODES } from '@rpa/control/actions';
 import type { WorkspaceRegistry } from '../workspace/registry';
 
 export type GatewayDeps = {

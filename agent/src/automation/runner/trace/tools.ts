@@ -8,7 +8,7 @@
  */
 
 import type { BrowserContext, Locator, Page } from 'playwright';
-import type { Action } from '../../../interface/actions/action_protocol';
+import type { Action } from '@rpa/control/actions';
 import type {
     ConsoleEntry,
     NetworkEntry,
@@ -21,7 +21,7 @@ import type {
 } from './types';
 import type { A11yCandidate } from './a11y/find';
 import type { PageRegistry } from '../../runtime/browser/page_registry';
-import type { RedactionPolicy } from '../../../security/redaction';
+import type { RedactionPolicy } from '@rpa/platform/security';
 import { traceCall } from './trace_call';
 import { createLoggingHooks } from './hooks';
 import { getA11yTree } from './a11y/getA11yTree';
