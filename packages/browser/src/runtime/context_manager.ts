@@ -406,7 +406,7 @@ export const resolvePaths = (): { extensionPaths: string[]; userDataRoot: string
         ? path.resolve(configuredRepoRoot)
         : path.resolve(__dirname, '../../../..');
     const stampPath = path.join(repoRoot, '.dev', 'extension-build.json');
-    let extensionPaths = [path.join(repoRoot, 'extension', 'dist')];
+    let extensionPaths = [path.join(repoRoot, 'app', 'extension', 'dist')];
     try {
         const stamp = JSON.parse(fs.readFileSync(stampPath, 'utf8')) as {
             mainExtensionPath?: unknown;

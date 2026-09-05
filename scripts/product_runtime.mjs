@@ -12,7 +12,7 @@ import {
 } from './dev_cdp_runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const agentRoot = path.join(root, 'agent');
+const agentRoot = path.join(root, 'app', 'agent');
 const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const lockDir = path.resolve(
     process.env.RPA_RUNTIME_LOCK_DIR

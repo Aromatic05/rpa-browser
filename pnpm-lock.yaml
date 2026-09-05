@@ -42,7 +42,7 @@ importers:
         specifier: ^8.59.0
         version: 8.59.0(eslint@9.39.2(jiti@2.7.0))(typescript@5.9.3)
 
-  agent:
+  app/agent:
     dependencies:
       '@axe-core/playwright':
         specifier: ^4.10.2
@@ -61,28 +61,28 @@ importers:
         version: 1.0.0
       '@rpa/browser':
         specifier: workspace:*
-        version: link:../packages/browser
+        version: link:../../packages/browser
       '@rpa/control':
         specifier: workspace:*
-        version: link:../packages/control
+        version: link:../../packages/control
       '@rpa/executor':
         specifier: workspace:*
-        version: link:../packages/executor
+        version: link:../../packages/executor
       '@rpa/harness':
         specifier: workspace:*
-        version: link:../packages/harness
+        version: link:../../packages/harness
       '@rpa/platform':
         specifier: workspace:*
-        version: link:../packages/platform
+        version: link:../../packages/platform
       '@rpa/script':
         specifier: workspace:*
-        version: link:../packages/script
+        version: link:../../packages/script
       '@rpa/semantics':
         specifier: workspace:*
-        version: link:../packages/semantics
+        version: link:../../packages/semantics
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../packages/snapshot
+        version: link:../../packages/snapshot
       chokidar:
         specifier: ^3.6.0
         version: 3.6.0
@@ -133,7 +133,7 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
-  agent/debug/snapshot-viewer:
+  app/agent/debug/snapshot-viewer:
     dependencies:
       vue:
         specifier: ^3.5.22
@@ -152,7 +152,7 @@ importers:
         specifier: ^2.2.12
         version: 2.2.12(typescript@5.9.3)
 
-  extension:
+  app/extension:
     dependencies:
       '@codemirror/autocomplete':
         specifier: ^6.20.3
@@ -1514,9 +1514,6 @@ packages:
 
   '@types/lodash@4.17.25':
     resolution: {integrity: sha512-+K1NIO8I+F9/wNulfVvu23QYd0Pe9/OCqRrim4NoYIf1VoEDL90Ve4ClzpyqBLc7NpGGWRvYNCKZ1BE/Jpf8dQ==}
-
-  '@types/node@22.19.18':
-    resolution: {integrity: sha512-9v00a+dn2yWVsYDEunWC4g/TcRKVq3r8N5FuZp7u0SGrPvdN9c2yXI9bBuf5Fl0hNCb+QTIePTn5pJs2pwBOQQ==}
 
   '@types/node@22.19.19':
     resolution: {integrity: sha512-dyh/xO2Fh5bYrfWaaqGrRQQGkNdmYw6AmaAUvYeUMNTWQtvb796ikLdmTchRmOlOiIJ1TDXfWgVx1QkUlQ6Hew==}
@@ -4212,10 +4209,6 @@ snapshots:
 
   '@types/lodash@4.17.25': {}
 
-  '@types/node@22.19.18':
-    dependencies:
-      undici-types: 6.21.0
-
   '@types/node@22.19.19':
     dependencies:
       undici-types: 6.21.0
@@ -4230,7 +4223,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 22.19.18
+      '@types/node': 22.19.19
 
   '@typescript-eslint/eslint-plugin@8.54.0(@typescript-eslint/parser@8.54.0(eslint@9.39.2(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.2(jiti@2.7.0))(typescript@5.9.3)':
     dependencies:

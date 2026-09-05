@@ -24,7 +24,7 @@ const run = (args) => new Promise((resolve, reject) => {
     });
 });
 
-await run(['--filter', './extension', 'build']);
+await run(['--filter', './app/extension', 'build']);
 
 const stampDir = path.join(root, '.dev');
 const versionsDir = path.join(stampDir, 'extensions');
@@ -35,7 +35,7 @@ const tempPath = `${stampPath}.${process.pid}.tmp`;
 
 await rm(versionDir, {recursive: true, force: true});
 await mkdir(versionDir, {recursive: true});
-await cp(path.join(root, 'extension', 'dist'), mainExtensionPath, {recursive: true});
+await cp(path.join(root, 'app', 'extension', 'dist'), mainExtensionPath, {recursive: true});
 
 const buildInfo = {
     buildId,

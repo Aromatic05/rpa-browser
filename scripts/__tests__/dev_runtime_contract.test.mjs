@@ -13,6 +13,6 @@ test('dev and dev:cdp share the managed development runtime', () => {
 });
 
 test('development runtime watches only tracked extension inputs', () => {
-    assert.equal(runtimeSource.includes('extension/vite.config.ts'), false);
+    assert.equal(runtimeSource.includes('app/extension/vite.config.ts'), false);
     assert.match(runtimeSource, /existsSync/);
 });

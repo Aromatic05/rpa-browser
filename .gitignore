@@ -5,31 +5,31 @@ out
 .eslintcache
 *.log*
 tsconfig.tsbuildinfo
-extension/dist
-agent/.user-data
-agent/.user-data-*
-agent/node_modules
-extension/node_modules
-agent/test-results
-agent/playwright-report
+app/extension/dist
+app/agent/.user-data
+app/agent/.user-data-*
+app/agent/node_modules
+app/extension/node_modules
+app/agent/test-results
+app/agent/playwright-report
 .artifacts
 
-agent/.rpa
-agent/.artifacts
-agent/.runner-dist
-agent/.dist
-agent/.runner-hot
+app/agent/.rpa
+app/agent/.artifacts
+app/agent/.runner-dist
+app/agent/.dist
+app/agent/.runner-hot
 packages/executor/src/recording/capture/payload.bundle.js*
 .idea/
 
 # local snapshot harvesting datasets (too large for git)
-agent/tests/fixtures/snapshot/web_docs/
-agent/tests/fixtures/snapshot/web_docs_probe/
+app/agent/tests/fixtures/snapshot/web_docs/
+app/agent/tests/fixtures/snapshot/web_docs_probe/
 
-agent/.mcp-hot
+app/agent/.mcp-hot
 .vscode/
 .VSCodeCounter/
 .dev/
 
 # generated form capture fixtures (large, local-only)
-agent/tests/fixtures/form-v2/
+app/agent/tests/fixtures/form-v2/
