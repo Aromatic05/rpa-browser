@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import {resolvePaths} from '../../../src/automation/runtime/browser/context_manager';
+import {resolvePaths} from '@rpa/browser/context';
 
 test('resolvePaths keeps the default Chromium profile outside the source tree', () => {
     const previous = process.env.RPA_USER_DATA_DIR;

@@ -59,6 +59,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
         version: 1.0.0
+      '@rpa/browser':
+        specifier: workspace:*
+        version: link:../packages/browser
       '@rpa/control':
         specifier: workspace:*
         version: link:../packages/control
@@ -191,6 +194,18 @@ importers:
       vue-tsc:
         specifier: ^2.2.12
         version: 2.2.12(typescript@5.9.3)
+
+  packages/browser:
+    dependencies:
+      '@rpa/platform':
+        specifier: workspace:*
+        version: link:../platform
+      chokidar:
+        specifier: ^3.6.0
+        version: 3.6.0
+      playwright:
+        specifier: ^1.57.0
+        version: 1.58.0
 
   packages/control:
     dependencies:

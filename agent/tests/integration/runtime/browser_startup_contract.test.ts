@@ -7,7 +7,7 @@ import test from 'node:test';
 import net from 'node:net';
 
 import {startActionWsClient} from '../../../src/automation/runtime/actions/ws_client';
-import {readBrowserProfileOwner} from '../../../src/automation/runtime/browser/cdp_launcher';
+import {readBrowserProfileOwner} from '@rpa/browser/profile';
 import {
     buildStartPageUrl,
     resolveInteractiveStartUrl,

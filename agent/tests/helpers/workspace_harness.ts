@@ -10,7 +10,7 @@ import { getRunnerConfig } from '@rpa/platform/config';
 import type { Action } from '@rpa/control/actions';
 import { createPortAllocator } from '../../src/automation/runtime/service/ports';
 import { createExecutionBindings } from '../../src/automation/runtime/execution/bindings';
-import type { PageRegistry } from '../../src/automation/runtime/browser/page_registry';
+import type { PageRegistry } from '@rpa/browser/registry';
 import type { WorkspaceBrowserSession } from '../../src/automation/runtime/browser/browser_session';
 import type { AgentModelRuntime } from '../../src/agent/model/runtime';
 import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '../../src/agent/workspace/factory';

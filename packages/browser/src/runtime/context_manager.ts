@@ -404,7 +404,7 @@ export const resolvePaths = (): { extensionPaths: string[]; userDataRoot: string
     const configuredRepoRoot = process.env.RPA_REPOSITORY_ROOT?.trim();
     const repoRoot = configuredRepoRoot
         ? path.resolve(configuredRepoRoot)
-        : path.resolve(__dirname, '../../../../..');
+        : path.resolve(__dirname, '../../../..');
     const stampPath = path.join(repoRoot, '.dev', 'extension-build.json');
     let extensionPaths = [path.join(repoRoot, 'extension', 'dist')];
     try {

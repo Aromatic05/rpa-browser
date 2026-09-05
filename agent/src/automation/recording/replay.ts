@@ -15,7 +15,7 @@ import type { RecordingManifest } from './recording';
 import type { RecordingEnhancementMap } from './types';
 import type { RuntimeWorkspace } from '../runtime/workspace/workspace';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import type { PageRegistry } from '../runtime/browser/page_registry';
+import type { PageRegistry } from '@rpa/browser/registry';
 import { isValidStepResolve } from '../runner/steps/resolve_utils';
 import { getLogger } from '@rpa/platform/logging';
 

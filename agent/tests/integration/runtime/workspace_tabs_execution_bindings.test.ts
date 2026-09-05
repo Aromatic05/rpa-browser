@@ -5,7 +5,7 @@ import { createWorkspaceTabs } from '../../../src/automation/runtime/workspace/t
 import { createExecutionBindings } from '../../../src/automation/runtime/execution/bindings';
 import { awaitPageBoundBinding } from '../../../src/automation/runner/steps/helpers/runtime_binding';
 import type { RunStepsDeps } from '../../../src/automation/runner/run_steps_types';
-import type { PageRegistry } from '../../../src/automation/runtime/browser/page_registry';
+import type { PageRegistry } from '@rpa/browser/registry';
 import type { RuntimeWorkspace } from '../../../src/automation/runtime/workspace/workspace';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from 'playwright';
-import { resolvePaths } from '../../automation/runtime/browser/context_manager';
+import { resolvePaths } from '@rpa/browser/context';
 import { createWorkspaceRegistry } from '../../automation/runtime/workspace/registry';
 import { createExecutionBindings } from '../../automation/runtime/execution/bindings';
 import { createRecordingState, cleanupRecording, ensureRecorder, isWorkspaceRecordingEnabled } from '../../automation/recording/recording';

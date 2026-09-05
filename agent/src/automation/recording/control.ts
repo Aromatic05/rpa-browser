@@ -43,7 +43,7 @@ import {
 } from './checkpoint_recording';
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import type { PageRegistry } from '../runtime/browser/page_registry';
+import type { PageRegistry } from '@rpa/browser/registry';
 import type { Logger } from '@rpa/platform/logging';
 import { getLogger } from '@rpa/platform/logging';
 

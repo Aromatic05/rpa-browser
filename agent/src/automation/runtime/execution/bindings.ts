@@ -7,7 +7,7 @@ import type { RunnerPluginHost } from '../../runner/hotreload/plugin_host';
 import type { CreateTraceToolsFn } from '../../runner/plugin_entry';
 import type { TraceContext, TraceHooks, TraceSink } from '../../runner/trace/types';
 import type { RuntimeWorkspace } from '../workspace/workspace';
-import type { PageRegistry } from '../browser/page_registry';
+import type { PageRegistry } from '@rpa/browser/registry';
 
 export type ExecutionBinding = {
     workspaceName: string;

@@ -20,7 +20,7 @@ import type {
     TraceTags,
 } from './types';
 import type { A11yCandidate } from './a11y/find';
-import type { PageRegistry } from '../../runtime/browser/page_registry';
+import type { PageRegistry } from '@rpa/browser/registry';
 import type { RedactionPolicy } from '@rpa/platform/security';
 import { traceCall } from './trace_call';
 import { createLoggingHooks } from './hooks';

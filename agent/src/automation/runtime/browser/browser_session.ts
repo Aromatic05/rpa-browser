@@ -1,8 +1,8 @@
 import path from 'node:path';
 import type { BrowserContext, Page, Worker } from 'playwright';
 import {getLogger} from '@rpa/platform/logging';
-import { createContextManager } from './context_manager';
-import { createPageRegistry, type PageRegistry } from './page_registry';
+import { createContextManager } from '@rpa/browser/context';
+import { createPageRegistry, type PageRegistry } from '@rpa/browser/registry';
 import { startActionWsClient, type ActionWsClient, type ActionWsTap } from '../actions/ws_client';
 import type { Action } from '@rpa/control/actions';
 import type { WorkspaceRegistry } from '../workspace/registry';
@@ -11,7 +11,7 @@ import {
     resolveExtensionBuildStampPath,
     startExtensionDevReloader,
     type ExtensionDevReloader,
-} from './extension_dev_reload';
+} from '@rpa/browser/reload';
 
 export type BrowserSessionStatus = 'stopped' | 'starting' | 'running' | 'stopping';
 
