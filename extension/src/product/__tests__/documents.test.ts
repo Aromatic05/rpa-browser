@@ -10,6 +10,7 @@ import {
     findDocument,
     normalizeTabPreferences,
     openDocument,
+    rememberActiveChat,
     rememberOpenedTab,
     rememberTabPin,
     rememberTabReorder,
@@ -168,6 +169,26 @@ test('tab preference decoding deduplicates ids and always retains the two core t
         order: [SCRIPT_DOCUMENT_ID, 'resource:procedure:a', CHAT_DOCUMENT_ID],
         pinned: ['resource:procedure:a'],
     });
+});
+
+test('tab preferences persist the active Chat independently from document existence', () => {
+    const selected = rememberActiveChat(EMPTY_TAB_PREFERENCES, 'chat-b');
+    assert.deepEqual(selected, {
+        order: [SCRIPT_DOCUMENT_ID, CHAT_DOCUMENT_ID],
+        pinned: [],
+        activeChatId: 'chat-b',
+    });
+    assert.equal(normalizeTabPreferences({
+        order: [SCRIPT_DOCUMENT_ID, CHAT_DOCUMENT_ID],
+        pinned: [],
+        activeChatId: 'chat-b',
+    }).activeChatId, 'chat-b');
+    assert.equal(normalizeTabPreferences({
+        order: [SCRIPT_DOCUMENT_ID, CHAT_DOCUMENT_ID],
+        pinned: [],
+        activeChatId: '   ',
+    }).activeChatId, undefined);
+    assert.deepEqual(rememberActiveChat(selected, null), EMPTY_TAB_PREFERENCES);
 });
 
 test('removeDocuments drops matching tabs and repairs the active selection', () => {

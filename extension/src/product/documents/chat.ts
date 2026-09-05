@@ -17,6 +17,7 @@ import {copyText} from '../components/clipboard.js';
 import {readableAttachmentSize} from '../components/attachments.js';
 import { renderInteractionCard } from '../components/interactions.js';
 import {workbenchToolRenderers} from '../components/toolRenderers.js';
+import type {InteractionRequest} from '../model/contracts.js';
 import type { ChatBlock } from '../model/chatProjection.js';
 import { projectChatTranscript } from '../model/chatProjection.js';
 import type { WorkbenchChatAttachment, WorkbenchChatBlock } from '../model/workbenchDocuments.js';
@@ -156,6 +157,50 @@ const preserveDetails = (root: HTMLElement, build: () => void): void => {
     });
 };
 
+const interactionRenderKey = (ctx: DocumentContext, interaction: InteractionRequest): string => {
+    const localState = interaction.kind === 'approval'
+        ? {denyOpen: ctx.ui.denyOpen, denyError: ctx.ui.denyError}
+        : interaction.kind === 'clarification'
+            ? {clarificationError: ctx.ui.clarificationError}
+            : {};
+    return JSON.stringify({interaction, localState, connection: ctx.view.connection});
+};
+
+const markInteractionRenderKey = (
+    pending: HTMLElement,
+    ctx: DocumentContext,
+    interaction: InteractionRequest,
+): void => {
+    pending.dataset.rpaInteractionRenderKey = interactionRenderKey(ctx, interaction);
+};
+
+const directInteraction = (root: HTMLElement): HTMLElement | null =>
+    Array.from(root.children).find((child): child is HTMLElement =>
+        child instanceof HTMLElement && child.classList.contains('rpa-chat-interaction')) ?? null;
+
+/** Keep an unchanged HITL card attached while poll/stream updates rebuild the transcript. */
+const replaceChatContent = (root: HTMLElement, staging: HTMLElement): void => {
+    const currentInteraction = directInteraction(root);
+    const nextInteraction = directInteraction(staging);
+    const sameInteraction = currentInteraction !== null
+        && nextInteraction !== null
+        && currentInteraction.dataset.rpaInteractionRenderKey === nextInteraction.dataset.rpaInteractionRenderKey;
+    if (!sameInteraction) {
+        root.replaceChildren(...Array.from(staging.childNodes));
+        return;
+    }
+
+    const stagedChildren = Array.from(staging.childNodes);
+    const interactionIndex = stagedChildren.indexOf(nextInteraction);
+    const before = stagedChildren.slice(0, interactionIndex);
+    const after = stagedChildren.slice(interactionIndex + 1);
+    for (const child of Array.from(root.childNodes)) {
+        if (child !== currentInteraction) {child.remove();}
+    }
+    for (const child of before) {root.insertBefore(child, currentInteraction);}
+    root.append(...after);
+};
+
 const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
     if (ctx.workbenchChat.status !== 'disabled') {
         renderWorkbenchChat(root, ctx);
@@ -212,6 +257,7 @@ const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
     root.append(list);
     if (transcript.pendingInteraction) {
         const pending = el('div', 'rpa-chat-interaction');
+        markInteractionRenderKey(pending, ctx, transcript.pendingInteraction);
         renderInteractionCard(pending, ctx, transcript.pendingInteraction);
         root.append(pending);
     } else if (transcript.outcome) {
@@ -224,8 +270,9 @@ export const createChatDocumentView = (): DocumentView => {
     const update = (ctx: DocumentContext): void => {
         root.dataset.rpaProductDocument = 'chat';
         preserveDetails(root, () => {
-            root.replaceChildren();
-            renderChatContent(root, ctx);
+            const staging = el('div');
+            renderChatContent(staging, ctx);
+            replaceChatContent(root, staging);
         });
     };
     return {kind: 'chat', root, update};
@@ -539,21 +586,33 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
         const empty = el('div', 'rpa-chat-empty');
         empty.append(emptyState('Ask or tell the agent what to do on this page.'));
         root.append(empty);
-        return;
+    } else {
+        const list = el('div', 'rpa-chat-transcript');
+        list.setAttribute('role', 'log');
+        list.setAttribute('aria-live', 'polite');
+        list.setAttribute('aria-label', uiText('Agent transcript'));
+        const turnByBlockId = new Map<string, string>();
+        for (const turn of state.chat.turns ?? []) {
+            turnByBlockId.set(turn.userMessageId, turn.turnId);
+            turnByBlockId.set(turn.assistantMessageId, turn.turnId);
+        }
+        for (const block of state.chat.blocks) {
+            list.append(renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId)));
+        }
+        root.append(list);
     }
-    const list = el('div', 'rpa-chat-transcript');
-    list.setAttribute('role', 'log');
-    list.setAttribute('aria-live', 'polite');
-    list.setAttribute('aria-label', uiText('Agent transcript'));
-    const turnByBlockId = new Map<string, string>();
-    for (const turn of state.chat.turns ?? []) {
-        turnByBlockId.set(turn.userMessageId, turn.turnId);
-        turnByBlockId.set(turn.assistantMessageId, turn.turnId);
+    const activeTask = ctx.view.activeTask;
+    if (
+        activeTask !== undefined
+        && ctx.activeChatTurn?.sessionId === activeTask.taskId
+        && activeTask.status === 'waiting_for_user'
+        && activeTask.interaction
+    ) {
+        const pending = el('div', 'rpa-chat-interaction');
+        markInteractionRenderKey(pending, ctx, activeTask.interaction);
+        renderInteractionCard(pending, ctx, activeTask.interaction);
+        root.append(pending);
     }
-    for (const block of state.chat.blocks) {
-        list.append(renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId)));
-    }
-    root.append(list);
     if (ctx.entityNotice) {
         root.append(statusLine('·', ctx.entityNotice, 'muted'));
     }

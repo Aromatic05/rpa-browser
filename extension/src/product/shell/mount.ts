@@ -41,6 +41,7 @@ import {
     EMPTY_TAB_PREFERENCES,
     findDocument,
     openDocument,
+    rememberActiveChat,
     rememberOpenedTab,
     rememberTabPin,
     rememberTabRename,
@@ -605,8 +606,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const activeChatTurn = () => state.workbenchSnapshot?.activeTurns.find((turn) =>
         turn.chatId === state.chatId && (turn.state === 'running' || turn.state === 'paused'));
 
+    const activeChatTask = () => {
+        const turn = activeChatTurn();
+        const task = state.view.activeTask;
+        return turn && task?.taskId === turn.sessionId ? task : undefined;
+    };
+
     const activeChatTurnMachine = () => projectChatTurnMachine({
         ...(activeChatTurn() === undefined ? {} : {activeTurn: activeChatTurn()}),
+        waitingForUser: activeChatTask()?.status === 'waiting_for_user',
         controlBusy: state.chatControlBusy,
         blocks: state.workbenchChat.status === 'ready' ? state.workbenchChat.chat.blocks : [],
     });
@@ -727,16 +735,22 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         void workbenchDocuments.getChat(chatId).then((chat) => {
+            if (state.chatId !== chatId) {return;}
             acceptWorkbenchChat(chat);
             renderAll();
         }).catch(() => {
+            if (state.chatId !== chatId) {return;}
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
             renderAll();
         });
     };
 
-    /** Default chat selection: the backend-declared default, else the first. */
+    /** Restore presentation choice only while the Chat still exists. */
     const snapshotChatId = (snapshot: WorkbenchSnapshot): string | null => {
+        const preferred = state.tabPreferences.activeChatId;
+        if (preferred !== undefined && snapshot.chats.includes(preferred)) {
+            return preferred;
+        }
         if (snapshot.defaultChatId !== undefined) {
             return snapshot.defaultChatId;
         }
@@ -2417,6 +2431,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             saveComposerDraft();
             void workbenchDocuments.createChat().then((chat) => {
                 state.chatId = chat.chatId;
+                mutateTabPreferences((preferences) => rememberActiveChat(preferences, chat.chatId));
                 acceptWorkbenchChat(chat, true);
                 state.workbenchSnapshot = state.workbenchSnapshot === null
                     ? null
@@ -2438,6 +2453,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             saveComposerDraft();
             captureCurrentChatScroll();
             state.chatId = chatId;
+            mutateTabPreferences((preferences) => rememberActiveChat(preferences, chatId));
             state.chatControlBusy = null;
             restoreComposerDraft(chatId, state.composerMode);
             state.workbenchChat = {status: 'loading'};
@@ -2465,6 +2481,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 applyWorkbenchSnapshot(snapshot);
                 const nextChatId = snapshotChatId(snapshot);
                 state.chatId = nextChatId;
+                mutateTabPreferences((preferences) => rememberActiveChat(preferences, nextChatId));
                 state.chatControlBusy = null;
                 if (nextChatId === null) {
                     state.workbenchChat = {status: 'error', message: 'No conversation is available yet.'};
@@ -3102,6 +3119,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.tabPreferences = preferences;
             tabPreferencesLoaded = true;
             state.documents = applyTabPreferences(state.documents, preferences);
+            const snapshot = state.workbenchSnapshot;
+            const preferredChatId = snapshot === null ? null : snapshotChatId(snapshot);
+            if (preferredChatId !== null && preferredChatId !== state.chatId) {
+                saveComposerDraft();
+                state.chatId = preferredChatId;
+                restoreComposerDraft(preferredChatId, state.composerMode);
+                state.workbenchChat = {status: 'loading'};
+                loadChat(preferredChatId);
+            }
             renderAll();
             if (pending.length > 0) {persistTabPreferences();}
         }).catch(() => {

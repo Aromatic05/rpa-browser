@@ -25,6 +25,7 @@ export type ChatTurnMachine = Readonly<{
 
 type ChatTurnMachineInput = Readonly<{
     activeTurn?: WorkbenchActiveTurn;
+    waitingForUser?: boolean;
     controlBusy: 'pausing' | 'resuming' | 'stopping' | null;
     blocks: readonly WorkbenchChatBlock[];
 }>;
@@ -51,6 +52,7 @@ export const projectChatTurnMachine = (input: ChatTurnMachineInput): ChatTurnMac
     if (input.controlBusy === 'stopping') {return machine('stopping', 'Stopping…', true, 'stop', true);}
     if (input.controlBusy === 'pausing') {return machine('pausing', 'Pausing…', true, 'stop', true);}
     if (input.controlBusy === 'resuming') {return machine('resuming', 'Resuming…', true, 'continue', true);}
+    if (input.waitingForUser) {return machine('waiting_user', 'Waiting for you', true, 'stop');}
     if (input.activeTurn?.state === 'paused') {
         return machine('paused', 'Paused', true, 'continue', !input.activeTurn.resumable);
     }

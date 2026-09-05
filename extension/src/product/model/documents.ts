@@ -60,6 +60,7 @@ export type WorkbenchDocumentsState = {
 export type WorkbenchTabPreferences = Readonly<{
     order: readonly string[];
     pinned: readonly string[];
+    activeChatId?: string;
 }>;
 
 export const SCRIPT_DOCUMENT_ID = 'script';
@@ -100,7 +101,21 @@ export const normalizeTabPreferences = (value: unknown): WorkbenchTabPreferences
     return Object.freeze({
         order: Object.freeze(order),
         pinned: Object.freeze(uniqueIds(Array.isArray(record.pinned) ? record.pinned.filter((id): id is string => typeof id === 'string') : [])),
+        ...(typeof record.activeChatId === 'string' && record.activeChatId.trim().length > 0
+            ? {activeChatId: record.activeChatId}
+            : {}),
     });
+};
+
+export const rememberActiveChat = (
+    preferences: WorkbenchTabPreferences,
+    activeChatId: string | null,
+): WorkbenchTabPreferences => {
+    if (activeChatId !== null) {
+        return Object.freeze({...preferences, activeChatId});
+    }
+    const {activeChatId: _activeChatId, ...rest} = preferences;
+    return Object.freeze(rest);
 };
 
 export const rememberOpenedTab = (preferences: WorkbenchTabPreferences, id: string): WorkbenchTabPreferences =>
@@ -140,6 +155,7 @@ export const rememberTabRename = (
 ): WorkbenchTabPreferences => normalizeTabPreferences({
     order: preferences.order.map((id) => id === fromId ? toId : id),
     pinned: preferences.pinned.map((id) => id === fromId ? toId : id),
+    ...(preferences.activeChatId === undefined ? {} : {activeChatId: preferences.activeChatId}),
 });
 
 export const reidentifyResourceDocument = (

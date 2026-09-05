@@ -14,6 +14,7 @@ const bounded = (preferences: WorkbenchTabPreferences): WorkbenchTabPreferences 
     return normalizeTabPreferences({
         order: keep,
         pinned: preferences.pinned.filter((id) => keepSet.has(id)),
+        ...(preferences.activeChatId === undefined ? {} : {activeChatId: preferences.activeChatId}),
     });
 };
 

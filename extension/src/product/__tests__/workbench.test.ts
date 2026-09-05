@@ -13,6 +13,7 @@ import {
     openPanel,
     tabLabels,
     typeIntoComposer,
+    waitingView,
     type MountResult,
 } from './harness.js';
 import type {
@@ -895,6 +896,48 @@ test('an active Chat turn drives Pause and the Composer Stop/Continue slot throu
         await flush();
         assert.deepEqual(chatCalls(wb, 'stopChatTurn').at(-1)?.args, ['session-1']);
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="send"]'), 'stopped Chat returns the primary slot to Send');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a persistent Chat waiting for approval renders the interaction card instead of Continue', async () => {
+    const wb = memoryWorkbench();
+    const interaction = {
+        kind: 'approval' as const,
+        interactionToken: 'tok-approval',
+        effectName: 'Mark customer as high-value risk',
+        risk: 'This action may not be undoable.',
+        evidence: 'Customer tag is vip-risk.',
+    };
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: ['chat-1'],
+            activeTurns: [{chatId: 'chat-1', sessionId: 'task-1', state: 'paused', resumable: true}],
+            runs: [],
+        }),
+    };
+    const fixture = mount(waitingView(interaction), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.match(bodyText(fixture), /Approval needed/);
+        assert.match(bodyText(fixture), /Mark customer as high-value risk/);
+        const approve = fixture.shadow.querySelector('[data-rpa-product-action="approve"]');
+        assert.ok(approve);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'), null,
+            'HITL approval must not be misrepresented as a user-paused Continue state');
+
+        fixture.handle.setView(waitingView({...interaction}));
+        await flush();
+        const approveAfterRefresh = fixture.shadow.querySelector('[data-rpa-product-action="approve"]');
+        assert.equal(approveAfterRefresh, approve,
+            'an unchanged approval interaction keeps the same attached button across refreshes');
+        assert.equal(approveAfterRefresh.isConnected, true);
     } finally {
         fixture.cleanup();
     }

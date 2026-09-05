@@ -15,9 +15,11 @@ import {
 } from './harness.js';
 import type { MountResult } from './harness.js';
 import type { ProgramDocumentService } from '../model/programDocument.js';
+import type {WorkbenchTabPreferences} from '../model/documents.js';
 import type { RpaLanguageService } from '../language/contracts.js';
 import type {
     WorkbenchChatBlock,
+    WorkbenchChatDocument,
     WorkbenchDocumentService,
     WorkbenchResourceDocument,
     WorkbenchSnapshot,
@@ -503,6 +505,71 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
         stopRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
     };
 };
+
+test('active Chat preference survives remount and stale async loads cannot overwrite it', async () => {
+    const chat1: WorkbenchChatDocument = {chatId: 'chat-1', title: 'Primary', blocks: []};
+    const chat2: WorkbenchChatDocument = {chatId: 'chat-2', title: 'Secondary', blocks: []};
+    let resolvePrimary: ((chat: WorkbenchChatDocument) => void) | undefined;
+    const primary = new Promise<WorkbenchChatDocument>((resolve) => {resolvePrimary = resolve;});
+    const base = minimalWorkbench([]);
+    const service: WorkbenchDocumentService = {
+        ...base,
+        snapshot: () => Promise.resolve({
+            workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: ['chat-1', 'chat-2'], activeTurns: [], runs: [],
+        }),
+        openChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
+        getChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
+    };
+    let persisted: WorkbenchTabPreferences = {order: ['script', 'chat'], pinned: [], activeChatId: 'chat-2'};
+    const store = {
+        read: async () => persisted,
+        write: async (preferences: typeof persisted) => {persisted = preferences;},
+    };
+
+    const first = mount(idleView(), {workbenchDocuments: service, tabPreferences: store});
+    try {
+        await flush();
+        openPanel(first);
+        const select = first.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        assert.equal(select.value, 'chat-2', 'stored Chat wins over backend default after startup races settle');
+        assert.match(first.shadow.textContent, /Secondary/u);
+
+        resolvePrimary?.(chat1);
+        await flush();
+        assert.equal(select.value, 'chat-2', 'late backend default load cannot overwrite the selected Chat');
+
+        select.value = 'chat-1';
+        select.dispatchEvent(new first.dom.window.Event('change', {bubbles: true}));
+        resolvePrimary?.(chat1);
+        await flush();
+        assert.equal(persisted.activeChatId, 'chat-1', 'user Chat selection is persisted as presentation state');
+    } finally {
+        first.cleanup();
+    }
+
+    const secondService: WorkbenchDocumentService = {
+        ...base,
+        snapshot: () => Promise.resolve({
+            workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-2',
+            chats: ['chat-1', 'chat-2'], activeTurns: [], runs: [],
+        }),
+        openChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
+        getChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
+    };
+    const second = mount(idleView(), {workbenchDocuments: secondService, tabPreferences: store});
+    try {
+        await flush();
+        openPanel(second);
+        assert.equal(
+            (second.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).value,
+            'chat-1',
+            'remount restores the last explicit Chat instead of the backend default',
+        );
+    } finally {
+        second.cleanup();
+    }
+});
 
 test('Chat disclosure and the persistent transcript root survive streaming updates', async () => {
     const service = minimalWorkbench([{
