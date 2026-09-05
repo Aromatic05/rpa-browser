@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const packagesRoot = path.join(root, 'packages');
+const appRoot = path.join(root, 'app');
+
+const allowedPackageDependencies = Object.freeze({
+    platform: [],
+    control: ['platform'],
+    script: [],
+    browser: ['platform'],
+    snapshot: [],
+    semantics: ['snapshot'],
+    executor: ['browser', 'control', 'platform', 'script', 'semantics', 'snapshot'],
+    harness: ['control', 'executor', 'platform', 'script', 'semantics', 'snapshot'],
+});
+
+const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
+const packageDirectories = readdirSync(packagesRoot, {withFileTypes: true})
+    .filter((entry) => entry.isDirectory() && existsSync(path.join(packagesRoot, entry.name, 'package.json')))
+    .map((entry) => entry.name)
+    .sort();
+
+const packages = new Map(packageDirectories.map((name) => {
+    const directory = path.join(packagesRoot, name);
+    return [name, {name, directory, manifest: readJson(path.join(directory, 'package.json'))}];
+}));
+
+const workspaceDependencies = (manifest) => {
+    const names = new Set();
+    for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+        for (const name of Object.keys(manifest[field] ?? {})) {
+            if (name.startsWith('@rpa/')) {names.add(name.slice('@rpa/'.length));}
+        }
+    }
+    return [...names].sort();
+};
+
+const walkSourceFiles = (directory) => {
+    if (!existsSync(directory)) {return [];}
+    const files = [];
+    const walk = (current) => {
+        for (const entry of readdirSync(current, {withFileTypes: true})) {
+            const full = path.join(current, entry.name);
+            if (entry.isDirectory()) {
+                walk(full);
+            } else if (entry.isFile() && /\.(?:[cm]?[jt]sx?)$/u.test(entry.name)) {
+                files.push(full);
+            }
+        }
+    };
+    walk(directory);
+    return files;
+};
+
+const moduleSpecifiers = (source) => {
+    const specifiers = [];
+    const pattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"]+)\1/gu;
+    for (const match of source.matchAll(pattern)) {specifiers.push(match[2]);}
+    return specifiers;
+};
+
+const isInside = (candidate, directory) => candidate === directory || candidate.startsWith(`${directory}${path.sep}`);
+
+const workspaceRoots = [
+    ...[...packages.values()].map((pkg) => ({kind: 'package', name: pkg.name, directory: pkg.directory, manifest: pkg.manifest})),
+    ...['agent', 'extension'].map((name) => {
+        const directory = path.join(appRoot, name);
+        return {kind: 'app', name, directory, manifest: readJson(path.join(directory, 'package.json'))};
+    }),
+];
+
+const declaredRpaDependencies = new Map(workspaceRoots.map((workspace) => [
+    workspace.directory,
+    new Set(workspaceDependencies(workspace.manifest)),
+]));
+
+test('package names are single words and match their @rpa scope names', () => {
+    assert.deepEqual(packageDirectories, Object.keys(allowedPackageDependencies).sort());
+    for (const [name, pkg] of packages) {
+        assert.match(name, /^[a-z][a-z0-9]*$/u, `package directory must be one lowercase word: ${name}`);
+        assert.equal(pkg.manifest.name, `@rpa/${name}`);
+    }
+});
+
+test('package dependency graph follows the declared DAG and contains no cycle', () => {
+    const graph = new Map();
+    for (const [name, pkg] of packages) {
+        const actual = workspaceDependencies(pkg.manifest);
+        const allowed = new Set(allowedPackageDependencies[name]);
+        for (const dependency of actual) {
+            assert.equal(packages.has(dependency), true, `${name} depends on unknown workspace package ${dependency}`);
+            assert.equal(allowed.has(dependency), true, `${name} must not depend on ${dependency}`);
+        }
+        graph.set(name, actual);
+    }
+
+    const visiting = new Set();
+    const visited = new Set();
+    const stack = [];
+    const visit = (name) => {
+        if (visited.has(name)) {return;}
+        if (visiting.has(name)) {
+            const start = stack.indexOf(name);
+            assert.fail(`package dependency cycle: ${[...stack.slice(start), name].join(' -> ')}`);
+        }
+        visiting.add(name);
+        stack.push(name);
+        for (const dependency of graph.get(name) ?? []) {visit(dependency);}
+        stack.pop();
+        visiting.delete(name);
+        visited.add(name);
+    };
+    for (const name of graph.keys()) {visit(name);}
+});
+
+test('package exports are explicit single-word facades with no wildcard surface', () => {
+    for (const [name, pkg] of packages) {
+        const exportsMap = pkg.manifest.exports;
+        assert.equal(typeof exportsMap, 'object', `${name} must declare an exports map`);
+        const publicDirectory = path.join(pkg.directory, 'src', 'public');
+        const exportedFiles = new Set();
+
+        for (const [key, target] of Object.entries(exportsMap)) {
+            assert.match(key, /^\.\/[a-z][a-z0-9]*$/u, `${name} export key must be a single-word subpath: ${key}`);
+            const expectedTarget = `./src/public/${key.slice(2)}.ts`;
+            assert.equal(target, expectedTarget, `${name} export ${key} must route through its public facade`);
+            const targetPath = path.join(pkg.directory, target);
+            assert.equal(existsSync(targetPath), true, `${name} export ${key} points to missing ${target}`);
+            exportedFiles.add(path.basename(targetPath));
+            const source = readFileSync(targetPath, 'utf8');
+            assert.doesNotMatch(source, /\bexport\s+(?:type\s+)?\*/u, `${name} ${key} must not wildcard-export internals`);
+        }
+
+        const publicFiles = readdirSync(publicDirectory)
+            .filter((entry) => statSync(path.join(publicDirectory, entry)).isFile() && entry.endsWith('.ts'))
+            .sort();
+        assert.deepEqual(publicFiles, [...exportedFiles].sort(), `${name} public facades and package exports must match exactly`);
+    }
+});
+
+test('production sources use only declared package facades and never deep-import sibling packages', () => {
+    for (const workspace of workspaceRoots) {
+        const declared = declaredRpaDependencies.get(workspace.directory);
+        for (const file of walkSourceFiles(path.join(workspace.directory, 'src'))) {
+            const source = readFileSync(file, 'utf8');
+            for (const specifier of moduleSpecifiers(source)) {
+                const scoped = /^@rpa\/([a-z][a-z0-9]*)(\/[^/]+)?$/u.exec(specifier);
+                if (scoped) {
+                    const [, dependency, suffix = ''] = scoped;
+                    const target = packages.get(dependency);
+                    assert.ok(target, `${path.relative(root, file)} imports unknown ${specifier}`);
+                    assert.equal(declared.has(dependency), true, `${path.relative(root, file)} imports undeclared package ${dependency}`);
+                    const exportKey = suffix ? `.${suffix}` : '.';
+                    assert.equal(
+                        Object.prototype.hasOwnProperty.call(target.manifest.exports, exportKey),
+                        true,
+                        `${path.relative(root, file)} deep-imports non-public ${specifier}`,
+                    );
+                    continue;
+                }
+
+                if (!specifier.startsWith('.')) {continue;}
+                const target = path.resolve(path.dirname(file), specifier);
+                if (workspace.kind === 'package') {
+                    assert.equal(
+                        isInside(target, workspace.directory),
+                        true,
+                        `${path.relative(root, file)} uses a relative import outside package ${workspace.name}: ${specifier}`,
+                    );
+                    continue;
+                }
+                if (isInside(target, packagesRoot)) {
+                    assert.fail(`${path.relative(root, file)} bypasses package exports with ${specifier}`);
+                }
+                for (const other of workspaceRoots) {
+                    if (other.directory !== workspace.directory && isInside(target, other.directory)) {
+                        assert.fail(`${path.relative(root, file)} uses a relative import into workspace ${other.name}: ${specifier}`);
+                    }
+                }
+            }
+        }
+    }
+});
