@@ -10,6 +10,7 @@ import type {
     RunExecutionPort,
 } from './contracts';
 import {applyRunEvent, createRunFromStarted, projectRunEvents, runSequence} from './reducer';
+import type {RunEventStorage} from './storage';
 
 const freeze = <T>(value: T): T => {
     if (!value || typeof value !== 'object' || Object.isFrozen(value)) {return value;}
@@ -54,11 +55,18 @@ export type AutomationRunCoordinator = RunEventStore & Readonly<{
     stop: (runId: string, reason?: string) => Promise<RunControlResult>;
 }>;
 
-export const createAutomationRunCoordinator = (options: Readonly<{execution?: RunExecutionPort; now?: () => number}> = {}): AutomationRunCoordinator => {
+export const createAutomationRunCoordinator = (options: Readonly<{execution?: RunExecutionPort; now?: () => number; storage?: RunEventStorage}> = {}): AutomationRunCoordinator => {
     const execution = options.execution ?? {};
     const now = options.now ?? Date.now;
     const eventLog = new Map<string, RunEvent[]>();
     const runs = new Map<string, AutomationRun>();
+    for (const runId of options.storage?.list() ?? []) {
+        const events = [...(options.storage?.load(runId) ?? [])];
+        if (events.length === 0) {continue;}
+        const run = projectRunEvents(events);
+        eventLog.set(runId, events);
+        runs.set(runId, run);
+    }
 
     const read = (runId: string): AutomationRun | null => runs.get(runId) ?? null;
     const events = (runId: string): readonly RunEvent[] => Object.freeze([...(eventLog.get(runId) ?? [])]);
@@ -71,6 +79,7 @@ export const createAutomationRunCoordinator = (options: Readonly<{execution?: Ru
             : event.kind === 'run_started'
                 ? createRunFromStarted(event)
                 : (() => {throw new Error(`run ${event.runId} has not started`);})();
+        options.storage?.append(event);
         runs.set(input.runId, next);
         const log = eventLog.get(input.runId) ?? [];
         log.push(event);
@@ -134,6 +143,7 @@ export const createAutomationRunCoordinator = (options: Readonly<{execution?: Ru
         append,
         read,
         events,
+        list: () => Object.freeze([...runs.values()].sort((left, right) => right.startedAt - left.startedAt)),
         start,
         pause: (id) => controlRun(id, 'pause'),
         resume: (id) => controlRun(id, 'resume'),

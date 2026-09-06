@@ -5,6 +5,8 @@ import type {DslBreakpoint} from '@rpa/executor/debug';
 import type {RunEventInput, RunExecutionPort, RunPause} from '../contracts';
 import {createDslRunDebugPort} from '../projection';
 import {createAutomationRunCoordinator} from '../service';
+import {createRunEventStorage} from '../storage';
+import {createRunLaunchStorage, type FrozenRunLaunchSpec} from './storage';
 import type {
     CreateSavedAutomationRunServiceOptions,
     RestartAutomationRunResult,
@@ -75,6 +77,9 @@ export const createSavedAutomationRunService = (
 ): SavedAutomationRunService => {
     const now = options.now ?? Date.now;
     const createRunId = options.createRunId ?? crypto.randomUUID;
+    const workspaceName = options.workspaceName ?? 'default';
+    const eventStorage = options.eventStorage ?? createRunEventStorage({workspace: workspaceName, dataDir: options.dataDir});
+    const launchStorage = options.launchStorage ?? createRunLaunchStorage({workspace: workspaceName, dataDir: options.dataDir});
     const executions = new Map<string, RuntimeExecution>();
     const knownRunIds = new Set<string>();
 
@@ -345,8 +350,41 @@ export const createSavedAutomationRunService = (
         },
     };
     const coordinatorFactory = options.coordinatorFactory
-        ?? ((execution: RunExecutionPort) => createAutomationRunCoordinator({execution, now}));
+        ?? ((execution: RunExecutionPort) => createAutomationRunCoordinator({execution, now, storage: eventStorage}));
     const coordinator = coordinatorFactory(executionPort);
+
+    const executionFromLaunch = (spec: FrozenRunLaunchSpec): RuntimeExecution => ({
+        runId: spec.runId,
+        automationName: spec.automationName,
+        automationRevision: spec.automationRevision,
+        source: spec.source,
+        input: structuredClone(spec.input),
+        breakpoints: spec.breakpoints.map((breakpoint) => structuredClone(breakpoint)),
+        phase: 'terminal',
+        pauseRequested: false,
+        stopRequested: false,
+    });
+    for (const runId of new Set([...eventStorage.list(), ...launchStorage.list()])) {
+        knownRunIds.add(runId);
+        const spec = launchStorage.load(runId);
+        if (spec) {executions.set(runId, executionFromLaunch(spec));}
+    }
+    for (const run of coordinator.list()) {
+        if (run.status === 'completed' || run.status === 'failed' || run.status === 'stopped') {continue;}
+        coordinator.append({
+            runId: run.runId,
+            kind: 'run_failed',
+            occurredAt: now(),
+            automationRevision: run.automation.revision,
+            failure: {
+                kind: 'control',
+                code: 'RUN_RUNTIME_INTERRUPTED',
+                message: 'Run runtime was interrupted by backend restart',
+            },
+        });
+        const execution = executions.get(run.runId);
+        if (execution) {execution.phase = 'terminal';}
+    }
 
     const reserveRunId = (): Readonly<{status: 'reserved'; runId: string}> | Readonly<{status: 'duplicate'; runId: string}> => {
         const runId = createRunId();
@@ -375,6 +413,16 @@ export const createSavedAutomationRunService = (
             pauseRequested: false,
             stopRequested: false,
         };
+        launchStorage.save({
+            schema: 'rpa.workbench.run-launch',
+            version: 1,
+            runId,
+            automationName: execution.automationName,
+            automationRevision: execution.automationRevision,
+            source: execution.source,
+            input: structuredClone(execution.input),
+            breakpoints: execution.breakpoints.map((breakpoint) => structuredClone(breakpoint)),
+        });
         executions.set(runId, execution);
         try {
             await coordinator.start({
@@ -388,7 +436,10 @@ export const createSavedAutomationRunService = (
             });
         } catch (error) {
             executions.delete(runId);
-            knownRunIds.delete(runId);
+            if (!coordinator.read(runId)) {
+                knownRunIds.delete(runId);
+                launchStorage.delete(runId);
+            }
             throw error;
         }
         const run = coordinator.read(runId);
@@ -497,6 +548,7 @@ export const createSavedAutomationRunService = (
         startFrozen,
         get: (runId) => projectRun(coordinator.read(runId)),
         events: coordinator.events,
+        list: () => Object.freeze(coordinator.list().map((run) => projectRun(run)!)),
         pause: (runId) => projectControl(coordinator.pause(runId)),
         resume: (runId) => projectControl(coordinator.resume(runId)),
         stepInto: (runId) => projectControl(coordinator.stepInto(runId)),

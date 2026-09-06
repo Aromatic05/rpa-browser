@@ -137,6 +137,8 @@ export const createWorkspaceAgentFactory = (
     const savedAutomationRuns = createSavedAutomationRunService({
         loader: programLibrary,
         executor: programExecutor,
+        workspaceName: deps.workspaceName,
+        ...(options.dataDir ? {dataDir: options.dataDir} : {}),
         semanticAction: (effect) => {
             const presentation = projectBrowserEffectPresentation(effect);
             if (!presentation.entityBinding) {

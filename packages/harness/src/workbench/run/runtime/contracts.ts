@@ -3,6 +3,8 @@ import type {DslBreakpoint, DslDebugPort} from '@rpa/executor/debug';
 import type {DslDebugExecutionSession} from '../../../debug/execution/contracts';
 import type {AgentProgramLibrary} from '../../../execution/program/library';
 import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';
+import type {RunEventStorage} from '../storage';
+import type {RunLaunchStorage} from './storage';
 import type {
     AutomationRunCoordinator,
     RunControlResult,
@@ -56,6 +58,7 @@ export type SavedAutomationRunService = Readonly<{
     startFrozen: (input: StartFrozenAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
     get: (runId: string) => AutomationRun | null;
     events: (runId: string) => readonly RunEvent[];
+    list: () => readonly AutomationRun[];
     pause: (runId: string) => Promise<RunControlResult>;
     resume: (runId: string) => Promise<RunControlResult>;
     stepInto: (runId: string) => Promise<RunControlResult>;
@@ -69,6 +72,10 @@ export type CreateSavedAutomationRunServiceOptions = Readonly<{
     loader: SavedAutomationLoaderPort;
     executor: SavedAutomationExecutorPort;
     semanticAction?: DslRunProjectionOptions['semanticAction'];
+    workspaceName?: string;
+    dataDir?: string;
+    eventStorage?: RunEventStorage;
+    launchStorage?: RunLaunchStorage;
     coordinatorFactory?: SavedAutomationRunCoordinatorFactory;
     createRunId?: () => string;
     now?: () => number;

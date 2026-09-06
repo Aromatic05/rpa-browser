@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../../debug/execution/contracts';
 import type {DslDebugPort} from '@rpa/executor/debug';
 import type {AgentProgram, AgentProgramExecutionStart} from '../../../execution/program/contracts';
@@ -670,4 +673,98 @@ test('streams truthful loop cardinality from an observed Program executor before
     pending.resolve(completed({source: loadedProgram().source, input: {value: 3}}, {count: 4}));
     await afterCallbacks();
     assert.equal(service.get('run-live-loop')?.status, 'completed');
+});
+
+
+test('Run history and frozen launch spec survive service restart and historical Restart never reloads the saved Automation', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-run-history-'));
+    const firstExecuted: AgentProgram[] = [];
+    try {
+        const first = createSavedAutomationRunService({
+            workspaceName: 'ws-history',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram('output result = input.value', 'sha256:v1')})},
+            executor: async (program) => {
+                firstExecuted.push(structuredClone(program));
+                return completed(program, {result: program.input.value});
+            },
+            createRunId: () => 'run-history-1',
+            now: () => 100,
+        });
+        const started = await first.start({automationName: 'invoice', input: {value: 9}, breakpoints: [{line: 3}]});
+        assert.equal(started.status, 'started');
+        await afterCallbacks();
+        assert.equal(first.get('run-history-1')?.status, 'completed');
+
+        let loadCalls = 0;
+        const restartedExecutions: AgentProgram[] = [];
+        const second = createSavedAutomationRunService({
+            workspaceName: 'ws-history',
+            dataDir,
+            loader: {load: async () => {
+                loadCalls += 1;
+                return {status: 'loaded', program: loadedProgram('output result = "new"', 'sha256:v2')};
+            }},
+            executor: async (program) => {
+                restartedExecutions.push(structuredClone(program));
+                return completed(program, {result: program.input.value});
+            },
+            createRunId: () => 'run-history-2',
+            now: () => 200,
+        });
+
+        const restored = second.get('run-history-1');
+        assert.equal(restored?.status, 'completed');
+        assert.equal(restored?.automation.revision, 'sha256:v1');
+        assert.deepEqual(restored?.output, {result: 9});
+        assert.equal(restored?.controls.restart.supported, true);
+        assert.deepEqual(second.list().map((run) => run.runId), ['run-history-1']);
+
+        const rerun = await second.restart('run-history-1');
+        assert.equal(rerun.ok, true);
+        assert.ok(rerun.ok);
+        assert.equal(rerun.run.runId, 'run-history-2');
+        assert.equal(rerun.run.automation.revision, 'sha256:v1');
+        await afterCallbacks();
+        assert.equal(loadCalls, 0, 'historical Restart must use the frozen launch spec, not the current saved Automation');
+        assert.equal(restartedExecutions[0]?.source, 'output result = input.value');
+        assert.deepEqual(restartedExecutions[0]?.input, {value: 9});
+        assert.deepEqual(restartedExecutions[0]?.debug?.breakpoints, [{line: 3}]);
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});
+
+test('backend restart terminalizes a durable non-terminal Run instead of leaving history falsely running', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-run-interrupted-'));
+    const pending = deferred<AgentProgramExecutionStart>();
+    try {
+        const first = createSavedAutomationRunService({
+            workspaceName: 'ws-interrupted',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+            executor: async () => await pending.promise,
+            createRunId: () => 'run-interrupted',
+            now: () => 10,
+        });
+        const started = await first.start({automationName: 'invoice', input: {value: 1}});
+        assert.equal(started.status, 'started');
+        assert.equal(first.get('run-interrupted')?.status, 'running');
+
+        const second = createSavedAutomationRunService({
+            workspaceName: 'ws-interrupted',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+            executor: async (program) => completed(program),
+            createRunId: () => 'run-interrupted-restart',
+            now: () => 20,
+        });
+        const recovered = second.get('run-interrupted');
+        assert.equal(recovered?.status, 'failed');
+        assert.equal(recovered?.failure?.code, 'RUN_RUNTIME_INTERRUPTED');
+        assert.deepEqual(second.events('run-interrupted').map((event) => event.kind), ['run_started', 'run_failed']);
+        assert.equal(recovered?.controls.restart.supported, true);
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
 });

@@ -106,9 +106,9 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const activeBuildChats = new Set<string>();
     const buildProposals = new Map<string, Readonly<{chatId: string; branchId: BranchId; assistantMessageId: string; programName?: string; summary: string; changed: boolean}>>();
     const fallbackRuns: AutomationRunCoordinator = createAutomationRunCoordinator({now});
-    const runIds = new Set<string>();
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
     const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
+    const runList = () => options.runService?.list() ?? fallbackRuns.list();
     const sessionChats = new Map<string, {chatId: string; branchId: BranchId; messageId: string}>();
     const actionEntityRefs = new Map<string, ReturnType<NonNullable<WorkbenchFacadeOptions['entityService']>['register']>>();
     const activeThinkingBlocks = new Map<string, string>();
@@ -444,10 +444,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                     const state = controlState(sessionId);
                     return state ? [{...state, chatId: linked.chatId}] : [];
                 }),
-                runs: [...runIds].flatMap((id) => {
-                    const run = runGet(id);
-                    return run ? [run] : [];
-                }),
+                runs: runList(),
                 connection: 'connected',
             });
         },
@@ -525,7 +522,6 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         runStart: async (input) => {
             if (!options.runService) {throw new Error('saved Automation Run service is unavailable');}
             const result = await options.runService.start(input);
-            if (result.status === 'started') {runIds.add(result.run.runId);}
             return result;
         },
         runStartSource: async (input) => {
@@ -535,7 +531,6 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 throw new Error(validation.diagnostics[0].message);
             }
             const result = await options.runService.startFrozen(input);
-            if (result.status === 'started') {runIds.add(result.run.runId);}
             return result;
         },
         runGet,
@@ -563,7 +558,6 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         runRestart: async (runId) => {
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
             const result = await options.runService.restart(runId);
-            if (result.ok) {runIds.add(result.run.runId);}
             return result;
         },
         runStop: async (runId, reason) => {

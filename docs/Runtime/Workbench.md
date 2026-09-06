@@ -164,6 +164,12 @@ Program dirty buffer 是 Workbench document state，不是已提交 Workflow art
 
 Dirty Program 没有 `discardChanges=true` 时拒绝关闭。
 
+## Durable Run history
+
+每个正式 Run 的 frozen launch spec（Automation identity/revision、exact source、input、breakpoints）与 ordered Run event log 持久化在 Workspace Workbench data directory。新的 backend/service 从 event log 重新 reducer 出 `AutomationRun`，因此 history reopen 保留 Program tree、current/source/action、output/failure 与 revision，而不是由前端缓存重建。
+
+Workbench snapshot 的 Run 列表直接来自 Run service `list()`；facade 不维护进程内 run-id registry。backend restart 时无法恢复 live retained execution 的非终态 Run 会追加 `RUN_RUNTIME_INTERRUPTED` failure，禁止继续显示为 running；若 frozen launch spec 完整，历史 Run 的 Restart 仍从原 source/input/breakpoints 创建新 runId，绝不重新读取已变化的 saved Automation。
+
 ## Resource Document
 
 Workbench Resource 后端当前直接编辑三种 artifact：

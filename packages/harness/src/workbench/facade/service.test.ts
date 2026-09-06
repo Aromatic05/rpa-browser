@@ -19,6 +19,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/executor/workflow';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
+import {createSavedAutomationRunService} from '../run/runtime';
 import type {AgentRunRequest} from '../../execution/types';
 import type {AgentConversationForkInput, AgentConversationStore} from '../../conversation';
 import type {SessionManager, SessionActivityEvent, SessionActivityListener} from '../../service/session/manager';
@@ -477,5 +478,55 @@ test('Workbench facade restores a durable Program draft through the real dataDir
         fs.rmSync(workflowRoot, {recursive: true, force: true});
         fs.rmSync(dataDir, {recursive: true, force: true});
         delete process.env.RPA_WORKFLOW_ROOT;
+    }
+});
+
+
+test('Workbench facade reopens durable Run history from the backend service after reconstruction', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-facade-run-history-'));
+    const createRunService = (runId: string) => createSavedAutomationRunService({
+        workspaceName: 'ws-run-history',
+        dataDir,
+        loader: {load: async () => ({status: 'loaded' as const, program: {
+            name: 'invoice',
+            source: 'output result = input.value',
+            artifactRevision: 'sha256:v1',
+            resolveSymbols: [],
+        }})},
+        executor: async (program) => ({summary: {
+            source: program.source,
+            input: program.input,
+            status: 'completed' as const,
+            text: JSON.stringify({result: program.input.value}),
+            effects: [],
+        }}),
+        createRunId: () => runId,
+        now: () => 100,
+    });
+    try {
+        const first = createWorkbenchFacade({
+            workspace: 'ws-run-history',
+            manager: createFakeManager().manager,
+            dataDir,
+            runService: createRunService('run-history-facade-1'),
+        });
+        const started = await first.runStart({automationName: 'invoice', input: {value: 11}});
+        assert.equal(started.status, 'started');
+        await new Promise<void>((resolve) => {setImmediate(resolve);});
+        assert.equal(first.snapshot().runs[0]?.status, 'completed');
+
+        const second = createWorkbenchFacade({
+            workspace: 'ws-run-history',
+            manager: createFakeManager().manager,
+            dataDir,
+            runService: createRunService('run-history-facade-2'),
+        });
+        const restored = second.snapshot().runs;
+        assert.equal(restored.length, 1);
+        assert.equal(restored[0]?.runId, 'run-history-facade-1');
+        assert.equal(restored[0]?.automation.revision, 'sha256:v1');
+        assert.deepEqual(restored[0]?.output, {result: 11});
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
     }
 });

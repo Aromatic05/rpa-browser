@@ -212,6 +212,7 @@ export type RunEventStore = Readonly<{
     append: (event: RunEventInput) => AutomationRun;
     read: (runId: string) => AutomationRun | null;
     events: (runId: string) => readonly RunEvent[];
+    list: () => readonly AutomationRun[];
 }>;
 
 export type DslRunProjectionOptions = Readonly<{
