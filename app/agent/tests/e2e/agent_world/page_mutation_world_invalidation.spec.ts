@@ -32,9 +32,7 @@ const run = async (agent: AgentHandle, s: StepUnion) => {
 const freshness = async (agent: AgentHandle): Promise<{status: string; refreshReason?: string}> => {
     const response = await sendControlEval({
         source: `
-            const tab = ctx.resolveWorkspace(input.ws).tabs.getActiveTab();
-            if (!tab || !tab.page) { return { status: 'no-page' }; }
-            return ctx.deps.pageSession.readFreshness(tab.page, tab.page.url());
+            return ctx.readPageFreshness(input.ws);
         `,
         input: {ws: WORKSPACE},
     }, {endpoint: agent.endpoint});

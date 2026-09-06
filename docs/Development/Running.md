@@ -112,11 +112,11 @@ eval 脚本中可通过 `ctx` 对象访问以下能力：
 
 | 属性/方法 | 类型 | 说明 |
 |-----------|------|------|
-| `ctx.deps` | `RunStepsDeps` | 步骤执行依赖（工作流上下文、页面注册器等） |
-| `ctx.workspaceRegistry` | `WorkspaceRegistry` | workspace 注册表 |
+| `ctx.readPageFreshness(name?)` | `(name?: string) => PageSessionFreshness` | 读取 workspace 当前活动页面的 PageSession freshness，不暴露 `RunStepsDeps` |
+| `ctx.workspaceRegistry` | `{getWorkspace(name): ExecutorWorkspaceContext \| null}` | 只读 workspace context 查询入口 |
 | `ctx.config` | `RunnerConfig` | 运行时配置 |
 | `ctx.dispatch(action)` | `(action) => Promise<Action>` | 分发 Action 到扩展 |
-| `ctx.resolveWorkspace(name?)` | `(name?: string) => Workspace` | 解析 workspace 实例 |
+| `ctx.resolveWorkspace(name?)` | `(name?: string) => ExecutorWorkspaceContext \| null` | 解析 executor-facing workspace context |
 | `ctx.runStep(step, workspaceName?)` | `(step, name?) => Promise<StepResult>` | 执行单个 Step |
 | `ctx.runDsl(source, input?, workspaceName?)` | `(source, input?, name?) => Promise<unknown>` | 执行 DSL 源码 |
 | `ctx.log(...args)` | `(...args) => void` | 输出日志（随响应返回） |

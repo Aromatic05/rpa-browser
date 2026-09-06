@@ -84,7 +84,7 @@ Fields:
 
 `source` runs with:
 
-- `ctx.deps`
+- `ctx.readPageFreshness`
 - `ctx.workspaceRegistry`
 - `ctx.config`
 - `ctx.dispatch`
@@ -99,6 +99,7 @@ Fields:
 
 Notes:
 
+- Context exposes named development capabilities, not raw `RunStepsDeps`; `ctx.readPageFreshness(name?)` is the narrow PageSession diagnostic read.
 - Context contains real runtime references (no deep copy).
 - `ctx.state` is in-memory process state only; not persisted to disk.
 - `ctx.log(...)` appends to current eval response `logs`.

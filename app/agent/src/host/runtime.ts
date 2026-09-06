@@ -180,6 +180,14 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
                     dispatch: async (action: Action) => await actionDispatcher.dispatch(action),
                     workspaceRegistry: {getWorkspace: (workspaceName: string) => resolveWorkspace(workspaceName)},
                     resolveWorkspace,
+                    readPageFreshness: (workspaceName?: string) => {
+                        const workspace = requireWorkspace(workspaceName);
+                        const page = workspace.tabs.getActiveTab()?.page;
+                        if (!page || page.isClosed()) {
+                            return {status: 'missing' as const, refreshReason: 'missing-snapshot' as const};
+                        }
+                        return runStepsHostDeps.pageSession.readFreshness(page, page.url());
+                    },
                     runStep: async (step: StepUnion, workspaceName?: string) => {
                         const bound = bindWorkspace(workspaceName);
                         const result = await runStepList(bound.workspace.name, [step], bound.deps, {stopOnError: true});
