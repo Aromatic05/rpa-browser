@@ -23,7 +23,6 @@ packages/
 ├── shared/
 ├── script/
 ├── snapshot/
-├── semantics/
 ├── executor/
 ├── workspace/
 ├── control/
@@ -36,14 +35,13 @@ packages/
 
 | Package | 当前 owner | 直接依赖 |
 | --- | --- | --- |
-| `@rpa/shared` | cross-runtime contract + config、logging、security、storage primitives | 无 |
-| `@rpa/script` | Automation syntax/AST、query、compute、effect semantics | 无 |
+| `@rpa/shared` | Action/Control/Annotator/Entity contract + config、logging、security、storage primitives | 无 |
+| `@rpa/script` | Automation language、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics | `snapshot` |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
-| `@rpa/semantics` | semantic binding、Entity Rules query/control | `snapshot` |
-| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `script`, `semantics`, `shared`, `snapshot` |
+| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `script`, `shared`, `snapshot` |
 | `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `shared` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `script`, `semantics`, `shared`, `snapshot`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workspace` |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 直接消费 `@rpa/shared/action` 与必要的跨端 semantic contract。
 
@@ -55,7 +53,6 @@ packages/
 - `docs/Architecture/Packages/Control.md`
 - `docs/Architecture/Packages/Script.md`
 - `docs/Architecture/Packages/Snapshot.md`
-- `docs/Architecture/Packages/Semantics.md`
 - `docs/Architecture/Packages/Executor.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
@@ -67,19 +64,11 @@ packages/
 `A -> B` 表示 A 依赖 B：
 
 ```text
-shared
-  ^
-  ├──────── executor ────────> workspace ────────> control
-  │             ^                  ^
-  │             │                  │
-  └──────────── harness ───────────┘
-
-snapshot -> semantics
-
-executor -> script/semantics/snapshot/shared
+script -> snapshot
+executor -> script/snapshot/shared
 workspace -> executor/shared
 control -> workspace/shared
-harness -> workspace/executor/script/semantics/snapshot/shared
+harness -> workspace/executor/script/snapshot/shared
 
 packages/* -> app/*      禁止
 app/* -> packages/*      允许（composition root）
@@ -102,7 +91,8 @@ control -> WorkspaceRegistry -> Workspace -> executor
 ```text
 @rpa/shared/action     -> packages/shared/src/public/action.ts
 @rpa/snapshot/model    -> packages/snapshot/src/public/model.ts
-@rpa/semantics/entity  -> packages/semantics/src/public/entity.ts
+@rpa/shared/entity     -> packages/shared/src/public/entity.ts
+@rpa/script/binding    -> packages/script/src/public/binding.ts
 @rpa/executor/workflow -> packages/executor/src/public/workflow.ts
 @rpa/workspace/browser -> packages/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts

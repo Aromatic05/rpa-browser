@@ -1,7 +1,7 @@
 import type {
     EntityRuleEffectReversibility,
     EntityRuleEffectView,
-} from '@rpa/semantics/entity';
+} from '@rpa/shared/entity';
 
 export type RegionKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar';
 export type GroupKind = 'table' | 'kv' | 'list';

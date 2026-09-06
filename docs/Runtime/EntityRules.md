@@ -2,7 +2,7 @@
 
 ## 概述
 
-Entity Rules V2 把页面业务语义描述为 QueryPlan 和 SemanticBindings。纯 semantic binding/query/control contract 归 `@rpa/semantics`；artifact persistence、PageSession/runtime integration 和 DSL linker adapter 归 `@rpa/executor`。规则只消费 `@rpa/snapshot` 的 canonical observation、FormComponent、TableComponent 或明确的 generic node domain，不运行独立 DOM 识别器。
+Entity Rules V2 把页面业务语义描述为 QueryPlan 和 SemanticBindings。QueryPlan、binding 与 step-level control 归 `@rpa/script/query`、`@rpa/script/binding`、`@rpa/script/entity`；跨端 Annotator/Entity presentation contract 归 `@rpa/shared`；artifact persistence、PageSession/runtime integration 和 DSL linker adapter 归 `@rpa/executor`。规则只消费 `@rpa/snapshot` 的 canonical observation、FormComponent、TableComponent 或明确的 generic node domain，不运行独立 DOM 识别器。
 
 ## Artifact
 

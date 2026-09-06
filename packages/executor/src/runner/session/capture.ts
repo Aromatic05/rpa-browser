@@ -3,7 +3,7 @@ import type {RunStepsDeps} from '../run_steps_types';
 import {awaitPageBoundBinding} from '../steps/helpers/runtime_binding';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
 import {buildEntityRuleComponentSnapshots, executeEntityRules, type PageSnapshotSessionEntry} from '../../snapshot';
-import type {StepEntityRulesControl} from '@rpa/semantics/control';
+import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type {WorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';
 
 export type FreshPageSessionContext = {

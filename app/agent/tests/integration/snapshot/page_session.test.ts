@@ -6,8 +6,8 @@ import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type ObservationIdentity, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {buildSemanticLayer, type SemanticAnnotationRecord} from '@rpa/semantics/binding';
-import {type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult} from '@rpa/semantics/query';
+import {buildSemanticLayer, type SemanticAnnotationRecord} from '@rpa/script/binding';
+import {type EntityRuleQueryBinding, type EntityRuleQueryExecutionResult} from '@rpa/script/query';
 import {type EntityRulesExecutionResult} from '@rpa/executor/rules';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 

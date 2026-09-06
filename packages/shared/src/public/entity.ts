@@ -11,4 +11,4 @@ export type {
     EntityRuleProfileView,
     EntityRuleRowActionView,
     EntityRuleSelection,
-} from '../contracts/entity';
+} from '../entity/contracts';

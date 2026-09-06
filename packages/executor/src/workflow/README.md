@@ -113,7 +113,7 @@ Stale lock reclamation is generation-aware; delayed old reclaimer must not delet
 - Checkpoint runtime receives loaded checkpoint/body/resolve objects, not YAML paths.
 - DSL runtime receives providers/resolvers, not direct filesystem reads.
 - Snapshot core does not read Workflow.
-- Entity Rules persistence is Workflow-owned; semantic QueryPlan core lives in `@rpa/semantics`.
+- Entity Rules persistence is Workflow-owned; Entity Rules QueryPlan core lives in `@rpa/script/query`.
 - Action protocol is owned by `@rpa/control`.
 
 ## Two checkpoint domains

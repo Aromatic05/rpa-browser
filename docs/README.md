@@ -67,7 +67,6 @@
 - `Architecture/Packages/Control.md`
 - `Architecture/Packages/Script.md`
 - `Architecture/Packages/Snapshot.md`
-- `Architecture/Packages/Semantics.md`
 - `Architecture/Packages/Executor.md`
 - `Architecture/Packages/Workspace.md`
 - `Architecture/Packages/Harness.md`

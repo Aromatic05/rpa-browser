@@ -12,7 +12,7 @@ import type {
     AnnotatorPickReply,
     AnnotatorProjection,
     AnnotatorProjectionReply,
-} from '@rpa/semantics/annotator';
+} from '@rpa/shared/annotator';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {buildFrameworkApp, mountFrameworkApp} from '../../helpers/framework_app';
 

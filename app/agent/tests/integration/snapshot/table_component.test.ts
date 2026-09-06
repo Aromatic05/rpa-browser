@@ -5,7 +5,7 @@ import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/semantics/query';
+import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/script/query';
 import type {EntityRuleMatchRecord} from '@rpa/executor/workflow';
 
 const active = () => ({ hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true });

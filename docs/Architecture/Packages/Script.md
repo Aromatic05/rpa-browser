@@ -1,25 +1,30 @@
-# `@rpa/script` 语言与纯计算层
+# `@rpa/script` 语言与语义计算层
 
 ## 定位
 
-`@rpa/script` 是 Automation 语言的纯语言层，不拥有浏览器运行时。
+`@rpa/script` 拥有 Automation 的**可计算程序语义**。它既包含不依赖浏览器运行时的 DSL/Compute/Effect 定义，也包含只依赖 canonical Snapshot 的 QueryPlan 与 SemanticBindings 计算。
+
+当前 `@rpa/*` 直接依赖只有 `@rpa/snapshot`。它不 import Playwright，不持有 Page/Workspace/Workflow，也不执行 Step。
 
 它负责：
 
 - DSL AST / parser / normalize / validate；
 - source map 与 diagnostics；
 - variable/definite-assignment analysis；
-- Query IR 与 schema；
+- Browser Query IR 与 schema；
+- Entity Rules QueryPlan compile/execute；
+- SemanticBindings build/merge；
+- step 级 Entity Rules selection/control；
 - Compute expression；
 - Effect semantics declaration。
-
-它不 import Playwright，也不执行 Step。
 
 ## Public facade
 
 ```text
 @rpa/script/syntax
 @rpa/script/query
+@rpa/script/binding
+@rpa/script/entity
 @rpa/script/compute
 @rpa/script/effects
 ```
@@ -37,33 +42,51 @@ source text
   -> diagnostics / asset references
 ```
 
-### Parser
+`parser/parse_dsl.ts` 把文本变成 typed AST；`source_map.ts` 记录 statement/source range。`analysis/` 提供 available variables、definite assignment 与 asset reference 分析。
 
-`parser/parse_dsl.ts` 把文本变成 typed AST；`source_map.ts` 记录 statement/source range。
-
-### Analysis
-
-- `available_variables.ts`：当前位置可见变量；
-- `definite_assignment.ts`：分支后变量是否确定赋值；
-- `asset_references.ts`：Procedure/Page Knowledge/resolve 引用扫描。
-
-这些能力被 compiler、Workbench language service 与 dependency graph 消费。
-
-### Normalize / Validate
-
-Normalize 把语法 sugar 收敛成 executor 能理解的结构；Validate 只做语言/静态语义，不读取真实 Page。
-
-真正需要 Workflow provider、Entity Rules provider 的 link/runtime 在 `@rpa/executor`。
+Normalize/Validate 只做语言与静态语义，不读取真实 Page。真正需要 Workflow provider、Step executor 或 runtime state 的 link/runtime 仍在 `@rpa/executor`。
 
 ## Query
 
-`src/query/` 定义 Query IR：
+`src/query/` 有两个明确层次：
 
-- schema；
-- typed query contracts；
-- query compile。
+```text
+query/{compile,contracts,schema}
+    Browser Query IR / request compile
 
-Query 本身是纯描述，executor 的 PageSession/semantic runtime 才负责执行。
+query/entity/
+    Entity Rules match artifact
+      -> compileEntityRuleQueryPlan
+      -> QueryPlan
+      -> executeEntityRuleQueryPlan(snapshot)
+      -> exact result + diagnostics
+```
+
+Entity Rules QueryPlan 只消费 `@rpa/snapshot` 的 canonical observation、Control/Form/Table component。它不运行第二套 DOM finder，也不读取 Workflow artifact。
+
+非法 match key、非法 cardinality 或无法表达的规则应在 compile/save 阶段显式失败，而不是等到首次执行时 fallback。
+
+## Semantic binding
+
+`src/binding/` 把 QueryPlan 执行结果与 annotation 合并成 `SemanticLayer` / `SemanticBindings`：
+
+- business entity；
+- field/action；
+- row/column；
+- semantic suggestions；
+- diagnostics。
+
+Binding 必须保留实际 component/node scope 与证据，不能只按 profile/name 做全局合并。
+
+## Entity Rules control
+
+`src/entity/` 定义 Step 级 Entity Rules selection/control：
+
+```text
+inherit | disabled | auto | explicit
+```
+
+它属于程序语义，不负责 profile persistence、PageSession selection 或 runtime scheduling。
 
 ## Compute
 
@@ -80,31 +103,40 @@ compensatable
 irreversible
 ```
 
-这些是业务/程序语义，后续被 Agent governance、debug transaction、Run projection 消费。
+这些声明被 Agent governance、debug transaction 与 Run projection 消费；不能从某一次物理 click 反推程序 effect。
 
-## 与 executor 的边界
+## 与 Snapshot / Executor 的边界
 
 ```text
+@rpa/snapshot
+  canonical structural facts
+        ↑
+        | imports
 @rpa/script
-  parse/AST/query/effect
-         |
-         v
+  language + query/binding semantics
+        ↑
+        | imports
 @rpa/executor
-  link -> runtime -> Step
+  link -> runtime -> Step / PageSession / persistence integration
 ```
 
-如果代码需要 Page、Workspace、Workflow provider、Step executor，它就不应该放在 `script`。
+数据流方向可以是 Snapshot facts -> Script semantic computation -> Executor runtime，但 ownership/dependency 仍严格是 `executor -> script -> snapshot`。
+
+如果代码需要 Playwright Page、Workspace、Workflow mutation、PageSession 或 Step executor，它就不应该放在 `script`。
 
 ## 关键不变量
 
-1. 语言层必须可脱离浏览器独立 typecheck。
-2. AST 是 typed data，不持有 runtime object。
-3. Query/Compute 是描述/纯计算，不产生 World effect。
-4. link 到真实 artifact/provider 属于 executor。
-5. effect semantics 不能由物理 click 猜测，应来自明确声明/Entity Rules。
+1. `script` 不依赖 executor/workspace/control/harness。
+2. AST/QueryPlan/Bindings 是 typed data，不持有 runtime object。
+3. Query/Compute/Binding 计算不直接产生 World effect。
+4. Entity Rules 业务语义只建立在 canonical Snapshot 上。
+5. QueryPlan compile 必须尽早拒绝不可执行规则。
+6. binding 结果保留 scope 与 diagnostics，不做隐式全局 fallback。
+7. artifact persistence 与 runtime orchestration 属于 executor。
 
 ## 相关文档
 
 - `Runtime/Dsl.md`
+- `Runtime/EntityRules.md`
 - `Architecture/AutomationModel.md`
 - `Runtime/ProgramExecution.md`

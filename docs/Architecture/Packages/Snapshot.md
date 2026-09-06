@@ -15,7 +15,7 @@ Playwright Page
    -> control / form / table components
 ```
 
-`@rpa/semantics` 在这个结构事实层之上增加业务含义。
+`@rpa/script/query` 与 `@rpa/script/binding` 在这个结构事实层之上计算业务含义。
 
 ## Public facade
 
@@ -127,17 +127,17 @@ resolved | unresolved | ambiguous | stale
 - explicit/derived boundary；
 - ambiguity diagnostics。
 
-它们仍不携带业务 `businessTag/entityKey`；这些由 semantics layer 绑定。
+它们仍不携带业务 `businessTag/entityKey`；这些由 script semantic layer 绑定。
 
 ## Replay corpus
 
 `src/observation/replay/` 用冻结 capture 验证 Observation/analysis/component 的确定性与性能。Development baseline 位置见 `docs/Development/baselines/`。
 
-## 与 semantics/executor 的边界
+## 与 script/executor 的边界
 
 ```text
 snapshot:  页面结构事实 + canonical executable target
-semantics: 业务 binding / Entity Rules query
+script:    业务 binding / Entity Rules query
 executor:  PageSession / Step / runtime orchestration
 ```
 
@@ -155,4 +155,4 @@ executor:  PageSession / Step / runtime orchestration
 
 - `Runtime/Snapshot.md`
 - `Runtime/TargetResolve.md`
-- `Architecture/Packages/Semantics.md`
+- `Architecture/Packages/Script.md`

@@ -1,5 +1,5 @@
 import type {SemanticSuggestion} from '@rpa/snapshot/model';
-import type { QueryPlanSnapshots } from '../query/contracts';
+import type { QueryPlanSnapshots } from '../query/entity/contracts';
 import type { SemanticSuggestionRecord, SemanticSuggestions } from './contracts';
 
 const appendSuggestion = (

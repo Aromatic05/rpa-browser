@@ -6,7 +6,9 @@
     "include": [
         "../../packages/executor/src/snapshot/**/*.ts",
         "../../packages/snapshot/src/**/*.ts",
-        "../../packages/semantics/src/**/*.ts",
+        "../../packages/script/src/binding/**/*.ts",
+        "../../packages/script/src/entity/**/*.ts",
+        "../../packages/script/src/query/entity/**/*.ts",
         "tests/integration/snapshot/**/*.ts",
         "scripts/snapshot_v2_stage1_baseline.ts",
         "scripts/snapshot_v2_stage2_baseline.ts",

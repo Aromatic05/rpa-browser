@@ -18,8 +18,8 @@ observe/query -> compute -> transact -> commit / rollback
 ```text
 Browser primitives
     -> Snapshot structural model
-    -> Semantics / Entity Rules
-    -> Script / Workflow / Checkpoint
+    -> Script QueryPlan / SemanticBindings
+    -> Workflow / Checkpoint
     -> Step / runtime execution
     -> Agent Harness / Workbench
 ```
@@ -44,14 +44,11 @@ packages/executor
 packages/workspace
     └─ 单 Workspace aggregate、BrowserSession、BrowserContext/CDP、PageRegistry、tabs/router
 
-packages/semantics
-    └─ Entity Rules、semantic binding、跨端 annotation/entity contracts
-
 packages/snapshot
     └─ canonical observation、relation/locator indexes、control/form/table structural model
 
 packages/script
-    └─ syntax/AST、query、compute、effect semantics
+    └─ syntax/AST、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics
 
 packages/control
     └─ WorkspaceRegistry、global lifecycle、Action dispatch、Control RPC
@@ -68,13 +65,9 @@ packages/shared
 
 Snapshot 是 canonical browser observation，不是 Agent prompt dump。它负责稳定 identity、scope、relation、locator、control/form/table structural model；runtime/semantic 层只能基于公开 Snapshot contract 构建上层事实。
 
-### Semantics / Entity Rules
+### Script / Entity Rules
 
-`@rpa/semantics` 负责把结构事实提升为业务可理解的 binding / Entity Rule contract。持久化仍由 `@rpa/executor/workflow` ownership 管理；Snapshot 自身不读取 workflow artifact。
-
-### Script
-
-`@rpa/script` 只拥有语言本身的 syntax/query/compute/effect semantics。链接、runtime、checkpoint/resolve 注入属于 `@rpa/executor`，避免语言包反向依赖 runtime。
+`@rpa/script` 拥有语言本身的 syntax/query/compute/effect semantics，也拥有只依赖 canonical Snapshot 的 Entity Rules QueryPlan、SemanticBindings 与 step-level control。跨端 Annotator/Entity presentation DTO 位于 `@rpa/shared`；artifact persistence、PageSession 与 runtime integration 位于 `@rpa/executor`。
 
 ### Executor
 

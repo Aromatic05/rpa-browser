@@ -67,7 +67,6 @@
         "@rpa/control": "workspace:*",
         "@rpa/script": "workspace:*",
         "@rpa/snapshot": "workspace:*",
-        "@rpa/semantics": "workspace:*",
         "@rpa/executor": "workspace:*",
         "@rpa/harness": "workspace:*",
         "@rpa/shared": "workspace:*",

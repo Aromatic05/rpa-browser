@@ -11,12 +11,11 @@ const appRoot = path.join(root, 'app');
 const allowedPackageDependencies = Object.freeze({
     shared: [],
     control: ['shared', 'workspace'],
-    script: [],
+    script: ['snapshot'],
     snapshot: [],
-    semantics: ['snapshot'],
-    executor: ['script', 'semantics', 'shared', 'snapshot'],
+    executor: ['script', 'shared', 'snapshot'],
     workspace: ['executor', 'shared'],
-    harness: ['executor', 'script', 'semantics', 'shared', 'snapshot', 'workspace'],
+    harness: ['executor', 'script', 'shared', 'snapshot', 'workspace'],
 });
 
 const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));

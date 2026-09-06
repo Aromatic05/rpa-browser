@@ -28,6 +28,8 @@
 @rpa/shared/logging
 @rpa/shared/security
 @rpa/shared/storage
+@rpa/shared/annotator
+@rpa/shared/entity
 ```
 
 ## Cross-runtime contracts
@@ -52,6 +54,10 @@ Extension 不维护第二份 Action 类型/catalog/classifier。`client` 与 `se
 ### `control`
 
 `src/control/protocol.ts` 定义本地 Control Eval 的 wire contract：request/response/error parser/encoder。真正执行 eval 的 runtime 仍在 executor/app composition。
+
+### `annotator` / `entity`
+
+`src/annotator/` 与 `src/entity/` 只定义 Extension 与后端共同理解的 Page Knowledge / Entity Rule presentation DTO：Annotator projection/draft/selection/save payload 与 Entity Rule view/selection。它们不携带 Playwright、PageSession、Workflow persistence 或 matcher implementation。
 
 ## Infrastructure primitives
 

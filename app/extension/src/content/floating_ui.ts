@@ -2,7 +2,7 @@ import type { Action } from '@rpa/shared/action';
 import { preparePanelAction, pushPanelLog, type PanelLogEntry } from './panel_actions.js';
 import {mountCheckpointRecorderUI} from './checkpoint_recorder_ui.js';
 import {mountEntityRulesBrowserUI} from './entity_rules_browser_ui.js';
-import type {EntityRuleSelection} from '@rpa/semantics/entity';
+import type {EntityRuleSelection} from '@rpa/shared/entity';
 import {
     AGENT_APPROVAL_ACTOR,
     buildAgentSessionView,

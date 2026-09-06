@@ -7,7 +7,7 @@ Annotator 是 Page Knowledge / Entity Rules 的可视化 authoring surface，横
 ```text
 app/extension/src/annotator/        Vue Canvas / local editor state
 app/extension/src/content/annotator_session_controller.ts
-@rpa/semantics annotator contracts
+@rpa/shared/annotator contracts
 packages/executor/... annotator runtime/materialize
 workflow entity_rules persistence
 ```

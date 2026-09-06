@@ -24,4 +24,4 @@ export type {
     AnnotatorTargetKind,
     AnnotatorValidation,
     AnnotatorVisualizePayload,
-} from '../contracts/annotator';
+} from '../annotator/contracts';

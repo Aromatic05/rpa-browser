@@ -25,7 +25,7 @@ import type {
     AnnotatorTargetKind,
     AnnotatorValidation,
     AnnotatorVisualizePayload,
-} from '@rpa/semantics/annotator';
+} from '@rpa/shared/annotator';
 
 export type {
     AnnotatorAnchor,

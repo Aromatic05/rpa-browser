@@ -15,7 +15,7 @@ import type {
     AnnotatorPickReply,
     AnnotatorProjectionReply,
     AnnotatorSaveReply,
-} from '@rpa/semantics/annotator';
+} from '@rpa/shared/annotator';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 
 const action = (type: string, payload?: Record<string, unknown>): Action => ({

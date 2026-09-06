@@ -6,7 +6,7 @@ import {buildLocatorIndex} from '@rpa/snapshot/locator';
 import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@rpa/snapshot/model';
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {type SemanticBusinessBinding, type SemanticBindings} from '@rpa/semantics/binding';
+import {type SemanticBusinessBinding, type SemanticBindings} from '@rpa/script/binding';
 import {type PageSnapshotCapture} from '@rpa/executor/session';
 import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
 import type {Step} from '@rpa/executor/steps';

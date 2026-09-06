@@ -10,7 +10,8 @@ const productionRoots = [
     path.join(agentDirectory, 'src'),
     path.join(repositoryDirectory, 'packages/executor/src'),
     path.join(repositoryDirectory, 'packages/snapshot/src'),
-    path.join(repositoryDirectory, 'packages/semantics/src'),
+    path.join(repositoryDirectory, 'packages/script/src'),
+    path.join(repositoryDirectory, 'packages/shared/src'),
     path.join(repositoryDirectory, 'app/extension/src'),
     path.join(repositoryDirectory, 'shared'),
 ];

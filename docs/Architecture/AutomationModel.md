@@ -2,7 +2,7 @@
 
 Status: Current automation contract. Codifies the durable automation model behind the product: the real runtime hierarchy **Entity Rules -> DSL / Workflow Checkpoint -> Step runtime**, the run-closure snapshot, the dependency DAG, and the authoring flow. This is the authority for terminology and layer boundaries; [Overview.md](./Overview.md), [AgentProductInteraction.md](./AgentProductInteraction.md) and [AgentProductUI.md](./AgentProductUI.md) reference it instead of restating it.
 
-Grounding: [docs/Runtime/Dsl.md](../Runtime/Dsl.md), [docs/Runtime/Checkpoint.md](../Runtime/Checkpoint.md), [docs/Runtime/EntityRules.md](../Runtime/EntityRules.md), [docs/Runtime/Recording.md](../Runtime/Recording.md), [docs/Runtime/Workflow.md](../Runtime/Workflow.md) and current implementation under `packages/script/src`, `packages/semantics/src`, `packages/executor/src/{dsl,runner,checkpoint,snapshot}` and `packages/harness/src` as described below.
+Grounding: [docs/Runtime/Dsl.md](../Runtime/Dsl.md), [docs/Runtime/Checkpoint.md](../Runtime/Checkpoint.md), [docs/Runtime/EntityRules.md](../Runtime/EntityRules.md), [docs/Runtime/Recording.md](../Runtime/Recording.md), [docs/Runtime/Workflow.md](../Runtime/Workflow.md) and current implementation under `packages/script/src`, `packages/executor/src/{dsl,runner,checkpoint,snapshot}` and `packages/harness/src` as described below.
 
 ## 1. The three layers
 
@@ -130,7 +130,7 @@ These are current-source facts, not proposals. Anything the runtime does not emi
 ## 9. Cross-references
 
 -   Runtime authority: Dsl.md, Checkpoint.md, EntityRules.md, Recording.md, Replay.md, Workflow.md.
--   Source pointers: `packages/executor/src/dsl/{runtime,link,emit,validate}`, `packages/executor/src/runner/{run_steps,steps,checkpoint}`, `packages/semantics/src/{binding,query,control}`, `packages/executor/src/snapshot/rules/runtime`, `packages/script/src/{dsl,effects,query}`.
+-   Source pointers: `packages/executor/src/dsl/{runtime,link,emit,validate}`, `packages/executor/src/runner/{run_steps,steps,checkpoint}`, `packages/script/src/{binding,entity,query,dsl,effects}`, `packages/executor/src/snapshot/rules/runtime`.
 -   Consumed by: Overview.md (layering), AgentProductInteraction.md (Workbench interaction, Build source semantics, Run ownership/HITL), AgentProductUI.md (Script/Chat/Run document tabs, resource documents, Entity/Page interaction).
 
 ## 9. Terminology evolution (non-blocking)

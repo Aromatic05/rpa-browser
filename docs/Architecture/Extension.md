@@ -20,7 +20,7 @@ app/extension/src/
 └── start/        # newtab control surface
 ```
 
-Extension 当前直接 workspace package dependency 只有 `@rpa/semantics`，用于共享 annotator/entity contract；不直接 import executor/harness 内部实现。
+Extension 当前直接 workspace package dependency 只有 `@rpa/shared`，用于 Action transport 与共享 annotator/entity contract；不直接 import executor/harness 内部实现。
 
 ## Action boundary
 

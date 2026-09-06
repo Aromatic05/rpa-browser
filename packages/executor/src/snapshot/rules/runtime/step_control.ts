@@ -1,5 +1,5 @@
 import type { EntityRuleConfig } from '@rpa/shared/config';
-import {normalizeStepEntityRulesControl, type StepEntityRulesControl, type StepEntityRulesSelection} from '@rpa/semantics/control';
+import {normalizeStepEntityRulesControl, type StepEntityRulesControl, type StepEntityRulesSelection} from '@rpa/script/entity';
 import type { WorkspaceEntityRulesProvider } from './contracts';
 
 export type StepEntityRulesExecutionResolution = {

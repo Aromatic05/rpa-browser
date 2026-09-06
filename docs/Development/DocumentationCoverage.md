@@ -21,9 +21,8 @@
 | --- | --- | --- |
 | `packages/shared` | `docs/Architecture/Packages/Shared.md` | 跨端 contract + Config、logging、security、storage 基础设施 |
 | `packages/control` | `docs/Architecture/Packages/Control.md` | Workspace 管理面、Action dispatch、Control RPC |
-| `packages/script` | `docs/Architecture/Packages/Script.md` | DSL 纯语言、Query、Compute、Effect semantics |
+| `packages/script` | `docs/Architecture/Packages/Script.md` | DSL、QueryPlan、SemanticBindings、Entity Rules control、Compute/Effect semantics |
 | `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
-| `packages/semantics` | `docs/Architecture/Packages/Semantics.md` | Entity Rules QueryPlan / semantic binding |
 | `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
 | `packages/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
@@ -61,7 +60,6 @@
 | `packages/workspace/src/browser` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Workspace.md` | 1827 | BrowserSession、context/CDP/PageRegistry/reload lifecycle |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
 | `packages/shared/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Shared.md` | 1217 | secret/credential/redaction/auth primitives |
-| `packages/semantics/src/query` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 1194 | QueryPlan compiler/executor |
 | `packages/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |
 | `packages/harness/src/library` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1047 | asset metadata/dependency/health/capabilities |
 | `app/extension/src/entry` | `docs/Architecture/Extension.md`, `docs/Architecture/ExtensionBackground.md` | 859 | content/SW entry composition |
@@ -77,10 +75,10 @@
 | `packages/executor/src/public` | `docs/Architecture/Packages/Executor.md`, `docs/Architecture/Packages.md` | 611 | explicit package facade surface |
 | `packages/harness/src/public` | `docs/Architecture/Packages/Harness.md`, `docs/Architecture/Packages.md` | 539 | explicit package facade surface |
 | `packages/control/src/control` | `docs/Contract/ControlRPCProtocol.md`, `docs/Architecture/Packages/Control.md` | 538 | local JSONL control transport |
-| `packages/semantics/src/binding` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 518 | SemanticLayer/Bindings build/merge |
+| `packages/script/src/binding` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/EntityRules.md` | 518 | SemanticLayer/Bindings build/merge |
 | `packages/harness/src/model` | `docs/Runtime/ModelRuntime.md`, `docs/Runtime/Config.md` | 416 | model runtime/settings/setup |
 | `packages/shared/src/action` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/Packages/Shared.md` | 400+ | Action envelope/catalog/classification/result contract |
-| `packages/script/src/query` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 409 | Query IR contracts/compiler |
+| `packages/script/src/query` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md`, `docs/Runtime/EntityRules.md` | 1600+ | Browser Query IR + Entity Rules QueryPlan compiler/executor |
 
 ## 小模块的覆盖原则
 

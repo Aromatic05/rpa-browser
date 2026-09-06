@@ -15,7 +15,7 @@ canonical executable locator
 
 它**不拥有 Workflow、Entity Rules artifact、Agent、DSL runtime 或业务 semantic binding**。
 
-业务语义位于 `@rpa/semantics`；PageSession、projection、Entity Rules runtime integration 位于 `@rpa/executor`。
+业务语义计算位于 `@rpa/script/query` / `@rpa/script/binding`；PageSession、projection、Entity Rules runtime integration 位于 `@rpa/executor`。
 
 ## 分层
 
@@ -27,14 +27,14 @@ Browser / DOM / runtime / a11y capture
   indexes
   Control/Form/Table structural components
           ↓
-@rpa/semantics
+@rpa/script
   QueryPlan / SemanticBindings
           ↓
 @rpa/executor
   PageSession / projection / runtime entity view
 ```
 
-这个方向是单向的：Snapshot 不得反向 import semantics/executor。
+这个方向是单向的：Snapshot 不得反向 import script/executor。
 
 ## Canonical observation
 
@@ -141,10 +141,10 @@ Projection/runtime integration 归 `@rpa/executor/projection`，其事实来源�
 
 较大文本使用 epoch-bound `contentRef`，通过 `browser.get_content` 获取。页面 epoch 改变后旧 ref 必须失效，不能从新的页面读取“同 id”内容。
 
-## Query / Semantics
+## Query / Semantic computation
 
 - raw structural query：基于 Snapshot V2 canonical data。
-- Entity Rules QueryPlan：`@rpa/semantics/query`。
+- Entity Rules QueryPlan：`@rpa/script/query`。
 - runtime business entity view：`@rpa/executor/session`。
 - DSL semantic symbols：executor linker 消费 Entity Rules export。
 

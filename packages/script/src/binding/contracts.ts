@@ -5,7 +5,7 @@ import type {
     EntityRuleQueryExecutionResult,
     QueryPlanSnapshots,
     QueryPlanTargetKind,
-} from '../query/contracts';
+} from '../query/entity/contracts';
 
 export type SemanticBindingDomain = EntityRuleQueryDomain | 'node';
 export type SemanticBindingOrigin = 'inferred' | 'confirmed' | 'manual';

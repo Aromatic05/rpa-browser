@@ -24,4 +24,4 @@ export type {
     AnnotatorDiagnostic,
     AnnotatorSaveReply,
     AnnotatorValidation,
-} from '@rpa/semantics/annotator';
+} from '@rpa/shared/annotator';

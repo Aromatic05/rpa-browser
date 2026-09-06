@@ -25,7 +25,6 @@
   },
   "dependencies": {
     "@rpa/script": "workspace:*",
-    "@rpa/semantics": "workspace:*",
     "@rpa/snapshot": "workspace:*",
     "chokidar": "^3.6.0",
     "playwright": "^1.57.0",

@@ -1,4 +1,4 @@
-import type { EntityRuleQueryBinding } from '../query/contracts';
+import type { EntityRuleQueryBinding } from '../query/entity/contracts';
 import type {
     BuildSemanticLayerInput,
     SemanticAnnotationRecord,

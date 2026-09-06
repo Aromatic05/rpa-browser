@@ -1,5 +1,5 @@
 import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
-import {type SemanticBusinessBinding} from '@rpa/semantics/binding';
+import {type SemanticBusinessBinding} from '@rpa/script/binding';
 import {type PageSnapshotSessionEntry} from '../../snapshot';
 import type {BusinessQueryName, BusinessTarget} from '@rpa/script/query';
 

@@ -9,7 +9,7 @@
 
 import type {Rect} from '@rpa/snapshot/model';
 import type { SelectOptionKind } from './executors/select_option/types';
-import type {StepEntityRulesControl} from '@rpa/semantics/control';
+import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type { SnapshotProjectionViewMode } from '../../snapshot/projection';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {BrowserQueryRequest} from '@rpa/script/query';
