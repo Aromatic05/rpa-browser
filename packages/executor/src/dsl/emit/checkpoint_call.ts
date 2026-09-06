@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
-import { runCheckpointProcedure } from '../../runner/checkpoint';
-import { runCheckpointDslBody } from '../../runner/checkpoint/dsl_body';
+import { runCheckpointProcedure } from '../../checkpoint';
+import { runCheckpointDslBody } from '../../checkpoint/dsl_body';
 import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
-import type { Checkpoint } from '../../runner/checkpoint';
+import type { Checkpoint } from '../../checkpoint';
 import type { StepResult, StepUnion } from '../../runner/steps/types';
 import type { StepResolve } from '../../runner/steps/types';
 import type { CheckpointStmt } from '@rpa/script/syntax';

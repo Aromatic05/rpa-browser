@@ -10,7 +10,7 @@ import type { RunStepsDeps } from '../runner/run_steps';
 import type { WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime/contracts';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
 import type { StepResolve } from '../runner/steps/types';
-import { materializeReferencedCheckpointRuntimeSnapshot } from '../runner/checkpoint';
+import { materializeReferencedCheckpointRuntimeSnapshot } from '../checkpoint';
 import { validateDslCheckpointGraph } from './validate';
 import type { DslCheckpointProvider } from './emit';
 import {saveWorkflowDsl} from './save';

@@ -121,7 +121,7 @@ test('maybePickCheckpoint: no candidates', async () => {
 });
 
 test('maybePickCheckpoint: candidates but no match', async () => {
-    const checkpoints: import('../../../../../../packages/executor/src/runner/checkpoint/types').Checkpoint[] = [
+    const checkpoints: import('../../../../../../packages/executor/src/checkpoint/types').Checkpoint[] = [
         {
             id: 'cp-1',
             name: 'cp',
@@ -135,7 +135,7 @@ test('maybePickCheckpoint: candidates but no match', async () => {
 });
 
 test('maybePickCheckpoint: single matched checkpoint', async () => {
-    const checkpoints: import('../../../../../../packages/executor/src/runner/checkpoint/types').Checkpoint[] = [
+    const checkpoints: import('../../../../../../packages/executor/src/checkpoint/types').Checkpoint[] = [
         {
             id: 'cp-1',
             name: 'cp',
@@ -149,7 +149,7 @@ test('maybePickCheckpoint: single matched checkpoint', async () => {
 });
 
 test('maybePickCheckpoint: priority wins', async () => {
-    const checkpoints: import('../../../../../../packages/executor/src/runner/checkpoint/types').Checkpoint[] = [
+    const checkpoints: import('../../../../../../packages/executor/src/checkpoint/types').Checkpoint[] = [
         {
             id: 'cp-low',
             name: 'low',
@@ -170,7 +170,7 @@ test('maybePickCheckpoint: priority wins', async () => {
 });
 
 test('maybePickCheckpoint: checkpoint policy maxAttempts blocks re-entry', async () => {
-    const checkpoints: import('../../../../../../packages/executor/src/runner/checkpoint/types').Checkpoint[] = [
+    const checkpoints: import('../../../../../../packages/executor/src/checkpoint/types').Checkpoint[] = [
         {
             id: 'cp-limited',
             name: 'limited',
@@ -196,7 +196,7 @@ test('maybePickCheckpoint: checkpoint policy maxAttempts blocks re-entry', async
 });
 
 test('maybePickCheckpoint: an exhausted candidate does not consume another checkpoint budget', async () => {
-    const checkpoints: import('../../../../../../packages/executor/src/runner/checkpoint/types').Checkpoint[] = [
+    const checkpoints: import('../../../../../../packages/executor/src/checkpoint/types').Checkpoint[] = [
         {
             id: 'cp-exhausted',
             priority: 10,
@@ -226,7 +226,7 @@ test('maybePickCheckpoint: an exhausted candidate does not consume another check
 });
 
 test('maybePickCheckpoint: entityExists matches by businessTag', async () => {
-    const checkpoints: import('../../../../../../packages/executor/src/runner/checkpoint/types').Checkpoint[] = [
+    const checkpoints: import('../../../../../../packages/executor/src/checkpoint/types').Checkpoint[] = [
         {
             id: 'cp-entity-tag',
             name: 'entity-tag',

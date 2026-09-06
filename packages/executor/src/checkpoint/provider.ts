@@ -1,6 +1,6 @@
 import type { DslCheckpointProvider } from '../dsl/emit';
 import type { Workflow } from '../workflow';
-import { createWorkspaceCheckpointRuntime } from './runtime';
+import { createWorkspaceCheckpointRuntime } from './store';
 
 export const createWorkspaceCheckpointProvider = (workflow: Workflow): DslCheckpointProvider => {
     const runtime = createWorkspaceCheckpointRuntime(workflow);

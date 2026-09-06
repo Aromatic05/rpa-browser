@@ -71,8 +71,6 @@ mcp/
   schemas.ts
   tool_catalog.ts
   server.ts
-
-mcp/
   runtime.ts
   service.ts
   control.ts

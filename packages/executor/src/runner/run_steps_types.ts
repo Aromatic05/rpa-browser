@@ -1,5 +1,5 @@
 import type { StepName, StepResolve, StepResult as ExecStepResult, StepUnion } from './steps/types';
-import type { Checkpoint as RunnerCheckpoint } from './checkpoint/types';
+import type { Checkpoint as RunnerCheckpoint } from '../checkpoint/types';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { RunnerPluginHost } from './hotreload/plugin_host';
 import type { RunnerConfig } from '@rpa/shared/config';

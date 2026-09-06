@@ -1,7 +1,7 @@
 import type { DslCheckpointProvider } from '../emit';
 import { scanDslAssetReferences } from '@rpa/script/syntax';
 import { createDiagnostic, type DslDiagnostic } from '@rpa/script/syntax';
-import type { Checkpoint } from '../../runner/checkpoint';
+import type { Checkpoint } from '../../checkpoint';
 import type { StepResolve } from '../../runner/steps/types';
 
 const MAX_CHECKPOINT_CALL_DEPTH = 16;

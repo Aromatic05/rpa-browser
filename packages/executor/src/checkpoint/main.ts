@@ -1,5 +1,5 @@
 import { getLogger } from '@rpa/shared/logging';
-import type { FailedCtx } from '../failed_ctx';
+import type { FailedCtx } from '../runner/failed_ctx';
 import { failureContextOf, worldProbeOf } from './match';
 import { enterRecovery, executeRecovery, selectRecovery } from './recovery';
 import type { CheckpointCtx, CheckpointMainOutput } from './types';

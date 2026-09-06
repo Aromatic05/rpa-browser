@@ -3,7 +3,7 @@ import {requireRunStepsWorkspace} from './workspace';
 import type { StepResult as ExecStepResult, StepUnion } from './steps/types';
 import { validateCheckpointFileForSerialization } from './serialization/types';
 import { resolveStepArgsRefs } from './step_refs';
-import { isAutomaticRecoveryCheckpoint, runCheckpoint, materializeReferencedCheckpointRuntimeSnapshot, type Checkpoint as RunnerCheckpoint } from './checkpoint';
+import { isAutomaticRecoveryCheckpoint, runCheckpoint, materializeReferencedCheckpointRuntimeSnapshot, type Checkpoint as RunnerCheckpoint } from '../checkpoint';
 import { getFailedCtx } from './failed_ctx';
 import { getLogger } from '@rpa/shared/logging';
 import {shouldMarkPageSessionDirtyByStep} from './session';

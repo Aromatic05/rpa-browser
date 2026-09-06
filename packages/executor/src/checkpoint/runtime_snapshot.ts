@@ -3,16 +3,16 @@ import {
     type DslEntityRulesResolver,
     type DslResolveBundleResolution,
     type DslResolveResolver,
-} from '../../dsl/link';
+} from '../dsl/link';
 import {
     buildEntityRuleExportIndex,
     validateWorkflowEntityRules,
     type Workflow,
     type WorkflowEntityRules,
-} from '../../workflow';
-import type {WorkspaceEntityRulesProvider} from '../../snapshot/rules';
-import type {StepResolve} from '../steps/types';
-import type {DslCheckpointProvider} from '../../dsl/emit';
+} from '../workflow';
+import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
+import type {StepResolve} from '../runner/steps/types';
+import type {DslCheckpointProvider} from '../dsl/emit';
 import type {Checkpoint} from './types';
 import {scanDslAssetReferences} from '@rpa/script/syntax';
 

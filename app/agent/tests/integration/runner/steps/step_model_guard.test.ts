@@ -14,7 +14,7 @@ const serializationSource = read('../../packages/executor/src/runner/serializati
 const runStepsTypesSource = read('../../packages/executor/src/runner/run_steps_types.ts');
 const runStepsSource = read('../../packages/executor/src/runner/run_steps.ts');
 const captureResolveExecutorSource = read('../../packages/executor/src/runner/steps/executors/capture_resolve.ts');
-const checkpointRuntimeSource = read('../../packages/executor/src/runner/checkpoint/runtime.ts');
+const checkpointRuntimeSource = read('../../packages/executor/src/checkpoint/runtime.ts');
 
 const readStepArgsBlock = (stepName: string): string => {
     const start = stepTypesSource.indexOf(`'${stepName}':`);

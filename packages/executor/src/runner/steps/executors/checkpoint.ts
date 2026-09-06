@@ -5,8 +5,8 @@ import {
     type RunStepsDeps,
     type RunStepsExecutionContext,
 } from '../../run_steps';
-import { runCheckpointProcedure } from '../../checkpoint/runtime';
-import { runCheckpointDslBody } from '../../checkpoint/dsl_body';
+import { runCheckpointProcedure } from '../../../checkpoint/runtime';
+import { runCheckpointDslBody } from '../../../checkpoint/dsl_body';
 import type {StepResolve, StepUnion} from '../types';
 
 export const executeBrowserCheckpoint = async (

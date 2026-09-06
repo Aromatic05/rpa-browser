@@ -159,7 +159,6 @@ app/extension/src/
 ```text
 executor/src/workflow   -> future workflow package
 executor/src/recording  -> future recording package
-executor/src/checkpoint -> future checkpoint package
 executor/src/runner     -> future runner/operations package
 harness/src/workbench   -> future workbench package
 harness/src/service/session -> future session package（依实际依赖图决定）

@@ -5,54 +5,54 @@ export {
 } from '../checkpoint/provider';
 export {
     maybeBindCheckpoint,
-} from '../runner/checkpoint/bind';
+} from '../checkpoint/bind';
 export {
     runCheckpointDslBody,
-} from '../runner/checkpoint/dsl_body';
+} from '../checkpoint/dsl_body';
 export {
     foldCheckpointResult,
-} from '../runner/checkpoint/fold';
+} from '../checkpoint/fold';
 export {
     isAutomaticRecoveryCheckpoint,
     materializeReferencedCheckpointRuntimeSnapshot,
-} from '../runner/checkpoint/index';
+} from '../checkpoint/index';
 export type {
     Checkpoint,
     CheckpointRuntimeSnapshot,
-} from '../runner/checkpoint/index';
+} from '../checkpoint/index';
 export {
     maybeEnterCheckpoint,
     maybePickCheckpoint,
-} from '../runner/checkpoint/match';
+} from '../checkpoint/match';
 export {
     enterRecovery,
     entityExistsInPageSessionEntities,
     runCheckpointRecovery,
     selectRecovery,
     textVisibleInPageSession,
-} from '../runner/checkpoint/recovery/index';
+} from '../checkpoint/recovery/index';
 export type {
     RecoveryFailureContext,
     RecoveryWorldProbe,
     RunCheckpointRecoveryOutcome,
-} from '../runner/checkpoint/recovery/types';
+} from '../checkpoint/recovery/types';
 export {
     maybeRunCheckpoint,
-} from '../runner/checkpoint/run';
+} from '../checkpoint/run';
 export {
     checkpointRuntimeSnapshotFromImage,
     materializeCheckpointRuntimeSnapshot,
     parseCheckpointRuntimeSnapshotImage,
-} from '../runner/checkpoint/runtime_snapshot';
+} from '../checkpoint/runtime_snapshot';
 export type {
     CheckpointRuntimeSnapshotImage,
-} from '../runner/checkpoint/runtime_snapshot';
+} from '../checkpoint/runtime_snapshot';
 export {
     createCheckpointScope,
     resolveCheckpointValue,
     runCheckpointProcedure,
-} from '../runner/checkpoint/runtime';
+} from '../checkpoint/runtime';
 export type {
     CheckpointAction,
     CheckpointCtx,
-} from '../runner/checkpoint/types';
+} from '../checkpoint/types';
