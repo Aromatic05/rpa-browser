@@ -8,6 +8,8 @@ import type { DslDiagnostic } from '@rpa/script/syntax';
 import type {DslProgram} from '@rpa/script/syntax';
 import type {DslSourceMap} from '@rpa/script/syntax';
 import type {StepResolve} from '@rpa/script/steps';
+import {runCheckpointDslBodyCore, type RunCheckpointDslBodyOptions} from './checkpoint_body';
+import type {DslCheckpointSourceExecution, DslCheckpointSourceExecutor} from './source_executor';
 
 export type RunDslSourceResult = RunDslResult & {
     diagnostics: DslDiagnostic[];
@@ -42,6 +44,34 @@ export const validateDslSource = (
     }
 };
 
+
+export const executeDslCheckpointSource: DslCheckpointSourceExecutor = async (
+    execution: DslCheckpointSourceExecution,
+): Promise<Record<string, unknown>> => {
+    const result = await runDslSource(execution.source, {
+        input: execution.input,
+        failure: execution.failure,
+        stepExecutionPort: {execute: execution.executeStep},
+        entityRulesResolver: execution.entityRulesResolver,
+        resolveResolver: execution.resolveResolver,
+        checkpointProvider: execution.checkpointProvider,
+        checkpointCallStack: execution.checkpointCallStack,
+        stepResolves: execution.stepResolves,
+        debugPort: execution.debugPort,
+        debugProgramId: execution.debugProgramId,
+        debugFrames: execution.debugFrames,
+        checkpointSourceExecutor: executeDslCheckpointSource,
+    });
+    return result.scope.output;
+};
+
+export const runCheckpointDslBody = async (
+    options: RunCheckpointDslBodyOptions,
+): Promise<Record<string, unknown>> => await runCheckpointDslBodyCore({
+    ...options,
+    executeSource: executeDslCheckpointSource,
+});
+
 export const runDslSource = async (
     source: string,
     ctx: RunDslContext,
@@ -63,6 +93,7 @@ export const runDslSource = async (
     }));
     const result = await runDsl(compiled.program, {
         ...ctx,
+        checkpointSourceExecutor: ctx.checkpointSourceExecutor ?? executeDslCheckpointSource,
         stepResolves: {...compiled.stepResolves},
         debugSourceMap: compiled.sourceMap,
     });

@@ -58,5 +58,5 @@ export {
 export {
     validateDslCheckpointGraph,
 } from '../dsl/validate/index';
-export {runCheckpointDslBody} from '../dsl/runtime/checkpoint_body';
+export {runCheckpointDslBody} from '../dsl/runtime/run_dsl_source';
 export {createRecoveryBodyExecutor} from '../dsl/runtime/recovery_body';

@@ -1,13 +1,13 @@
-import {runDslSource} from './run_dsl_source';
 import { DslRuntimeError } from '@rpa/script/syntax';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
 import type { StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type {DslDebugPort, DslExecutionFrameSnapshot} from '../debug/contracts';
+import type {DslCheckpointSourceExecutor} from './source_executor';
 
 export const MAX_CHECKPOINT_DSL_DEPTH = 16;
 
-export const runCheckpointDslBody = async (options: {
+export type RunCheckpointDslBodyOptions = {
     checkpoint: Checkpoint;
     source: string;
     input?: Record<string, unknown>;
@@ -20,6 +20,10 @@ export const runCheckpointDslBody = async (options: {
     checkpointProvider?: CheckpointProvider;
     debugPort?: DslDebugPort;
     debugFrames?: readonly DslExecutionFrameSnapshot[];
+};
+
+export const runCheckpointDslBodyCore = async (options: RunCheckpointDslBodyOptions & {
+    executeSource: DslCheckpointSourceExecutor;
 }): Promise<Record<string, unknown>> => {
     const stack = options.callStack || [];
     if (stack.includes(options.checkpoint.id)) {
@@ -33,10 +37,11 @@ export const runCheckpointDslBody = async (options: {
             ? {resolves: options.stepResolves, diagnostics: []}
             : options.resolveResolver?.resolveBundle(name) || {resolves: null, diagnostics: []},
     };
-    const result = await runDslSource(options.source, {
+    return await options.executeSource({
+        source: options.source,
         input: {...(options.checkpoint.input || {}), ...(options.input || {})},
         failure: options.failure,
-        stepExecutionPort: {execute: options.executeStep},
+        executeStep: options.executeStep,
         entityRulesResolver: options.entityRulesResolver,
         resolveResolver,
         checkpointProvider: options.checkpointProvider,
@@ -46,5 +51,4 @@ export const runCheckpointDslBody = async (options: {
         debugProgramId: `checkpoint:${options.checkpoint.id}`,
         debugFrames: options.debugFrames,
     });
-    return result.scope.output;
 };

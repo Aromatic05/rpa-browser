@@ -1,7 +1,7 @@
 import type {RecoveryBodyExecutor} from '../../checkpoint/recovery/types';
 import type {CheckpointRuntimeSnapshot} from '../../checkpoint/runtime_snapshot';
 import type {DslDebugPort} from '../debug/contracts';
-import {runCheckpointDslBody} from './checkpoint_body';
+import {runCheckpointDslBody} from './run_dsl_source';
 
 export const createRecoveryBodyExecutor = (options: {
     runtime: CheckpointRuntimeSnapshot;

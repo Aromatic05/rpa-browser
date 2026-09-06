@@ -1,6 +1,8 @@
 export { resolveDslValue } from './refs';
 export {
     compileDslSource,
+    executeDslCheckpointSource,
+    runCheckpointDslBody,
     runDslSource,
     validateDslSource,
     type CompiledDslSource,

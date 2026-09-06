@@ -16,6 +16,8 @@ parse -> link -> normalize -> validate -> runDsl -> StepExecutionPort
 
 DSL runtime 不持有 `RunStepsDeps`、Workspace identity 或 Runner queue。`RunDslContext` 只接受语言执行所需的 input/resolvers/debug state 与一个显式 `StepExecutionPort`：
 
+嵌套 checkpoint `body.dsl` 的递归执行也不通过模块反向 import 实现。`runDslSource` 注入 `DslCheckpointSourceExecutor`；checkpoint runtime 只调用这个 port 来执行子 DSL，因此递归属于运行时调用关系，而 `dsl/` 源码依赖图保持 DAG。
+
 ```text
 DSL core
   runDsl / runDslSource

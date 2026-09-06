@@ -1,5 +1,6 @@
 import type {DslProgram} from '@rpa/script/syntax';
 import {
+    executeDslCheckpointSource,
     runDsl,
     runDslSource,
     type RunDslContext,
@@ -18,6 +19,7 @@ const bindRunnerPort = (ctx: RunnerDslContext): RunDslContext => {
     const {workspaceName, deps, ...dsl} = ctx;
     return {
         ...dsl,
+        checkpointSourceExecutor: dsl.checkpointSourceExecutor ?? executeDslCheckpointSource,
         stepExecutionPort: createRunnerDslStepExecutionPort({workspaceName, deps}),
     };
 };

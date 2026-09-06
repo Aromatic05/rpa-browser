@@ -395,6 +395,13 @@ test('Runner internal source graph is acyclic', () => {
     );
 });
 
+test('DSL internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packagesRoot, 'executor', 'src', 'dsl'),
+        'DSL',
+    );
+});
+
 test('RunSteps execution contract depends on executor registry port, not concrete hotreload host', () => {
     const source = readFileSync(path.join(packagesRoot, 'executor', 'src', 'runner', 'run_steps_types.ts'), 'utf8');
     assert.match(source, /\bStepExecutorRegistryPort\b/u);

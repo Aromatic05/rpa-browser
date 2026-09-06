@@ -37,6 +37,7 @@ import type {DslSourceMap} from '@rpa/script/syntax';
 import type {EffectSemantics} from '@rpa/script/effects';
 import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
 import {compileBrowserQuery} from '@rpa/script/query';
+import type {DslCheckpointSourceExecutor} from './source_executor';
 
 export type RunDslContext = {
     input?: Record<string, unknown>;
@@ -48,6 +49,7 @@ export type RunDslContext = {
     stepResolves?: Record<string, StepResolve>;
     stepExecutionPort: StepExecutionPort;
     checkpointCallStack?: string[];
+    checkpointSourceExecutor?: DslCheckpointSourceExecutor;
     debugPort?: DslDebugPort;
     debugProgramId?: string;
     debugSourceMap?: DslSourceMap;
@@ -380,6 +382,7 @@ const executeStmt = async (
                 callStack: ctx.checkpointCallStack,
                 debugPort: ctx.debugPort,
                 debugFrames: [...frames, checkpointFrame],
+                executeSource: ctx.checkpointSourceExecutor,
             });
             if (stmt.bind) {
                 const target = `vars.${stmt.bind}`;
