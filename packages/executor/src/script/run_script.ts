@@ -13,17 +13,18 @@
 import crypto from 'crypto';
 import type { StepUnion } from '../runner/steps/types';
 import type { RunStepsResult } from '../runner/steps/types';
-import { runStepList } from '../runner/run_steps';
+import { runStepList, type RunStepsDeps } from '../runner/run_steps';
 
 type ScriptInput = string | StepUnion[];
 
 export const runScript = async (
     workspaceName: string,
     input: ScriptInput,
+    deps: RunStepsDeps,
     opts?: { stopOnError?: boolean },
 ): Promise<RunStepsResult> => {
     const steps = Array.isArray(input) ? input : parseScript(input);
-    const { pipe, checkpoint } = await runStepList(workspaceName, steps, undefined, {
+    const { pipe, checkpoint } = await runStepList(workspaceName, steps, deps, {
         stopOnError: opts?.stopOnError ?? true,
     });
     const items = pipe.items;

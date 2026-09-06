@@ -36,8 +36,8 @@ test('V2 PageSession supports Step refs, content refs, manual entities, Checkpoi
             }),
         } as never,
     }, {workspaceName: 'ws-1', tabName: 'tab-1', page});
-    const baseWorkspace = deps.resolveWorkspace('ws-1');
-    deps.resolveWorkspace = () => ({
+    const baseWorkspace = deps.workspace();
+    deps.workspace = () => ({
         ...baseWorkspace,
         workflow: {} as never,
         checkpoint: {

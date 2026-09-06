@@ -1,10 +1,11 @@
 import type { Step, StepResult } from '../types';
+import {requireRunStepsWorkspace} from '../../workspace';
 import type { RunStepsDeps } from '../../run_steps';
 import { mapTraceError } from '../helpers/target';
 import { ensureWorkspaceActiveTab } from '../helpers/runtime_binding';
 
 const findNewWorkspaceTab = async (
-    workspace: ReturnType<RunStepsDeps['resolveWorkspace']>,
+    workspace: ReturnType<RunStepsDeps['workspace']>,
     knownTabNames: Set<string>,
     timeoutMs: number,
 ): Promise<string | null> => {
@@ -27,7 +28,7 @@ export const executeBrowserCreateTab = async (
     deps: RunStepsDeps,
     workspaceName: string,
 ): Promise<StepResult> => {
-    const workspace = deps.resolveWorkspace(workspaceName);
+    const workspace = requireRunStepsWorkspace(deps, workspaceName);
     const knownTabNames = new Set(workspace.tabs.listTabs().map((tab) => tab.name));
     const activeTabName = workspace.tabs.getActiveTab()?.name;
     if (!activeTabName) {

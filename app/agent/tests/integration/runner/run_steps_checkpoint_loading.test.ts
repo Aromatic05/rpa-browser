@@ -18,7 +18,7 @@ test('runSteps fails before executing when persisted checkpoint artifacts are in
         },
     };
     const deps = completeRunStepsDeps({
-        resolveWorkspace: () => workspace as any,
+        workspace: () => workspace as any,
         pluginHost: {
             getExecutors: () => ({
                 'browser.snapshot': async (step: StepUnion) => {

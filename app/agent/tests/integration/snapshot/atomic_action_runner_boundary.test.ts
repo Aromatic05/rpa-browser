@@ -28,6 +28,7 @@ const importExecutors = async () => ({
 const createDeps = (page: import('playwright').Page, candidateClickTimeoutMs = 1000) => {
     const tab = { name: 'tab', page };
     const workspace = {
+        name: 'workspace',
         tabs: {
             getActiveTab: () => tab,
             listTabs: () => [tab],
@@ -39,7 +40,7 @@ const createDeps = (page: import('playwright').Page, candidateClickTimeoutMs = 1
         },
     };
     return {
-        resolveWorkspace: () => workspace,
+        workspace: () => workspace,
         runtime: {
             awaitExecutableTab: async () => ({}),
             resolveBinding: async () => ({ page }),

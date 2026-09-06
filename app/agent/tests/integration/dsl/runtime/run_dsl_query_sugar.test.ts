@@ -36,7 +36,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl-query-sugar'});
 
 test('runDslSource executes query table sugar and writes vars', async () => {
     const calls: StubCall[] = [];

@@ -88,6 +88,7 @@ const irreversibleRulesProvider: WorkspaceEntityRulesProvider = {
 };
 
 type ExecutorOptions = {
+    workspaceName?: string;
     clickCalls?: string[];
     failClick?: boolean;
     fillCalls?: string[];
@@ -95,6 +96,7 @@ type ExecutorOptions = {
 };
 
 const buildExecutorOptions = async (options: ExecutorOptions = {}) => {
+    const workspaceName = options.workspaceName ?? 'ws-hitl';
     const pluginHost = {
         getExecutors: () => ({
             'browser.query': async (step: StepUnion) => ({
@@ -135,7 +137,7 @@ const buildExecutorOptions = async (options: ExecutorOptions = {}) => {
         capture: async () => fixture.capture,
     });
     const worldView: WorldView = Object.freeze({
-        workspaceName: 'ws-hitl',
+        workspaceName,
         tabName: 'main',
         pageUrl: entry.pageUrl,
         revision: Object.freeze({...entry.identity}),
@@ -144,20 +146,20 @@ const buildExecutorOptions = async (options: ExecutorOptions = {}) => {
 
     const deps = completeRunStepsDeps({
         pluginHost,
-        resolveEntityRulesProvider: () => irreversibleRulesProvider,
+        entityRulesProvider: () => irreversibleRulesProvider,
         pageSession: {ensureFresh: async () => entry},
-    } as never);
-    const baseWorkspace = deps.resolveWorkspace('ws-hitl');
-    deps.resolveWorkspace = ((name: string) => ({
+    } as never, {workspaceName});
+    const baseWorkspace = deps.workspace();
+    deps.workspace = (() => ({
         ...(baseWorkspace as object),
-        name,
-        workflow: {name},
+        name: workspaceName,
+        workflow: {name: workspaceName},
         checkpoint: {getProvider: () => emptyCheckpointProvider},
         entityRules: {getProvider: () => irreversibleRulesProvider},
     })) as never;
 
     return {
-        workspaceName: 'ws-hitl',
+        workspaceName,
         deps,
         runWorkspaceExecution: async <T>(_actionType: string, run: () => Promise<T>): Promise<T> => await run(),
         worldViewSource: {pin: async () => worldView},
@@ -415,26 +417,29 @@ test('production service exposes the full approve flow over HTTP', async () => {
 
 test('factory interaction policy is honored for approval-required effects', async () => {
     const clickCalls: string[] = [];
-    const executorOptions = await buildExecutorOptions({clickCalls});
     const config = structuredClone(defaultRunnerConfig);
     const faux = createFauxAgentModelRuntime();
+    const interactiveWorkspaceName = unique('factory-hitl-interactive');
+    const interactiveOptions = await buildExecutorOptions({clickCalls, workspaceName: interactiveWorkspaceName});
     const interactiveFactory = createWorkspaceAgentFactory({
         modelRuntime: faux.runtime,
         interaction: 'interactive',
     });
     const interactive = interactiveFactory(buildAgentFactoryDeps({
-        workspaceName: unique('factory-hitl-interactive'),
-        runStepsDeps: executorOptions.deps,
+        workspaceName: interactiveWorkspaceName,
+        runStepsDeps: interactiveOptions.deps,
         runnerConfig: config,
         portBegin: 27100,
     })).service as WorkspaceAgentService;
+    const headlessWorkspaceName = unique('factory-hitl-headless');
+    const headlessOptions = await buildExecutorOptions({clickCalls, workspaceName: headlessWorkspaceName});
     const headlessFactory = createWorkspaceAgentFactory({
         modelRuntime: faux.runtime,
         interaction: 'headless',
     });
     const headless = headlessFactory(buildAgentFactoryDeps({
-        workspaceName: unique('factory-hitl-headless'),
-        runStepsDeps: executorOptions.deps,
+        workspaceName: headlessWorkspaceName,
+        runStepsDeps: headlessOptions.deps,
         runnerConfig: config,
         portBegin: 27200,
     })).service as WorkspaceAgentService;

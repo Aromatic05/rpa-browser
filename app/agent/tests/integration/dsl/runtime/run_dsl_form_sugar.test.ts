@@ -47,7 +47,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl-form'});
 
 test('runDslSource executes fill form sugar via query then fill', async () => {
     const calls: StubCall[] = [];

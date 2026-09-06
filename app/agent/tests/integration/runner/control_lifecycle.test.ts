@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createRunnerControl} from '@rpa/executor/runner';
-import {setRunStepsDeps} from '@rpa/executor/runner';
 import type {StepResult, StepUnion} from '@rpa/executor/steps';
 import type {Action} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
@@ -24,14 +23,14 @@ const action = (type: string, payload: Record<string, unknown>): Action => ({
 test('task.run.start rejects an active duplicate run id', async () => {
     const baseConfig = getRunnerConfig();
     const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const runId = 'duplicate-active-run';
 
     await control.handle({
@@ -65,14 +64,14 @@ test('task.run.poll retains terminal results until the client drains them', asyn
             }),
         } as never,
     }, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const runId = 'terminal-result-retention';
 
     await control.handle({
@@ -147,14 +146,14 @@ test('task run execution ownership is released when a run reaches a terminal che
             }),
         } as never,
     }, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const runId = 'terminal-releases-owner';
     const workspaceState = () => workspace.state;
 
@@ -177,14 +176,14 @@ test('task run execution ownership is released when a run reaches a terminal che
 test('task.run.start rejects malformed checkpoint assets before registering the run', async () => {
     const baseConfig = getRunnerConfig();
     const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const invalidPayloads = [
         {checkpoints: {}},
         {checkpoints: [{id: 'invalid-recovery', kind: 'recovery', trigger: {matchRules: []}}]},
@@ -220,8 +219,8 @@ test('task.run.start rolls back runtime identity when checkpoint persistence fai
     try {
         const baseConfig = getRunnerConfig();
         const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -232,7 +231,7 @@ test('task.run.start rolls back runtime identity when checkpoint persistence fai
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
         const runId = 'persist-failed-start';
 
         await assert.rejects(() => control.handle({
@@ -270,8 +269,8 @@ test('completed persisted runs cannot be restarted or resumed with the same iden
                 }),
             } as never,
         }, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -282,7 +281,7 @@ test('completed persisted runs cannot be restarted or resumed with the same iden
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
         const runId = 'terminal-run-id';
         const steps = [{id: 'click-once', name: 'browser.click', args: {nodeId: 'button'}}];
 
@@ -336,14 +335,14 @@ test('task.run.halt waits for an active step to quiesce before releasing workspa
             }),
         } as never,
     }, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const runId = 'halt-active-step-owner';
 
     await control.handle({action: action('task.run.start', {runId}), workspace});
@@ -423,15 +422,15 @@ test('task.run.halt reports completion when natural terminal persistence wins th
             }),
         } as never,
     }, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: true},
         },
         checkpointStore,
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
 
     await control.handle({action: action('task.run.start', {runId}), workspace});
     await control.handle({
@@ -465,8 +464,8 @@ test('task.run.halt keeps the run active when terminal checkpoint persistence fa
     try {
         const baseConfig = getRunnerConfig();
         const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -477,7 +476,7 @@ test('task.run.halt keeps the run active when terminal checkpoint persistence fa
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
         const runId = 'halt-persist-failure';
 
         await control.handle({action: action('task.run.start', {runId}), workspace});
@@ -506,10 +505,10 @@ test('task.run.halt keeps the run active when terminal checkpoint persistence fa
 test('task run controls enforce workspace ownership for active and persisted runs', async () => {
     const baseConfig = getRunnerConfig();
     const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const otherWorkspace = {...workspace, name: 'ws-2'} as typeof workspace;
     const activeControl = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
@@ -556,6 +555,7 @@ test('task run controls enforce workspace ownership for active and persisted run
             },
         }), 'utf8');
         const persistedControl = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -581,14 +581,14 @@ test('task run controls enforce workspace ownership for active and persisted run
 test('suspend and continue signals publish observable runner state transitions', async () => {
     const baseConfig = getRunnerConfig();
     const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const runId = 'observable-suspend-run';
     await control.handle({action: action('task.run.start', {runId}), workspace});
 
@@ -620,14 +620,14 @@ test('suspend and continue signals publish observable runner state transitions',
 test('task run identifiers reject malformed external values before registration', async () => {
     const baseConfig = getRunnerConfig();
     const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     for (const runId of ['', '   ', ' padded ', 42, 'r'.repeat(129)]) {
         await assert.rejects(
             () => control.handle({
@@ -670,8 +670,8 @@ test('closed resume requires enough step history to reach the persisted cursor',
         }), 'utf8');
         const baseConfig = getRunnerConfig();
         const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -682,7 +682,7 @@ test('closed resume requires enough step history to reach the persisted cursor',
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
 
         await assert.rejects(
             () => control.handle({
@@ -724,8 +724,8 @@ test('runner control stop preserves a durable failed run so it remains resumable
                 }),
             } as never,
         }, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -736,7 +736,7 @@ test('runner control stop preserves a durable failed run so it remains resumable
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
 
         await control.handle({action: action('task.run.start', {runId}), workspace});
         await control.handle({
@@ -798,8 +798,8 @@ test('runner control stop waits for active steps to quiesce and persist a halted
                 }),
             } as never,
         }, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -810,7 +810,7 @@ test('runner control stop waits for active steps to quiesce and persist a halted
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
 
         await control.handle({action: action('task.run.start', {runId}), workspace});
         await control.handle({
@@ -861,8 +861,8 @@ test('runner control stop leaves active runs untouched when terminal persistence
     try {
         const baseConfig = getRunnerConfig();
         const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-        setRunStepsDeps(deps);
-        const control = createRunnerControl({
+            const control = createRunnerControl({
+        runStepsDeps: deps,
             runnerConfig: {
                 ...baseConfig,
                 checkpointPolicy: {
@@ -873,7 +873,7 @@ test('runner control stop leaves active runs untouched when terminal persistence
                 },
             },
         });
-        const workspace = deps.resolveWorkspace('ws-1');
+        const workspace = deps.workspace();
 
         await control.handle({action: action('task.run.start', {runId}), workspace});
         fs.rmSync(checkpointPath);

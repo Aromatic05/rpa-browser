@@ -53,7 +53,7 @@ export const createWorkspaceFactory = (deps: WorkspaceFactoryHostDeps): Workspac
             replayOptions: deps.replayOptions,
             navDedupeWindowMs: deps.navDedupeWindowMs,
             emit: deps.emit,
-            runStepsDeps: deps.runStepsDeps,
+            runStepsHostDeps: deps.runStepsHostDeps,
             runnerConfig: deps.runnerConfig,
             portAllocator: deps.portAllocator,
             agentFactory: deps.agentFactory,

@@ -109,14 +109,14 @@ const buildExecutorOptions = async (clickCalls: string[]) => {
 
     const deps = completeRunStepsDeps({
         pluginHost,
-        resolveEntityRulesProvider: () => irreversibleRulesProvider,
+        entityRulesProvider: () => irreversibleRulesProvider,
         pageSession: {ensureFresh: async () => entry},
     } as never);
-    const baseWorkspace = deps.resolveWorkspace('ws-ctl');
-    deps.resolveWorkspace = ((name: string) => ({
+    const baseWorkspace = deps.workspace();
+    deps.workspace = (() => ({
         ...(baseWorkspace as object),
-        name,
-        workflow: {name},
+        name: 'ws-ctl',
+        workflow: {name: 'ws-ctl'},
         checkpoint: {getProvider: () => emptyCheckpointProvider},
         entityRules: {getProvider: () => irreversibleRulesProvider},
     })) as never;

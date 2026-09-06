@@ -150,15 +150,15 @@ const createHarness = async (options: {checkpoint?: Checkpoint; body?: string; o
         getCheckpointBody: (id) => id === activeCheckpoint.id ? {source: activeBody, stepResolves: {}} : null,
         listCheckpoints: () => [activeCheckpoint],
     };
-    deps.resolveEntityRulesProvider = () => reversiblePageKnowledge;
-    deps.resolveWorkspace = ((name: string) => ({
-        name,
-        workflow: {name},
+    deps.entityRulesProvider = () => reversiblePageKnowledge;
+    deps.workspace = (() => ({
+        name: 'ws-program-recovery',
+        workflow: {name: 'ws-program-recovery'},
         checkpoint: {getProvider: () => provider},
         entityRules: {getProvider: () => reversiblePageKnowledge},
         tabs: {getActiveTab: () => ({name: 'tab-1', page: {url: () => '/orders'}})},
         browserSession: {pageRegistry: {}},
-    }) as unknown) as RunStepsDeps['resolveWorkspace'];
+    }) as unknown) as RunStepsDeps['workspace'];
     const executeProgram: AgentProgramExecutor = createWorkspaceProgramExecutor({
         workspaceName: 'ws-program-recovery',
         deps,

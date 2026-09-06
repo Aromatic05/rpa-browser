@@ -5,14 +5,13 @@ import {runControlEval, type ControlEvalContextDeps} from '@rpa/executor/runtime
 import { parseControlEvalCli } from '../../../src/entrypoints/control';
 
 const createContext = (): ControlEvalContextDeps => ({
-    deps: {} as any,
-    workspaceRegistry: {
-        getWorkspace: (name: string) => ({ name }),
-    } as any,
-    config: {} as any,
-    dispatch: async (action: Action) => action,
-    resolveWorkspace: (workspaceName: string) => ({ name: workspaceName } as any),
-    checkpointProvider: () => undefined,
+    context: {
+        workspaceRegistry: {getWorkspace: (name: string) => ({name})},
+        config: {},
+        dispatch: async (action: Action) => action,
+        resolveWorkspace: (workspaceName: string) => ({name: workspaceName}),
+        checkpointProvider: () => undefined,
+    },
 });
 
 test('returns ERR_CONTROL_EVAL_DISABLED when gate is off', async () => {

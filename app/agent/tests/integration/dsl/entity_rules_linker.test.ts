@@ -257,7 +257,7 @@ test('runDslSource uses strict explicit profile steps and runtime input for row 
     const deps: RunStepsDeps = completeRunStepsDeps({
         runtime: {ensureActivePage: async () => ({workspaceName: 'ws', tabName: 'tab', traceCtx: {cache: {}}})},
         config: {} as any,
-        resolveEntityRulesProvider: () => ({
+        entityRulesProvider: () => ({
             availability: 'ready',
             workflowName: 'ws',
             listProfiles: () => ['order-page'],

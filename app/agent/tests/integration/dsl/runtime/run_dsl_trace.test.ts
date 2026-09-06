@@ -37,7 +37,7 @@ const createDeps = (): RunStepsDeps =>
                     }),
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl'});
 
 const createMockLogger = (calls: LogCall[]): Logger => {
     const logger = ((...args: unknown[]) => {

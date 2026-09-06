@@ -56,7 +56,7 @@ test('a page that mutates itself invalidates the observed world so a stale progr
         </script>`);
 
         let mutationNotifications = 0;
-        const {registry, runStepsDeps} = createWorkspaceHarness({
+        const {registry, runStepsDepsFor} = createWorkspaceHarness({
             getPage: async () => page,
             pluginHost: {getExecutors: () => stepExecutors} as never,
             onPageMutation: (mutated, session) => {
@@ -68,6 +68,7 @@ test('a page that mutates itself invalidates the observed world so a stale progr
         const workspaceName = `ws-cas-${Date.now().toString(36)}`;
         const workflow = {name: workspaceName} as unknown as Workflow;
         const workspace = registry.createWorkspace(workspaceName, workflow);
+        const runStepsDeps = runStepsDepsFor(workspaceName);
         workspace.tabs.createTab({tabName: 'main'});
         const executor = createWorkspaceProgramExecutor({
             workspaceName,
@@ -129,7 +130,7 @@ test('a quiet page does not spuriously bump the capture revision across repeated
         await page.setContent('<button id="submit">Submit</button>');
 
         let mutationNotifications = 0;
-        const {registry, runStepsDeps} = createWorkspaceHarness({
+        const {registry, runStepsDepsFor} = createWorkspaceHarness({
             getPage: async () => page,
             pluginHost: {getExecutors: () => stepExecutors} as never,
             onPageMutation: (_mutated, session) => {
@@ -139,6 +140,7 @@ test('a quiet page does not spuriously bump the capture revision across repeated
         const workspaceName = `ws-quiet-${Date.now().toString(36)}`;
         const workflow = {name: workspaceName} as unknown as Workflow;
         const workspace = registry.createWorkspace(workspaceName, workflow);
+        const runStepsDeps = runStepsDepsFor(workspaceName);
         workspace.tabs.createTab({tabName: 'main'});
 
         const first = await captureTarget(runStepsDeps, workspaceName);

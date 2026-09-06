@@ -45,7 +45,7 @@ type ReplayRequest = {
     pageRegistry: ExecutorPageRegistryPort;
     isCanceled?: () => boolean;
     onEvent?: (event: ReplayEvent) => void | Promise<void>;
-    deps?: RunStepsDeps;
+    deps: RunStepsDeps;
     replayOptions?: ReplayOptions;
 };
 

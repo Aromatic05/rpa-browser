@@ -1,4 +1,5 @@
 import type { Step, StepResult } from '../types';
+import {requireRunStepsWorkspace} from '../../workspace';
 import type { RunStepsDeps } from '../../run_steps';
 
 export const executeBrowserListTabs = async (
@@ -6,7 +7,7 @@ export const executeBrowserListTabs = async (
     deps: RunStepsDeps,
     workspaceName: string,
 ): Promise<StepResult> => {
-    const workspace = deps.resolveWorkspace(workspaceName);
+    const workspace = requireRunStepsWorkspace(deps, workspaceName);
     const activeTabName = workspace.tabs.getActiveTab()?.name;
     return {
         stepId: step.id,

@@ -49,7 +49,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl'});
 
 test('runDsl executes type/select/snapshot as browser steps', async () => {
     const calls: StubCall[] = [];

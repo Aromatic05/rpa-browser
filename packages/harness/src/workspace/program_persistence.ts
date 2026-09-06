@@ -17,7 +17,7 @@ export type CreateWorkspaceProgramSaverOptions = Readonly<{
 export const createWorkspaceProgramSaver = (
     options: CreateWorkspaceProgramSaverOptions,
 ): AgentProgramSaver => async (request) => {
-    const workspace = options.deps.resolveWorkspace(options.workspaceName);
+    const workspace = options.deps.workspace();
     const workflow = workspace.workflow;
     const currentRevision = readCurrentRevision(workflow, request.name);
     if (currentRevision !== null && request.expectedRevision === undefined) {
@@ -49,7 +49,7 @@ export const createWorkspaceProgramSaver = (
 };
 
 const readCurrentRevision = (
-    workflow: ReturnType<RunStepsDeps['resolveWorkspace']>['workflow'],
+    workflow: ReturnType<RunStepsDeps['workspace']>['workflow'],
     name: string,
 ): string | null => {
     const artifact = workflow.get(name, {kind: 'dsl'});

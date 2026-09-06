@@ -18,6 +18,7 @@ test('runner select_option adapter executes only through Snapshot V2 control act
         await page.setContent('<select id="target"><option value="A">A</option><option value="B">B</option></select>');
         const tab = { name: 'tab', page };
         const workspace = {
+            name: 'workspace',
             tabs: {
                 getActiveTab: () => tab,
                 listTabs: () => [tab],
@@ -29,7 +30,7 @@ test('runner select_option adapter executes only through Snapshot V2 control act
             },
         };
         const deps = {
-            resolveWorkspace: () => workspace,
+            workspace: () => workspace,
             runtime: {
                 awaitExecutableTab: async () => ({}),
                 resolveBinding: async () => ({ page }),

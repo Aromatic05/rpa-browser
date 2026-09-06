@@ -17,7 +17,7 @@ export type WorkspaceMcpRuntime = {
 export type WorkspaceMcpRuntimeDeps = {
     workspace: { name: string; tabs: WorkspaceTabs };
     portAllocator: PortAllocator;
-    runStepsDeps?: RunStepsDeps;
+    runStepsDeps: RunStepsDeps;
     config?: RunnerConfig;
     log?: (...args: unknown[]) => void;
     runWorkspaceExecution?: <T>(actionType: string, run: () => Promise<T>) => Promise<T>;

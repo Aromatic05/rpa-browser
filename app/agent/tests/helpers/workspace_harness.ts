@@ -1,12 +1,12 @@
 import type { Page } from 'playwright';
-import {createWorkspaceRegistry} from '@rpa/control/workspace';
+import {createWorkspaceRegistry, type WorkspaceRegistry} from '@rpa/control/workspace';
 import {createWorkspace, toExecutorWorkspaceContext, type Workspace} from '@rpa/workspace/runtime';
 import {createRecordingState, type RecordingState} from '@rpa/executor/recording';
 import {createRecordingSnapshotPort} from '@rpa/executor/recording';
 import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {PageSnapshotSessionPort} from '@rpa/executor/session';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import {bindRunStepsWorkspace, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
 import { getRunnerConfig } from '@rpa/shared/config';
 import type {Action} from '@rpa/shared/action';
 import {createPortAllocator} from '@rpa/executor/runtime';
@@ -20,7 +20,7 @@ export type WorkspaceHarnessOptions = {
     recordingState?: RecordingState;
     getPage?: (tabName: string, startUrl?: string) => Promise<Page>;
     emit?: (action: Action) => void;
-    runStepsDeps?: RunStepsDeps;
+    runStepsHostDeps?: RunStepsHostDeps;
     pageRegistry?: PageRegistry;
     agentModelRuntime?: AgentModelRuntime;
     agentFactoryOptions?: WorkspaceAgentFactoryOptions;
@@ -66,34 +66,39 @@ export const createWorkspaceHarness = (options: WorkspaceHarnessOptions = {}) =>
             ? (page) => options.onPageMutation!(page, pageSession)
             : undefined,
     });
-    const runStepsDeps = options.runStepsDeps || ({
+    const runStepsHostDeps: RunStepsHostDeps = options.runStepsHostDeps || {
         runtime,
         pageSession,
         snapshotProjection: new SnapshotProjectionBaselineStore(),
-        resolveWorkspace: () => {
-            throw new Error('resolveWorkspace is not configured in test helper');
-        },
         stepSinks: [],
         config: getRunnerConfig(),
-        pluginHost: options.pluginHost ?? {
+        pluginHost: (options.pluginHost ?? {
             getExecutors: () => ({}),
-        },
+        }) as RunStepsHostDeps['pluginHost'],
         dispatchAction: async (action: Action) => ({
             ...action,
             id: `${action.id}-reply`,
             type: `${action.type}.result`,
             replyTo: action.id,
         }),
-    } as unknown as RunStepsDeps);
+    };
+    let registry!: WorkspaceRegistry;
     const recordingState = options.recordingState || createRecordingState({
-        snapshotPort: createRecordingSnapshotPort(runStepsDeps),
+        snapshotPort: createRecordingSnapshotPort({
+            pageSession: runStepsHostDeps.pageSession,
+            config: runStepsHostDeps.config,
+            resolveEntityRulesProvider: (workspaceName: string) => {
+                const workspace = registry?.getWorkspace(workspaceName);
+                return workspace ? workspace.executor.entityRules.getProvider(workspace.workflow) : null;
+            },
+        }),
     });
     const portAllocator = createPortAllocator(20000);
     const agentFactory = createWorkspaceAgentFactory({
         modelRuntime: options.agentModelRuntime,
         ...options.agentFactoryOptions,
     });
-    const registry = createWorkspaceRegistry((workspaceName, workflow) => {
+    registry = createWorkspaceRegistry((workspaceName, workflow) => {
         let workspace: Workspace | null = null;
         const session: WorkspaceBrowserSession = {
             workspaceName,
@@ -110,25 +115,26 @@ export const createWorkspaceHarness = (options: WorkspaceHarnessOptions = {}) =>
             name: workspaceName,
             workflow,
             browserSession: session,
-            runtime: runStepsDeps.runtime,
+            runtime: runStepsHostDeps.runtime,
             recordingState,
             replayOptions: {clickDelayMs: 1, stepIntervalMs: 1, scroll: {minDelta: 1, maxDelta: 2, minSteps: 1, maxSteps: 2}},
             navDedupeWindowMs: 1200,
             emit: options.emit,
-            runStepsDeps,
+            runStepsHostDeps,
             runnerConfig: getRunnerConfig(),
             portAllocator,
             agentFactory,
         });
         return workspace;
     });
-    runStepsDeps.resolveWorkspace = (workspaceName: string) => {
-        const workspace = registry.getWorkspace(workspaceName);
-        if (!workspace) {
-            throw new Error(`workspace not found: ${workspaceName}`);
-        }
-        return toExecutorWorkspaceContext(workspace);
-    };
+    const runStepsDepsFor = (workspaceName: string): RunStepsDeps => bindRunStepsWorkspace(
+        runStepsHostDeps,
+        () => {
+            const workspace = registry.getWorkspace(workspaceName);
+            if (!workspace) {throw new Error(`workspace not found: ${workspaceName}`);}
+            return toExecutorWorkspaceContext(workspace);
+        },
+    );
 
-    return { registry, recordingState, runStepsDeps };
+    return {registry, recordingState, runStepsHostDeps, runStepsDepsFor};
 };

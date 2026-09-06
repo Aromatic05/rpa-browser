@@ -67,7 +67,7 @@ const createHarness = (): Harness => {
     } as any;
     const runStepsDeps = completeRunStepsDeps({
         pluginHost,
-        resolveWorkspace: () => workspace,
+        workspace: () => workspace,
     });
     const handlers = createWorkspaceToolHandlers({
         workspace,

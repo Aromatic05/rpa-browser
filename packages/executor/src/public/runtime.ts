@@ -3,7 +3,7 @@ export {
 } from '../runtime/control/eval';
 export type {
     ControlEvalContextDeps,
-    ControlEvalWorkspaceResolver,
+    ControlEvalRuntimeContext,
 } from '../runtime/control/eval';
 export {
     createPortAllocator,

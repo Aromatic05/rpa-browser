@@ -15,7 +15,7 @@ import {
 
 const seamedHarness = (): KnowledgeSeamDeps & {library: Library; workflow: Workflow; entityRulesRuntime: EntityRulesRuntime} => {
     const harness = createLibraryHarness();
-    const runtime = harness.runStepsDeps.resolveWorkspace(harness.workspaceName).entityRules;
+    const runtime = harness.runStepsDeps.workspace().entityRules;
     return {
         library: harness.library,
         workflow: harness.workflow,
@@ -92,7 +92,7 @@ test('broken assets are labeled, never silently excluded, and stay bounded', asy
 
 test('knowledge tools expose bounded read-only parameters and their guidance never embeds asset content', async () => {
     const harness = createLibraryHarness();
-    const runtime = harness.runStepsDeps.resolveWorkspace(harness.workspaceName).entityRules;
+    const runtime = harness.runStepsDeps.workspace().entityRules;
     const tools = createKnowledgeTools({library: harness.library, entityRules: runtime.getProvider(harness.workflow)});
     assert.deepEqual(tools.map((tool) => tool.name), [KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL]);
     assert.equal(tools.every((tool) => tool.name.startsWith('agent.knowledge.')), true);

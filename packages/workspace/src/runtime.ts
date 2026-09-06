@@ -4,7 +4,7 @@ import type {RunnerConfig} from '@rpa/shared/config';
 import {createRecordControl, type RecordControl, type RecordingState, type ReplayOptions} from '@rpa/executor/recording';
 import {createDslControl, type DslControl} from '@rpa/executor/language';
 import {createCheckpointControl, type CheckpointControl} from '@rpa/executor/checkpoint';
-import {createRunnerControl, type RunnerControl, type RunStepsDeps} from '@rpa/executor/runner';
+import {bindRunStepsWorkspace, createRunnerControl, type RunnerControl, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
 import {createMcpControl, createWorkspaceMcpService, type McpControl} from '@rpa/executor/mcp';
 import {createEntityRulesRuntime, type EntityRulesRuntime} from '@rpa/executor/rules';
 import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
@@ -61,7 +61,7 @@ export type CreateWorkspaceDeps = {
     replayOptions: ReplayOptions;
     navDedupeWindowMs: number;
     emit?: (action: Action) => void;
-    runStepsDeps: RunStepsDeps;
+    runStepsHostDeps: RunStepsHostDeps;
     runnerConfig: RunnerConfig;
     portAllocator: PortAllocator;
     agentFactory: WorkspaceAgentFactory;
@@ -97,31 +97,33 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
 
     let workspace!: Workspace;
     const context = () => toExecutorWorkspaceContext(workspace);
+    const runStepsDeps: RunStepsDeps = bindRunStepsWorkspace(deps.runStepsHostDeps, context);
     const runOwnedWorkspaceExecution = <T>(actionType: string, run: () => Promise<T>): Promise<T> =>
         runWorkspaceExecution(context(), actionType, run);
 
     const record = createRecordControl({
         recordingState: deps.recordingState,
         replayOptions: deps.replayOptions,
+        runStepsDeps,
         navDedupeWindowMs: deps.navDedupeWindowMs,
         runtime: deps.runtime,
         pageRegistry,
         emit: deps.emit,
         log: getLogger('action'),
     });
-    const dsl = createDslControl({runStepsDeps: deps.runStepsDeps});
+    const dsl = createDslControl({runStepsDeps: runStepsDeps});
     const checkpoint = createCheckpointControl();
     const entityRules = createEntityRulesRuntime({
         annotator: createRunnerAnnotatorController({
-            runStepsDeps: deps.runStepsDeps,
+            runStepsDeps: runStepsDeps,
             runWorkspaceExecution: runOwnedWorkspaceExecution,
         }),
     });
-    const runner = createRunnerControl({runnerConfig: deps.runnerConfig});
+    const runner = createRunnerControl({runStepsDeps, runnerConfig: deps.runnerConfig});
     const mcpService = createWorkspaceMcpService({
         workspace: {name: deps.name, tabs},
         portAllocator: deps.portAllocator,
-        runStepsDeps: deps.runStepsDeps,
+        runStepsDeps: runStepsDeps,
         config: deps.runnerConfig,
         runWorkspaceExecution: runOwnedWorkspaceExecution,
     });
@@ -129,14 +131,14 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     const agentBinding = deps.agentFactory({
         workspaceName: deps.name,
         tabs,
-        runStepsDeps: deps.runStepsDeps,
+        runStepsDeps: runStepsDeps,
         runnerConfig: deps.runnerConfig,
         portAllocator: deps.portAllocator,
         runWorkspaceExecution: runOwnedWorkspaceExecution,
         revealEntity: createWorkspaceEntityReveal({
             workspaceName: deps.name,
             tabs,
-            runStepsDeps: deps.runStepsDeps,
+            runStepsDeps: runStepsDeps,
         }),
     });
     const tabsControl = createTabsControl({

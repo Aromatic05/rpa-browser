@@ -61,10 +61,10 @@ test('factory-built Program-first Agent can discover and inspect workspace knowl
         tabName: 'tab-1',
         workspaceName,
     } as never);
-    const baseWorkspace = deps.resolveWorkspace(workspaceName);
-    deps.resolveWorkspace = ((name: string) => ({
+    const baseWorkspace = deps.workspace();
+    deps.workspace = (() => ({
         ...(baseWorkspace as object),
-        name,
+        name: workspaceName,
         workflow,
         checkpoint: {getProvider: () => createWorkspaceCheckpointProvider(workflow)},
         entityRules: {getProvider: () => createWorkspaceEntityRulesProvider(workflow)},
@@ -157,10 +157,10 @@ test('factory-wired knowledge catalog returns the real workspace Library assets'
         tabName: 'tab-1',
         workspaceName,
     } as never);
-    const baseWorkspace = deps.resolveWorkspace(workspaceName);
-    deps.resolveWorkspace = ((name: string) => ({
+    const baseWorkspace = deps.workspace();
+    deps.workspace = (() => ({
         ...(baseWorkspace as object),
-        name,
+        name: workspaceName,
         workflow,
         checkpoint: {getProvider: () => createWorkspaceCheckpointProvider(workflow)},
         entityRules: {getProvider: () => createWorkspaceEntityRulesProvider(workflow)},

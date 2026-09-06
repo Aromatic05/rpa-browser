@@ -50,7 +50,7 @@ const createHarness = () => {
         },
     } as any;
     const deps = completeRunStepsDeps({
-        resolveWorkspace: () => workspace,
+        workspace: () => workspace,
         runtime: {
             createExecutableTab: async () => {
                 createExecutableCalls += 1;

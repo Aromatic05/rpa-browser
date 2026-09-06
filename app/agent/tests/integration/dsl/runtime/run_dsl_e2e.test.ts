@@ -47,7 +47,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl-e2e'});
 
 test('runDslSource executes the order flow fixture end to end', async () => {
     const source = fs.readFileSync(fixturePath, 'utf8');

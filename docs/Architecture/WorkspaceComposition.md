@@ -70,9 +70,9 @@ CredentialResolver 只注入 Program executor 的最终执行边界。
 
 `createWorkspaceLibrary` 读取真实 Workflow artifact。
 
-Page Knowledge provider 使用 lazy adapter：factory 被调用时 Workspace aggregate 仍处于构造过程，因此第一次 inspect 才通过 `runStepsDeps.resolveWorkspace(workspaceName)` 取得已注册 workspace 的 executor context。
+Runner 依赖拆成两层：`RunStepsHostDeps` 只包含 execution、PageSession、config、plugin、dispatch 等进程级能力；Workspace aggregate 构造时再绑定当前 `ExecutorWorkspaceContext` 与 Entity Rules provider，生成该 Workspace 独占的 `RunStepsDeps`。
 
-这是一种生命周期解耦，不是错误 fallback。
+因此 Harness/Executor 只能访问已绑定的当前 Workspace，不能按名字查询 Registry；跨 Workspace 选择只存在于 Control/app composition root。
 
 ## Agent runners
 

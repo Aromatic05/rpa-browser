@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runStepList, runSteps, setRunStepsDeps} from '@rpa/executor/runner';
+import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runStepList, runSteps} from '@rpa/executor/runner';
 import { loadRunnerConfig } from '@rpa/shared/config';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
@@ -116,18 +116,16 @@ test('runStepList returns ERR_BAD_ARGS for missing or conflicting resolve source
 test('checkpoint act step injects resolve from serialized resolveId sidecar', async () => {
     const observed: StepUnion[] = [];
     let clickAttempts = 0;
-    setRunStepsDeps(
-        createDeps({
-            'browser.click': async (step) => {
-                clickAttempts += 1;
-                if (step.id === 'seed-click' && clickAttempts === 1) {
-                    return { stepId: step.id, ok: false, error: { code: 'ERR_NOT_FOUND', message: 'boom' } };
-                }
-                observed.push(step);
-                return { stepId: step.id, ok: true };
-            },
-        }),
-    );
+    const deps = createDeps({
+        'browser.click': async (step) => {
+            clickAttempts += 1;
+            if (step.id === 'seed-click' && clickAttempts === 1) {
+                return { stepId: step.id, ok: false, error: { code: 'ERR_NOT_FOUND', message: 'boom' } };
+            }
+            observed.push(step);
+            return { stepId: step.id, ok: true };
+        },
+    });
 
     const queue = createStepsQueue([{ id: 'seed-click', name: 'browser.click', args: { selector: '#seed' } } as StepUnion]);
     closeStepsQueue(queue);
@@ -161,7 +159,7 @@ test('checkpoint act step injects resolve from serialized resolveId sidecar', as
                 ],
             } satisfies Checkpoint,
         ],
-    });
+    }, deps);
 
     const results = readResultPipe(pipe).items;
     assert.equal(checkpoint.status, 'completed');
@@ -177,7 +175,7 @@ test('a failing recovery DSL body does not enter recovery again', async () => {
             return {stepId: step.id, ok: false, error: {code: 'ERR_CLICK_FAILED', message: 'click failed'}};
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1') as any;
+    const workspace = deps.workspace() as any;
     workspace.workflow = {name: 'ws-1'};
     workspace.checkpoint = {
         getProvider: () => ({
@@ -231,7 +229,7 @@ test('runSteps snapshots live checkpoint and workflow DSL assets before recovery
             return {stepId: step.id, ok: true};
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1') as any;
+    const workspace = deps.workspace() as any;
     workspace.workflow = {
         name: 'ws-1', list: () => [{kind: 'dsl', name: 'bundle'}], get: () => bundle,
     };
@@ -259,7 +257,7 @@ test('runSteps materializes only recovery-body imports and exposes frozen recove
             return {stepId: step.id, ok: true};
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1') as any;
+    const workspace = deps.workspace() as any;
     const checkpoint: Checkpoint = {
         id: 'recover', kind: 'recovery', trigger: {matchRules: [{errorCode: 'ERR_NOT_FOUND'}]}, policy: {maxAttempts: 2, retryOriginal: false},
         body: {language: 'dsl', source: 'body.dsl'},
@@ -274,7 +272,7 @@ test('runSteps materializes only recovery-body imports and exposes frozen recove
         getCheckpointResolves: () => ({}),
         getCheckpointBody: () => ({source: 'use resolves "bundle" as target\noutput id = failure.step.id\noutput name = failure.step.name\noutput args = failure.step.args\noutput attempt = failure.attempt\noutput max = failure.maxAttempts\nclick target.button', stepResolves: {}}),
     })};
-    deps.resolveEntityRulesProvider = () => ({
+    deps.entityRulesProvider = () => ({
         workflowName: 'ws-1', availability: 'ready', listProfiles: () => {throw new Error('profile enumeration must not occur');},
         getProfile: () => null, resolveExports: () => {throw new Error('unrelated profile must not load');},
     } as any);
@@ -329,7 +327,7 @@ test('runSteps traverses and freezes a referenced preloaded nested procedure bod
             return {stepId: step.id, ok: true};
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1') as any;
+    const workspace = deps.workspace() as any;
     workspace.workflow = {
         name: 'ws-1', list: () => [],
         get: (name: string) => name === 'bundle'
@@ -364,7 +362,7 @@ test('runSteps snapshots imports for queued procedure calls without parsing unre
             return {stepId: step.id, ok: true};
         },
     });
-    deps.resolveEntityRulesProvider = () => ({
+    deps.entityRulesProvider = () => ({
         workflowName: 'ws-1',
         availability: 'ready',
         listProfiles: () => ['orders'],

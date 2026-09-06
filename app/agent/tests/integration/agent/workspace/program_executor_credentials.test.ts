@@ -87,14 +87,14 @@ const createHarness = async (options: {
         getCheckpointBody: () => null,
         listCheckpoints: () => [],
     };
-    deps.resolveWorkspace = (name: string) => ({
-        name,
-        workflow: {name},
+    deps.workspace = () => ({
+        name: 'ws-cred',
+        workflow: {name: 'ws-cred'},
         checkpoint: {getProvider: () => emptyProvider},
         entityRules: {getProvider: () => null},
         tabs: {getActiveTab: () => ({name: 'tab-1', page: {url: () => '/orders'}})},
         browserSession: {pageRegistry: {}},
-    }) as unknown as RunStepsDeps['resolveWorkspace'] extends (name: string) => infer W ? W : never;
+    }) as unknown as ReturnType<RunStepsDeps['workspace']>;
     const worldView = await createStubWorldView(options.runtimeState);
     const executor = createWorkspaceProgramExecutor({
         workspaceName: 'ws-cred',

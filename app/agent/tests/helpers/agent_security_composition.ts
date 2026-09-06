@@ -241,14 +241,14 @@ export const buildSecurityWorkspace = async (
 
     const deps = completeRunStepsDeps({
         pluginHost,
-        resolveEntityRulesProvider: () => secretRulesProvider,
+        entityRulesProvider: () => secretRulesProvider,
         pageSession,
     } as never);
-    const baseWorkspace = deps.resolveWorkspace('security-e2e');
-    deps.resolveWorkspace = ((name: string) => ({
+    const baseWorkspace = deps.workspace();
+    deps.workspace = (() => ({
         ...(baseWorkspace as object),
-        name,
-        workflow: {name},
+        name: 'security-e2e',
+        workflow: {name: 'security-e2e'},
         checkpoint: {getProvider: () => emptyCheckpointProvider},
         entityRules: {getProvider: () => secretRulesProvider},
     })) as never;

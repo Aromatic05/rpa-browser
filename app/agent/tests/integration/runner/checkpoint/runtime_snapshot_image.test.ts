@@ -151,7 +151,7 @@ test('PageSession refresh uses the frozen Entity Rules provider instead of edite
 
         const deps = completeRunStepsDeps({
             pluginHost: {} as never,
-            resolveEntityRulesProvider: () => dynamicProvider,
+            entityRulesProvider: () => dynamicProvider,
         }, {workspaceName: 'ws-1', tabName: 'tab-1', page});
         const control = {selection: 'explicit' as const, profiles: ['orders'], strict: true};
         const frozenEntry = await ensureFreshPageSession(deps, 'ws-1', {

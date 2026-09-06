@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRunnerControl} from '@rpa/executor/runner';
-import {setRunStepsDeps, type RunStepsDeps, type RunStepsExecutionContext} from '@rpa/executor/runner';
+import {type RunStepsDeps, type RunStepsExecutionContext} from '@rpa/executor/runner';
 import type {StepResolve, StepResult, StepUnion} from '@rpa/executor/steps';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
 import type {Action} from '@rpa/shared/action';
@@ -49,14 +49,14 @@ test('task.run.start preserves V2 checkpoint assets across streamed step pushes'
             }),
         } as never,
     });
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const outerStepResolve: StepResolve = {hint: {target: {nodeId: 'node:approve'}}};
     const checkpointStepResolve: StepResolve = {hint: {target: {nodeId: 'node:recover'}}};
     const checkpoints: Checkpoint[] = [{
@@ -114,14 +114,14 @@ test('task.run.start preserves V2 checkpoint assets across streamed step pushes'
 test('task.run.push rejects checkpoint assets after the run snapshot is frozen', async () => {
     const baseConfig = getRunnerConfig();
     const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
-    setRunStepsDeps(deps);
     const control = createRunnerControl({
+        runStepsDeps: deps,
         runnerConfig: {
             ...baseConfig,
             checkpointPolicy: {...baseConfig.checkpointPolicy, enabled: false},
         },
     });
-    const workspace = deps.resolveWorkspace('ws-1');
+    const workspace = deps.workspace();
     const runId = 'run-frozen-checkpoint-assets';
 
     await control.handle({

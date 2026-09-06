@@ -15,7 +15,7 @@ export const createWorkspaceProgramLibrary = (
     options: CreateWorkspaceProgramLibraryOptions,
 ): AgentProgramLibrary => ({
     list: async () => {
-        const workflow = options.deps.resolveWorkspace(options.workspaceName).workflow;
+        const workflow = options.deps.workspace().workflow;
         return workflow.list({kind: 'dsl'})
             .map((item): AgentProgramCatalogItem => Object.freeze({
                 name: item.name,
@@ -26,7 +26,7 @@ export const createWorkspaceProgramLibrary = (
             .sort((left, right) => left.name.localeCompare(right.name));
     },
     load: async (name): Promise<AgentProgramLoadResult> => {
-        const workflow = options.deps.resolveWorkspace(options.workspaceName).workflow;
+        const workflow = options.deps.workspace().workflow;
         const artifact = workflow.get(name, {kind: 'dsl'});
         if (artifact?.kind !== 'dsl') {return {status: 'not_found', name};}
         return {

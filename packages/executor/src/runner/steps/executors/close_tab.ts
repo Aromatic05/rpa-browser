@@ -1,4 +1,5 @@
 import type { Step, StepResult } from '../types';
+import {requireRunStepsWorkspace} from '../../workspace';
 import type { RunStepsDeps } from '../../run_steps';
 import { ACTION_TYPES } from '@rpa/shared/action';
 import crypto from 'node:crypto';
@@ -18,7 +19,7 @@ export const executeBrowserCloseTab = async (
     workspaceName: string,
 ): Promise<StepResult> => {
     const waitUntilTabRemoved = async (targetTabName: string, timeoutMs: number): Promise<boolean> => {
-        const workspace = deps.resolveWorkspace(workspaceName);
+        const workspace = requireRunStepsWorkspace(deps, workspaceName);
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline) {
             if (!workspace.tabs.hasTab(targetTabName)) {return true;}

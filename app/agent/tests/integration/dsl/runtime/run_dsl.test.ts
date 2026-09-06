@@ -59,7 +59,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl'});
 
 test('runDsl executes query then fill through one task stream and writes vars/output', async () => {
     const calls: StubCall[] = [];

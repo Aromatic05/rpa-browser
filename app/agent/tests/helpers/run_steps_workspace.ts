@@ -55,7 +55,6 @@ export const completeRunStepsDeps = (
     },
     input: TestExecutionBinding = {},
 ): RunStepsDeps => {
-    const hasExplicitWorkspaceName = input.workspaceName !== undefined;
     const workspaceName = input.workspaceName || 'ws-1';
     const tabName = input.tabName || 'tab-1';
     const completePage = (value?: any) => {
@@ -148,17 +147,8 @@ export const completeRunStepsDeps = (
         runtime,
         pageSession: partial.pageSession || new PageSnapshotSessionStore(),
         snapshotProjection: partial.snapshotProjection || new SnapshotProjectionBaselineStore(),
-        resolveWorkspace: partial.resolveWorkspace || ((name: string) => {
-            if (hasExplicitWorkspaceName && name !== workspaceName) {
-                throw new Error(`workspace not found: ${name}`);
-            }
-            if (name === workspaceName) {return workspace;}
-            return {
-                ...workspace,
-                name,
-                workflow: {name},
-            } as ExecutorWorkspaceContext;
-        }),
+        workspace: partial.workspace || (() => workspace),
+        ...(partial.entityRulesProvider ? {entityRulesProvider: partial.entityRulesProvider} : {}),
         dispatchAction: partial.dispatchAction || (async (action: Action) => createReply(action)),
     } as RunStepsDeps;
 };

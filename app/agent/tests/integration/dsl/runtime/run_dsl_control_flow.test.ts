@@ -50,7 +50,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl-cf'});
 
 test('runDsl executes for body over input users and uses row.name', async () => {
     const calls: StubCall[] = [];

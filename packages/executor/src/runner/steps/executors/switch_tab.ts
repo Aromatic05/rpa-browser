@@ -1,4 +1,5 @@
 import type { Step, StepResult } from '../types';
+import {requireRunStepsWorkspace} from '../../workspace';
 import type { RunStepsDeps } from '../../run_steps';
 import crypto from 'node:crypto';
 import { ACTION_TYPES } from '@rpa/shared/action';
@@ -16,7 +17,7 @@ export const executeBrowserSwitchTab = async (
             error: { code: 'ERR_BAD_ARGS', message: 'browser.switch_tab requires tabName' },
         };
     }
-    const workspace = deps.resolveWorkspace(workspaceName);
+    const workspace = requireRunStepsWorkspace(deps, workspaceName);
     if (!workspace.tabs.hasTab(tabName)) {
         return {
             stepId: step.id,

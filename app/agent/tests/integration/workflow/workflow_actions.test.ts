@@ -6,7 +6,6 @@ import {handleWorkspaceControlAction} from '@rpa/control/workspace';
 import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
 import { isRequestActionType } from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import {setRunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {setRecordedStepEnricherForTest} from '@rpa/executor/recording';
@@ -183,8 +182,7 @@ test('workspace.close removes runtime and workflow.open rebuilds it from persist
 });
 
 test('an active task run owns the workspace and blocks DSL and destructive lifecycle actions', async () => {
-    const {registry, runStepsDeps} = createWorkspaceHarness();
-    setRunStepsDeps(runStepsDeps);
+    const {registry} = createWorkspaceHarness();
     const source = uniqueName('wf-execution-owner');
     const target = uniqueName('wf-execution-owner-renamed');
     const runId = uniqueName('workspace-owner-run');
@@ -260,8 +258,7 @@ test('play.stop waits for an active replay step before releasing the workspace',
             }),
         } as never,
     }, {workspaceName: name, tabName: 'tab-1'});
-    const {registry, recordingState} = createWorkspaceHarness({runStepsDeps});
-    setRunStepsDeps(runStepsDeps);
+    const {registry, recordingState} = createWorkspaceHarness({runStepsHostDeps: runStepsDeps});
     try {
         const workflow = createWorkflowOnFs(name);
         workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
@@ -351,8 +348,7 @@ test('play.start owns the workspace before browser preflight begins', async () =
             }),
         } as never,
     }, {workspaceName: name, tabName: 'tab-1', page});
-    const {registry, recordingState} = createWorkspaceHarness({runStepsDeps});
-    setRunStepsDeps(runStepsDeps);
+    const {registry, recordingState} = createWorkspaceHarness({runStepsHostDeps: runStepsDeps});
     try {
         const workflow = createWorkflowOnFs(name);
         workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
@@ -432,8 +428,7 @@ test('record.start owns the workspace before page binding preflight completes', 
             },
         },
     }, {workspaceName: name, tabName: 'tab-1', page});
-    const {registry} = createWorkspaceHarness({runStepsDeps});
-    setRunStepsDeps(runStepsDeps);
+    const {registry} = createWorkspaceHarness({runStepsHostDeps: runStepsDeps});
     try {
         const workflow = createWorkflowOnFs(name);
         workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
@@ -499,13 +494,12 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
         on: () => undefined,
         context: () => ({}),
     };
-    const {registry, runStepsDeps, recordingState} = createWorkspaceHarness({
+    const {registry, recordingState} = createWorkspaceHarness({
         getPage: async (tabName) => {
             if (tabName === 'late-tab') {latePageBindingCalls += 1;}
             return page as any;
         },
     });
-    setRunStepsDeps(runStepsDeps);
     recordingState.snapshotPort.ensureFresh = async () => {
         markRecordEventStarted();
         await recordEventGate;
@@ -603,10 +597,9 @@ test('record.stop flushes pending choice semantics before recording cleanup', as
         on: () => undefined,
         context: () => ({}),
     };
-    const {registry, runStepsDeps, recordingState} = createWorkspaceHarness({
+    const {registry, recordingState} = createWorkspaceHarness({
         getPage: async () => page as any,
     });
-    setRunStepsDeps(runStepsDeps);
     setRecordedStepEnricherForTest(async () => ({version: 1}));
     try {
         const workflow = createWorkflowOnFs(name);
@@ -674,10 +667,9 @@ test('record.stop waits for recorder binding ingestion already in normalization'
         on: () => undefined,
         context: () => ({}),
     };
-    const {registry, runStepsDeps, recordingState} = createWorkspaceHarness({
+    const {registry, recordingState} = createWorkspaceHarness({
         getPage: async () => page as any,
     });
-    setRunStepsDeps(runStepsDeps);
     recordingState.snapshotPort.ensureFresh = async () => {
         markRecordEventStarted();
         await recordEventGate;
@@ -732,8 +724,7 @@ test('record.stop waits for recorder binding ingestion already in normalization'
 });
 
 test('workflow.resetDefault refuses to replace a workspace owned by an active task run', async () => {
-    const {registry, runStepsDeps} = createWorkspaceHarness();
-    setRunStepsDeps(runStepsDeps);
+    const {registry} = createWorkspaceHarness();
     const runId = uniqueName('default-owner-run');
     cleanup('default');
     try {

@@ -36,7 +36,8 @@ test('failed mutating steps still dirty the page session because side effects ma
             }),
         },
         config: getRunnerConfig(),
-        resolveWorkspace: () => ({
+        workspace: () => ({
+            name: 'ws',
             tabs: {getActiveTab: () => ({name: 'main'})},
             browserSession: {pageRegistry: {}},
         }),

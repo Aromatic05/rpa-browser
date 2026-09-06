@@ -13,7 +13,7 @@ import {
 
 const seamDeps = (): KnowledgeSeamDeps & {entityRulesRuntime: EntityRulesRuntime} => {
     const harness = createLibraryHarness();
-    const runtime = harness.runStepsDeps.resolveWorkspace(harness.workspaceName).entityRules;
+    const runtime = harness.runStepsDeps.workspace().entityRules;
     return {
         library: harness.library,
         entityRulesRuntime: runtime,

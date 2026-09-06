@@ -129,10 +129,8 @@ export const openProductSmokeSession = async (
     const workspace = harness.registry.createWorkspace(PRODUCT_SMOKE_WORKSPACE, workflow);
     workspace.tabs.createTab({tabName: 'main'});
     workspace.tabs.bindPage('main', page);
-    harness.runStepsDeps.resolveEntityRulesProvider = (name: string) => {
-        const target = harness.registry.getWorkspace(name);
-        return target ? target.executor.entityRules.getProvider(target.workflow) : null;
-    };
+
+    const runStepsDeps = harness.runStepsDepsFor(PRODUCT_SMOKE_WORKSPACE);
 
     const matrix = newProductSmokeMatrix();
     const record = (entry: SmokeEntry): void => {
@@ -149,7 +147,7 @@ export const openProductSmokeSession = async (
         workspaceName: PRODUCT_SMOKE_WORKSPACE,
         registry: harness.registry,
         workspace,
-        runStepsDeps: harness.runStepsDeps,
+        runStepsDeps: runStepsDeps,
         dataDir,
         workflowRoot,
         agent: workspace.agent as WorkspaceAgentService,
@@ -157,7 +155,7 @@ export const openProductSmokeSession = async (
         record,
         flushMatrix,
         runSteps: async (steps) => {
-            const {pipe} = await runStepList(PRODUCT_SMOKE_WORKSPACE, steps, harness.runStepsDeps);
+            const {pipe} = await runStepList(PRODUCT_SMOKE_WORKSPACE, steps, runStepsDeps);
             return readResultPipe(pipe).items.map((item) => ({
                 stepId: item.stepId,
                 ok: item.ok,

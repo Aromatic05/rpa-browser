@@ -1,5 +1,5 @@
 import type {Page} from 'playwright';
-import type {RunStepsDeps} from '../run_steps_types';
+import type {RunStepsDeps, RunStepsHostDeps} from '../run_steps_types';
 import {awaitPageBoundBinding} from '../steps/helpers/runtime_binding';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
 import {buildEntityRuleComponentSnapshots, executeEntityRules, type PageSnapshotSessionEntry} from '../../snapshot';
@@ -12,8 +12,7 @@ export type FreshPageSessionContext = {
 };
 
 export const ensurePageSessionForPage = async (
-    deps: RunStepsDeps,
-    workspaceName: string,
+    deps: Pick<RunStepsHostDeps, 'pageSession' | 'config'>,
     page: Page,
     options: {explicit?: boolean; entityRules?: StepEntityRulesControl; entityRulesProvider?: WorkspaceEntityRulesProvider} = {},
 ): Promise<PageSnapshotSessionEntry> => await deps.pageSession.ensureFresh({
@@ -34,7 +33,7 @@ export const ensurePageSessionForPage = async (
             entityRules: executeEntityRules({
                 control: options.entityRules,
                 config: deps.config.entityRules,
-                provider: options.entityRulesProvider ?? deps.resolveEntityRulesProvider?.(workspaceName) ?? undefined,
+                provider: options.entityRulesProvider,
                 pageUrl: safePageUrl(page),
                 snapshots: components,
             }),
@@ -48,7 +47,10 @@ export const ensureFreshPageSession = async (
     options: {explicit?: boolean; tabName?: string; entityRules?: StepEntityRulesControl; entityRulesProvider?: WorkspaceEntityRulesProvider} = {},
 ): Promise<FreshPageSessionContext> => {
     const binding = await awaitPageBoundBinding(deps, workspaceName, options.tabName);
-    const entry = await ensurePageSessionForPage(deps, workspaceName, binding.page, options);
+    const entry = await ensurePageSessionForPage(deps, binding.page, {
+        ...options,
+        entityRulesProvider: options.entityRulesProvider ?? deps.entityRulesProvider?.() ?? undefined,
+    });
     return {entry, binding};
 };
 

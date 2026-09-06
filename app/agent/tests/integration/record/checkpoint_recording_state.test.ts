@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import assert from 'node:assert/strict';
 import {clearCheckpointRecording, createRecordingState, finishCheckpointRecording, getCheckpointRecordingSession, getRecordingBundle, getWorkspaceUnsavedRecordingBundle, resetWorkspaceUnsavedRecording, startCheckpointRecording} from '@rpa/executor/recording';
 import type {StepUnion} from '@rpa/executor/steps';
@@ -141,6 +142,7 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
     };
     const control = createRecordControl({
         recordingState: state,
+        runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws-1'}),
         replayOptions: {} as never,
         navDedupeWindowMs: 100,
         runtime: {} as never,

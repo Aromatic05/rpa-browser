@@ -74,16 +74,20 @@ export type Checkpoint = {
     updatedAt: number;
 };
 
-export type RunStepsDeps = {
+export type RunStepsHostDeps = {
     runtime: ExecutionBindings;
     pageSession: PageSnapshotSessionPort<Page>;
     snapshotProjection: SnapshotProjectionBaselinePort<Page>;
-    resolveWorkspace: (workspaceName: string) => ExecutorWorkspaceContext;
     dispatchAction: (action: Action) => Promise<Action>;
-    resolveEntityRulesProvider?: (workspaceName: string) => WorkspaceEntityRulesProvider | null;
     stepSinks?: StepSink[];
     config: RunnerConfig;
     pluginHost: RunnerPluginHost;
+};
+
+export type RunStepsDeps = RunStepsHostDeps & {
+    /** The one Workspace context this runner instance is bound to. */
+    workspace: () => ExecutorWorkspaceContext;
+    entityRulesProvider?: () => WorkspaceEntityRulesProvider | null;
 };
 
 export type RunStepsExecutionContext = {

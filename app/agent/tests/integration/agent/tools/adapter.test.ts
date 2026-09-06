@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import assert from 'node:assert/strict';
 import {createAgentToolsFromHandlers, createWorkspaceAgentPlanningControlTools, createWorkspaceAgentReadTools} from '@rpa/harness/tools';
 import {DEFAULT_TOOL_RESULT_SIZES} from '@rpa/harness/tools';
@@ -135,6 +136,7 @@ test('tool errors with huge nested results stay bounded and identify the failure
 test('workspace read-tool adapter keeps the read-only surface and applies the default budget', () => {
     const tools = createWorkspaceAgentReadTools({
         workspace: {name: 'ws', tabs: {} as never},
+        runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws'}),
     });
     assert.ok(tools.length > 0);
     assert.equal(tools.some((tool) => tool.name === 'browser.click'), false);
@@ -144,6 +146,7 @@ test('workspace read-tool adapter keeps the read-only surface and applies the de
 test('workspace planning controls expose only tab focus switching, never page mutation tools', () => {
     const tools = createWorkspaceAgentPlanningControlTools({
         workspace: {name: 'ws', tabs: {} as never},
+        runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws'}),
     });
     assert.deepEqual(tools.map((tool) => tool.name), ['browser.switch_tab']);
     assert.match(tools[0]?.description ?? '', /planning\/control/u);

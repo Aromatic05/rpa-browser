@@ -1,6 +1,7 @@
 import type {Page} from 'playwright';
 import {getLogger} from '@rpa/shared/logging';
-import type {RunStepsDeps} from '../../runner/run_steps_types';
+import type {RunStepsHostDeps} from '../../runner/run_steps_types';
+import type {WorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';
 import {ensurePageSessionForPage} from '../../runner/session/capture';
 import type {PageSnapshotCapture} from '../../snapshot';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
@@ -19,14 +20,17 @@ export type RecordingSnapshotPort = {
     }) => Promise<RecordPageSnapshot>;
 };
 
-export const createRecordingSnapshotPort = (deps: RunStepsDeps): RecordingSnapshotPort => ({
+export const createRecordingSnapshotPort = (deps: Pick<RunStepsHostDeps, 'pageSession' | 'config'> & {
+    resolveEntityRulesProvider?: (workspaceName: string) => WorkspaceEntityRulesProvider | null;
+}): RecordingSnapshotPort => ({
     markDirty: (page, reason) => {
         deps.pageSession.markDirty(page, reason);
     },
     ensureFresh: async (input) => (
-        await ensurePageSessionForPage(deps, input.workspaceName, input.page, {
+        await ensurePageSessionForPage(deps, input.page, {
             explicit: input.explicit,
             entityRules: input.entityRules,
+            entityRulesProvider: deps.resolveEntityRulesProvider?.(input.workspaceName) ?? undefined,
         })
     ).capture,
 });

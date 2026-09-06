@@ -690,7 +690,7 @@ test('dsl.save persists owned resolves for reload and dsl.run injects them into 
             })} as any,
         });
         const workflow = createWorkflowOnFs(name);
-        const {registry} = createWorkspaceHarness({runStepsDeps: deps});
+        const {registry} = createWorkspaceHarness({runStepsHostDeps: deps});
         const workspace = registry.createWorkspace(name, workflow);
         const sidecar = {dismissBanner: {hint: {raw: {selector: '#dismiss'}}}} as any;
         await workspace.router.handle({
@@ -700,7 +700,7 @@ test('dsl.save persists owned resolves for reload and dsl.run injects them into 
 
         const reloaded = loadWorkflowFromFs(name);
         assert.equal((reloaded.get('main', {kind: 'dsl'}) as any)?.stepResolves.dismissBanner?.hint?.raw?.selector, '#dismiss');
-        const {registry: reloadedRegistry} = createWorkspaceHarness({runStepsDeps: deps});
+        const {registry: reloadedRegistry} = createWorkspaceHarness({runStepsHostDeps: deps});
         const reloadedWorkspace = reloadedRegistry.createWorkspace(name, reloaded);
         await reloadedWorkspace.router.handle({
             v: 1, id: 'run-resolve', type: 'dsl.run', workspaceName: name,
@@ -1092,7 +1092,7 @@ test('persisted recordings retain resolveId associations through production load
             pluginHost: { getExecutors: () => ({
                 'browser.click': async (step: StepUnion) => { observed.push(step); return { stepId: step.id, ok: true }; },
             }) } as any,
-        });
+        }, {workspaceName: 'ws'});
         const result = await runStepList('ws', loaded!.steps, deps, { stopOnError: true, stepResolves: loaded!.stepResolves });
         assert.equal(result.checkpoint.status, 'completed');
         assert.equal(observed[0]?.resolve?.hint?.raw?.selector, '#submit');

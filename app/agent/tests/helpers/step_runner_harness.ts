@@ -57,7 +57,8 @@ export const createStepExecutionHarness = async (page: Page, tabName = `test-${c
         snapshotProjection: new SnapshotProjectionBaselineStore(),
         config: getRunnerConfig(),
         pluginHost,
-        resolveWorkspace: (name: string) => {
+        workspace: () => {
+            const name = workspaceName;
             if (name !== workspaceName) {throw new Error(`workspace not found: ${name}`);}
             return toExecutorWorkspaceContext(runtimeWorkspace);
         },

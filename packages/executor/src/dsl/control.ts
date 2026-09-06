@@ -188,7 +188,7 @@ export const createDslControl = (services: DslControlServices): DslControl => ({
             await workspace.browserSession.start();
             const checkpointRuntime = materializeReferencedCheckpointRuntimeSnapshot({
                 sources: [dsl.content], checkpointProvider: workspace.checkpoint.getProvider(workflow), workflow,
-                entityRulesProvider: services.runStepsDeps.resolveEntityRulesProvider?.(workspace.name),
+                entityRulesProvider: services.runStepsDeps.entityRulesProvider?.(),
             });
             const executionEntityRulesResolver = checkpointRuntime.entityRulesResolver || entityRulesResolver;
             const executionResolveResolver = checkpointRuntime.resolveResolver || resolveResolver;

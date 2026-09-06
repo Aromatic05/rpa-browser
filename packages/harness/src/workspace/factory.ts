@@ -62,7 +62,7 @@ export type WorkspaceAgentFactoryOptions = {
  */
 const lazyWorkspaceEntityRules = (workspaceName: string, runStepsDeps: RunStepsDeps): KnowledgeEntityRulesPort => {
     const resolveProvider = () => {
-        const workspace = runStepsDeps.resolveWorkspace(workspaceName);
+        const workspace = runStepsDeps.workspace();
         return workspace.entityRules.getProvider(workspace.workflow);
     };
     return {
@@ -170,7 +170,7 @@ export const createWorkspaceAgentFactory = (
         },
     });
     const resolveWorkbenchResources = () => {
-        const workspace = deps.runStepsDeps.resolveWorkspace(deps.workspaceName);
+        const workspace = deps.runStepsDeps.workspace();
         const entityRulesResolver = createDslEntityRulesResolver(
             workspace.entityRules.getProvider(workspace.workflow),
         );
@@ -270,7 +270,7 @@ export const createWorkspaceAgentFactory = (
                 return true;
             },
             resolveProgramServices: () => {
-                const workspace = deps.runStepsDeps.resolveWorkspace(deps.workspaceName);
+                const workspace = deps.runStepsDeps.workspace();
                 return {
                     workflow: workspace.workflow,
                     checkpointProvider: workspace.checkpoint.getProvider(workspace.workflow),

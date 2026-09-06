@@ -7,7 +7,7 @@ import {createLibraryHarness, NESTED_CHECK_PROCEDURE, ORDERS_PAGE_PROFILE} from 
 import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
 
 const knowledgeOf = (harness: ReturnType<typeof createLibraryHarness>): KnowledgeSeamDeps => {
-    const runtime = harness.runStepsDeps.resolveWorkspace(harness.workspaceName).entityRules;
+    const runtime = harness.runStepsDeps.workspace().entityRules;
     return {library: harness.library, entityRules: runtime.getProvider(harness.workflow)};
 };
 

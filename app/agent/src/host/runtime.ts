@@ -16,11 +16,14 @@ import {
 } from '@rpa/executor/recording';
 import {RunnerPluginHost} from '@rpa/executor/plugin';
 import {
+    bindRunStepsWorkspace,
     createConsoleStepSink,
-    setRunStepsDeps,
-    type RunStepsDeps,
+    runStepList,
+    type RunStepsHostDeps,
 } from '@rpa/executor/runner';
 import {runControlEval} from '@rpa/executor/runtime';
+import {runDslSource} from '@rpa/executor/language';
+import type {StepUnion} from '@rpa/executor/steps';
 import {createPortAllocator, type PortAllocator} from '@rpa/executor/runtime';
 import {PageSnapshotSessionStore, SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import {FileSink, createLoggingHooks, createNoopHooks} from '@rpa/executor/trace';
@@ -55,7 +58,7 @@ export type RuntimeHost = Readonly<{
     config: RunnerConfig;
     paths: ReturnType<typeof resolvePaths>;
     runtimeRegistry: ExecutionBindings;
-    runStepsDeps: RunStepsDeps;
+    runStepsHostDeps: RunStepsHostDeps;
     recordingState: RecordingState;
     portAllocator: PortAllocator;
     composed: WorkspaceAgentComposition;
@@ -99,22 +102,23 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
         dispatchAction: async (action) => await dispatchAction(action),
         onPageMutation: (page) => {pageSession.markDirty(page, 'interaction');},
     });
-    const runStepsDeps: RunStepsDeps = {
+    const runStepsHostDeps: RunStepsHostDeps = {
         runtime: runtimeRegistry,
         pageSession,
         snapshotProjection: new SnapshotProjectionBaselineStore(),
-        resolveWorkspace: (workspaceName) => {
-            const workspace = workspaceRegistry.getWorkspace(workspaceName);
-            if (!workspace) {throw new Error(`workspace not found: ${workspaceName}`);}
-            return toExecutorWorkspaceContext(workspace);
-        },
         dispatchAction: async (action) => await dispatchAction(action),
         stepSinks: [createConsoleStepSink('[step]')],
         config,
         pluginHost: runnerPluginHost,
     };
-    setRunStepsDeps(runStepsDeps);
-    const recordingState = createRecordingState({snapshotPort: createRecordingSnapshotPort(runStepsDeps)});
+    const recordingState = createRecordingState({snapshotPort: createRecordingSnapshotPort({
+        pageSession,
+        config,
+        resolveEntityRulesProvider: (workspaceName) => {
+            const workspace = workspaceRegistry.getWorkspace(workspaceName);
+            return workspace ? workspace.executor.entityRules.getProvider(workspace.workflow) : null;
+        },
+    })});
     const portAllocator = createPortAllocator();
     const composed = await composeWorkspaceAgentDependencies(config);
 
@@ -127,7 +131,7 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
         replayOptions: REPLAY_OPTIONS,
         navDedupeWindowMs: NAV_DEDUPE_WINDOW_MS,
         emit: (action) => {emitAction(action);},
-        runStepsDeps,
+        runStepsHostDeps,
         runnerConfig: config,
         portAllocator,
         agentFactory: composed.agentFactory,
@@ -142,10 +146,6 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
     });
     const workspaceRegistry = createWorkspaceRegistry(workspaceFactory);
     const projection = createActionProjection(workspaceRegistry);
-    runStepsDeps.resolveEntityRulesProvider = (workspaceName) => {
-        const workspace = workspaceRegistry.getWorkspace(workspaceName);
-        return workspace ? workspace.executor.entityRules.getProvider(workspace.workflow) : null;
-    };
 
     const actionDispatcher = createActionDispatcher({
         registry: workspaceRegistry,
@@ -153,24 +153,50 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
     });
     dispatchAction = async (action) => await actionDispatcher.dispatch(action);
 
-    const controlEvalWorkspaceResolver = {
-        getWorkspace: (workspaceName: string) => {
-            const workspace = workspaceRegistry.getWorkspace(workspaceName);
-            return workspace ? toExecutorWorkspaceContext(workspace) : null;
-        },
-    };
     const controlServer = createControlServer({
-        evaluate: async (request) => await runControlEval(request, {
-            deps: runStepsDeps,
-            workspaceRegistry: controlEvalWorkspaceResolver,
-            config,
-            dispatch: async (action) => await actionDispatcher.dispatch(action),
-            resolveWorkspace: (workspaceName) => controlEvalWorkspaceResolver.getWorkspace(workspaceName),
-            checkpointProvider: (workspaceName) => {
-                const workspace = workspaceRegistry.getWorkspace(workspaceName);
-                return workspace?.executor.checkpoint.getProvider(workspace.workflow);
-            },
-        }),
+        evaluate: async (request) => {
+            const resolveWorkspaceName = (workspaceName?: string): string =>
+                workspaceName || request.workspaceName || 'default';
+            const resolveWorkspace = (workspaceName?: string) => {
+                const workspace = workspaceRegistry.getWorkspace(resolveWorkspaceName(workspaceName));
+                return workspace ? toExecutorWorkspaceContext(workspace) : null;
+            };
+            const requireWorkspace = (workspaceName?: string) => {
+                const name = resolveWorkspaceName(workspaceName);
+                const workspace = workspaceRegistry.getWorkspace(name);
+                if (!workspace) {throw new Error(`workspace not found: ${name}`);}
+                return workspace;
+            };
+            const bindWorkspace = (workspaceName?: string) => {
+                const workspace = requireWorkspace(workspaceName);
+                return {
+                    workspace,
+                    deps: bindRunStepsWorkspace(runStepsHostDeps, () => toExecutorWorkspaceContext(workspace)),
+                };
+            };
+            return await runControlEval(request, {
+                context: {
+                    config,
+                    dispatch: async (action: Action) => await actionDispatcher.dispatch(action),
+                    workspaceRegistry: {getWorkspace: (workspaceName: string) => resolveWorkspace(workspaceName)},
+                    resolveWorkspace,
+                    runStep: async (step: StepUnion, workspaceName?: string) => {
+                        const bound = bindWorkspace(workspaceName);
+                        const result = await runStepList(bound.workspace.name, [step], bound.deps, {stopOnError: true});
+                        return result.pipe.items[0];
+                    },
+                    runDsl: async (source: string, input?: Record<string, unknown>, workspaceName?: string) => {
+                        const bound = bindWorkspace(workspaceName);
+                        return await runDslSource(source, {
+                            workspaceName: bound.workspace.name,
+                            deps: bound.deps,
+                            input,
+                            checkpointProvider: bound.workspace.executor.checkpoint.getProvider(bound.workspace.workflow),
+                        });
+                    },
+                },
+            });
+        },
     });
 
     const emitAction = (action: Action): void => {
@@ -205,7 +231,7 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
         config,
         paths,
         runtimeRegistry,
-        runStepsDeps,
+        runStepsHostDeps,
         recordingState,
         portAllocator,
         composed,

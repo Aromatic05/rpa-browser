@@ -1,4 +1,5 @@
 import { getLogger } from '@rpa/shared/logging';
+import {requireRunStepsWorkspace} from '../workspace';
 import { ensureFreshPageSession } from '../session/capture';
 import { buildPageSessionEntityView, filterPageSessionEntities } from '../session/entity_view';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
@@ -18,7 +19,7 @@ const log = getLogger('step');
 export { getEffectiveRecoveryMaxAttempts as getEffectiveCheckpointMaxAttempts };
 
 const getCheckpointBinding = async (failedCtx: FailedCtx) => {
-    const workspace = failedCtx.deps.resolveWorkspace(failedCtx.workspaceName);
+    const workspace = requireRunStepsWorkspace(failedCtx.deps, failedCtx.workspaceName);
     const tabName = workspace.tabs.getActiveTab()?.name;
     if (!tabName) {
         throw new Error(`active tab not found: ${failedCtx.workspaceName}`);

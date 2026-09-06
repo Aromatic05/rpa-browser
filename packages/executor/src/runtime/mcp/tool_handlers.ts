@@ -66,7 +66,7 @@ import {
 
 export type WorkspaceMcpToolDeps = {
     workspace: { name: string; tabs: WorkspaceTabs };
-    runStepsDeps?: RunStepsDeps;
+    runStepsDeps: RunStepsDeps;
     config?: RunnerConfig;
     log?: (...args: unknown[]) => void;
     awaitTabPage?: (tabName: string, timeoutMs: number) => Promise<Page>;

@@ -16,7 +16,9 @@ export {
 } from '../runner/page/visible_text';
 export type {
     RunStepsDeps,
+    RunStepsHostDeps,
 } from '../runner/run_steps_types';
+export {bindRunStepsWorkspace, requireRunStepsWorkspace} from '../runner/workspace';
 export {
     MemoryStepSink,
     closeStepsQueue,
@@ -30,7 +32,6 @@ export {
     runStepList,
     runSteps,
     sendSignal,
-    setRunStepsDeps,
     waitForResultPipe,
 } from '../runner/run_steps';
 export type {

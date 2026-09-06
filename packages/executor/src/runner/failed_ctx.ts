@@ -1,4 +1,5 @@
 import type { RunStepsDeps } from './run_steps_types';
+import {requireRunStepsWorkspace} from './workspace';
 import type { Checkpoint } from './checkpoint/types';
 import type { StepResolve, StepResult, StepUnion } from './steps/types';
 import type { CheckpointRuntimeSnapshot } from './checkpoint/runtime_snapshot';
@@ -46,7 +47,7 @@ export const getFailedCtx = async (input: {
 }): Promise<FailedCtx> => {
     let currentUrl: string | undefined;
     try {
-        const workspace = input.deps.resolveWorkspace(input.workspaceName);
+        const workspace = requireRunStepsWorkspace(input.deps, input.workspaceName);
         const tabName = workspace.tabs.getActiveTab()?.name;
         if (!tabName) {
             throw new Error(`active tab not found: ${input.workspaceName}`);

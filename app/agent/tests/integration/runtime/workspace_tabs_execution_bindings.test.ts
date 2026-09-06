@@ -275,7 +275,7 @@ test('page binding resolution never brings the browser window to the desktop for
     const bindings = createExecutionBindings({pageRegistry});
     const binding = bindings.bindPage({workspaceName: 'ws', tabName: 'tab', page});
     const deps = {
-        resolveWorkspace: () => workspace,
+        workspace: () => workspace,
         runtime: {
             awaitExecutableTab: async () => binding,
             resolveBinding: async () => binding,

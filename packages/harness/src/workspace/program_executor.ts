@@ -170,7 +170,7 @@ export const createWorkspaceProgramExecutor = (
         onSession?: (session: DslDebugExecutionSession) => void,
     ): Promise<AgentProgramExecutionStart> => {
         return await options.runWorkspaceExecution('agent.program.start', async () => {
-            const workspace = options.deps.resolveWorkspace(options.workspaceName);
+            const workspace = options.deps.workspace();
             const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
             let runtime: ReturnType<typeof materializeReferencedCheckpointRuntimeSnapshot>;
             try {

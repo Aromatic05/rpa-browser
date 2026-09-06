@@ -207,9 +207,9 @@ const buildCredentialExecutorOptions = async (options: CredentialExecutorOptions
         getCheckpointBody: () => null,
         listCheckpoints: () => [],
     };
-    deps.resolveWorkspace = ((name: string) => ({
-        name,
-        workflow: {name},
+    deps.workspace = (() => ({
+        name: 'ws-cred',
+        workflow: {name: 'ws-cred'},
         checkpoint: {getProvider: () => emptyProvider},
         entityRules: {getProvider: () => null},
         tabs: {getActiveTab: () => ({name: 'tab-1', page: {url: () => '/orders'}})},

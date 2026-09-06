@@ -228,7 +228,7 @@ test('dsl.run freezes the referenced procedure graph before executing earlier DS
     } as any;
     const deps = completeRunStepsDeps({
         config: {} as any,
-        resolveWorkspace: () => workspace,
+        workspace: () => workspace,
         pluginHost: {getExecutors: () => ({
             'browser.click': async (step: StepUnion) => {
                 if (calls.length === 0) {body = 'click input.missing'; selector = '#live';}

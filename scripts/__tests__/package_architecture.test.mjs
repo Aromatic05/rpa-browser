@@ -207,3 +207,17 @@ test('WebSocket transport dependency is owned only by shared', () => {
         assert.equal(entry.manifest.devDependencies?.['@types/ws'], undefined, `${name} must not own ws transport types`);
     }
 });
+
+test('runner and harness do not receive arbitrary Workspace lookup capability', () => {
+    for (const packageName of ['executor', 'harness']) {
+        for (const filePath of walkSourceFiles(path.join(packagesRoot, packageName, 'src'))) {
+            if (!filePath.endsWith('.ts')) {continue;}
+            const source = readFileSync(filePath, 'utf8');
+            assert.equal(
+                /\.resolveWorkspace\s*\(/.test(source),
+                false,
+                `${packageName} must receive a bound Workspace context instead of resolving arbitrary Workspace names: ${path.relative(root, filePath)}`,
+            );
+        }
+    }
+});

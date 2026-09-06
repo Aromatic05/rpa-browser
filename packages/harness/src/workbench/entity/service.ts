@@ -45,7 +45,7 @@ const entityKindFromRules = (
     input: RegisterEntityInput,
     options: WorkbenchEntityServiceOptions,
 ): EntityKind => {
-    const provider = options.runStepsDeps.resolveEntityRulesProvider?.(options.workspaceName);
+    const provider = options.runStepsDeps.entityRulesProvider?.();
     const index = provider?.resolveExports(input.profileName).index;
     const entity = index?.entities.find((candidate) =>
         candidate.entityKey === input.entityKey && candidate.businessTag === input.businessTag);

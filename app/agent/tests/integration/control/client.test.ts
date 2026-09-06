@@ -17,11 +17,12 @@ test('sendControlEval can call eval over control server', async () => {
     const server = createControlServer({
         endpoint: createTestEndpoint(),
         evaluate: async (request) => await runControlEval(request, {
-            deps: {} as any,
-            workspaceRegistry: { getWorkspace: () => null } as any,
-            config: {} as any,
-            dispatch: async (action) => action,
-            resolveWorkspace: () => null,
+            context: {
+                workspaceRegistry: {getWorkspace: () => null},
+                config: {},
+                dispatch: async (action: unknown) => action,
+                resolveWorkspace: () => null,
+            },
         }),
     });
 

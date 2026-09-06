@@ -9,9 +9,10 @@ import {createWorkspaceProgramLibrary} from '@rpa/harness/workspace';
 const unique = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`;
 
 test('workspace Program saver uses create-CAS, observed-revision overwrite, and shared DSL validation', async () => {
-    const {registry, runStepsDeps} = createWorkspaceHarness();
+    const {registry, runStepsDepsFor} = createWorkspaceHarness();
     const workspaceName = unique('agent-program-save');
     const workspace = registry.createWorkspace(workspaceName, createWorkflowOnFs(workspaceName));
+    const runStepsDeps = runStepsDepsFor(workspaceName);
     const save = createWorkspaceProgramSaver({workspaceName, deps: runStepsDeps});
 
     const created = await save({
@@ -60,9 +61,10 @@ test('workspace Program saver uses create-CAS, observed-revision overwrite, and 
 });
 
 test('workspace Program library lists and loads persisted DSL source with revision and resolve symbols', async () => {
-    const {registry, runStepsDeps} = createWorkspaceHarness();
+    const {registry, runStepsDepsFor} = createWorkspaceHarness();
     const workspaceName = unique('agent-program-library');
     const workspace = registry.createWorkspace(workspaceName, createWorkflowOnFs(workspaceName));
+    const runStepsDeps = runStepsDepsFor(workspaceName);
     workspace.workflow.save({
         kind: 'dsl',
         name: 'editable',

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {createMcpControl} from '@rpa/executor/mcp';
@@ -115,7 +116,7 @@ test('mcp.start propagates service startup failure', async () => {
 
 test('createWorkspaceToolHandlers returns browser tools without registries', () => {
     const { workspace } = createWorkspace();
-    const handlers = createWorkspaceToolHandlers({ workspace });
+    const handlers = createWorkspaceToolHandlers({workspace, runStepsDeps: completeRunStepsDeps({}, {workspaceName: workspace.name})});
     const toolNames = Object.keys(handlers);
     for (const toolName of ['browser.goto', 'browser.click', 'browser.snapshot', 'browser.fill', 'browser.type', 'browser.batch']) {
         assert.equal(typeof handlers[toolName], 'function', `missing handler: ${toolName}`);

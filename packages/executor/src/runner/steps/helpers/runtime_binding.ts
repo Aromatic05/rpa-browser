@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {requireRunStepsWorkspace} from '../../workspace';
 import type { RunStepsDeps } from '../../run_steps_types';
 import type { ExecutionBinding } from '../../../runtime/execution/bindings';
 import type {ExecutorWorkspaceContext} from '../../../runtime/context';
@@ -25,7 +26,7 @@ export const ensureWorkspaceActiveTab = async (
     deps: RunStepsDeps,
     workspaceName: string,
 ): Promise<string> => {
-    const workspace = deps.resolveWorkspace(workspaceName);
+    const workspace = requireRunStepsWorkspace(deps, workspaceName);
     const existing = findLiveTab(workspace);
     if (existing) {
         if (workspace.tabs.getActiveTab()?.name !== existing.name) {
@@ -59,7 +60,7 @@ export const awaitPageBoundBinding = async (
     workspaceName: string,
     tabName?: string,
 ): Promise<ExecutionBinding> => {
-    const workspace = deps.resolveWorkspace(workspaceName);
+    const workspace = requireRunStepsWorkspace(deps, workspaceName);
     const resolvedTabName = tabName || await ensureWorkspaceActiveTab(deps, workspaceName);
     await deps.runtime.awaitExecutableTab({
         workspace,

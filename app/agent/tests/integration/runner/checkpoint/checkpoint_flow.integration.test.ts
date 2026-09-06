@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps, sendSignal, setRunStepsDeps} from '@rpa/executor/runner';
+import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps, sendSignal} from '@rpa/executor/runner';
 import { loadRunnerConfig } from '@rpa/shared/config';
 import type {StepResolve, StepUnion} from '@rpa/executor/steps';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
@@ -27,7 +27,6 @@ const createDeps = (executors: Record<string, (step: StepUnion) => Promise<any>>
             getExecutors: () => executors,
         } as any,
     });
-    setRunStepsDeps(deps);
     return deps;
 };
 
@@ -43,7 +42,7 @@ const runOne = async (opts: {
 }) => {
     const deps = createDeps(opts.executors);
     if (opts.persistedCheckpoints) {
-        const workspace = deps.resolveWorkspace('ws-1') as any;
+        const workspace = deps.workspace() as any;
         workspace.checkpoint = {
             getProvider: () => ({
                 getCheckpoint: (id: string) => opts.persistedCheckpoints?.find((item) => item.id === id) ?? null,
@@ -67,7 +66,7 @@ const runOne = async (opts: {
             checkpointMaxAttempts: opts.checkpointMaxAttempts,
             onCheckpoint: opts.onCheckpoint ? (next) => opts.onCheckpoint?.(next, signals) : undefined,
         },
-        undefined,
+        deps,
     );
     return { cp, results: readResultPipe(pipe).items };
 };
@@ -400,7 +399,7 @@ test('failed step hits checkpoint but assert step fails, remains failed', async 
 
 test('checkpoint can request suspend and runner enters suspended', async () => {
     const statuses: string[] = [];
-    createDeps({
+    const deps = createDeps({
         'browser.click': async (step) => ({ stepId: step.id, ok: false, error: { code: 'ERR_NOT_FOUND', message: 'boom' } }),
         'browser.fill': async (step) => ({ stepId: step.id, ok: false, error: { code: 'ERR_CHECKPOINT_SUSPEND', message: 'pause' } }),
     });
@@ -429,7 +428,7 @@ test('checkpoint can request suspend and runner enters suspended', async () => {
                 sendSignal(signals, 'halt');
             }
         },
-    });
+    }, deps);
 
     const cp = await loop;
     const results = readResultPipe(pipe).items;
@@ -477,7 +476,7 @@ test('failed step can return checkpoint result without retrying original step', 
 
 test('checkpoint attempt budgets are isolated per queued step occurrence', async () => {
     const calls: string[] = [];
-    createDeps({
+    const deps = createDeps({
         'browser.click': async (step) => {
             calls.push(`click:${step.id}`);
             return { stepId: step.id, ok: false, error: { code: 'ERR_NOT_FOUND', message: 'boom' } };
@@ -511,7 +510,7 @@ test('checkpoint attempt budgets are isolated per queued step occurrence', async
                 },
             },
         ],
-    });
+    }, deps);
     const results = readResultPipe(pipe).items;
 
     assert.equal(cp.status, 'completed');

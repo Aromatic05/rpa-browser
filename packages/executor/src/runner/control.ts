@@ -19,6 +19,7 @@ import {
     type RunStatus,
     type SignalChannel,
     type StepsQueue,
+    type RunStepsDeps,
 } from './run_steps';
 import type { StepResolve, StepUnion } from './steps/types';
 import type {Checkpoint as RunnerCheckpoint} from './checkpoint';
@@ -54,6 +55,7 @@ type TaskRunState = {
 };
 
 export type RunnerControlDeps = {
+    runStepsDeps: RunStepsDeps;
     runnerConfig?: RunnerConfig;
     checkpointStore?: TaskCheckpointStore;
 };
@@ -92,11 +94,11 @@ const assertRunStatus = (run: TaskRunState, expected: RunStatus, actionType: str
     }
 };
 
-export const createRunnerControl = (deps?: RunnerControlDeps): RunnerControl => {
-    const runnerConfig = deps?.runnerConfig || getRunnerConfig();
+export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
+    const runnerConfig = deps.runnerConfig || getRunnerConfig();
     const runtime = {
         runs: new Map<string, TaskRunState>(),
-        checkpointStore: deps?.checkpointStore ?? createTaskCheckpointStore(
+        checkpointStore: deps.checkpointStore ?? createTaskCheckpointStore(
             path.resolve(process.cwd(), runnerConfig.checkpointPolicy.filePath),
             { flushIntervalMs: runnerConfig.checkpointPolicy.flushIntervalMs },
         ),
@@ -349,7 +351,7 @@ export const createRunnerControl = (deps?: RunnerControlDeps): RunnerControl => 
                     onCheckpoint: async (checkpoint) => {
                         await observeCheckpoint(state, checkpoint);
                     },
-                })
+                }, deps.runStepsDeps)
                     .then((checkpoint) => {
                         if (stopping || stopped) {return;}
                         state.checkpoint = checkpoint;
@@ -579,7 +581,7 @@ export const createRunnerControl = (deps?: RunnerControlDeps): RunnerControl => 
                     onCheckpoint: async (next) => {
                         await observeCheckpoint(state, next);
                     },
-                })
+                }, deps.runStepsDeps)
                     .then((finalCheckpoint) => {
                         if (stopping || stopped) {return;}
                         state.checkpoint = finalCheckpoint;

@@ -37,8 +37,8 @@ export const createFactoryRunStepsDeps = (config: RunnerConfig): RunStepsDeps =>
         runtime,
         pageSession: new PageSnapshotSessionStore(),
         snapshotProjection: new SnapshotProjectionBaselineStore(),
-        resolveWorkspace: () => {
-            throw new Error('resolveWorkspace is not configured in agent factory harness');
+        workspace: () => {
+            throw new Error('workspace is not configured in agent factory harness');
         },
         dispatchAction: async (action: Action) => ({
             ...action,

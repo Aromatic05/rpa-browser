@@ -67,7 +67,7 @@ export const createWorkspaceLibrary = (options: CreateWorkspaceLibraryOptions): 
 };
 
 const workspaceContext = (options: CreateWorkspaceLibraryOptions): AssetValidatorContext => {
-    const workspace = options.deps.resolveWorkspace(options.workspaceName);
+    const workspace = options.deps.workspace();
     const workflow = workspace.workflow;
     return {
         workflow,

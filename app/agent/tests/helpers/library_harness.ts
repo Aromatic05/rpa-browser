@@ -155,16 +155,17 @@ export const demoOnboarding = (workspaceName: string): WorkflowRecording => ({
 });
 
 export type LibraryHarness = {
-    runStepsDeps: ReturnType<typeof createWorkspaceHarness>['runStepsDeps'];
+    runStepsDeps: ReturnType<typeof createWorkspaceHarness>['runStepsDepsFor'] extends (name: string) => infer D ? D : never;
     workspaceName: string;
     workflow: Workflow;
     library: Library;
 };
 
 export const createLibraryHarness = (): LibraryHarness => {
-    const {registry, runStepsDeps} = createWorkspaceHarness();
+    const {registry, runStepsDepsFor} = createWorkspaceHarness();
     const workspaceName = unique('library-fixture');
     const workspace = registry.createWorkspace(workspaceName, createWorkflowOnFs(workspaceName));
+    const runStepsDeps = runStepsDepsFor(workspaceName);
     populateLibraryWorkspace(workspace.workflow, workspaceName);
     const library = createWorkspaceLibrary({workspaceName, deps: runStepsDeps});
     return {runStepsDeps, workspaceName, workflow: workspace.workflow, library};

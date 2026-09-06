@@ -1,3 +1,4 @@
+import type {RunStepsDeps} from '../runner/run_steps';
 import crypto from 'node:crypto';
 import { replyAction, type Action } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
@@ -52,6 +53,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export type RecordControlServices = {
     recordingState: RecordingState;
+    runStepsDeps: RunStepsDeps;
     replayOptions: ReplayOptions;
     navDedupeWindowMs: number;
     runtime: ExecutionBindings;
@@ -618,6 +620,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                         workspace,
                         runtime: services.runtime,
                         pageRegistry: services.pageRegistry,
+                        deps: services.runStepsDeps,
                         isCanceled: () => services.recordingState.replayCancel.has(initialTabName),
                         onEvent: publishReplayEvent,
                     });

@@ -36,7 +36,7 @@ const createDeps = (calls: Array<Record<string, unknown>>): RunStepsDeps =>
                     },
                 }) as any,
         } as any,
-    });
+    }, {workspaceName: 'ws-dsl-source'});
 
 test('runDslSource executes parse normalize validate and run', async () => {
     const calls: Array<Record<string, unknown>> = [];
@@ -184,7 +184,7 @@ fill buyer with rows.0.name
                         },
                     }) as any,
                 } as any,
-            }),
+            }, {workspaceName: 'ws-dsl-source'}),
             input: {},
         },
     );

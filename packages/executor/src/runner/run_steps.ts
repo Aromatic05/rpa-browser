@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {requireRunStepsWorkspace} from './workspace';
 import type { StepResult as ExecStepResult, StepUnion } from './steps/types';
 import { validateCheckpointFileForSerialization } from './serialization/types';
 import { resolveStepArgsRefs } from './step_refs';
@@ -65,8 +66,6 @@ export const createConsoleStepSink = (prefix = '[step]'): StepSink => ({
         );
     },
 });
-
-let defaultDeps: RunStepsDeps | null = null;
 
 const queueWaiters = new WeakMap<StepsQueue, Set<() => void>>();
 const signalWaiters = new WeakMap<SignalChannel, Set<() => void>>();
@@ -165,7 +164,7 @@ export const executeStepWithRuntimeContracts = async (
     const entityRules = resolveStepEntityRulesExecution(
         runtimeStep.step.entityRules,
         deps.config.entityRules,
-        options.entityRulesProvider ?? deps.resolveEntityRulesProvider?.(workspaceName),
+        options.entityRulesProvider ?? deps.entityRulesProvider?.(),
     );
     if (entityRules.status === 'invalid') {
         return {
@@ -238,7 +237,7 @@ const markPageSessionDirtyAfterStep = async (
     step: StepUnion,
 ): Promise<void> => {
     try {
-        const workspace = deps.resolveWorkspace(workspaceName);
+        const workspace = requireRunStepsWorkspace(deps, workspaceName);
         const tabName = workspace.tabs.getActiveTab()?.name;
         if (!tabName) {
             throw new Error(`active tab not found: ${workspaceName}`);
@@ -266,7 +265,7 @@ const writeRunnerStepResultCache = async (
     result: ExecStepResult,
 ) => {
     try {
-        const workspace = deps.resolveWorkspace(workspaceName);
+        const workspace = requireRunStepsWorkspace(deps, workspaceName);
         const tabName = workspace.tabs.getActiveTab()?.name;
         if (!tabName) {return;}
         const binding = await deps.runtime.awaitExecutableTab({
@@ -381,10 +380,6 @@ export const sendSignal = (signalChannel: SignalChannel, signal: RunSignal): voi
     notifyAll(getWaiters(signalWaiters, signalChannel));
 };
 
-export const setRunStepsDeps = (deps: RunStepsDeps): void => {
-    defaultDeps = deps;
-};
-
 const resolveRunCheckpoints = (
     req: RunStepsRequest,
     deps: RunStepsDeps,
@@ -392,7 +387,7 @@ const resolveRunCheckpoints = (
     if (req.checkpoints !== undefined) {
         validateCheckpointFileForSerialization({version: 1, checkpoints: req.checkpoints});
     }
-    const workspace = deps.resolveWorkspace(req.workspaceName);
+    const workspace = requireRunStepsWorkspace(deps, req.workspaceName);
     const checkpointProviderHost = workspace as unknown as {checkpoint?: {getProvider: (workflow: Workflow) => DslCheckpointProvider}; workflow?: Workflow};
     const sourceProvider = req.checkpoints === undefined && checkpointProviderHost.checkpoint && checkpointProviderHost.workflow
         ? checkpointProviderHost.checkpoint.getProvider(checkpointProviderHost.workflow)
@@ -436,7 +431,7 @@ const resolveRunCheckpoints = (
         },
         checkpoints: allCheckpoints, checkpointStepResolves: stepResolves, checkpointBodies: bodies,
         workflow: isWorkflow(workspace.workflow) ? workspace.workflow : undefined,
-        entityRulesProvider: deps.resolveEntityRulesProvider?.(req.workspaceName),
+        entityRulesProvider: deps.entityRulesProvider?.(),
         entityRuleProfiles: [...(req.entityRuleProfiles ?? []), ...queuedEntityRuleProfiles],
     });
     const checkpoints = snapshot.provider.listCheckpoints!()
@@ -464,8 +459,8 @@ const requireCheckpointMaxAttempts = (value: number | undefined): number => {
     return resolved;
 };
 
-export const runSteps = async (req: RunStepsRequest, deps?: RunStepsDeps): Promise<Checkpoint> => {
-    const resolvedDeps = deps || defaultDeps;
+export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promise<Checkpoint> => {
+    const resolvedDeps = deps;
     const stopOnError = req.stopOnError ?? true;
     const checkpointEnabled = req.checkpointEnabled ?? true;
     const runLocalStepResults: RunLocalStepResults = {};
@@ -508,9 +503,6 @@ export const runSteps = async (req: RunStepsRequest, deps?: RunStepsDeps): Promi
     };
 
     try {
-        if (!resolvedDeps) {
-            throw new Error('runSteps deps not initialized');
-        }
         const checkpointMaxAttempts = requireCheckpointMaxAttempts(req.checkpointMaxAttempts);
         checkpointRuntime = resolveRunCheckpoints(req, resolvedDeps);
         while (true) {
@@ -700,7 +692,7 @@ export const runSteps = async (req: RunStepsRequest, deps?: RunStepsDeps): Promi
 export const runStepList = async (
     workspaceName: string,
     steps: StepUnion[],
-    deps?: RunStepsDeps,
+    deps: RunStepsDeps,
     opts?: {
         stopOnError?: boolean;
         runId?: string;

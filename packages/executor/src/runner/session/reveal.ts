@@ -28,11 +28,15 @@ export const revealPageSessionBusinessEntity = async (
     page: Page,
     input: PageSessionEntityRevealInput,
 ): Promise<PageSessionEntityRevealResult> => {
-    const entry = await ensurePageSessionForPage(deps, workspaceName, page, {
+    const workspace = deps.workspace();
+    if (workspace.name !== workspaceName) {
+        throw new Error(`entity reveal workspace mismatch: bound=${workspace.name} requested=${workspaceName}`);
+    }
+    const entry = await ensurePageSessionForPage(deps, page, {
         // Reveal is presentation-only. Never force a capture for a stable page;
         // ensureFresh still refreshes when the real page session is stale.
         entityRules: {selection: 'explicit', profiles: [input.profileName]},
-        entityRulesProvider: deps.resolveEntityRulesProvider?.(workspaceName) ?? undefined,
+        entityRulesProvider: deps.entityRulesProvider?.() ?? undefined,
     });
     const root = resolvePageSessionBusinessEntityRoot(entry, input.businessTag);
     if (!root.ok) {
