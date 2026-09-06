@@ -1,12 +1,4 @@
 export {
-    classifyBrowserOperation,
-    getBrowserOperationStaticClassification,
-} from '../runner/steps/effects';
-export type {
-    BrowserOperationClassification,
-    BrowserOperationStaticClassification,
-} from '../runner/steps/effects';
-export {
     executeBrowserAssert,
 } from '../runner/steps/executors/assert';
 export {

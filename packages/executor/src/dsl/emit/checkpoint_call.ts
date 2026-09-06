@@ -8,7 +8,7 @@ import type { StepResult, StepUnion } from '@rpa/script/steps';
 import type { StepResolve } from '@rpa/script/steps';
 import type { CheckpointStmt } from '@rpa/script/syntax';
 import { DslRuntimeError } from '@rpa/script/syntax';
-import { injectStepResolve } from '../../runner/step_resolve';
+import {injectStepResolve} from '@rpa/script/steps';
 import type { DslScope } from '../runtime/scope';
 import { resolveDslValue } from '../runtime/refs';
 import type {DslDebugPort, DslExecutionFrameSnapshot} from '../debug/contracts';

@@ -6,8 +6,8 @@ import {entityExistsInPageSessionEntities, textVisibleInPageSession} from '@rpa/
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
 import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';
-import {classifyBrowserOperation} from '@rpa/executor/steps';
-import {injectStepResolve} from '@rpa/executor/runner';
+import {classifyBrowserOperation} from '@rpa/script/effects';
+import {injectStepResolve} from '@rpa/script/steps';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
 import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';

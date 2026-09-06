@@ -44,9 +44,6 @@ export {
 export {
     summarizeStepArgs,
 } from '../runner/step_event_summary';
-export {
-    injectStepResolve,
-} from '../runner/step_resolve';
 
 export {
     createCheckpointCtx,

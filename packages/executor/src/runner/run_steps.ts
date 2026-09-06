@@ -23,7 +23,7 @@ import type {
     StepsQueue,
 } from './run_steps_types';
 import type { StepResolve } from '@rpa/script/steps';
-import { injectStepResolve } from './step_resolve';
+import {injectStepResolve} from '@rpa/script/steps';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';
 import type { Workflow } from '../workflow';
 import { resolveStepEntityRulesExecution, type WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime';

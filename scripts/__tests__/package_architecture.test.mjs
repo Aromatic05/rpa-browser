@@ -308,3 +308,14 @@ test('Executor runtime infrastructure never depends on Runner internals', () => 
         }
     }
 });
+
+test('Step resolve injection and operation classification are Script semantics', () => {
+    const scriptSteps = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'steps.ts'), 'utf8');
+    const scriptEffects = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'effects.ts'), 'utf8');
+    const executorRunner = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'runner.ts'), 'utf8');
+    const executorSteps = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'steps.ts'), 'utf8');
+    assert.match(scriptSteps, /\binjectStepResolve\b/u);
+    assert.match(scriptEffects, /\bclassifyBrowserOperation\b/u);
+    assert.doesNotMatch(executorRunner, /\binjectStepResolve\b/u);
+    assert.doesNotMatch(executorSteps, /\bclassifyBrowserOperation\b|\bgetBrowserOperationStaticClassification\b/u);
+});

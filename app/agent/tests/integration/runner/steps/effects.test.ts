@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {classifyBrowserOperation, getBrowserOperationStaticClassification} from '@rpa/executor/steps';
+import {classifyBrowserOperation, getBrowserOperationStaticClassification} from '@rpa/script/effects';
 
-test('browser operation classification belongs to the runner step layer', () => {
+test('browser operation classification belongs to Script effect semantics', () => {
     for (const name of [
         'browser.get_page_info',
         'browser.list_tabs',

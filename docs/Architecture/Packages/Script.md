@@ -14,7 +14,7 @@
 - Browser Query IR 与 schema；
 - Entity Rules QueryPlan compile/execute；
 - SemanticBindings build/merge；
-- Step/StepResolve/StepArgsMap 与持久化 Step/Resolve YAML contract；
+- Step/StepResolve/StepArgsMap、`injectStepResolve` 与持久化 Step/Resolve YAML contract；
 - Workflow Checkpoint 的纯 Program contract、Provider contract 与 persistence validation；
 - step 级 Entity Rules selection/control；
 - Compute expression；

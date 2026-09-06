@@ -21,8 +21,8 @@ import { resolveDslValue } from './refs';
 import { adaptDslQueryResult } from './value_adapter';
 import type { DslEntityRulesResolver } from '../link';
 import type { DslResolveResolver } from '../link';
-import { injectStepResolve } from '../../runner/step_resolve';
-import {classifyBrowserOperation} from '../../runner/steps/effects';
+import {injectStepResolve} from '@rpa/script/steps';
+import {classifyBrowserOperation} from '@rpa/script/effects';
 import type {
     DslDebugPort,
     DslExecutionFrameSnapshot,

@@ -22,6 +22,7 @@ export type {
     StepResolveFile,
 } from '../steps/index';
 export {
+    injectStepResolve,
     isValidStepResolve,
     normalizeResolveHint,
     normalizeStepResolve,
