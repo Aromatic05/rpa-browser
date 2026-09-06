@@ -3,12 +3,11 @@ import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
 import type {ExecutorActionInput} from '../runtime/context';
 import type {ExecutorActionResult} from '../runtime/context';
-import type { Checkpoint } from '.';
+import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { StepResolve } from '@rpa/script/steps';
 import {workflowArtifactRevision, type Workflow, type WorkflowCheckpoint} from '../workflow';
 import { createWorkspaceCheckpointRuntime } from './store';
 import { createWorkspaceCheckpointProvider } from './provider';
-import type { DslCheckpointProvider } from '../dsl/emit/checkpoint_call';
 import { validateDslSource } from '../dsl/runtime';
 import { createDslEntityRulesResolver, createDslResolveResolver } from '../dsl/link';
 import { DslValidationError } from '@rpa/script/syntax';
@@ -16,7 +15,7 @@ import { validateDslCheckpointGraph } from '../dsl/validate';
 
 export type CheckpointControl = {
     handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
-    getProvider: (workflow: Workflow) => DslCheckpointProvider;
+    getProvider: (workflow: Workflow) => CheckpointProvider;
 };
 
 const requireCheckpointId = (payload: Record<string, unknown>): string => {
@@ -90,7 +89,7 @@ export const createCheckpointControl = (): CheckpointControl => ({
                     throw new DslValidationError(validation.diagnostics);
                 }
                 const persistedProvider = createWorkspaceCheckpointProvider(workspace.workflow);
-                const candidateProvider: DslCheckpointProvider = {
+                const candidateProvider: CheckpointProvider = {
                     getCheckpoint: (id) => id === checkpoint.id ? checkpoint : persistedProvider.getCheckpoint(id),
                     getCheckpointResolves: (id) => id === checkpoint.id
                         ? stepResolves

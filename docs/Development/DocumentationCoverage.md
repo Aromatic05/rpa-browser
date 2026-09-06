@@ -54,7 +54,7 @@
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
 | `packages/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |
 | `packages/executor/src/workflow` | `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | 2218 | artifact persistence、CAS、transaction、copy/rename |
-| `packages/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 2309 | Procedure/Recovery model、runtime snapshot、selection/execution、artifact control/provider |
+| `packages/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 2216 | runtime snapshot、selection/recovery、procedure execution、artifact control/provider adapter |
 | `packages/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
 | `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
 | `packages/executor/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Executor.md` | 1582 | MCP schema/tool catalog/HTTP transport |

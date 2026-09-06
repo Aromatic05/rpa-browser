@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/executor/workflow';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createProgramDocumentService} from './service';
 
-const provider: DslCheckpointProvider = {getCheckpoint: () => null};
+const provider: CheckpointProvider = {getCheckpoint: () => null};
 
 test('keeps draft edits in memory and validates canonical DSL source', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'program-document-'));

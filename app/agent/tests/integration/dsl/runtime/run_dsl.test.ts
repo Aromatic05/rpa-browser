@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {normalizeDsl, parseDsl, runDsl, runDslSource} from '@rpa/executor/language';
 import {runCheckpointDslBody} from '@rpa/executor/checkpoint';
 import { DslRuntimeError, DslValidationError } from '@rpa/script/syntax';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
@@ -71,7 +71,7 @@ test('runDsl executes query then fill through one task stream and writes vars/ou
             loginState: { ref: 'input.username' },
         },
     };
-    const checkpointProvider: DslCheckpointProvider = {
+    const checkpointProvider: CheckpointProvider = {
         getCheckpoint: (id) => (id === checkpoint.id ? checkpoint : null),
     };
 
@@ -151,7 +151,7 @@ test('runDsl checkpoint applies resolve sidecar without retaining resolveId', as
         }],
     };
     const resolve: StepResolve = {hint: {raw: {selector: '#dismiss'}}};
-    const checkpointProvider: DslCheckpointProvider = {
+    const checkpointProvider: CheckpointProvider = {
         getCheckpoint: (id) => id === checkpoint.id ? checkpoint : null,
         getCheckpointResolves: (id) => id === checkpoint.id ? {'dismiss-button': resolve} : null,
     };
@@ -257,7 +257,7 @@ test('DSL checkpoint calls only procedures and detect direct, indirect, and deep
     const recovery: Checkpoint = {id: 'recovery', kind: 'recovery', body: {language: 'dsl', source: 'body.dsl'}};
     const deep = Array.from({length: 17}, (_, index) => checkpoint(`deep-${index}`, index === 16 ? 'output done = input.value' : `use checkpoint "deep-${index + 1}"`));
     const all = [direct, first, second, recovery, ...deep];
-    const provider: DslCheckpointProvider = {
+    const provider: CheckpointProvider = {
         getCheckpoint: (id) => all.find((item) => item.id === id) ?? null,
         getCheckpointResolves: () => ({}),
         getCheckpointBody: (id) => {

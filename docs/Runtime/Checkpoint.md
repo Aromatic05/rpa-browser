@@ -1,6 +1,6 @@
 # Checkpoint 运行时
 
-Workflow Checkpoint 的 persistence、graph validation、recovery/runtime integration 当前归 `@rpa/executor`；它不是 `@rpa/script` 的语言内部模块。
+Workflow Checkpoint 的纯 Program contract、Provider contract 与 serialization validation 归 `@rpa/script/checkpoint`；filesystem persistence、graph validation、runtime snapshot、recovery/control integration 归 `@rpa/executor`。
 
 ## 两个不同的 checkpoint domain
 
@@ -154,3 +154,11 @@ DSL run 开始时会物化其引用的 checkpoint graph、body、resolve 和 ent
 - Workflow recovery 解决的是页面/step 失败恢复，不提供 DSL run 的进程崩溃续跑。
 - `checkpoint` 这个名称同时出现在 workflow artifact 与 runner durable checkpoint 中；代码 domain 已分开，但术语仍需注意。
 - 相同 priority 的 recovery 候选目前没有独立的显式 tie-break policy。
+
+## 代码 ownership
+
+- `packages/script/src/checkpoint/`：Checkpoint/Action/MatchRule/Provider 与 persistence validation。
+- `packages/executor/src/checkpoint/`：runtime snapshot、selection、recovery、procedure execution 与 control adapter。
+- `packages/executor/src/workflow/checkpoint.ts`：filesystem codec。
+
+Workflow persistence 不依赖 Runner/Checkpoint runtime/DSL runtime；它只消费 `@rpa/script/checkpoint` contract。

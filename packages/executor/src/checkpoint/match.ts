@@ -5,7 +5,8 @@ import { buildPageSessionEntityView, filterPageSessionEntities } from '../runner
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import {visibleTextEvaluation} from '../runner/page/visible_text';
 import type { FailedCtx } from '../runner/failed_ctx';
-import type { CheckpointCtx, MatchRule } from './types';
+import type {MatchRule} from '@rpa/script/checkpoint';
+import type {CheckpointCtx} from './types';
 import {
     enterRecovery,
     evalRecoveryMatchRule,

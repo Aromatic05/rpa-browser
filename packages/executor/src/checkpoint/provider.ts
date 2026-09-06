@@ -1,8 +1,8 @@
-import type { DslCheckpointProvider } from '../dsl/emit';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type { Workflow } from '../workflow';
 import { createWorkspaceCheckpointRuntime } from './store';
 
-export const createWorkspaceCheckpointProvider = (workflow: Workflow): DslCheckpointProvider => {
+export const createWorkspaceCheckpointProvider = (workflow: Workflow): CheckpointProvider => {
     const runtime = createWorkspaceCheckpointRuntime(workflow);
     return {
         getCheckpoint: (id) => runtime.get(id)?.checkpoint || null,

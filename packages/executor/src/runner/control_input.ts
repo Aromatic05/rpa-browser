@@ -1,6 +1,6 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import type {Checkpoint as RunnerCheckpoint} from '../checkpoint';
-import {validateCheckpointFileForSerialization} from '../checkpoint/serialization';
+import type {Checkpoint as RunnerCheckpoint} from '@rpa/script/checkpoint';
+import {validateCheckpointFileForSerialization} from '@rpa/script/checkpoint';
 import {validateStepFileForSerialization, validateStepResolveFileForSerialization} from '@rpa/script/steps';
 import type {StepResolve, StepUnion} from '@rpa/script/steps';
 

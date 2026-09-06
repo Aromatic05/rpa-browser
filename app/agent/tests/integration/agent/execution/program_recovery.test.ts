@@ -7,8 +7,8 @@ import type {AgentProgramExecutor} from '@rpa/harness/execution';
 import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {Checkpoint} from '@rpa/script/checkpoint';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
@@ -144,7 +144,7 @@ const createHarness = async (options: {checkpoint?: Checkpoint; body?: string; o
             }) as unknown as RunStepsDeps['pluginHost']['getExecutors'],
         } as any,
     });
-    const provider: DslCheckpointProvider = {
+    const provider: CheckpointProvider = {
         getCheckpoint: (id) => (id === activeCheckpoint.id ? activeCheckpoint : null),
         getCheckpointResolves: () => null,
         getCheckpointBody: (id) => id === activeCheckpoint.id ? {source: activeBody, stepResolves: {}} : null,

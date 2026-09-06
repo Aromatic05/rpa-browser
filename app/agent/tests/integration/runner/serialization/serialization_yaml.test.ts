@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parse, stringify } from 'yaml';
 import {type StepFile, type StepResolveFile, validateStepFileForSerialization, validateStepResolveFileForSerialization} from '@rpa/script/steps';
-import {type CheckpointFile, type CheckpointHintFile, validateCheckpointFileForSerialization} from '@rpa/executor/checkpoint';
+import {type CheckpointFile, type CheckpointHintFile, validateCheckpointFileForSerialization} from '@rpa/script/checkpoint';
 
 const examplesDir = path.resolve(process.cwd(), 'tests/fixtures/checkpoints');
 

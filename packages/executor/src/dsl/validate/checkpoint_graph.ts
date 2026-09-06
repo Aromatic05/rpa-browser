@@ -1,7 +1,6 @@
-import type { DslCheckpointProvider } from '../emit';
 import { scanDslAssetReferences } from '@rpa/script/syntax';
 import { createDiagnostic, type DslDiagnostic } from '@rpa/script/syntax';
-import type { Checkpoint } from '../../checkpoint';
+import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { StepResolve } from '@rpa/script/steps';
 
 const MAX_CHECKPOINT_CALL_DEPTH = 16;
@@ -18,7 +17,7 @@ export type ValidateDslCheckpointGraphOptions = {
 
 export const validateDslCheckpointGraph = (
     source: string,
-    checkpointProvider: DslCheckpointProvider,
+    checkpointProvider: CheckpointProvider,
     options: ValidateDslCheckpointGraphOptions = {},
 ): DslDiagnostic[] => {
     const diagnostics: DslDiagnostic[] = [];
@@ -35,7 +34,7 @@ export const validateDslCheckpointGraph = (
 
 const visitSource = (
     source: string,
-    checkpointProvider: DslCheckpointProvider,
+    checkpointProvider: CheckpointProvider,
     callStack: string[],
     path: string,
     diagnostics: DslDiagnostic[],

@@ -5,7 +5,7 @@ import {saveWorkflowDsl} from '@rpa/executor/language';
 import {createDslResolveResolver, type DslEntityRulesResolver} from '@rpa/executor/language';
 import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import {WorkflowError} from '@rpa/executor/workflow';
 import type {
@@ -20,7 +20,7 @@ import type {
 
 export type ProgramDocumentServiceOptions = Readonly<{
     workflow: Workflow;
-    checkpointProvider: DslCheckpointProvider;
+    checkpointProvider: CheckpointProvider;
     entityRulesResolver?: DslEntityRulesResolver;
 }>;
 

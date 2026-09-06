@@ -1,6 +1,6 @@
 import type {Page} from 'playwright';
 import type {Action} from '@rpa/shared/action';
-import type {DslCheckpointProvider} from '../dsl/emit';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {EntityRulesRuntime} from '../snapshot/rules/runtime/action_handler';
 import type {
     WorkspaceServiceStartResult,
@@ -75,7 +75,7 @@ export type WorkspaceBrowserPort = {
 };
 
 export type WorkspaceCheckpointPort = {
-    getProvider(workflow: Workflow): DslCheckpointProvider;
+    getProvider(workflow: Workflow): CheckpointProvider;
 };
 
 export type WorkspaceEntityRulesPort = EntityRulesRuntime;

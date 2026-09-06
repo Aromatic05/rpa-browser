@@ -1,6 +1,6 @@
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {buildEntityRuleExportIndex, workflowArtifactRevision, type EntityRuleExportIndex, type Workflow, type WorkflowArtifact, type WorkflowCatalogItem, type WorkflowRecording} from '@rpa/executor/workflow';
 import type {EffectReversibility} from '@rpa/script/effects';
 import {capabilitiesFor} from './capabilities';
@@ -78,7 +78,7 @@ const workspaceContext = (options: CreateWorkspaceLibraryOptions): AssetValidato
 
 type AssetValidatorContext = Readonly<{
     workflow: Workflow;
-    checkpointProvider: DslCheckpointProvider;
+    checkpointProvider: CheckpointProvider;
     entityRulesProvider: WorkspaceEntityRulesProvider;
 }>;
 

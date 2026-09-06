@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {runDslSource} from '@rpa/executor/language';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
@@ -59,7 +59,7 @@ test('runDslSource executes the order flow fixture end to end', async () => {
             loginState: { ref: 'input.username' },
         },
     };
-    const checkpointProvider: DslCheckpointProvider = {
+    const checkpointProvider: CheckpointProvider = {
         getCheckpoint: (id) => (id === checkpoint.id ? checkpoint : null),
     };
 

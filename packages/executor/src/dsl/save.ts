@@ -3,14 +3,14 @@ import {DslValidationError} from '@rpa/script/syntax';
 import type {StepResolve} from '@rpa/script/steps';
 import {validateStepResolveFileForSerialization} from '@rpa/script/steps';
 import type {Workflow, WorkflowDsl} from '../workflow';
-import type {DslCheckpointProvider} from './emit';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver} from './link';
 import {validateDslSource} from './runtime';
 import {validateDslCheckpointGraph} from './validate';
 
 export type SaveWorkflowDslInput = Readonly<{
     workflow: Workflow;
-    checkpointProvider: DslCheckpointProvider;
+    checkpointProvider: CheckpointProvider;
     entityRulesResolver?: DslEntityRulesResolver;
     dslName: string;
     content: string;
@@ -44,7 +44,7 @@ export const saveWorkflowDsl = (input: SaveWorkflowDslInput): WorkflowDsl => {
 
 const validateSourceForSave = (
     source: string,
-    checkpointProvider: DslCheckpointProvider,
+    checkpointProvider: CheckpointProvider,
     entityRulesResolver: DslEntityRulesResolver | undefined,
     resolveResolver: DslResolveResolver,
 ): void => {

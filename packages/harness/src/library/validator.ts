@@ -1,9 +1,9 @@
 import {createDslEntityRulesResolver, createDslResolveResolver} from '@rpa/executor/language';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import {buildEntityRuleExportIndex, workflowArtifactRevision, type Workflow, type WorkflowArtifact} from '@rpa/executor/workflow';
 import type {DslDiagnostic} from '@rpa/script/syntax';
 import {dependencyGraphForSource} from './dependency_graph';
@@ -15,7 +15,7 @@ import type {
 
 export type AssetValidatorContext = Readonly<{
     workflow: Workflow;
-    checkpointProvider: DslCheckpointProvider;
+    checkpointProvider: CheckpointProvider;
     entityRulesProvider: WorkspaceEntityRulesProvider;
 }>;
 

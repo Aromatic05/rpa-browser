@@ -1,6 +1,6 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {ExecutorActionInput} from '../../runtime/context';
-import type {Checkpoint} from '../../checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepResolve, StepUnion} from '@rpa/script/steps';
 import type {WorkflowCheckpoint} from '../../workflow';
 import type {RecordingEnhancementMap} from '../types';

@@ -22,7 +22,7 @@ import {
     type RunStepsDeps,
 } from './run_steps';
 import type { StepResolve, StepUnion } from '@rpa/script/steps';
-import type {Checkpoint as RunnerCheckpoint} from '../checkpoint';
+import type {Checkpoint as RunnerCheckpoint} from '@rpa/script/checkpoint';
 import { createTaskCheckpointStore, type TaskCheckpointStore, type TaskRunCheckpoint } from './checkpoint_store';
 import { getRunnerConfig, type RunnerConfig } from '@rpa/shared/config';
 import {

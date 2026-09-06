@@ -231,7 +231,7 @@ test('Step protocol is owned by script rather than executor implementation facad
     assert.equal(executorManifest.exports?.['./serialization'], undefined, 'executor must not restore a generic serialization facade');
 });
 
-test('Workflow persistence never depends on Runner internals', () => {
+test('Workflow persistence never depends on Executor runtime domains', () => {
     for (const filePath of walkSourceFiles(path.join(packagesRoot, 'executor', 'src', 'workflow'))) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
@@ -239,10 +239,21 @@ test('Workflow persistence never depends on Runner internals', () => {
             if (!specifier.startsWith('.')) {continue;}
             const target = path.resolve(path.dirname(filePath), specifier);
             assert.equal(
-                isInside(target, path.join(packagesRoot, 'executor', 'src', 'runner')),
+                ['runner', 'checkpoint', 'dsl'].some((domain) => isInside(target, path.join(packagesRoot, 'executor', 'src', domain))),
                 false,
-                `Workflow persistence must consume lower-level contracts instead of Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+                `Workflow persistence must consume Script contracts instead of Executor runtime domains: ${path.relative(root, filePath)} -> ${specifier}`,
             );
         }
     }
+});
+
+
+test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
+    const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
+    const executorCheckpoint = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'checkpoint.ts'), 'utf8');
+    const executorLanguage = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'language.ts'), 'utf8');
+    assert.match(scriptCheckpoint, /\bCheckpointProvider\b/u, 'script checkpoint facade must expose the provider contract');
+    assert.match(scriptCheckpoint, /\bCheckpoint\b/u, 'script checkpoint facade must expose the program model');
+    assert.doesNotMatch(executorCheckpoint, /\bisAutomaticRecoveryCheckpoint\b|\bCheckpointProvider\b/u, 'executor checkpoint facade must expose runtime behavior only');
+    assert.doesNotMatch(executorLanguage, /\bCheckpointProvider\b/u, 'executor language facade must not own Checkpoint provider contract');
 });

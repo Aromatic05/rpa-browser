@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import {requireRunStepsWorkspace} from './workspace';
 import type { StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
-import { validateCheckpointFileForSerialization } from '../checkpoint/serialization';
+import { validateCheckpointFileForSerialization } from '@rpa/script/checkpoint';
 import { resolveStepArgsRefs } from './step_refs';
-import { isAutomaticRecoveryCheckpoint, runCheckpoint, materializeReferencedCheckpointRuntimeSnapshot, type Checkpoint as RunnerCheckpoint } from '../checkpoint';
+import {runCheckpoint, materializeReferencedCheckpointRuntimeSnapshot} from '../checkpoint';
+import {isAutomaticRecoveryCheckpoint, type Checkpoint as RunnerCheckpoint, type CheckpointProvider} from '@rpa/script/checkpoint';
 import { getFailedCtx } from './failed_ctx';
 import { getLogger } from '@rpa/shared/logging';
 import {shouldMarkPageSessionDirtyByStep} from './session';
@@ -22,7 +23,6 @@ import type {
 } from './run_steps_types';
 import type { StepResolve } from '@rpa/script/steps';
 import { injectStepResolve } from './step_resolve';
-import type { DslCheckpointProvider } from '../dsl/emit';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';
 import type { Workflow } from '../workflow';
 import { resolveStepEntityRulesExecution, type WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime';
@@ -115,7 +115,7 @@ export type ExecuteStepRuntimeOptions = {
     runLocalStepResults?: RunLocalStepResults;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
     stepResolves?: Record<string, StepResolve>;
-    checkpointProvider?: DslCheckpointProvider;
+    checkpointProvider?: CheckpointProvider;
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;
 };
@@ -218,7 +218,7 @@ const executeOne = async (
     runLocalStepResults: RunLocalStepResults,
     deps: RunStepsDeps,
     stepResolves?: Record<string, StepResolve>,
-    checkpointProvider?: DslCheckpointProvider,
+    checkpointProvider?: CheckpointProvider,
     entityRulesProvider?: WorkspaceEntityRulesProvider,
     entityRulesResolver?: DslEntityRulesResolver,
     resolveResolver?: DslResolveResolver,
@@ -383,12 +383,12 @@ export const sendSignal = (signalChannel: SignalChannel, signal: RunSignal): voi
 const resolveRunCheckpoints = (
     req: RunStepsRequest,
     deps: RunStepsDeps,
-): {checkpoints: RunnerCheckpoint[]; stepResolves: Record<string, Record<string, StepResolve>>; bodies: Record<string, string>; provider: DslCheckpointProvider; entityRulesProvider?: WorkspaceEntityRulesProvider; entityRulesResolver?: DslEntityRulesResolver; resolveResolver?: DslResolveResolver} => {
+): {checkpoints: RunnerCheckpoint[]; stepResolves: Record<string, Record<string, StepResolve>>; bodies: Record<string, string>; provider: CheckpointProvider; entityRulesProvider?: WorkspaceEntityRulesProvider; entityRulesResolver?: DslEntityRulesResolver; resolveResolver?: DslResolveResolver} => {
     if (req.checkpoints !== undefined) {
         validateCheckpointFileForSerialization({version: 1, checkpoints: req.checkpoints});
     }
     const workspace = requireRunStepsWorkspace(deps, req.workspaceName);
-    const checkpointProviderHost = workspace as unknown as {checkpoint?: {getProvider: (workflow: Workflow) => DslCheckpointProvider}; workflow?: Workflow};
+    const checkpointProviderHost = workspace as unknown as {checkpoint?: {getProvider: (workflow: Workflow) => CheckpointProvider}; workflow?: Workflow};
     const sourceProvider = req.checkpoints === undefined && checkpointProviderHost.checkpoint && checkpointProviderHost.workflow
         ? checkpointProviderHost.checkpoint.getProvider(checkpointProviderHost.workflow)
         : undefined;

@@ -130,7 +130,7 @@ These are current-source facts, not proposals. Anything the runtime does not emi
 ## 9. Cross-references
 
 -   Runtime authority: Dsl.md, Checkpoint.md, EntityRules.md, Recording.md, Replay.md, Workflow.md.
--   Source pointers: `packages/executor/src/dsl/{runtime,link,emit,validate}`, `packages/executor/src/runner/{run_steps,steps,checkpoint}`, `packages/script/src/{binding,entity,query,dsl,effects}`, `packages/executor/src/snapshot/rules/runtime`.
+-   Source pointers: `packages/executor/src/dsl/{runtime,link,emit,validate}`, `packages/executor/src/runner/{run_steps,steps}, `packages/executor/src/checkpoint``, `packages/script/src/{binding,entity,query,dsl,effects,steps,checkpoint}`, `packages/executor/src/snapshot/rules/runtime`.
 -   Consumed by: Overview.md (layering), AgentProductInteraction.md (Workbench interaction, Build source semantics, Run ownership/HITL), AgentProductUI.md (Script/Chat/Run document tabs, resource documents, Entity/Page interaction).
 
 ## 9. Terminology evolution (non-blocking)

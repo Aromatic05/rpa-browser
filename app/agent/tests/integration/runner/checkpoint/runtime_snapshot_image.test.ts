@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {checkpointRuntimeSnapshotFromImage, materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot, parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {Workflow} from '@rpa/executor/workflow';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 
 const entityProvider = (reversibility: () => 'reversible' | 'irreversible'): WorkspaceEntityRulesProvider => ({
     availability: 'ready',
@@ -77,7 +77,7 @@ test('runtime closure image freezes Page Knowledge and resolve bundles across li
 test('referenced Procedure bodies contribute semantic dependencies to the durable closure', () => {
     const checkpoint: Checkpoint = {id: 'submit-procedure', kind: 'procedure', body: {language: 'dsl', source: 'body.dsl'}};
     const body = ['use entity_rules "orders" as orders', 'click orders.form.submit'].join('\n');
-    const provider: DslCheckpointProvider = {
+    const provider: CheckpointProvider = {
         getCheckpoint: (id) => id === checkpoint.id ? checkpoint : null,
         getCheckpointResolves: () => ({}),
         getCheckpointBody: (id) => id === checkpoint.id ? {source: body, stepResolves: {}} : null,

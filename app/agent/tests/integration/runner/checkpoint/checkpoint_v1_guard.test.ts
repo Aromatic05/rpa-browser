@@ -104,7 +104,7 @@ test('serialization guard', async () => {
     const stepTypesSource = await readAgentFile('../../packages/script/src/steps/types.ts');
     const captureResolveSource = await readAgentFile('../../packages/executor/src/runner/steps/executors/capture_resolve.ts');
     const stepSerializationSource = await readAgentFile('../../packages/script/src/steps/serialization.ts');
-    const checkpointSerializationSource = await readAgentFile('../../packages/executor/src/checkpoint/serialization.ts');
+    const checkpointSerializationSource = await readAgentFile('../../packages/script/src/checkpoint/serialization.ts');
     const serializationTestSource = await readAgentFile('tests/integration/runner/serialization/serialization_yaml.test.ts');
 
     assert.equal(stepTypesSource.includes('export type Target'), false);

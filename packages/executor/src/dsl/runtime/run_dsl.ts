@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import type { RunStepsDeps, StepResult as TaskStepResult } from '../../runner/run_steps';
 import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '@rpa/script/steps';
 import {evaluateComputeExpression} from '@rpa/script/compute';
-import { runDslCheckpointCall, type DslCheckpointProvider } from '../emit/checkpoint_call';
+import {runDslCheckpointCall} from '../emit/checkpoint_call';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import { getLogger, type Logger } from '@rpa/shared/logging';
 import { buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep } from '../emit/step_builder';
 import { DslRuntimeError } from '@rpa/script/syntax';
@@ -44,7 +45,7 @@ export type RunDslContext = {
     deps: RunStepsDeps;
     input?: Record<string, unknown>;
     failure?: Record<string, unknown>;
-    checkpointProvider?: DslCheckpointProvider;
+    checkpointProvider?: CheckpointProvider;
     logger?: Logger;
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;

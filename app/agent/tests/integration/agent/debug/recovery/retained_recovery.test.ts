@@ -4,11 +4,11 @@ import {createDslDebugExecutionSession} from '@rpa/harness/debug';
 import {createPausedDslDebugAgentTools} from '@rpa/harness/debug';
 import {tryRetainedRecovery} from '@rpa/harness/debug';
 import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
-import type {DslCheckpointProvider} from '@rpa/executor/language';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {DslEntityRulesResolver} from '@rpa/executor/language';
 import type {StepExecutionPort} from '@rpa/executor/language';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';
 import type {WorldView} from '@rpa/harness/observation';
@@ -93,7 +93,7 @@ const makeRuntime = (options: {
     stepResolves?: Record<string, Record<string, StepResolve>>;
     entityRulesResolver?: DslEntityRulesResolver;
 }): CheckpointRuntimeSnapshot => {
-    const provider: DslCheckpointProvider = {
+    const provider: CheckpointProvider = {
         getCheckpoint: (id) => options.checkpoints.find((checkpoint) => checkpoint.id === id) ?? null,
         getCheckpointResolves: (id) => options.stepResolves?.[id] ?? null,
         getCheckpointBody: (id) => options.bodies[id] === undefined ? null : {source: options.bodies[id], stepResolves: {}},

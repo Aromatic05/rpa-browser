@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizeDsl, parseDsl, runDsl} from '@rpa/executor/language';
 import {runStepList} from '@rpa/executor/runner';
 import {stepExecutors} from '@rpa/executor/steps';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepUnion} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../helpers/v2_business_page';

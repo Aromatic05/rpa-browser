@@ -1,6 +1,7 @@
 import type { Step, StepResult, StepUnion } from '@rpa/script/steps';
 import type { SerializedStepUnion } from '@rpa/script/steps';
-import type { Checkpoint, CheckpointAction, CheckpointProcedureOutput, CheckpointScope, CheckpointValue } from './types';
+import type {Checkpoint, CheckpointAction, CheckpointValue} from '@rpa/script/checkpoint';
+import type {CheckpointProcedureOutput, CheckpointScope} from './types';
 
 type RunCheckpointProcedureOptions = {
     checkpoint: Checkpoint;

@@ -12,8 +12,7 @@ import {
 } from '../workflow';
 import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
 import type {StepResolve} from '@rpa/script/steps';
-import type {DslCheckpointProvider} from '../dsl/emit';
-import type {Checkpoint} from './types';
+import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import {scanDslAssetReferences} from '@rpa/script/syntax';
 
 export const CHECKPOINT_RUNTIME_IMAGE_SCHEMA = 'rpa.dsl-runtime-closure';
@@ -35,7 +34,7 @@ export type CheckpointRuntimeSnapshotImage = Readonly<{
 }>;
 
 export type CheckpointRuntimeSnapshot = {
-    provider: DslCheckpointProvider;
+    provider: CheckpointProvider;
     checkpointStepResolves: Record<string, Record<string, StepResolve>>;
     checkpointBodies: Record<string, string>;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
@@ -108,7 +107,7 @@ export const checkpointRuntimeSnapshotFromImage = (
         .map(([id, resolves]) => [id, cloneFrozen(resolves)]));
     const checkpointBodies = cloneFrozen({...frozen.checkpointBodies});
     const checkpointBodyMap = new Map(Object.entries(checkpointBodies));
-    const provider: DslCheckpointProvider = {
+    const provider: CheckpointProvider = {
         getCheckpoint: (id) => checkpoints.get(id) ?? null,
         getCheckpointResolves: (id) => checkpointStepResolves[id] ?? null,
         getCheckpointBody: (id) => {
@@ -167,7 +166,7 @@ export const checkpointRuntimeSnapshotFromImage = (
 
 export const materializeReferencedCheckpointRuntimeSnapshot = (options: {
     sources: readonly string[];
-    checkpointProvider: DslCheckpointProvider;
+    checkpointProvider: CheckpointProvider;
     checkpoints?: readonly Checkpoint[];
     checkpointStepResolves?: Record<string, Record<string, StepResolve>>;
     checkpointBodies?: Record<string, string>;

@@ -12,7 +12,7 @@ import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type Workflow
 import type { StepResolve } from '@rpa/script/steps';
 import { materializeReferencedCheckpointRuntimeSnapshot } from '../checkpoint';
 import { validateDslCheckpointGraph } from './validate';
-import type { DslCheckpointProvider } from './emit';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {saveWorkflowDsl} from './save';
 
 const DSL_DUMMY: WorkflowDummy = {kind: 'dsl'};
@@ -74,7 +74,7 @@ const withCheckpointResolveBundle = (
 
 const validateCheckpointGraph = (
     source: string,
-    checkpointProvider: DslCheckpointProvider,
+    checkpointProvider: CheckpointProvider,
     entityRulesResolver: DslEntityRulesResolver | undefined,
     resolveResolver: DslResolveResolver,
 ) => validateDslCheckpointGraph(source, checkpointProvider, {

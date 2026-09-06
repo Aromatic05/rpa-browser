@@ -3,7 +3,7 @@ import { runCheckpointProcedure } from '../../checkpoint';
 import { runCheckpointDslBody } from '../../checkpoint/dsl_body';
 import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
-import type { Checkpoint } from '../../checkpoint';
+import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { StepResult, StepUnion } from '@rpa/script/steps';
 import type { StepResolve } from '@rpa/script/steps';
 import type { CheckpointStmt } from '@rpa/script/syntax';
@@ -13,18 +13,11 @@ import type { DslScope } from '../runtime/scope';
 import { resolveDslValue } from '../runtime/refs';
 import type {DslDebugPort, DslExecutionFrameSnapshot} from '../debug/contracts';
 
-export type DslCheckpointProvider = {
-    getCheckpoint(id: string): Checkpoint | null;
-    getCheckpointResolves?: (id: string) => Record<string, StepResolve> | null;
-    listCheckpoints?: () => Checkpoint[];
-    getCheckpointBody?: (id: string) => {source: string; stepResolves: Record<string, StepResolve>} | null;
-};
-
 export type RunDslCheckpointOptions = {
     stmt: CheckpointStmt;
     scope: DslScope;
     executeStep: (step: StepUnion) => Promise<StepResult>;
-    checkpointProvider?: DslCheckpointProvider;
+    checkpointProvider?: CheckpointProvider;
     workspaceName: string;
     deps: RunStepsDeps;
     entityRulesResolver?: DslEntityRulesResolver;

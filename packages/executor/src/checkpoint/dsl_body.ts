@@ -2,8 +2,7 @@ import { runDslSource } from '../dsl/runtime';
 import { DslRuntimeError } from '@rpa/script/syntax';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';
 import type { StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
-import type { Checkpoint } from './types';
-import type { DslCheckpointProvider } from '../dsl/emit';
+import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { RunStepsDeps } from '../runner/run_steps_types';
 import type {DslDebugPort, DslExecutionFrameSnapshot} from '../dsl/debug/contracts';
 
@@ -21,7 +20,7 @@ export const runCheckpointDslBody = async (options: {
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;
     callStack?: string[];
-    checkpointProvider?: DslCheckpointProvider;
+    checkpointProvider?: CheckpointProvider;
     debugPort?: DslDebugPort;
     debugFrames?: readonly DslExecutionFrameSnapshot[];
 }): Promise<Record<string, unknown>> => {

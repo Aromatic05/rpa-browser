@@ -13,13 +13,9 @@ export {
     foldCheckpointResult,
 } from '../checkpoint/fold';
 export {
-    isAutomaticRecoveryCheckpoint,
     materializeReferencedCheckpointRuntimeSnapshot,
 } from '../checkpoint/index';
-export type {
-    Checkpoint,
-    CheckpointRuntimeSnapshot,
-} from '../checkpoint/index';
+export type {CheckpointRuntimeSnapshot} from '../checkpoint/index';
 export {
     maybeEnterCheckpoint,
     maybePickCheckpoint,
@@ -52,20 +48,4 @@ export {
     resolveCheckpointValue,
     runCheckpointProcedure,
 } from '../checkpoint/runtime';
-export type {
-    CheckpointAction,
-    CheckpointCtx,
-} from '../checkpoint/types';
-
-export {
-    validateCheckpointFileForSerialization,
-    validateCheckpointResolveFileForSerialization,
-    validateSingleCheckpointFileForSerialization,
-} from '../checkpoint/serialization';
-export type {
-    CheckpointFile,
-    CheckpointHint,
-    CheckpointHintFile,
-    CheckpointResolveFile,
-    SingleCheckpointFile,
-} from '../checkpoint/serialization';
+export type {CheckpointCtx} from '../checkpoint/types';

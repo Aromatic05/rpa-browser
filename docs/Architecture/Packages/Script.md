@@ -15,6 +15,7 @@
 - Entity Rules QueryPlan compile/execute；
 - SemanticBindings build/merge；
 - Step/StepResolve/StepArgsMap 与持久化 Step/Resolve YAML contract；
+- Workflow Checkpoint 的纯 Program contract、Provider contract 与 persistence validation；
 - step 级 Entity Rules selection/control；
 - Compute expression；
 - Effect semantics declaration。
@@ -29,6 +30,7 @@
 @rpa/script/compute
 @rpa/script/effects
 @rpa/script/steps
+@rpa/script/checkpoint
 ```
 
 ## Syntax
@@ -60,6 +62,20 @@ Normalize/Validate 只做语言与静态语义，不读取真实 Page。真正�
 ```
 
 因此 Workflow/Recording 可以持久化 Step，而不需要反向依赖 Runner。
+
+## Checkpoint protocol
+
+`src/checkpoint/` 拥有 Workflow Checkpoint 的纯程序模型：`Checkpoint`、`CheckpointAction`、`MatchRule`、`CheckpointProvider`，以及 checkpoint/resolve YAML 的持久化校验。它只定义 Procedure / Recovery 是什么、如何被引用和持久化，不选择页面、不运行 recovery、不持有 Workflow filesystem。
+
+```text
+@rpa/script/checkpoint     model / provider contract / serialization validation
+           ↓ consumed by
+@rpa/executor/checkpoint   control / runtime snapshot / recovery execution
+@rpa/executor/workflow     artifact codec / filesystem persistence
+@rpa/executor/dsl          checkpoint invocation runtime
+```
+
+这使 Workflow persistence 可以只依赖 Program contract，而不反向依赖 Runner、Checkpoint runtime 或 DSL runtime。
 
 ## Query
 

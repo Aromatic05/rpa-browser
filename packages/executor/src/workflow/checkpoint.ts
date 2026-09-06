@@ -1,13 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Checkpoint } from '../checkpoint';
 import type { StepResolve } from '@rpa/script/steps';
-import type { CheckpointHintFile, CheckpointResolveFile, SingleCheckpointFile } from '../checkpoint/serialization';
-import { validateCheckpointResolveFileForSerialization, validateSingleCheckpointFileForSerialization } from '../checkpoint/serialization';
 import { listDirectories, readTextFile, readValidatedYamlFile, readYamlFile, removePath, requireArtifactName, workflowArtifactPath, writeTextFile, writeYamlFile } from './fs';
 import { invalidWorkflowArtifact } from './errors';
 import type { WorkflowCodec } from './store';
-import type { DslCheckpointProvider } from '../dsl/emit';
+import {
+    validateCheckpointResolveFileForSerialization,
+    validateSingleCheckpointFileForSerialization,
+    type Checkpoint,
+    type CheckpointHintFile,
+    type CheckpointProvider,
+    type CheckpointResolveFile,
+    type SingleCheckpointFile,
+} from '@rpa/script/checkpoint';
 
 export type WorkflowCheckpoint = {
     kind: 'checkpoint';
@@ -110,7 +115,7 @@ const isArtifactName = (name: string): boolean => {
 
 export const createWorkflowCheckpointProvider = (
     checkpoints: Map<string, WorkflowCheckpoint>,
-): DslCheckpointProvider => ({
+): CheckpointProvider => ({
     getCheckpoint: (id: string) => checkpoints.get(id)?.checkpoint ?? null,
     getCheckpointResolves: (id: string) => checkpoints.get(id)?.stepResolves ?? null,
     getCheckpointBody: (id: string) => {

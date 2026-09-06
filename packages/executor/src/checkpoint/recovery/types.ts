@@ -1,7 +1,8 @@
 import type { RunStatus } from '../../runner/run_steps_types';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type { CheckpointRuntimeSnapshot } from '../runtime_snapshot';
-import type { Checkpoint, CheckpointStopReason } from '../types';
+import type {Checkpoint} from '@rpa/script/checkpoint';
+import type {CheckpointStopReason} from '../types';
 import type { EntityKind, StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
 import type { DslDebugPort } from '../../dsl/debug/contracts';
 

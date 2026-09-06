@@ -5,7 +5,8 @@ import type { StepResult, StepUnion } from '@rpa/script/steps';
 import type { SerializedStepUnion } from '@rpa/script/steps';
 import { runCheckpointProcedure } from '../runtime';
 import { runCheckpointDslBody } from '../dsl_body';
-import type { Checkpoint, CheckpointStopReason } from '../types';
+import type {Checkpoint} from '@rpa/script/checkpoint';
+import type {CheckpointStopReason} from '../types';
 import { getEffectiveRecoveryMaxAttempts } from './select';
 import type {
     RecoveryExecutionOptions,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runStepList, runSteps} from '@rpa/executor/runner';
 import { loadRunnerConfig } from '@rpa/shared/config';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';

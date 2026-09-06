@@ -1,5 +1,5 @@
 import type { StepName, StepResolve, StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
-import type { Checkpoint as RunnerCheckpoint } from '../checkpoint/types';
+import type {Checkpoint as RunnerCheckpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { RunnerPluginHost } from './hotreload/plugin_host';
 import type { RunnerConfig } from '@rpa/shared/config';
@@ -9,7 +9,6 @@ import type { Page } from 'playwright';
 import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
 import type { PageSnapshotSessionPort } from '../snapshot/session';
 import type { SnapshotProjectionBaselinePort } from '../snapshot/projection';
-import type { DslCheckpointProvider } from '../dsl/emit';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';
 
 export type StepEvent =
@@ -91,7 +90,7 @@ export type RunStepsDeps = RunStepsHostDeps & {
 };
 
 export type RunStepsExecutionContext = {
-    checkpointProvider?: DslCheckpointProvider;
+    checkpointProvider?: CheckpointProvider;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;

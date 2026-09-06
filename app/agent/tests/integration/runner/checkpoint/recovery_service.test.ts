@@ -4,7 +4,7 @@ import {maybePickCheckpoint} from '@rpa/executor/checkpoint';
 import {selectRecovery} from '@rpa/executor/checkpoint';
 import type {RecoveryWorldProbe} from '@rpa/executor/checkpoint';
 import type {FailedCtx} from '@rpa/executor/runner';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepUnion} from '@rpa/script/steps';
 import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps} from '@rpa/executor/runner';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';

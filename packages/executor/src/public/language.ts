@@ -10,9 +10,6 @@ export {
     buildSnapshotStep,
     buildTypeStep,
 } from '../dsl/emit/index';
-export type {
-    DslCheckpointProvider,
-} from '../dsl/emit/index';
 export {
     normalizeDsl,
     parseDsl,

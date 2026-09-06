@@ -4,7 +4,7 @@ import {createRunnerControl} from '@rpa/executor/runner';
 import {type RunStepsDeps, type RunStepsExecutionContext} from '@rpa/executor/runner';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
-import type {Checkpoint} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {Action} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {getRunnerConfig} from '@rpa/shared/config';
