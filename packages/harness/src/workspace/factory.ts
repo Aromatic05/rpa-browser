@@ -177,6 +177,7 @@ export const createWorkspaceAgentFactory = (
         const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
         return createWorkbenchResourceService({
             workflow: workspace.workflow,
+            ...(options.dataDir ? {dataDir: options.dataDir} : {}),
             validateCheckpointSource: (kind, name, source, stepResolves) => {
                 try {
                     const resolveResolver = createDslResolveResolver(

@@ -153,6 +153,13 @@ lifecycle
 
 默认 Save 使用打开文档时的 `persistedRevision`。如果文件已被用户/另一个 Agent 修改，Workflow 返回 conflict，文档保留 dirty buffer 并显示 actual revision；绝不静默覆盖。
 
+
+### Durable draft
+
+Program dirty buffer 是 Workbench document state，不是已提交 Workflow artifact。首笔 `updateDraft` 会把版本化 draft 原子写入 Workspace 的 Workbench data directory，并同时保存原始 `persistedRevision`、`persistedSource` 与 resolve sidecar。backend/service 重建后 `open` 恢复这份 exact draft 和原 CAS base；不会因为磁盘 DSL 已经变化而静默 rebase。
+
+`save` 成功、`reload` 或显式 discard close 会删除 durable draft；validation failure 与 CAS conflict 都保留它。因此进程重启不会把尚未提交的 Script 修改变回 persisted source。
+
 ### Close
 
 Dirty Program 没有 `discardChanges=true` 时拒绝关闭。
@@ -176,6 +183,9 @@ edit.kind = dsl_source
 ```
 
 可进入同一 DSL Source Editor、validate、CAS save。
+
+
+Procedure / Recovery 的 dirty `body.dsl` 使用同一 Workbench draft persistence 语义：draft 与 committed checkpoint artifact 分离，并持久化原 revision/source/resolve sidecar。重启后恢复旧 CAS base；外部 artifact 改动会得到显式 conflict，不能覆盖或丢弃本地 draft。成功 Save、Reload、或 discard close 才清除 draft。Page Knowledge 仍由 Annotate 持有 authoring state，不伪装成 source draft。
 
 若没有 DSL body：
 

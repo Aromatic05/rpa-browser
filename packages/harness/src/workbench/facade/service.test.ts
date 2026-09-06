@@ -16,6 +16,9 @@ test('workbench facade exposes durable chat identity without task UI state', () 
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/executor/workflow';
+import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {AgentRunRequest} from '../../execution/types';
 import type {AgentConversationForkInput, AgentConversationStore} from '../../conversation';
 import type {SessionManager, SessionActivityEvent, SessionActivityListener} from '../../service/session/manager';
@@ -444,4 +447,35 @@ test('Build supports an unnamed unsaved Script and serializes authoring turns pe
     assert.equal(discardedAssistant?.kind === 'assistant_message' ? discardedAssistant.status : '', 'failed');
     assert.equal(discardedAssistant?.kind === 'assistant_message' ? discardedAssistant.error?.code : '', 'ERR_BUILD_NOT_APPLIED');
     assert.throws(() => facade.buildDiscard(result.proposalId), /proposal not found/iu);
+});
+
+
+test('Workbench facade restores a durable Program draft through the real dataDir composition seam', () => {
+    const workflowRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-facade-program-workflow-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-facade-program-data-'));
+    process.env.RPA_WORKFLOW_ROOT = workflowRoot;
+    const workflow = createWorkflowOnFs('facade-program-draft');
+    const checkpointProvider: CheckpointProvider = {getCheckpoint: () => null};
+    const create = () => createWorkbenchFacade({
+        workspace: workflow.name,
+        manager: createFakeManager().manager,
+        dataDir,
+        resolveProgramServices: () => ({workflow, checkpointProvider}),
+    });
+    try {
+        const first = create();
+        const created = first.programCreate({name: 'main', source: ''});
+        first.programUpdateDraft(created.documentId, 'output durable = input.value');
+
+        const second = create();
+        const restored = second.programOpen('main');
+        assert.equal(restored.dirty, true);
+        assert.equal(restored.draftSource, 'output durable = input.value');
+        assert.equal(restored.persistedRevision, created.persistedRevision);
+    } finally {
+        deleteWorkflowFromFs('facade-program-draft');
+        fs.rmSync(workflowRoot, {recursive: true, force: true});
+        fs.rmSync(dataDir, {recursive: true, force: true});
+        delete process.env.RPA_WORKFLOW_ROOT;
+    }
 });

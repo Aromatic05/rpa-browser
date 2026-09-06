@@ -13,6 +13,7 @@ import type {
     ResourceSaveResult,
 } from './contracts';
 import {refactorResourceName} from './refactor';
+import {createWorkbenchDraftStorage, type WorkbenchDraftStorage} from '../draft';
 
 export type ResourceSourceValidation = Readonly<{
     valid: boolean;
@@ -21,6 +22,8 @@ export type ResourceSourceValidation = Readonly<{
 
 export type WorkbenchResourceServiceOptions = Readonly<{
     workflow: Workflow;
+    dataDir?: string;
+    draftStorage?: WorkbenchDraftStorage;
     validateCheckpointSource: (
         kind: 'procedure' | 'recovery',
         name: string,
@@ -41,9 +44,22 @@ export type WorkbenchResourceService = Readonly<{
     close: (documentId: string, options?: {discardChanges?: boolean}) => ResourceCloseResult;
 }>;
 
+type PersistedResourceDraft = Readonly<{
+    schema: 'rpa.workbench.resource-draft';
+    version: 1;
+    workflowName: string;
+    resourceKind: 'procedure' | 'recovery';
+    name: string;
+    persistedRevision: string;
+    persistedSource: string;
+    draftSource: string;
+    stepResolves: Record<string, StepResolve>;
+}>;
+
 type OpenResource = {
     document: ResourceDocument;
     originalCheckpoint?: WorkflowCheckpoint;
+    persistedSource?: string;
 };
 
 const artifactKind = (kind: ResourceKind): 'checkpoint' | 'entity_rules' =>
@@ -60,8 +76,10 @@ const checkpointDocument = (
     draftSource = artifact.bodyDsl,
     diagnostics: readonly ResourceDiagnostic[] = [],
     saveConflict: ProcedureResourceDocument['saveConflict'] = null,
+    base?: Readonly<{persistedRevision: string; persistedSource: string}>,
 ): ProcedureResourceDocument => {
-    const persistedRevision = workflowArtifactRevision(artifact);
+    const persistedRevision = base?.persistedRevision ?? workflowArtifactRevision(artifact);
+    const persistedSource = base?.persistedSource ?? artifact.bodyDsl;
     const editable = artifact.bodyDsl !== undefined;
     const body = draftSource;
     const input = artifact.checkpoint.input ?? {};
@@ -79,7 +97,7 @@ const checkpointDocument = (
         ...(body === undefined ? {} : {draftSource: body}),
         inputs: Object.freeze(Object.keys(input)),
         outputs: Object.freeze(Object.keys(output)),
-        dirty: editable && body !== artifact.bodyDsl,
+        dirty: editable && body !== persistedSource,
         diagnostics: Object.freeze([...diagnostics]),
         saveConflict,
     });
@@ -131,15 +149,98 @@ export const createWorkbenchResourceService = (
     options: WorkbenchResourceServiceOptions,
 ): WorkbenchResourceService => {
     const open = new Map<string, OpenResource>();
+    const draftStorage = options.draftStorage ?? createWorkbenchDraftStorage({
+        workspace: options.workflow.name,
+        dataDir: options.dataDir,
+    });
+    const draftKeyFor = (kind: 'procedure' | 'recovery', name: string): string => `resource:${kind}:${name}`;
+    const parsePersistedDraft = (
+        kind: 'procedure' | 'recovery',
+        name: string,
+        value: unknown,
+    ): PersistedResourceDraft | null => {
+        if (value === null) {return null;}
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new Error(`invalid persisted resource draft: ${kind}:${name}`);
+        }
+        const record = value as Record<string, unknown>;
+        if (record.schema !== 'rpa.workbench.resource-draft'
+            || record.version !== 1
+            || record.workflowName !== options.workflow.name
+            || record.resourceKind !== kind
+            || record.name !== name
+            || typeof record.persistedRevision !== 'string'
+            || typeof record.persistedSource !== 'string'
+            || typeof record.draftSource !== 'string'
+            || !record.stepResolves
+            || typeof record.stepResolves !== 'object'
+            || Array.isArray(record.stepResolves)) {
+            throw new Error(`invalid persisted resource draft: ${kind}:${name}`);
+        }
+        return structuredClone(record) as PersistedResourceDraft;
+    };
+    const persistDraft = (state: OpenResource): void => {
+        const document = state.document;
+        if ((document.kind !== 'procedure' && document.kind !== 'recovery')
+            || document.draftSource === undefined
+            || !state.originalCheckpoint
+            || state.persistedSource === undefined) {return;}
+        const key = draftKeyFor(document.kind, document.name);
+        if (!document.dirty) {
+            draftStorage.delete(key);
+            return;
+        }
+        draftStorage.save(key, {
+            schema: 'rpa.workbench.resource-draft',
+            version: 1,
+            workflowName: options.workflow.name,
+            resourceKind: document.kind,
+            name: document.name,
+            persistedRevision: document.persistedRevision,
+            persistedSource: state.persistedSource,
+            draftSource: document.draftSource,
+            stepResolves: structuredClone(state.originalCheckpoint.stepResolves),
+        } satisfies PersistedResourceDraft);
+    };
 
     const openDocument = (kind: ResourceKind, name: string, documentId = `resource:${crypto.randomUUID()}`): ResourceDocument => {
         const artifact = readArtifact(options.workflow, kind, name);
-        const document = artifact.kind === 'checkpoint'
-            ? checkpointDocument(options.workflow, documentId, kind as 'procedure' | 'recovery', artifact)
-            : pageKnowledgeDocument(options.workflow, documentId, artifact);
+        if (artifact.kind !== 'checkpoint') {
+            const document = pageKnowledgeDocument(options.workflow, documentId, artifact);
+            open.set(documentId, {document});
+            return structuredClone(document);
+        }
+        const checkpointResourceKind = kind as 'procedure' | 'recovery';
+        const durable = parsePersistedDraft(
+            checkpointResourceKind,
+            name,
+            draftStorage.load(draftKeyFor(checkpointResourceKind, name)),
+        );
+        if (durable && durable.draftSource !== durable.persistedSource) {
+            const originalCheckpoint: WorkflowCheckpoint = {
+                ...structuredClone(artifact),
+                bodyDsl: durable.persistedSource,
+                stepResolves: structuredClone(durable.stepResolves),
+            };
+            const document = checkpointDocument(
+                options.workflow,
+                documentId,
+                checkpointResourceKind,
+                originalCheckpoint,
+                durable.draftSource,
+                [],
+                null,
+                {persistedRevision: durable.persistedRevision, persistedSource: durable.persistedSource},
+            );
+            open.set(documentId, {document, originalCheckpoint, persistedSource: durable.persistedSource});
+            return structuredClone(document);
+        }
+        if (durable) {draftStorage.delete(draftKeyFor(checkpointResourceKind, name));}
+        const document = checkpointDocument(options.workflow, documentId, checkpointResourceKind, artifact);
         open.set(documentId, {
             document,
-            ...(artifact.kind === 'checkpoint' ? {originalCheckpoint: structuredClone(artifact)} : {}),
+            originalCheckpoint: structuredClone(artifact),
+            ...(artifact.bodyDsl === undefined ? {} : {persistedSource: artifact.bodyDsl}),
         });
         return structuredClone(document);
     };
@@ -152,8 +253,14 @@ export const createWorkbenchResourceService = (
             : pageKnowledgeDocument(options.workflow, documentId, artifact);
         open.set(documentId, {
             document,
-            ...(artifact.kind === 'checkpoint' ? {originalCheckpoint: structuredClone(artifact)} : {}),
+            ...(artifact.kind === 'checkpoint' ? {
+                originalCheckpoint: structuredClone(artifact),
+                ...(artifact.bodyDsl === undefined ? {} : {persistedSource: artifact.bodyDsl}),
+            } : {}),
         });
+        if (current.kind === 'procedure' || current.kind === 'recovery') {
+            draftStorage.delete(draftKeyFor(current.kind, current.name));
+        }
         return structuredClone(document);
     };
 
@@ -197,7 +304,9 @@ export const createWorkbenchResourceService = (
                 source,
                 [],
                 null,
+                {persistedRevision: document.persistedRevision, persistedSource: state.persistedSource ?? state.originalCheckpoint.bodyDsl ?? ''},
             );
+            persistDraft(state);
             return structuredClone(state.document);
         },
         validate: async (documentId) => {
@@ -220,6 +329,7 @@ export const createWorkbenchResourceService = (
                 document.draftSource,
                 validation.diagnostics,
                 null,
+                {persistedRevision: document.persistedRevision, persistedSource: state.persistedSource ?? state.originalCheckpoint.bodyDsl ?? ''},
             );
             return structuredClone(state.document);
         },
@@ -236,7 +346,7 @@ export const createWorkbenchResourceService = (
                 state.originalCheckpoint.stepResolves,
             );
             if (!validation.valid) {
-                state.document = checkpointDocument(options.workflow, documentId, document.kind, state.originalCheckpoint, document.draftSource, validation.diagnostics, null);
+                state.document = checkpointDocument(options.workflow, documentId, document.kind, state.originalCheckpoint, document.draftSource, validation.diagnostics, null, {persistedRevision: document.persistedRevision, persistedSource: state.persistedSource ?? state.originalCheckpoint.bodyDsl ?? ''});
                 return {ok: false, code: 'ERR_RESOURCE_INVALID', document: structuredClone(state.document)};
             }
             const actual = readArtifact(options.workflow, document.kind, document.name);
@@ -251,6 +361,7 @@ export const createWorkbenchResourceService = (
                     document.draftSource,
                     [],
                     {expectedRevision: document.persistedRevision, actualRevision},
+                    {persistedRevision: document.persistedRevision, persistedSource: state.persistedSource ?? state.originalCheckpoint.bodyDsl ?? ''},
                 );
                 return {ok: false, code: 'ERR_RESOURCE_CONFLICT', document: structuredClone(state.document)};
             }
@@ -260,7 +371,9 @@ export const createWorkbenchResourceService = (
             );
             if (saved.kind !== 'checkpoint') {throw new Error('checkpoint save returned wrong artifact kind');}
             state.originalCheckpoint = structuredClone(saved);
+            state.persistedSource = saved.bodyDsl;
             state.document = checkpointDocument(options.workflow, documentId, document.kind, saved);
+            draftStorage.delete(draftKeyFor(document.kind, document.name));
             document = state.document;
             return {ok: true, document: structuredClone(document)};
         },
@@ -304,13 +417,20 @@ export const createWorkbenchResourceService = (
                 open.set(id, {
                     document: renamedDocument,
                     ...(result.artifact.kind === 'checkpoint'
-                        ? {originalCheckpoint: structuredClone(result.artifact)}
+                        ? {
+                            originalCheckpoint: structuredClone(result.artifact),
+                            ...(result.artifact.bodyDsl === undefined ? {} : {persistedSource: result.artifact.bodyDsl}),
+                        }
                         : {}),
                 });
             }
             for (const [id, candidate] of open) {
                 if (sameResource.some(([sourceId]) => sourceId === id) || candidate.document.dirty) {continue;}
                 try {reload(id);} catch { /* vanished unrelated resource remains stale until explicit refresh */ }
+            }
+            if (document.kind === 'procedure' || document.kind === 'recovery') {
+                draftStorage.delete(draftKeyFor(document.kind, document.name));
+                draftStorage.delete(draftKeyFor(document.kind, newName));
             }
             return {
                 ok: true,
@@ -324,6 +444,9 @@ export const createWorkbenchResourceService = (
             const state = requireOpen(open, documentId);
             if (state.document.dirty && closeOptions?.discardChanges !== true) {
                 return {ok: false, code: 'ERR_RESOURCE_DIRTY'};
+            }
+            if (state.document.kind === 'procedure' || state.document.kind === 'recovery') {
+                draftStorage.delete(draftKeyFor(state.document.kind, state.document.name));
             }
             open.delete(documentId);
             return {ok: true};

@@ -9,7 +9,7 @@ import {createProgramDocumentService} from './service';
 
 const provider: CheckpointProvider = {getCheckpoint: () => null};
 
-test('keeps draft edits in memory and validates canonical DSL source', () => {
+test('keeps draft edits out of Workflow persistence and validates canonical DSL source', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'program-document-'));
     process.env.RPA_WORKFLOW_ROOT = root;
     const workflow = createWorkflowOnFs('editor');
@@ -117,6 +117,80 @@ test('validates an unsaved source buffer without creating a workflow artifact', 
     } finally {
         deleteWorkflowFromFs('source-validation');
         fs.rmSync(root, {recursive: true, force: true});
+        delete process.env.RPA_WORKFLOW_ROOT;
+    }
+});
+
+test('durable Program draft survives service restart and keeps its original CAS base across an external edit', () => {
+    const workflowRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'program-document-durable-workflow-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'program-document-durable-data-'));
+    process.env.RPA_WORKFLOW_ROOT = workflowRoot;
+    const workflow = createWorkflowOnFs('durable');
+    try {
+        const first = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir});
+        const created = first.create({name: 'main', source: 'output base = input.value'});
+        const baseRevision = created.persistedRevision;
+        first.updateDraft(created.documentId, 'output local = input.value');
+
+        const second = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir});
+        const restored = second.open('main');
+        assert.equal(restored.dirty, true);
+        assert.equal(restored.draftSource, 'output local = input.value');
+        assert.equal(restored.persistedRevision, baseRevision);
+
+        workflow.save({kind: 'dsl', name: 'main', content: 'output remote = input.value', stepResolves: {}});
+        const conflict = second.save(restored.documentId);
+        assert.equal(conflict.ok, false);
+        if (conflict.ok || conflict.reason !== 'conflict') {throw new Error('expected durable draft conflict');}
+        assert.equal(conflict.document.draftSource, 'output local = input.value');
+        assert.equal(conflict.document.persistedRevision, baseRevision);
+
+        const third = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir});
+        const restoredAgain = third.open('main');
+        assert.equal(restoredAgain.dirty, true);
+        assert.equal(restoredAgain.draftSource, 'output local = input.value');
+        assert.equal(restoredAgain.persistedRevision, baseRevision);
+    } finally {
+        deleteWorkflowFromFs('durable');
+        fs.rmSync(workflowRoot, {recursive: true, force: true});
+        fs.rmSync(dataDir, {recursive: true, force: true});
+        delete process.env.RPA_WORKFLOW_ROOT;
+    }
+});
+
+test('successful save reload and discard close clear the durable Program draft', () => {
+    const workflowRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'program-document-durable-clear-workflow-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'program-document-durable-clear-data-'));
+    process.env.RPA_WORKFLOW_ROOT = workflowRoot;
+    const workflow = createWorkflowOnFs('durable-clear');
+    try {
+        const first = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir});
+        const created = first.create({name: 'main', source: ''});
+        first.updateDraft(created.documentId, 'output saved = input.value');
+        const restarted = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir});
+        const restored = restarted.open('main');
+        const saved = restarted.save(restored.documentId);
+        assert.equal(saved.ok, true);
+        const afterSave = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir}).open('main');
+        assert.equal(afterSave.dirty, false);
+        assert.equal(afterSave.draftSource, 'output saved = input.value');
+
+        restarted.updateDraft(restored.documentId, 'output discarded = input.value');
+        restarted.reload(restored.documentId);
+        const afterReload = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir}).open('main');
+        assert.equal(afterReload.dirty, false);
+        assert.equal(afterReload.draftSource, 'output saved = input.value');
+
+        restarted.updateDraft(restored.documentId, 'output discarded_again = input.value');
+        const closed = restarted.close(restored.documentId, {discardChanges: true});
+        assert.equal(closed.ok, true);
+        const afterDiscard = createProgramDocumentService({workflow, checkpointProvider: provider, dataDir}).open('main');
+        assert.equal(afterDiscard.dirty, false);
+        assert.equal(afterDiscard.draftSource, 'output saved = input.value');
+    } finally {
+        deleteWorkflowFromFs('durable-clear');
+        fs.rmSync(workflowRoot, {recursive: true, force: true});
+        fs.rmSync(dataDir, {recursive: true, force: true});
         delete process.env.RPA_WORKFLOW_ROOT;
     }
 });

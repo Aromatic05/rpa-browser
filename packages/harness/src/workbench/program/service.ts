@@ -8,6 +8,7 @@ import {validateDslCheckpointGraph} from '@rpa/executor/language';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import {WorkflowError} from '@rpa/executor/workflow';
+import {createWorkbenchDraftStorage, type WorkbenchDraftStorage} from '../draft';
 import type {
     ProgramCloseResult,
     ProgramCreateInput,
@@ -22,6 +23,8 @@ export type ProgramDocumentServiceOptions = Readonly<{
     workflow: Workflow;
     checkpointProvider: CheckpointProvider;
     entityRulesResolver?: DslEntityRulesResolver;
+    dataDir?: string;
+    draftStorage?: WorkbenchDraftStorage;
 }>;
 
 export type ProgramDocumentService = Readonly<{
@@ -43,6 +46,17 @@ export type ProgramDocumentService = Readonly<{
     saveProgram: (documentId: string, options?: {expectedRevision?: string | null}) => ProgramSaveResult;
     closeProgram: (documentId: string, options?: {discardChanges?: boolean}) => ProgramCloseResult;
     reloadProgram: (documentId: string) => ProgramDocument;
+}>;
+
+type PersistedProgramDraft = Readonly<{
+    schema: 'rpa.workbench.program-draft';
+    version: 1;
+    workflowName: string;
+    programName: string;
+    persistedRevision: string;
+    persistedSource: string;
+    draftSource: string;
+    stepResolves: Record<string, StepResolve>;
 }>;
 
 type DraftRecord = {
@@ -68,8 +82,50 @@ export const createProgramDocumentService = (
 ): ProgramDocumentService => {
     const drafts = new Map<string, DraftRecord>();
     const {workflow} = options;
+    const draftStorage = options.draftStorage ?? createWorkbenchDraftStorage({
+        workspace: workflow.name,
+        dataDir: options.dataDir,
+    });
 
     const documentIdFor = (name: string): string => `${workflow.name}:program:${name}`;
+    const draftKeyFor = (name: string): string => `program:${name}`;
+    const parsePersistedDraft = (name: string, value: unknown): PersistedProgramDraft | null => {
+        if (value === null) {return null;}
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            throw new ProgramDocumentError(`invalid persisted program draft: ${name}`, 'ERR_PROGRAM_DRAFT_CORRUPT');
+        }
+        const record = value as Record<string, unknown>;
+        if (record.schema !== 'rpa.workbench.program-draft'
+            || record.version !== 1
+            || record.workflowName !== workflow.name
+            || record.programName !== name
+            || typeof record.persistedRevision !== 'string'
+            || typeof record.persistedSource !== 'string'
+            || typeof record.draftSource !== 'string'
+            || !record.stepResolves
+            || typeof record.stepResolves !== 'object'
+            || Array.isArray(record.stepResolves)) {
+            throw new ProgramDocumentError(`invalid persisted program draft: ${name}`, 'ERR_PROGRAM_DRAFT_CORRUPT');
+        }
+        return structuredClone(record) as PersistedProgramDraft;
+    };
+    const persistDraft = (record: DraftRecord): void => {
+        if (!record.document.dirty) {
+            draftStorage.delete(draftKeyFor(record.document.programName));
+            return;
+        }
+        const persisted: PersistedProgramDraft = {
+            schema: 'rpa.workbench.program-draft',
+            version: 1,
+            workflowName: workflow.name,
+            programName: record.document.programName,
+            persistedRevision: record.document.persistedRevision,
+            persistedSource: record.persistedSource,
+            draftSource: record.document.draftSource,
+            stepResolves: structuredClone(record.stepResolves),
+        };
+        draftStorage.save(draftKeyFor(record.document.programName), persisted);
+    };
     const requireDsl = (name: string): WorkflowDsl => {
         const value = workflow.get(name, DSL_DUMMY);
         if (value?.kind !== 'dsl') {
@@ -114,7 +170,20 @@ export const createProgramDocumentService = (
         const id = documentIdFor(programName);
         const existing = drafts.get(id);
         if (existing?.document.lifecycle === 'open') {return snapshot(existing);}
-        const record = {document: makeDocument(dsl), stepResolves: structuredClone(dsl.stepResolves), persistedSource: dsl.content};
+        const durable = parsePersistedDraft(programName, draftStorage.load(draftKeyFor(programName)));
+        const record: DraftRecord = durable && durable.draftSource !== durable.persistedSource
+            ? {
+                document: {
+                    ...makeDocument(dsl),
+                    persistedRevision: durable.persistedRevision,
+                    draftSource: durable.draftSource,
+                    dirty: true,
+                },
+                stepResolves: structuredClone(durable.stepResolves),
+                persistedSource: durable.persistedSource,
+            }
+            : {document: makeDocument(dsl), stepResolves: structuredClone(dsl.stepResolves), persistedSource: dsl.content};
+        if (durable && durable.draftSource === durable.persistedSource) {draftStorage.delete(draftKeyFor(programName));}
         drafts.set(id, record);
         return snapshot(record);
     };
@@ -132,6 +201,7 @@ export const createProgramDocumentService = (
             expectedRevision: null,
         });
         const record = {document: makeDocument(saved), stepResolves: structuredClone(saved.stepResolves), persistedSource: saved.content};
+        draftStorage.delete(draftKeyFor(saved.name));
         drafts.set(documentIdFor(saved.name), record);
         return snapshot(record);
     };
@@ -150,6 +220,7 @@ export const createProgramDocumentService = (
             diagnostics: [],
             saveConflict: null,
         };
+        persistDraft(record);
         return snapshot(record);
     };
 
@@ -193,6 +264,8 @@ export const createProgramDocumentService = (
             });
             record.document = makeDocument(saved);
             record.persistedSource = saved.content;
+            record.stepResolves = structuredClone(saved.stepResolves);
+            draftStorage.delete(draftKeyFor(saved.name));
             return {ok: true, document: snapshot(record)};
         } catch (error) {
             if (error instanceof DslError) {
@@ -221,6 +294,9 @@ export const createProgramDocumentService = (
             return {ok: false, reason: 'dirty', document: snapshot(record)};
         }
         const closed = {...record.document, lifecycle: 'closed' as const};
+        if (closeOptions.discardChanges === true || !record.document.dirty) {
+            draftStorage.delete(draftKeyFor(record.document.programName));
+        }
         drafts.delete(documentId);
         return {ok: true, document: closed};
     };
@@ -231,6 +307,7 @@ export const createProgramDocumentService = (
         record.document = makeDocument(dsl);
         record.stepResolves = structuredClone(dsl.stepResolves);
         record.persistedSource = dsl.content;
+        draftStorage.delete(draftKeyFor(record.document.programName));
         return snapshot(record);
     };
 

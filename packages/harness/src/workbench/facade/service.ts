@@ -67,7 +67,10 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const programService = (): ProgramDocumentService => {
         if (programs) {return programs;}
         if (!options.resolveProgramServices) {throw new Error('program document service is unavailable');}
-        programs = createProgramDocumentService(options.resolveProgramServices());
+        programs = createProgramDocumentService({
+            ...options.resolveProgramServices(),
+            ...(options.dataDir ? {dataDir: options.dataDir} : {}),
+        });
         return programs;
     };
     const programsAvailable = (): boolean => Boolean(options.programDocuments || options.resolveProgramServices);

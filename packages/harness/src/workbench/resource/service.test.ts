@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type {Workflow, WorkflowArtifact} from '@rpa/executor/workflow';
 import {workflowArtifactRevision} from '@rpa/executor/workflow';
 import {createWorkbenchResourceService} from './service';
@@ -300,4 +303,79 @@ test('resource rename refuses dirty source and existing target without partial m
     assert.equal(conflict.code, 'ERR_RESOURCE_CONFLICT');
     assert.ok(fake.workflow.get('login', {kind: 'checkpoint'}));
     assert.ok(fake.workflow.get('sign-in', {kind: 'checkpoint'}));
+});
+
+test('durable Procedure draft survives service restart and retains the original CAS base after an external edit', async () => {
+    const fake = fakeWorkflow();
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'resource-durable-data-'));
+    try {
+        const create = () => createWorkbenchResourceService({
+            workflow: fake.workflow,
+            dataDir,
+            validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+        });
+        const first = create();
+        const opened = first.open('procedure', 'login');
+        const baseRevision = opened.persistedRevision;
+        first.updateDraft(opened.documentId, 'output ready = input.username');
+
+        const second = create();
+        const restored = second.open('procedure', 'login');
+        assert.equal(restored.dirty, true);
+        assert.equal(restored.kind === 'procedure' ? restored.draftSource : undefined, 'output ready = input.username');
+        assert.equal(restored.persistedRevision, baseRevision);
+
+        const external = procedure();
+        external.bodyDsl = 'output ready = input.external';
+        fake.mutate(external);
+        const conflict = await second.save(restored.documentId);
+        assert.equal(conflict.ok, false);
+        assert.equal(conflict.code, 'ERR_RESOURCE_CONFLICT');
+        assert.equal(conflict.document.persistedRevision, baseRevision);
+        assert.equal(conflict.document.kind === 'procedure' ? conflict.document.draftSource : undefined, 'output ready = input.username');
+
+        const third = create();
+        const restoredAgain = third.open('procedure', 'login');
+        assert.equal(restoredAgain.dirty, true);
+        assert.equal(restoredAgain.persistedRevision, baseRevision);
+        assert.equal(restoredAgain.kind === 'procedure' ? restoredAgain.draftSource : undefined, 'output ready = input.username');
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});
+
+test('successful save reload and discard close clear the durable Procedure draft', async () => {
+    const fake = fakeWorkflow();
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'resource-durable-clear-'));
+    try {
+        const create = () => createWorkbenchResourceService({
+            workflow: fake.workflow,
+            dataDir,
+            validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+        });
+        const first = create();
+        const opened = first.open('procedure', 'login');
+        first.updateDraft(opened.documentId, 'output ready = input.username');
+        const second = create();
+        const restored = second.open('procedure', 'login');
+        const saved = await second.save(restored.documentId);
+        assert.equal(saved.ok, true);
+        const afterSave = create().open('procedure', 'login');
+        assert.equal(afterSave.dirty, false);
+        assert.equal(afterSave.kind === 'procedure' ? afterSave.draftSource : undefined, 'output ready = input.username');
+
+        second.updateDraft(restored.documentId, 'output ready = false');
+        second.reload(restored.documentId);
+        const afterReload = create().open('procedure', 'login');
+        assert.equal(afterReload.dirty, false);
+        assert.equal(afterReload.kind === 'procedure' ? afterReload.draftSource : undefined, 'output ready = input.username');
+
+        second.updateDraft(restored.documentId, 'output ready = input.discard');
+        assert.deepEqual(second.close(restored.documentId, {discardChanges: true}), {ok: true});
+        const afterDiscard = create().open('procedure', 'login');
+        assert.equal(afterDiscard.dirty, false);
+        assert.equal(afterDiscard.kind === 'procedure' ? afterDiscard.draftSource : undefined, 'output ready = input.username');
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
 });
