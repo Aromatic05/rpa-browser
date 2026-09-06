@@ -160,6 +160,9 @@ Program dirty buffer 是 Workbench document state，不是已提交 Workflow art
 
 `save` 成功、`reload` 或显式 discard close 会删除 durable draft；validation failure 与 CAS conflict 都保留它。因此进程重启不会把尚未提交的 Script 修改变回 persisted source。
 
+
+未命名 Script 是独立的一等 Workbench draft，而不是一个名为 `Untitled` 的 Workflow artifact。它通过 `programDraftGet / programDraftUpdate / programDraftDiscard` 持久化到同一 Workspace Workbench data directory；第一笔非空编辑立即形成 durable draft。Extension mount 会异步恢复该 draft，但使用文档对象 identity 防止迟到的 hydrate 覆盖用户已经输入或已经打开的 named Automation。连续输入在 transport adapter 内串行提交，避免旧请求晚到覆盖新 source；Save-as 成功后等待此前 draft writes 收敛，再清除 Untitled draft。
+
 ### Close
 
 Dirty Program 没有 `discardChanges=true` 时拒绝关闭。

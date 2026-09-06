@@ -69,6 +69,7 @@ export type BackendModelSetupStatus = Readonly<{
 }>;
 
 export type BackendDslDiagnostic = Readonly<{code: string; message: string; path?: string}>;
+export type BackendProgramDraft = Readonly<{source: string; updatedAt: number}>;
 export type BackendProgramDocument = Readonly<{
     documentId: string;
     workflowName: string;
@@ -326,6 +327,9 @@ export type WorkbenchBackendClient = Readonly<{
     buildPropose(chatId: string, source: string, instruction: string, programName?: string): Promise<BackendBuildProposeResult>;
     buildCommit(proposalId: string): Promise<BackendChatDocument>;
     buildDiscard(proposalId: string, reason?: string): Promise<BackendChatDocument>;
+    programDraftGet(): Promise<BackendProgramDraft>;
+    programDraftUpdate(source: string): Promise<BackendProgramDraft>;
+    programDraftDiscard(): Promise<BackendProgramDraft>;
     programList(): Promise<readonly BackendProgramListItem[]>;
     programOpen(name: string): Promise<BackendProgramDocument>;
     programCreate(name: string, source?: string): Promise<BackendProgramDocument>;
@@ -569,6 +573,7 @@ export type WorkbenchProductRequest =
     | {verb: 'buildPropose'; chatId: string; source: string; instruction: string; programName?: string}
     | {verb: 'buildCommit'; proposalId: string}
     | {verb: 'buildDiscard'; proposalId: string; reason?: string}
+    | {verb: 'programDraftGet'} | {verb: 'programDraftUpdate'; source: string} | {verb: 'programDraftDiscard'}
     | {verb: 'programList'} | {verb: 'programOpen'; name: string} | {verb: 'programCreate'; name: string; source?: string}
     | {verb: 'programUpdateDraft'; documentId: string; source: string} | {verb: 'programValidate'; documentId: string}
     | {verb: 'programValidateSource'; source: string; programName?: string}
@@ -618,6 +623,9 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'buildPropose': return await wb.buildPropose(String(body.chatId), typeof body.source === 'string' ? body.source : '', String(body.instruction), typeof body.programName === 'string' ? body.programName : undefined);
             case 'buildCommit': return await wb.buildCommit(String(body.proposalId));
             case 'buildDiscard': return await wb.buildDiscard(String(body.proposalId), typeof body.reason === 'string' ? body.reason : undefined);
+            case 'programDraftGet': return await wb.programDraftGet();
+            case 'programDraftUpdate': return await wb.programDraftUpdate(typeof body.source === 'string' ? body.source : '');
+            case 'programDraftDiscard': return await wb.programDraftDiscard();
             case 'programList': return await wb.programList();
             case 'programOpen': return await wb.programOpen(String(body.name));
             case 'programCreate': return await wb.programCreate(String(body.name), typeof body.source === 'string' ? body.source : undefined);
@@ -807,6 +815,9 @@ export const createProductMessageClient = (): ProductBackendClient => {
         buildPropose: (chatId, source, instruction, programName) => call({verb: 'buildPropose', chatId, source, instruction, ...(programName === undefined ? {} : {programName})}) as Promise<BackendBuildProposeResult>,
         buildCommit: (proposalId) => call({verb: 'buildCommit', proposalId}) as Promise<BackendChatDocument>,
         buildDiscard: (proposalId, reason) => call({verb: 'buildDiscard', proposalId, ...(reason === undefined ? {} : {reason})}) as Promise<BackendChatDocument>,
+        programDraftGet: () => call({verb: 'programDraftGet'}) as Promise<BackendProgramDraft>,
+        programDraftUpdate: (source) => call({verb: 'programDraftUpdate', source}) as Promise<BackendProgramDraft>,
+        programDraftDiscard: () => call({verb: 'programDraftDiscard'}) as Promise<BackendProgramDraft>,
         programList: () => call({verb: 'programList'}) as Promise<readonly BackendProgramListItem[]>,
         programOpen: (name) => call({verb: 'programOpen', name}) as Promise<BackendProgramDocument>,
         programCreate: (name, source) => call({verb: 'programCreate', name, ...(source === undefined ? {} : {source})}) as Promise<BackendProgramDocument>,

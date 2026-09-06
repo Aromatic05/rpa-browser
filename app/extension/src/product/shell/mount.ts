@@ -339,6 +339,19 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const workbenchDocuments = opts.workbenchDocuments ?? null;
     if (programDocuments.available && state.script === null) {
         state.script = programDocuments.createDraft();
+        const hydrationTarget = state.script;
+        if (hydrationTarget.automationName === undefined) {
+            void programDocuments.loadDraft().then((document) => {
+                if (state.script !== hydrationTarget) {return;}
+                state.script = document;
+                syncScriptTab();
+                renderAll();
+            }).catch(() => {
+                if (state.script !== hydrationTarget) {return;}
+                state.scriptError = 'The Untitled Script draft could not be restored.';
+                renderAll();
+            });
+        }
     }
 
     // Persistent document views (spec §4.1): one stable root + in-place update
@@ -2210,7 +2223,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!state.script) {
                 return;
             }
-            state.script = applySourceEdit(state.script, source);
+            const previous = state.script;
+            state.script = applySourceEdit(previous, source);
+            if (previous.automationName === undefined && previous.source !== source && programDocuments.available) {
+                void programDocuments.updateDraft(source).catch((error: unknown) => {
+                    if (state.script?.automationName !== undefined) {return;}
+                    state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be persisted.';
+                    renderAll();
+                });
+            }
             // Only the tab dirty marker re-renders; the editor keeps focus.
             syncScriptTab();
             renderTabs();
@@ -2328,17 +2349,48 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             });
         },
         discardScriptDraft: () => {
+            const current = state.script;
+            if (current?.automationName === undefined && programDocuments.available) {
+                state.scriptBusy = 'reloading';
+                renderAll();
+                void programDocuments.discardDraft().then(() => {
+                    if (state.script !== current) {return;}
+                    state.script = null;
+                    state.scriptBusy = null;
+                    state.scriptError = null;
+                    syncScriptTab();
+                    renderAll();
+                }).catch((error: unknown) => {
+                    if (state.script !== current) {return;}
+                    state.scriptBusy = null;
+                    state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be discarded.';
+                    renderAll();
+                });
+                return;
+            }
             state.script = null;
             state.scriptError = null;
             syncScriptTab();
             renderAll();
         },
         createDraft: () => {
-            state.script = programDocuments.createDraft();
+            const local = programDocuments.createDraft();
+            state.script = local;
             state.scriptError = null;
             syncScriptTab();
             state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
             renderAll();
+            if (!programDocuments.available || local.automationName !== undefined) {return;}
+            void programDocuments.loadDraft().then((document) => {
+                if (state.script !== local) {return;}
+                state.script = document;
+                syncScriptTab();
+                renderAll();
+            }).catch((error: unknown) => {
+                if (state.script !== local) {return;}
+                state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be restored.';
+                renderAll();
+            });
         },
         runAutomation: (name) => {
             state.paletteOpen = false;

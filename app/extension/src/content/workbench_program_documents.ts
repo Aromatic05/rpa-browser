@@ -30,13 +30,26 @@ const stateFrom = (document: Readonly<{
 
 /**
  * Adapts the persistent Workbench Program document API to the Script editor.
- * The editor buffer stays local: typing never calls updateDraft/save. Validation
- * is a pure compile request; persistence happens only from explicit Save.
+ * Named Automation typing stays local until explicit Save. Untitled Script
+ * edits use the Workbench draft API so the buffer survives extension/backend
+ * reconstruction without creating a Workflow artifact.
  */
 export const createWorkbenchProgramDocuments = (
     workbench: WorkbenchBackendClient,
 ): ProgramDocumentService => {
     const documentIds = new Map<string, string>();
+    let draftQueue: Promise<void> = Promise.resolve();
+    const queueDraft = <T>(operation: () => Promise<T>): Promise<T> => {
+        const result = draftQueue.then(operation, operation);
+        draftQueue = result.then(() => undefined, () => undefined);
+        return result;
+    };
+    const draftState = (source: string): ProgramDocumentState => ({
+        source,
+        savedSource: '',
+        compileState: 'idle',
+        diagnostics: [],
+    });
 
     return {
         available: true,
@@ -46,6 +59,18 @@ export const createWorkbenchProgramDocuments = (
             return stateFrom(document);
         },
         createDraft: createDraftDocument,
+        loadDraft: async () => {
+            const draft = await queueDraft(() => workbench.programDraftGet());
+            return draftState(draft.source);
+        },
+        updateDraft: async (source) => {
+            const draft = await queueDraft(() => workbench.programDraftUpdate(source));
+            return draftState(draft.source);
+        },
+        discardDraft: async () => {
+            const draft = await queueDraft(() => workbench.programDraftDiscard());
+            return draftState(draft.source);
+        },
         validateProgram: async (source) => {
             const result = await workbench.programValidateSource(source);
             return diagnosticsFrom(result.diagnostics);
@@ -57,6 +82,13 @@ export const createWorkbenchProgramDocuments = (
             if (!document.automationName) {
                 const created = await workbench.programCreate(name, document.source);
                 documentIds.set(created.programName, created.documentId);
+                try {
+                    await queueDraft(() => workbench.programDraftDiscard());
+                } catch {
+                    // The committed Program is authoritative after create succeeds.
+                    // A stale Untitled draft is safer than reporting Save failure
+                    // after the named artifact has already been committed.
+                }
                 return stateFrom(created);
             }
 

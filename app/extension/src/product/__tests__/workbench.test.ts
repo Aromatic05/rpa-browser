@@ -1392,6 +1392,9 @@ test('dirty Script Run freezes the exact current buffer without saving or loadin
         available: true,
         openProgram: (name: string) => Promise.resolve({automationName: name, source: persisted, savedSource: persisted, revision: 'rev-saved', compileState: 'valid' as const, diagnostics: []}),
         createDraft: () => ({automationName: 'invoice', source: persisted, savedSource: persisted, revision: 'rev-saved', compileState: 'valid' as const, diagnostics: []}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
         validateProgram: () => Promise.resolve([]),
         saveProgram: (document: ProgramDocumentState) => {saves.push(document.source); return Promise.resolve(document);},
     };
@@ -1486,6 +1489,9 @@ test('an unnamed Script draft can Run from the Composer without acquiring a pers
         available: true,
         openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
         createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
         validateProgram: () => Promise.resolve([]),
         saveProgram: (document: ProgramDocumentState) => {saves.push(document.source); return Promise.resolve(document);},
     };
@@ -1516,6 +1522,9 @@ test('Build authors an unnamed local Script draft without saving or falling back
         available: true,
         openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
         createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
         validateProgram: () => Promise.resolve([]),
         saveProgram: (document: ProgramDocumentState) => {
             saves.push(document.source);
@@ -1572,6 +1581,9 @@ test('Build source CAS preserves a newer user edit and discards the stale propos
         available: true,
         openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
         createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
         validateProgram: () => Promise.resolve([]),
         saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
     };
@@ -1651,6 +1663,9 @@ test('Run source locations navigate to the persistent Script editor and Script r
         available: true,
         openProgram: (name: string) => Promise.resolve({automationName: name, source, savedSource: source, revision: 'rev-source', compileState: 'valid' as const, diagnostics: []}),
         createDraft: () => ({automationName: 'invoice', source, savedSource: source, revision: 'rev-source', compileState: 'valid' as const, diagnostics: []}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
         validateProgram: () => Promise.resolve([]),
         saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
     };

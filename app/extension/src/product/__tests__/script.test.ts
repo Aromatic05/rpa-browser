@@ -28,6 +28,9 @@ const memoryProgramService = (overrides: Partial<ProgramDocumentService> = {}): 
             diagnostics: [],
         }),
         createDraft: () => ({ source: '', savedSource: '', compileState: 'idle', diagnostics: [] }),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
         validateProgram: (source) => Promise.resolve(
             source.includes('error')
                 ? [{ severity: 'error' as const, message: 'Unexpected token', line: 2, column: 4 }]
@@ -169,6 +172,88 @@ test('a failing Ctrl/Cmd+S reports the conflict and keeps the source buffer dirt
         await flush();
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
         assert.match(fixture.shadow.querySelector('.rpa-editor-global-diagnostics')?.textContent ?? '', /revision conflict/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Untitled Script restores from backend draft storage and a later mount sees the latest typed source', async () => {
+    let durableSource = 'output restored = input.value\n';
+    const updates: string[] = [];
+    const service: ProgramDocumentService = {
+        available: true,
+        openProgram: async (name) => ({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid', diagnostics: []}),
+        createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
+        loadDraft: async () => ({source: durableSource, savedSource: '', compileState: 'idle', diagnostics: []}),
+        updateDraft: async (source) => {
+            updates.push(source);
+            durableSource = source;
+            return {source, savedSource: '', compileState: 'idle', diagnostics: []};
+        },
+        discardDraft: async () => {
+            durableSource = '';
+            return {source: '', savedSource: '', compileState: 'idle', diagnostics: []};
+        },
+        validateProgram: async () => [],
+        saveProgram: async (document) => document,
+    };
+
+    const first = mount(idleView(), {programDocuments: service});
+    try {
+        await flush();
+        openPanel(first);
+        clickTab(first, 'script');
+        const editor = first.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(editor.value, 'output restored = input.value\n');
+        editor.value = 'output latest = input.value\n';
+        editor.dispatchEvent(new first.dom.window.Event('input', {bubbles: true}));
+        await flush();
+        assert.deepEqual(updates, ['output latest = input.value\n']);
+    } finally {
+        first.cleanup();
+    }
+
+    const second = mount(idleView(), {programDocuments: service});
+    try {
+        await flush();
+        openPanel(second);
+        clickTab(second, 'script');
+        const editor = second.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(editor.value, 'output latest = input.value\n');
+        assert.ok(second.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+    } finally {
+        second.cleanup();
+    }
+});
+
+test('late Untitled hydration never overwrites source typed after mount', async () => {
+    let release!: (document: ProgramDocumentState) => void;
+    const load = new Promise<ProgramDocumentState>((resolve) => {release = resolve;});
+    let durableSource = '';
+    const service: ProgramDocumentService = {
+        available: true,
+        openProgram: async (name) => ({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid', diagnostics: []}),
+        createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
+        loadDraft: async () => await load,
+        updateDraft: async (source) => {
+            durableSource = source;
+            return {source, savedSource: '', compileState: 'idle', diagnostics: []};
+        },
+        discardDraft: async () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
+        validateProgram: async () => [],
+        saveProgram: async (document) => document,
+    };
+    const fixture = mount(idleView(), {programDocuments: service});
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        editor.value = 'output user = input.value\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        release({source: 'output stale = input.value\n', savedSource: '', compileState: 'idle', diagnostics: []});
+        await flush();
+        assert.equal(editor.value, 'output user = input.value\n');
+        assert.equal(durableSource, 'output user = input.value\n');
     } finally {
         fixture.cleanup();
     }

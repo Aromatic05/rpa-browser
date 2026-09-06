@@ -9,7 +9,8 @@
  * CAS) when the backend document API lands. Until then the shell uses
  * `unavailableProgramDocuments`, which advertises `available: false` so the
  * Script tab renders its minimal empty state truthfully instead of faking an
- * editor.
+ * editor. Untitled buffers use a separate Workbench draft API and never become
+ * Workflow artifacts until an explicit named Save succeeds.
  */
 
 /** A compile diagnostic anchored to a source position when known. */
@@ -48,6 +49,9 @@ export type ProgramDocumentService = {
     readonly available: boolean;
     openProgram(name: string): Promise<ProgramDocumentState>;
     createDraft(): ProgramDocumentState;
+    loadDraft(): Promise<ProgramDocumentState>;
+    updateDraft(source: string): Promise<ProgramDocumentState>;
+    discardDraft(): Promise<ProgramDocumentState>;
     validateProgram(source: string): Promise<ProgramDiagnostic[]>;
     saveProgram(document: ProgramDocumentState, name?: string): Promise<ProgramDocumentState>;
 };
@@ -60,6 +64,9 @@ export const unavailableProgramDocuments = (): ProgramDocumentService => ({
     available: false,
     openProgram: unavailable,
     createDraft: () => ({ source: '', savedSource: '', compileState: 'idle', diagnostics: [] }),
+    loadDraft: () => Promise.resolve(createDraftDocument()),
+    updateDraft: (source) => Promise.resolve({...createDraftDocument(), source}),
+    discardDraft: () => Promise.resolve(createDraftDocument()),
     validateProgram: unavailable,
     saveProgram: unavailable,
 });

@@ -28,6 +28,9 @@ const fakeWorkbench = (overrides: Partial<WorkbenchBackendClient> = {}): Workben
     chatPause: async () => null,
     chatResume: async () => null,
     chatStop: async () => null,
+    programDraftGet: async () => ({source: '', updatedAt: 0}),
+    programDraftUpdate: async (source) => ({source, updatedAt: 1}),
+    programDraftDiscard: async () => ({source: '', updatedAt: 0}),
     programList: async () => [],
     programOpen: async () => backendDocument(),
     programCreate: async (name, source) => backendDocument({documentId: `doc:${name}`, programName: name, draftSource: source ?? ''}),
@@ -102,4 +105,64 @@ test('persists a new Script only when Save supplies a name', async () => {
     assert.deepEqual(createCall, ['new-automation', 'output ok = input.ok']);
     assert.equal(saved.automationName, 'new-automation');
     assert.equal(saved.revision, 'rev-new');
+});
+
+
+test('loads and updates the durable Untitled Script draft without creating a Workflow Program', async () => {
+    const calls: string[] = [];
+    const service = createWorkbenchProgramDocuments(fakeWorkbench({
+        programDraftGet: async () => {calls.push('get'); return {source: 'output restored = input.value', updatedAt: 1};},
+        programDraftUpdate: async (source) => {calls.push(`update:${source}`); return {source, updatedAt: 2};},
+        programCreate: async () => {throw new Error('Untitled update must not create a Program');},
+    }));
+
+    const restored = await service.loadDraft();
+    assert.equal(restored.automationName, undefined);
+    assert.equal(restored.source, 'output restored = input.value');
+    assert.equal(restored.savedSource, '');
+    const updated = await service.updateDraft('output latest = input.value');
+    assert.equal(updated.source, 'output latest = input.value');
+    assert.deepEqual(calls, ['get', 'update:output latest = input.value']);
+});
+
+test('serializes fast Untitled updates so an older request can never overwrite a newer source', async () => {
+    const started: string[] = [];
+    const releases = new Map<string, () => void>();
+    const service = createWorkbenchProgramDocuments(fakeWorkbench({
+        programDraftUpdate: async (source) => {
+            started.push(source);
+            await new Promise<void>((resolve) => {releases.set(source, resolve);});
+            return {source, updatedAt: started.length};
+        },
+    }));
+
+    const first = service.updateDraft('first');
+    const second = service.updateDraft('second');
+    await Promise.resolve();
+    assert.deepEqual(started, ['first']);
+    releases.get('first')?.();
+    await first;
+    await Promise.resolve();
+    assert.deepEqual(started, ['first', 'second']);
+    releases.get('second')?.();
+    await second;
+});
+
+test('saving an Untitled Script as a named Program clears the durable draft after pending writes', async () => {
+    const calls: string[] = [];
+    const service = createWorkbenchProgramDocuments(fakeWorkbench({
+        programDraftUpdate: async (source) => {calls.push(`draft:${source}`); return {source, updatedAt: 1};},
+        programCreate: async (name, source) => {
+            calls.push(`create:${name}:${source}`);
+            return backendDocument({documentId: `doc:${name}`, programName: name, draftSource: source ?? '', persistedRevision: 'rev-new'});
+        },
+        programDraftDiscard: async () => {calls.push('discard'); return {source: '', updatedAt: 0};},
+    }));
+
+    const pending = service.updateDraft('output ok = input.ok');
+    const saved = await service.saveProgram({...service.createDraft(), source: 'output ok = input.ok'}, 'named');
+    await pending;
+    assert.equal(saved.automationName, 'named');
+    assert.equal(calls.at(-1), 'discard');
+    assert.equal(calls.filter((call) => call === 'discard').length, 1);
 });

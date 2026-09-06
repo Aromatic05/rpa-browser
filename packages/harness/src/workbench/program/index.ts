@@ -15,3 +15,10 @@ export type {
     ProgramSourceValidation,
     ProgramValidationResult,
 } from './contracts';
+
+export {
+    createUntitledProgramDraftService,
+    type CreateUntitledProgramDraftServiceOptions,
+    type UntitledProgramDraft,
+    type UntitledProgramDraftService,
+} from './untitled';

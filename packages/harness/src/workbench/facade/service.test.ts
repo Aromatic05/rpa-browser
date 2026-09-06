@@ -530,3 +530,24 @@ test('Workbench facade reopens durable Run history from the backend service afte
         fs.rmSync(dataDir, {recursive: true, force: true});
     }
 });
+
+test('Workbench facade reconstructs the same Untitled Script draft from backend storage', () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-untitled-draft-'));
+    try {
+        const first = createWorkbenchFacade({workspace: 'ws-untitled', manager: createFakeManager().manager, dataDir, now: () => 77});
+        assert.deepEqual(first.programDraftGet(), {source: '', updatedAt: 0});
+        assert.deepEqual(first.programDraftUpdate('output draft = input.value'), {
+            source: 'output draft = input.value',
+            updatedAt: 77,
+        });
+
+        const second = createWorkbenchFacade({workspace: 'ws-untitled', manager: createFakeManager().manager, dataDir});
+        assert.equal(second.programDraftGet().source, 'output draft = input.value');
+        second.programDraftDiscard();
+        assert.deepEqual(createWorkbenchFacade({workspace: 'ws-untitled', manager: createFakeManager().manager, dataDir}).programDraftGet(), {
+            source: '', updatedAt: 0,
+        });
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});

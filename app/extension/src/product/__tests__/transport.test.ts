@@ -318,3 +318,22 @@ test('productReplyFromAction preserves stale/not_found/conflict/bad_args classif
         assert.equal(reply.error.message, 'nope');
     }
 });
+test('Workbench Untitled Script transport forwards get update and discard without inventing a Program identity', async () => {
+    const calls: unknown[][] = [];
+    const client = {
+        workbench: {
+            programDraftGet: async (...args: unknown[]) => {calls.push(['get', ...args]); return {source: 'old', updatedAt: 1};},
+            programDraftUpdate: async (...args: unknown[]) => {calls.push(['update', ...args]); return {source: args[0], updatedAt: 2};},
+            programDraftDiscard: async (...args: unknown[]) => {calls.push(['discard', ...args]); return {source: '', updatedAt: 0};},
+        },
+    } as unknown as ProductBackendClient;
+    const {dispatchProductRequest} = await import('../../shared/product_transport.js');
+    await dispatchProductRequest(client, {verb: 'programDraftGet'});
+    await dispatchProductRequest(client, {verb: 'programDraftUpdate', source: 'output latest = true'});
+    await dispatchProductRequest(client, {verb: 'programDraftDiscard'});
+    assert.deepEqual(calls, [
+        ['get'],
+        ['update', 'output latest = true'],
+        ['discard'],
+    ]);
+});

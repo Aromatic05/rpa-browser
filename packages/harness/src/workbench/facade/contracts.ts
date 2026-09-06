@@ -1,5 +1,5 @@
 import type {BranchId, ChatAttachmentPayload, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
-import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult} from '../program';
+import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult, UntitledProgramDraft} from '../program';
 import type {SessionState} from '../../service/session/types';
 import type {AutomationRun, RunEvent, RunControlResult} from '../run';
 import type {RestartAutomationRunResult, StartFrozenAutomationRunInput, StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
@@ -79,6 +79,9 @@ export type WorkbenchFacade = Readonly<{
     runStepOut: (runId: string) => Promise<RunControlResult>;
     runRestart: (runId: string) => Promise<RestartAutomationRunResult>;
     runStop: (runId: string, reason?: string) => Promise<RunControlResult>;
+    programDraftGet: () => UntitledProgramDraft;
+    programDraftUpdate: (source: string) => UntitledProgramDraft;
+    programDraftDiscard: () => UntitledProgramDraft;
     programList: () => readonly ProgramListItem[];
     programOpen: (name: string) => ProgramDocument;
     programCreate: (input: ProgramCreateInput) => ProgramDocument;

@@ -19,7 +19,7 @@ import {
     type ToolCallPresentation,
 } from '../chat';
 import type {AgentConversationStore} from '../../conversation';
-import {createProgramDocumentService, type ProgramDocumentService} from '../program';
+import {createProgramDocumentService, createUntitledProgramDraftService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchEntityService} from '../entity';
@@ -74,6 +74,11 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         return programs;
     };
     const programsAvailable = (): boolean => Boolean(options.programDocuments || options.resolveProgramServices);
+    const untitledProgramDraft = createUntitledProgramDraftService({
+        workspace: options.workspace,
+        ...(options.dataDir ? {dataDir: options.dataDir} : {}),
+        now,
+    });
     let resources: WorkbenchResourceService | undefined = options.resourceService;
     const resourceService = (): WorkbenchResourceService => {
         if (resources) {return resources;}
@@ -564,6 +569,9 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
             return await options.runService.stop(runId, reason);
         },
+        programDraftGet: () => untitledProgramDraft.read(),
+        programDraftUpdate: (source) => untitledProgramDraft.update(source),
+        programDraftDiscard: () => untitledProgramDraft.discard(),
         programList: () => programService().list(),
         programOpen: (name) => {const doc = programService().open(name); openProgramIds.add(doc.documentId); return doc;},
         programCreate: (input) => {const doc = programService().create(input); openProgramIds.add(doc.documentId); return doc;},

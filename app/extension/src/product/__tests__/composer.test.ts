@@ -25,6 +25,9 @@ const contextProgramDocuments = (): ProgramDocumentService => ({
         diagnostics: [],
     }),
     createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
+    loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+    updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
+    discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
     validateProgram: async () => [],
     saveProgram: async (document) => document,
 });
