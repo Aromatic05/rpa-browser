@@ -1,5 +1,5 @@
-import type { StepName, StepResult, StepUnion } from '@rpa/script/steps';
-import type { RunStepsDeps, RunStepsExecutionContext } from '../../run_steps';
+import type {StepName} from '@rpa/script/steps';
+import type {ExecutorFn} from '../../run_steps_types';
 import { executeBrowserClick } from './click';
 import { executeBrowserFill } from './fill';
 import { executeBrowserGoto } from './goto';
@@ -30,12 +30,6 @@ import { executeBrowserQuery } from './query';
 import { executeBrowserCompute } from './compute';
 import { executeBrowserCheckpoint } from './checkpoint';
 
-export type ExecutorFn = (
-    step: StepUnion,
-    deps: RunStepsDeps,
-    workspaceName: string,
-    context?: RunStepsExecutionContext,
-) => Promise<StepResult>;
 
 export const stepExecutors: Record<StepName, ExecutorFn> = {
     'browser.goto': executeBrowserGoto as ExecutorFn,

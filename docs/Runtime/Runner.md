@@ -256,6 +256,8 @@ Recovery body 仍通过 DSL/Step 执行，不建立第二套 browser action engi
 
 `RunnerPluginHost` 提供 Step executor registry/hotreload seam。Runner 通过 `pluginHost.getExecutors()` 找 executor，因此缺失 executor 会明确 `ERR_NOT_FOUND`。
 
+`RunStepsHostDeps` 不依赖 concrete `RunnerPluginHost`，只消费 `StepExecutorRegistryPort#getExecutors()`。Hotreload host 是 composition implementation，不进入 Runner ABI；这避免 `run_steps_types -> hotreload -> plugin_entry -> executor registry -> run_steps` 的依赖闭环。
+
 ## 关键不变量
 
 1. Step 是唯一 execution ABI，不是 Extension 跨端协议。

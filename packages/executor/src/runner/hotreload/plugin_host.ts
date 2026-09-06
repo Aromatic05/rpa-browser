@@ -4,7 +4,7 @@ import path from 'node:path';
 import chokidar from 'chokidar';
 import { getLogger } from '@rpa/shared/logging';
 import type { RunnerPlugin, CreateTraceToolsFn } from '../plugin_entry';
-import type { ExecutorFn } from '../steps/executors';
+import type {ExecutorFn} from '../run_steps_types';
 
 const log = getLogger('action');
 

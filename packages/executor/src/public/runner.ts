@@ -69,3 +69,4 @@ export {
     runDslWithRunner,
 } from '../runner/dsl';
 export type {CreateDslTaskRunnerOptions, DslTaskRunner, RunnerDslContext} from '../runner/dsl';
+export type {ExecutorFn, StepExecutorRegistryPort} from '../runner/run_steps_types';

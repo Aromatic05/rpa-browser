@@ -1,5 +1,5 @@
 import { createTraceTools } from '../runtime/trace/tools';
-import type { ExecutorFn } from './steps/executors';
+import type {ExecutorFn} from './run_steps_types';
 import { stepExecutors } from './steps/executors';
 
 export type CreateTraceToolsFn = typeof createTraceTools;

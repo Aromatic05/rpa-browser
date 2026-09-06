@@ -25,9 +25,7 @@ export {
 export {
     stepExecutors,
 } from '../runner/steps/executors/index';
-export type {
-    ExecutorFn,
-} from '../runner/steps/executors/index';
+export type {ExecutorFn} from '../runner/run_steps_types';
 export {
     executeBrowserMouse,
 } from '../runner/steps/executors/mouse';

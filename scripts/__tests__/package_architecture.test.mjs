@@ -65,6 +65,48 @@ const moduleSpecifiers = (source) => {
 
 const isInside = (candidate, directory) => candidate === directory || candidate.startsWith(`${directory}${path.sep}`);
 
+const assertRelativeTypeScriptGraphIsAcyclic = (directory, label) => {
+    const files = walkSourceFiles(directory).filter((filePath) => filePath.endsWith('.ts'));
+    const fileSet = new Set(files.map((filePath) => path.resolve(filePath)));
+    const graph = new Map(files.map((filePath) => [path.resolve(filePath), []]));
+    const resolveRelativeModule = (filePath, specifier) => {
+        const base = path.resolve(path.dirname(filePath), specifier);
+        for (const candidate of [base, `${base}.ts`, path.join(base, 'index.ts')]) {
+            const resolved = path.resolve(candidate);
+            if (fileSet.has(resolved)) {return resolved;}
+        }
+        return null;
+    };
+    for (const filePath of files) {
+        const resolvedFile = path.resolve(filePath);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = resolveRelativeModule(filePath, specifier);
+            if (target) {graph.get(resolvedFile).push(target);}
+        }
+    }
+    const visiting = new Set();
+    const visited = new Set();
+    const stack = [];
+    const visit = (filePath) => {
+        if (visited.has(filePath)) {return;}
+        if (visiting.has(filePath)) {
+            const start = stack.indexOf(filePath);
+            const cycle = [...stack.slice(start), filePath]
+                .map((entry) => path.relative(root, entry))
+                .join(' -> ');
+            assert.fail(`${label} dependency cycle: ${cycle}`);
+        }
+        visiting.add(filePath);
+        stack.push(filePath);
+        for (const target of graph.get(filePath) ?? []) {visit(target);}
+        stack.pop();
+        visiting.delete(filePath);
+        visited.add(filePath);
+    };
+    for (const filePath of graph.keys()) {visit(filePath);}
+};
+
 const workspaceRoots = [
     ...[...packages.values()].map((pkg) => ({kind: 'package', name: pkg.name, directory: pkg.directory, manifest: pkg.manifest})),
     ...['agent', 'extension', 'launcher'].map((name) => {
@@ -343,4 +385,18 @@ test('Runner owns Runner-backed DSL adapters, not the language facade', () => {
     assert.doesNotMatch(language, /\bcreateDslTaskRunner\b|\brunDslSourceWithRunner\b|\brunDslWithRunner\b/u);
     assert.match(runner, /\bcreateRunnerDslStepExecutionPort\b/u);
     assert.match(runner, /\brunDslSourceWithRunner\b/u);
+});
+
+
+test('Runner internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packagesRoot, 'executor', 'src', 'runner'),
+        'Runner',
+    );
+});
+
+test('RunSteps execution contract depends on executor registry port, not concrete hotreload host', () => {
+    const source = readFileSync(path.join(packagesRoot, 'executor', 'src', 'runner', 'run_steps_types.ts'), 'utf8');
+    assert.match(source, /\bStepExecutorRegistryPort\b/u);
+    assert.doesNotMatch(source, /\bRunnerPluginHost\b|hotreload\/plugin_host/u);
 });

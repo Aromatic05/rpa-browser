@@ -1,7 +1,6 @@
 import type { StepName, StepResolve, StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
 import type {Checkpoint as RunnerCheckpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import type { RunnerPluginHost } from './hotreload/plugin_host';
 import type { RunnerConfig } from '@rpa/shared/config';
 import type {ExecutorWorkspaceContext} from '../runtime/context';
 import type { Action } from '@rpa/shared/action';
@@ -73,6 +72,17 @@ export type Checkpoint = {
     updatedAt: number;
 };
 
+export type ExecutorFn = (
+    step: StepUnion,
+    deps: RunStepsDeps,
+    workspaceName: string,
+    context?: RunStepsExecutionContext,
+) => Promise<ExecStepResult>;
+
+export type StepExecutorRegistryPort = {
+    getExecutors: () => Record<string, ExecutorFn>;
+};
+
 export type RunStepsHostDeps = {
     runtime: ExecutionBindings;
     pageSession: PageSnapshotSessionPort<Page>;
@@ -80,7 +90,7 @@ export type RunStepsHostDeps = {
     dispatchAction: (action: Action) => Promise<Action>;
     stepSinks?: StepSink[];
     config: RunnerConfig;
-    pluginHost: RunnerPluginHost;
+    pluginHost: StepExecutorRegistryPort;
 };
 
 export type RunStepsDeps = RunStepsHostDeps & {
