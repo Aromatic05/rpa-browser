@@ -28,7 +28,6 @@
     "@rpa/snapshot": "workspace:*",
     "chokidar": "^3.6.0",
     "playwright": "^1.57.0",
-    "ws": "^8.19.0",
     "yaml": "2.8.1",
     "zod": "3.23.8",
     "esbuild": "^0.25.0",
@@ -38,8 +37,5 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
-  },
-  "devDependencies": {
-    "@types/ws": "^8.5.10"
   }
 }

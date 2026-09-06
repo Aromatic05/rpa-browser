@@ -199,3 +199,11 @@ test('harness orchestration never owns Playwright runtime objects', () => {
         );
     }
 });
+
+test('WebSocket transport dependency is owned only by shared', () => {
+    for (const [name, entry] of packages) {
+        if (name === 'shared') {continue;}
+        assert.equal(entry.manifest.dependencies?.ws, undefined, `${name} must not own ws transport`);
+        assert.equal(entry.manifest.devDependencies?.['@types/ws'], undefined, `${name} must not own ws transport types`);
+    }
+});
