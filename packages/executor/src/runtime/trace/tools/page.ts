@@ -4,7 +4,7 @@ import { adoptA11yNode } from '../a11y/adopt';
 import { invalidateA11yCache } from '../a11y/cache';
 import { getA11yTree } from '../a11y/getA11yTree';
 import type { ConsoleEntry, NetworkEntry } from '../types';
-import type { BrowserAutomationTools } from '../tools';
+import type { BrowserAutomationTools } from './contracts';
 import type { ToolsBuildContext } from './context';
 
 type PageToolName = Extract<keyof BrowserAutomationTools, `trace.page.${string}`>;

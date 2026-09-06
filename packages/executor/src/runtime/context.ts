@@ -1,7 +1,7 @@
 import type {Page} from 'playwright';
 import type {Action} from '@rpa/shared/action';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import type {EntityRulesRuntime} from '../snapshot/rules/runtime/action_handler';
+import type {WorkspaceEntityRulesProvider} from '../snapshot/rules/runtime/contracts';
 import type {
     WorkspaceServiceStartResult,
     WorkspaceServiceStatusResult,
@@ -78,7 +78,9 @@ export type WorkspaceCheckpointPort = {
     getProvider(workflow: Workflow): CheckpointProvider;
 };
 
-export type WorkspaceEntityRulesPort = EntityRulesRuntime;
+export type WorkspaceEntityRulesPort = {
+    getProvider(workflow: Workflow): WorkspaceEntityRulesProvider;
+};
 
 export type WorkspaceMcpPort = {
     start(): Promise<WorkspaceServiceStartResult>;

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type {WorkflowArtifactKind} from './workflow';
+import type {WorkflowArtifactKind} from './contracts';
 import {ensureDir, removePath, requireArtifactName, workflowArtifactPath, workflowsRootDir} from './fs';
 import {WorkflowError} from './errors';
 import {

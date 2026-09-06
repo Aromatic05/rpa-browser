@@ -17,7 +17,8 @@ import {
 } from './transaction';
 import {workflowArtifactRevision} from './revision';
 
-export type WorkflowArtifactKind = 'recording' | 'checkpoint' | 'dsl' | 'entity_rules';
+import type {WorkflowArtifactKind} from './contracts';
+export type {WorkflowArtifactKind} from './contracts';
 export type WorkflowDummy = { kind: WorkflowArtifactKind };
 
 const WORKFLOW_ARTIFACT_KINDS = new Set<WorkflowArtifactKind>([

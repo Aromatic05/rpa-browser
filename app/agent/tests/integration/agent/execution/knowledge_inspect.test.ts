@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import {inspectKnowledgeAsset} from '@rpa/harness/execution';
 import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
 import {
@@ -11,12 +10,11 @@ import {
     DEMO_ONBOARDING,
 } from '../../../helpers/library_harness';
 
-const seamDeps = (): KnowledgeSeamDeps & {entityRulesRuntime: EntityRulesRuntime} => {
+const seamDeps = (): KnowledgeSeamDeps => {
     const harness = createLibraryHarness();
     const runtime = harness.runStepsDeps.workspace().entityRules;
     return {
         library: harness.library,
-        entityRulesRuntime: runtime,
         entityRules: runtime.getProvider(harness.workflow),
     };
 };

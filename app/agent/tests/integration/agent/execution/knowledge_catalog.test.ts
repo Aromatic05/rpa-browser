@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import type {Library} from '@rpa/harness/library';
 import type {Workflow} from '@rpa/executor/workflow';
 import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL, type KnowledgeSeamDeps} from '@rpa/harness/execution';
@@ -13,13 +12,12 @@ import {
     SUBMIT_REPORT_AUTOMATION,
 } from '../../../helpers/library_harness';
 
-const seamedHarness = (): KnowledgeSeamDeps & {library: Library; workflow: Workflow; entityRulesRuntime: EntityRulesRuntime} => {
+const seamedHarness = (): KnowledgeSeamDeps & {library: Library; workflow: Workflow} => {
     const harness = createLibraryHarness();
     const runtime = harness.runStepsDeps.workspace().entityRules;
     return {
         library: harness.library,
         workflow: harness.workflow,
-        entityRulesRuntime: runtime,
         entityRules: runtime.getProvider(harness.workflow),
     };
 };
