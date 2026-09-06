@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import type { RecorderEvent } from '../capture/recorder';
-import type { RecordingState } from './state';
+import type { RecordingState } from './contracts';
 import type { StepName, StepUnion } from '@rpa/script/steps';
 import type { NormalizeContext } from '../normalizer';
 import { flushPendingChoiceEvents as flushChoiceEventsFromNormalizer } from '../normalizer/select_option';

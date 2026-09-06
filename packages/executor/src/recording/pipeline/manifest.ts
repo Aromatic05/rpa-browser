@@ -1,63 +1,21 @@
 import type { StepUnion } from '@rpa/script/steps';
 import type { RecordingEnhancementMap } from '../types';
-import type { RecordingState } from './state';
-
-export type RecordingTabManifest = {
-    tabName: string;
-    tabRef: string;
-    firstSeenUrl?: string;
-    lastSeenUrl?: string;
-    firstSeenAt: number;
-    lastSeenAt: number;
-};
-
-export type RecordingManifest = {
-    recordingToken: string;
-    workspaceName?: string;
-    entryTabRef?: string;
-    activeTabRef?: string;
-    entryUrl?: string;
-    initialTabs: Array<{
-        tabName: string;
-        tabRef: string;
-        url: string;
-        title: string;
-        active: boolean;
-    }>;
-    startedAt: number;
-    tabs: RecordingTabManifest[];
-};
-
-export type SavedRecordingTabManifest = {
-    tabName: string;
-    tabRef: string;
-    firstSeenUrl?: string;
-    lastSeenUrl?: string;
-    firstSeenAt: number;
-    lastSeenAt: number;
-};
-export type SavedRecordingManifest = Omit<RecordingManifest, 'tabs'> & {
-    tabs: SavedRecordingTabManifest[];
-};
-
-export type WorkspaceSavedTab = {
-    tabName: string;
-    url: string;
-    title: string;
-    active: boolean;
-};
-
-export type WorkspaceSavedSnapshot = {
-    workspaceName: string;
-    savedAt: number;
-    tabs: WorkspaceSavedTab[];
-    recording: {
-        recordingToken: string | null;
-        manifest?: SavedRecordingManifest;
-        steps: StepUnion[];
-        enrichments?: RecordingEnhancementMap;
-    };
-};
+import type {
+    RecordingManifest,
+    RecordingState,
+    RecordingTabManifest,
+    SavedRecordingManifest,
+    WorkspaceSavedSnapshot,
+    WorkspaceSavedTab,
+} from './contracts';
+export type {
+    RecordingManifest,
+    RecordingTabManifest,
+    SavedRecordingManifest,
+    SavedRecordingTabManifest,
+    WorkspaceSavedSnapshot,
+    WorkspaceSavedTab,
+} from './contracts';
 
 export const ensureManifest = (
     recordingManifests: Map<string, RecordingManifest>,

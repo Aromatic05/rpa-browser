@@ -14,7 +14,7 @@ import type {
     PendingCustomSelectSession,
     PendingSuppressedClick,
     RecordingState,
-} from '../pipeline/state';
+} from '../pipeline/contracts';
 import type {SelectOptionKind} from '@rpa/script/steps';
 import type {
     NormalizeContext,

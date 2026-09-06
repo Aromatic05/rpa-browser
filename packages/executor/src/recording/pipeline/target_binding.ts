@@ -4,11 +4,10 @@ import {type ControlComponent, type ControlOption} from '@rpa/snapshot/control';
 import {type CanonicalLocator} from '@rpa/snapshot/locator';
 import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
 import type {RecorderEvent} from '../capture/recorder';
-import type {RecordingState} from './state';
+import type {RecordPageSnapshot, RecordingState} from './contracts';
 import {
     recordSnapshotId,
     resolveRecordSnapshotForEvent,
-    type RecordPageSnapshot,
 } from './snapshot';
 
 export type SelectOptionKind = 'native_select' | 'radio_group' | 'checkbox_group' | 'custom_select';

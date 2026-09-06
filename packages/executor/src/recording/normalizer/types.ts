@@ -1,7 +1,6 @@
 import type { Page } from 'playwright';
 import type { RecorderEvent } from '../capture/recorder';
-import type { RecordingState } from '../pipeline/state';
-import type { RecordPageSnapshot } from '../pipeline/snapshot';
+import type { RecordingState, RecordPageSnapshot } from '../pipeline/contracts';
 import type { RecordSnapshotResolver } from '../pipeline/target_binding';
 import type {
     Step,

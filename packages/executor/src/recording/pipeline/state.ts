@@ -1,78 +1,21 @@
-import type { RecorderEvent } from '../capture/recorder';
-import type { RecordingSnapshotPort } from './snapshot';
-import type { RecordingEnhancementMap } from '../types';
-import type { RecordingManifest, WorkspaceSavedSnapshot } from './manifest';
+import type {StepUnion} from '@rpa/script/steps';
+import type {RecordingEnhancementMap} from '../types';
 import { flushPendingFillEvents } from './pending';
 import crypto from 'node:crypto';
-import type { StepResolve, StepUnion } from '@rpa/script/steps';
-
-export type PendingCheckboxGroupSession = {
-    kind: 'checkbox_group';
-    sessionKey: string;
-    controlRootNodeId: string;
-    controlRef: string;
-    workspaceName: string;
-    tabName: string;
-    selector?: string;
-    resolve?: StepResolve;
-    values: string[];
-    lastEvent: RecorderEvent;
-    ts: number;
-};
-
-export type PendingCustomSelectSession = {
-    kind: 'custom_select';
-    source?: 'bound_trigger' | 'semantic_trigger';
-    sessionKey: string;
-    controlRootNodeId: string;
-    controlRef: string;
-    workspaceName: string;
-    tabName: string;
-    selector?: string;
-    resolve?: StepResolve;
-    triggerEvent: RecorderEvent;
-    ts: number;
-};
-
-export type PendingChoiceSession = PendingCheckboxGroupSession | PendingCustomSelectSession;
-export type PendingSuppressedClick = {
-    tabName: string;
-    selector: string;
-    ts: number;
-};
-
-export type CheckpointRecordingSession = {
-    token: string;
-    previousToken: string;
-    status: 'recording' | 'review';
-    startedAt: number;
-    kind: 'procedure' | 'recovery';
-    profileName?: string;
-    businessTag?: string;
-    entityKind?: 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv';
-};
-
-export type RecordingState = {
-    recordingEnabled: Set<string>;
-    recordings: Map<string, StepUnion[]>;
-    recordingEnhancements: Map<string, RecordingEnhancementMap>;
-    recordingManifests: Map<string, RecordingManifest>;
-    workspaceUnsavedRecording: Map<string, string>;
-    workspaceSnapshots: Map<string, WorkspaceSavedSnapshot>;
-    recordSeq: Map<string, number>;
-    lastNavigateTs: Map<string, number>;
-    lastClickTs: Map<string, number>;
-    lastScrollY: Map<string, number>;
-    snapshotPort: RecordingSnapshotPort;
-    pendingEnhancements: Map<string, Set<Promise<void>>>;
-    replaying: Set<string>;
-    replayCancel: Set<string>;
-    pendingFillEvents: Map<string, Map<string, { event: RecorderEvent; tabName: string; recordSeq?: number }>>;
-    pendingChoiceEvents: Map<string, Map<string, PendingChoiceSession>>;
-    pendingSuppressedClicks: Map<string, PendingSuppressedClick[]>;
-    checkpointRecordings: Map<string, CheckpointRecordingSession>;
-    inFlightRecordEvents: Map<string, Set<Promise<unknown>>>;
-};
+import type {
+    CheckpointRecordingSession,
+    RecordingManifest,
+    RecordingSnapshotPort,
+    RecordingState,
+} from './contracts';
+export type {
+    CheckpointRecordingSession,
+    PendingCheckboxGroupSession,
+    PendingChoiceSession,
+    PendingCustomSelectSession,
+    PendingSuppressedClick,
+    RecordingState,
+} from './contracts';
 
 export const createRecordingState = (options: {snapshotPort: RecordingSnapshotPort}): RecordingState => ({
     recordingEnabled: new Set(),

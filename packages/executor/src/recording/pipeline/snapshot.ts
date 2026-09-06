@@ -3,22 +3,9 @@ import {getLogger} from '@rpa/shared/logging';
 import type {RunStepsHostDeps} from '../../runner/run_steps_types';
 import type {WorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';
 import {ensurePageSessionForPage} from '../../runner/session/capture';
-import type {PageSnapshotCapture} from '../../snapshot';
-import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type {RecorderEvent} from '../capture/recorder';
-import type {RecordingState} from './state';
-
-export type RecordPageSnapshot = PageSnapshotCapture;
-
-export type RecordingSnapshotPort = {
-    markDirty: (page: Page, reason: 'interaction') => void;
-    ensureFresh: (input: {
-        workspaceName: string;
-        page: Page;
-        explicit?: boolean;
-        entityRules?: StepEntityRulesControl;
-    }) => Promise<RecordPageSnapshot>;
-};
+import type {RecordPageSnapshot, RecordingSnapshotPort, RecordingState} from './contracts';
+export type {RecordPageSnapshot, RecordingSnapshotPort} from './contracts';
 
 export const createRecordingSnapshotPort = (deps: Pick<RunStepsHostDeps, 'pageSession' | 'config'> & {
     resolveEntityRulesProvider?: (workspaceName: string) => WorkspaceEntityRulesProvider | null;
