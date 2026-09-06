@@ -67,7 +67,6 @@
         "@rpa/platform": "workspace:*",
         "@rpa/control": "workspace:*",
         "@rpa/script": "workspace:*",
-        "@rpa/browser": "workspace:*",
         "@rpa/snapshot": "workspace:*",
         "@rpa/semantics": "workspace:*",
         "@rpa/executor": "workspace:*",

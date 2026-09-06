@@ -1,6 +1,5 @@
 import type {Page} from 'playwright';
 import type {Action} from '@rpa/shared/action';
-import type {PageRegistry} from '@rpa/browser/registry';
 import type {DslCheckpointProvider} from '../dsl/emit';
 import type {EntityRulesRuntime} from '../snapshot/rules/runtime/action_handler';
 import type {
@@ -52,13 +51,24 @@ export type WorkspaceTabsPort = {
     reset(): void;
 };
 
+export type ExecutorPageRegistryPort = {
+    bindPage(page: Page, hintedBindingName?: string): Promise<string | null>;
+    awaitPageBinding(bindingName: string, options: {timeoutMs: number}): Promise<Page>;
+    createPageBinding(bindingName: string, input?: {startUrl?: string; newWindow?: boolean}): Promise<Page>;
+    closePage(bindingName: string): Promise<void>;
+    debugPageBindings(bindingName: string): Promise<{
+        knownBindings: string[];
+        knownPagesSummary: string[];
+    }>;
+};
+
 export type WorkspaceBrowserPort = {
     readonly workspaceName: string;
     readonly userDataDir: string;
     readonly wsPort: number | null;
     readonly cdpPort: number | null;
     readonly status: 'stopped' | 'starting' | 'running' | 'stopping';
-    readonly pageRegistry: PageRegistry;
+    readonly pageRegistry: ExecutorPageRegistryPort;
     start(): Promise<void>;
     stop(): Promise<void>;
     emit(action: Action): void;

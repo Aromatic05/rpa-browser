@@ -8,7 +8,7 @@ import {
 import {
     createWorkspaceBrowserSession,
     type CreateWorkspaceBrowserSessionOptions,
-} from '@rpa/executor/browser';
+} from '@rpa/workspace/browser';
 
 export type WorkspaceFactoryHostDeps = Omit<CreateWorkspaceDeps, 'name' | 'workflow' | 'browserSession'> & {
     tabNameKey: string;

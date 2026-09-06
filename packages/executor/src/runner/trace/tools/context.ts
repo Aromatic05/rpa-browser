@@ -1,10 +1,10 @@
 import type { Locator, Page } from 'playwright';
-import type { PageRegistry } from '@rpa/browser/registry';
+import type {ExecutorPageRegistryPort} from '../../../runtime/context';
 import type { Action } from '@rpa/shared/action';
 import type { ToolResult, TraceContext, TraceOpName } from '../types';
 
 export type CreateToolsOptions = {
-    pageRegistry?: PageRegistry;
+    pageRegistry?: ExecutorPageRegistryPort;
     workspaceName?: string;
     dispatchAction?: (action: Action) => Promise<Action>;
 };

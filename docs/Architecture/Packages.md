@@ -23,7 +23,6 @@ packages/
 ├── shared/
 ├── platform/
 ├── script/
-├── browser/
 ├── snapshot/
 ├── semantics/
 ├── executor/
@@ -41,11 +40,10 @@ packages/
 | `@rpa/shared` | Action / Control wire contract | 无 |
 | `@rpa/platform` | config、logging、security、storage | 无 |
 | `@rpa/script` | Automation syntax/AST、query、compute、effect semantics | 无 |
-| `@rpa/browser` | BrowserContext、CDP、profile、PageRegistry/reload primitive | `platform` |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
 | `@rpa/semantics` | semantic binding、Entity Rules query/control | `snapshot` |
-| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP、browser execution | `browser`, `platform`, `script`, `semantics`, `shared`, `snapshot` |
-| `@rpa/workspace` | 单 Workspace aggregate、tabs、router；显式持有 executor | `executor`, `platform`, `shared` |
+| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `platform`, `script`, `semantics`, `shared`, `snapshot` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `platform`, `shared` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `platform`, `shared`, `workspace` |
 | `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `platform`, `script`, `semantics`, `shared`, `snapshot`, `workspace` |
 
@@ -59,7 +57,6 @@ packages/
 - `docs/Architecture/Packages/Platform.md`
 - `docs/Architecture/Packages/Control.md`
 - `docs/Architecture/Packages/Script.md`
-- `docs/Architecture/Packages/Browser.md`
 - `docs/Architecture/Packages/Snapshot.md`
 - `docs/Architecture/Packages/Semantics.md`
 - `docs/Architecture/Packages/Executor.md`
@@ -80,10 +77,9 @@ shared
   │             │                  │
   └──────────── harness ───────────┘
 
-platform -> browser
 snapshot -> semantics
 
-executor -> browser/platform/script/semantics/snapshot/shared
+executor -> platform/script/semantics/snapshot/shared
 workspace -> executor/platform/shared
 control -> workspace/platform/shared
 harness -> workspace/executor/platform/script/semantics/snapshot/shared
@@ -108,10 +104,10 @@ control -> WorkspaceRegistry -> Workspace -> executor
 
 ```text
 @rpa/shared/action     -> packages/shared/src/public/action.ts
-@rpa/browser/context   -> packages/browser/src/public/context.ts
 @rpa/snapshot/model    -> packages/snapshot/src/public/model.ts
 @rpa/semantics/entity  -> packages/semantics/src/public/entity.ts
 @rpa/executor/workflow -> packages/executor/src/public/workflow.ts
+@rpa/workspace/browser -> packages/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/control/src/public/workspace.ts
 @rpa/harness/workbench -> packages/harness/src/public/workbench.ts

@@ -21,14 +21,13 @@ import type {
     WorkspaceExecutionLease,
     WorkspaceState,
 } from '@rpa/executor/context';
-import type {WorkspaceBrowserSession} from '@rpa/executor/browser';
+import type {WorkspaceBrowserSession} from './browser/session';
 import {createTabsControl} from './tab_control';
 import {createWorkspaceTabs, type WorkspaceTabs} from './tabs';
 import {createWorkspaceRouter, type WorkspaceRouter} from './router';
 import type {WorkspaceAgentFactory} from './agent';
 
 export type WorkspaceExecutor = {
-    browser: WorkspaceBrowserSession;
     record: RecordControl;
     dsl: DslControl;
     checkpoint: CheckpointControl;
@@ -41,6 +40,7 @@ export type Workspace = {
     name: string;
     workflow: Workflow;
     tabs: WorkspaceTabs;
+    browser: WorkspaceBrowserSession;
     executor: WorkspaceExecutor;
     agent: WorkspaceService;
     router: WorkspaceRouter;
@@ -70,7 +70,7 @@ export const toExecutorWorkspaceContext = (workspace: Workspace): ExecutorWorksp
     name: workspace.name,
     workflow: workspace.workflow,
     tabs: workspace.tabs,
-    browserSession: workspace.executor.browser,
+    browserSession: workspace.browser,
     checkpoint: workspace.executor.checkpoint,
     entityRules: workspace.executor.entityRules,
     mcp: workspace.executor.mcp,
@@ -138,7 +138,6 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         navDedupeWindowMs: deps.navDedupeWindowMs,
     });
     const executor: WorkspaceExecutor = {
-        browser: deps.browserSession,
         record,
         dsl,
         checkpoint,
@@ -161,6 +160,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         name: deps.name,
         workflow: deps.workflow,
         tabs,
+        browser: deps.browserSession,
         executor,
         agent: agentBinding.service,
         router,
@@ -188,7 +188,7 @@ export const stopWorkspace = async (workspace: Workspace): Promise<void> => {
     await stop(() => workspace.agent.stop());
     await stop(() => workspace.executor.mcp.stop());
     await stop(() => workspace.executor.runner.stop());
-    await stop(() => workspace.executor.browser.stop());
+    await stop(() => workspace.browser.stop());
     if (failures.length > 0) {
         throw new AggregateError(failures, `workspace ${workspace.name} failed to stop cleanly`);
     }
@@ -199,10 +199,10 @@ export const workspaceSummary = (workspace: Workspace) => ({
     activeTabName: workspace.tabs.getActiveTab()?.name ?? null,
     tabCount: workspace.tabs.listTabs().length,
     browserSession: {
-        status: workspace.executor.browser.status,
-        wsPort: workspace.executor.browser.wsPort,
-        cdpPort: workspace.executor.browser.cdpPort,
-        userDataDir: workspace.executor.browser.userDataDir,
+        status: workspace.browser.status,
+        wsPort: workspace.browser.wsPort,
+        cdpPort: workspace.browser.cdpPort,
+        userDataDir: workspace.browser.userDataDir,
     },
     createdAt: workspace.createdAt,
     updatedAt: workspace.updatedAt,

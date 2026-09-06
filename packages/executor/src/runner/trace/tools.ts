@@ -20,7 +20,7 @@ import type {
     TraceTags,
 } from './types';
 import type { A11yCandidate } from './a11y/find';
-import type { PageRegistry } from '@rpa/browser/registry';
+import type {ExecutorPageRegistryPort} from '../../runtime/context';
 import type { RedactionPolicy } from '@rpa/platform/security';
 import { traceCall } from './trace_call';
 import { createLoggingHooks } from './hooks';
@@ -115,7 +115,7 @@ export const createTraceContext = (opts: {
 export const createTraceTools = (opts: {
     page: Page;
     context?: BrowserContext;
-    pageRegistry?: PageRegistry;
+    pageRegistry?: ExecutorPageRegistryPort;
     workspaceName?: string;
     dispatchAction?: (action: Action) => Promise<Action>;
     sinks?: TraceSink[];

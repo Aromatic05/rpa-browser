@@ -56,9 +56,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
         version: 1.0.0
-      '@rpa/browser':
-        specifier: workspace:*
-        version: link:../../packages/browser
       '@rpa/control':
         specifier: workspace:*
         version: link:../../packages/control
@@ -228,18 +225,6 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
-  packages/browser:
-    dependencies:
-      '@rpa/platform':
-        specifier: workspace:*
-        version: link:../platform
-      chokidar:
-        specifier: ^3.6.0
-        version: 3.6.0
-      playwright:
-        specifier: ^1.57.0
-        version: 1.58.0
-
   packages/control:
     dependencies:
       '@rpa/platform':
@@ -260,9 +245,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
         version: 1.0.0
-      '@rpa/browser':
-        specifier: workspace:*
-        version: link:../browser
       '@rpa/platform':
         specifier: workspace:*
         version: link:../platform
@@ -385,6 +367,9 @@ importers:
       '@rpa/shared':
         specifier: workspace:*
         version: link:../shared
+      chokidar:
+        specifier: ^3.6.0
+        version: 3.6.0
       playwright:
         specifier: ^1.57.0
         version: 1.58.0

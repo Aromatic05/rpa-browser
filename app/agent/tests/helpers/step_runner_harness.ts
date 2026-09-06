@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import type { Page } from '@playwright/test';
 import path from 'node:path';
-import { createPageRegistry } from '@rpa/browser/registry';
+import { createPageRegistry } from '@rpa/workspace/browser';
 import { createWorkspaceHarness } from './workspace_harness';
 import {toExecutorWorkspaceContext} from '@rpa/workspace/runtime';
 import {createWorkflowOnFs} from '@rpa/executor/workflow';

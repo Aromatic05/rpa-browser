@@ -3,8 +3,7 @@ import { replyAction, type Action } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
 import { ACTION_TYPES } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
-import type {ExecutorActionInput} from '../runtime/context';
-import type {ExecutorActionResult} from '../runtime/context';
+import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '../runtime/context';
 import { acquireWorkspaceExecution, enterWorkspaceState, getWorkspaceState, leaveWorkspaceState, requireWorkspaceState } from '../runtime/execution/workspace';
 import {
     awaitRecordingEnhancements,
@@ -43,7 +42,6 @@ import {
 } from './checkpoint_recording';
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import type { PageRegistry } from '@rpa/browser/registry';
 import type { Logger } from '@rpa/platform/logging';
 import { getLogger } from '@rpa/platform/logging';
 
@@ -57,7 +55,7 @@ export type RecordControlServices = {
     replayOptions: ReplayOptions;
     navDedupeWindowMs: number;
     runtime: ExecutionBindings;
-    pageRegistry: PageRegistry;
+    pageRegistry: ExecutorPageRegistryPort;
     emit?: (action: Action) => void;
     log: Logger | ((...args: unknown[]) => void);
 };

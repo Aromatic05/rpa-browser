@@ -29,7 +29,7 @@ test('workflow lifecycle actions are handled by runtime control', async () => {
     assert.equal(created.reply.type, 'workflow.create.result');
     const createdWorkspace = registry.getWorkspace(workflowName);
     assert.ok(createdWorkspace);
-    createdWorkspace.executor.browser.start = async () => undefined;
+    createdWorkspace.browser.start = async () => undefined;
 
     const listed = await handleWorkspaceControlAction({
         action: { v: 1, id: '2', type: 'workflow.list' },
@@ -78,7 +78,7 @@ test('workflow.open selects a workflow without creating browser tabs', async () 
     cleanup(workflowName);
     const workflow = createWorkflowOnFs(workflowName);
     const preparedWorkspace = registry.createWorkspace(workflowName, workflow);
-    preparedWorkspace.executor.browser.start = async () => undefined;
+    preparedWorkspace.browser.start = async () => undefined;
 
     const opened = await handleWorkspaceControlAction({
         action: { v: 1, id: 'open-tab-1', type: 'workflow.open', payload: { workflowName } },
@@ -118,7 +118,7 @@ test('dsl actions are handled by dsl control', async () => {
     } as any);
     const ws = registry.createWorkspace(name, workflow);
     let browserStarts = 0;
-    ws.executor.browser.start = async () => {browserStarts += 1;};
+    ws.browser.start = async () => {browserStarts += 1;};
 
     const got = await ws.router.handle({ v: 1, id: 'd1', type: 'dsl.get', workspaceName: name } as any, ws as any);
     assert.equal(got.reply.type, 'dsl.get.result');
@@ -152,7 +152,7 @@ test('workspace.close removes runtime and workflow.open rebuilds it from persist
         const workflow = createWorkflowOnFs(name);
         workflow.save({ kind: 'dsl', name: 'main', content: 'wait 1' } as any);
         const workspace = registry.createWorkspace(name, workflow);
-        workspace.executor.browser.stop = async () => undefined;
+        workspace.browser.stop = async () => undefined;
 
         const closed = await handleWorkspaceControlAction({
             action: { v: 1, id: 'close-1', type: 'workspace.close', payload: { workspaceName: name } },
@@ -164,7 +164,7 @@ test('workspace.close removes runtime and workflow.open rebuilds it from persist
         const originalCreateWorkspace = registry.createWorkspace.bind(registry);
         registry.createWorkspace = ((workspaceName: string, loadedWorkflow: any) => {
             const next = originalCreateWorkspace(workspaceName, loadedWorkflow);
-            next.executor.browser.start = async () => undefined;
+            next.browser.start = async () => undefined;
             return next;
         }) as typeof registry.createWorkspace;
 
@@ -787,7 +787,7 @@ test('workflow.open has no browser or navigation side effects', async () => {
         const workflow = createWorkflowOnFs(name);
         const workspace = registry.createWorkspace(name, workflow);
         let browserStarts = 0;
-        workspace.executor.browser.start = async () => {browserStarts += 1;};
+        workspace.browser.start = async () => {browserStarts += 1;};
         const opened = await handleWorkspaceControlAction({
             action: { v: 1, id: 'blank-open', type: 'workflow.open', payload: { workflowName: name } },
             registry,
@@ -855,7 +855,7 @@ test('workflow.rename migrates artifact providers and removes the old identity',
             hints: {},
         } as any);
         const workspace = registry.createWorkspace(source, workflow);
-        workspace.executor.browser.stop = async () => undefined;
+        workspace.browser.stop = async () => undefined;
 
         const renamed = await handleWorkspaceControlAction({
             action: { v: 1, id: 'rename-artifacts', type: 'workflow.rename', payload: { fromName: source, toName: target } },
@@ -891,7 +891,7 @@ test('workflow.rename preflight failures do not stop the source runtime', async 
             return {serviceName: 'mcp', workspaceName: source, status: 'stopped'};
         };
         (workspace.executor.runner as any).stop = async () => {stops.push('runner');};
-        workspace.executor.browser.stop = async () => {stops.push('browser');};
+        workspace.browser.stop = async () => {stops.push('browser');};
 
         await assert.rejects(() => handleWorkspaceControlAction({
             action: {v: 1, id: 'rename-preflight', type: 'workflow.rename', payload: {fromName: source, toName: target}},
@@ -919,7 +919,7 @@ test('workflow.resetDefault discards persisted artifacts and creates a fresh def
             mcpStops += 1;
             return { serviceName: 'mcp', workspaceName: 'default', status: 'stopped' };
         };
-        previous.executor.browser.stop = async () => undefined;
+        previous.browser.stop = async () => undefined;
 
         const reset = await handleWorkspaceControlAction({
             action: { v: 1, id: 'reset-default', type: 'workflow.resetDefault', payload: {} },
@@ -960,7 +960,7 @@ test('workflow lifecycle stops MCP runner and browser services before removing o
             closeRunnerStops += 1;
             closeOrder.push('runner');
         };
-        closeWorkspace.executor.browser.stop = async () => {closeOrder.push('browser');};
+        closeWorkspace.browser.stop = async () => {closeOrder.push('browser');};
 
         await handleWorkspaceControlAction({
             action: { v: 1, id: 'mcp-close', type: 'workspace.close', payload: { workspaceName: closeName } },
@@ -984,7 +984,7 @@ test('workflow lifecycle stops MCP runner and browser services before removing o
             renameRunnerStops += 1;
             renameOrder.push('runner');
         };
-        renameWorkspace.executor.browser.stop = async () => {renameOrder.push('browser');};
+        renameWorkspace.browser.stop = async () => {renameOrder.push('browser');};
 
         await handleWorkspaceControlAction({
             action: { v: 1, id: 'mcp-rename', type: 'workflow.rename', payload: { fromName: renameSource, toName: renameTarget } },
@@ -1021,7 +1021,7 @@ test('workflow.open preserves an unbound placeholder instead of spawning another
         const workflow = createWorkflowOnFs(name);
         const workspace = registry.createWorkspace(name, workflow);
         let browserStarts = 0;
-        workspace.executor.browser.start = async () => {browserStarts += 1;};
+        workspace.browser.start = async () => {browserStarts += 1;};
         workspace.tabs.createTab({tabName: 'bootstrap-placeholder'});
 
         const opened = await handleWorkspaceControlAction({

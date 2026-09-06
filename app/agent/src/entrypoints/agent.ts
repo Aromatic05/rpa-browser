@@ -81,7 +81,7 @@ try {
         const workspace = host.workspaceRegistry.createWorkspace('default', ensureWorkflowOnFs('default'));
         assert.ok(workspace.name, 'bootstrap workspaceName missing');
         host.workspaceRegistry.setActiveWorkspace(workspace.name);
-        await workspace.executor.browser.start();
+        await workspace.browser.start();
         log('workspace.bootstrap.created', {workspaceName: workspace.name});
     }
     log(`Control RPC listening on ${host.controlEndpoint()}`);

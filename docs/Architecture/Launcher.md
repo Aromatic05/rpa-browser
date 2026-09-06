@@ -33,7 +33,7 @@ pnpm start    -> app/launcher start
 
 它处理 Windows `taskkill` 与 Unix process group 差异，并能在 group leader 已退出后继续清理 descendants。
 
-这不是一个通用的 process package：Chrome executable/profile/CDP ownership 仍属于 `@rpa/browser`；Control RPC signal lifecycle 仍属于 `@rpa/control`；Agent runtime shutdown 仍属于 `app/agent/src/host`。
+这不是一个通用的 process package：Chrome executable/profile/CDP ownership 属于 `@rpa/workspace` 的 browser subsystem；Control RPC signal lifecycle 属于 `@rpa/control`；Agent runtime shutdown 属于 `app/agent/src/host`。
 
 ## Development supervisor
 
@@ -81,7 +81,7 @@ Launcher 只知道 child process，不 import `@rpa/*` domain package。
 Browser/Chrome 的具体 ownership 保持在：
 
 ```text
-packages/browser/src/runtime/cdp_launcher.ts
+packages/workspace/src/browser/cdp.ts
 ```
 
 那里负责 Chrome executable discovery、profile lock、CDP readiness 与 Chrome process cleanup。不要为了“统一进程管理”把 Chrome policy 搬到 Launcher。

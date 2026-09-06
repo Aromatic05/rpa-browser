@@ -4,7 +4,6 @@
   "type": "module",
   "exports": {
     "./annotator": "./src/public/annotator.ts",
-    "./browser": "./src/public/browser.ts",
     "./checkpoint": "./src/public/checkpoint.ts",
     "./debug": "./src/public/debug.ts",
     "./execution": "./src/public/execution.ts",
@@ -25,7 +24,6 @@
     "./context": "./src/public/context.ts"
   },
   "dependencies": {
-    "@rpa/browser": "workspace:*",
     "@rpa/platform": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/semantics": "workspace:*",

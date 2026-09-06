@@ -23,11 +23,10 @@
 | `packages/platform` | `docs/Architecture/Packages/Platform.md` | Config、logging、security、storage 基础设施 |
 | `packages/control` | `docs/Architecture/Packages/Control.md` | Workspace 管理面、Action dispatch、Control RPC |
 | `packages/script` | `docs/Architecture/Packages/Script.md` | DSL 纯语言、Query、Compute、Effect semantics |
-| `packages/browser` | `docs/Architecture/Packages/Browser.md` | BrowserContext、CDP、PageRegistry、reload |
 | `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
 | `packages/semantics` | `docs/Architecture/Packages/Semantics.md` | Entity Rules QueryPlan / semantic binding |
 | `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
-| `packages/workspace` | `docs/Architecture/Packages/Workspace.md` | 单 Workspace aggregate、tabs、router |
+| `packages/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
 | `app/agent` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Architecture/WorkspaceComposition.md` | Agent/MCP composition root 与进程入口 |
 | `app/extension` | `docs/Architecture/Extension.md`, `docs/Architecture/WorkbenchFrontend.md`, `docs/Architecture/ContentRuntime.md` | Browser Extension surfaces/runtime |
@@ -51,7 +50,7 @@
 | `packages/snapshot/src/components` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 5790 | Control/Form/Table component assembly 与 atomic actions |
 | `packages/harness/src/debug` | `docs/Runtime/Debugger.md` | 5790 | retained debugger、transaction、rollback、rewind、patch/recovery |
 | `packages/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |
-| `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/BrowserSession.md`, `docs/Runtime/WorkspaceAndTab.md` | 4040 | Executor context、BrowserSession、execution/MCP services |
+| `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/WorkspaceAndTab.md` | 4040 | Executor context、execution/MCP services |
 | `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3542 | link/emit/runtime/debug/credential integration |
 | `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/EntityRules.md`, `docs/Runtime/Annotator.md` | 3391 | PageSession/projection/Entity Rules runtime adapter |
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
@@ -60,7 +59,7 @@
 | `packages/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
 | `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
 | `packages/executor/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Executor.md` | 1582 | MCP schema/tool catalog/HTTP transport |
-| `packages/browser/src/runtime` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Browser.md` | 1327 | context/CDP/PageRegistry/reload lifecycle |
+| `packages/workspace/src/browser` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Workspace.md` | 1827 | BrowserSession、context/CDP/PageRegistry/reload lifecycle |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
 | `packages/platform/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Platform.md` | 1217 | secret/credential/redaction/auth primitives |
 | `packages/semantics/src/query` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 1194 | QueryPlan compiler/executor |

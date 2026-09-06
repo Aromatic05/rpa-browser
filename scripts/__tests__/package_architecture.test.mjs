@@ -13,10 +13,9 @@ const allowedPackageDependencies = Object.freeze({
     platform: [],
     control: ['platform', 'shared', 'workspace'],
     script: [],
-    browser: ['platform'],
     snapshot: [],
     semantics: ['snapshot'],
-    executor: ['browser', 'platform', 'script', 'semantics', 'shared', 'snapshot'],
+    executor: ['platform', 'script', 'semantics', 'shared', 'snapshot'],
     workspace: ['executor', 'platform', 'shared'],
     harness: ['executor', 'platform', 'script', 'semantics', 'shared', 'snapshot', 'workspace'],
 });

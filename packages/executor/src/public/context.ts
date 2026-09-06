@@ -1,6 +1,7 @@
 export type {
     ExecutorActionInput,
     ExecutorActionResult,
+    ExecutorPageRegistryPort,
     ExecutorWorkspaceContext,
     WorkspaceBrowserPort,
     WorkspaceCheckpointPort,

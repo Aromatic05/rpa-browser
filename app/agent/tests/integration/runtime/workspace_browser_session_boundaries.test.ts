@@ -24,12 +24,12 @@ test('workspace aggregate owns executor and app host composes the browser sessio
     assert.equal(indexSrc.includes('startActionServer'), false);
 });
 
-test('control forwards global and tab activation through the workspace-owned executor browser', () => {
+test('control forwards global and tab activation through the workspace-owned browser', () => {
     const gatewaySrc = readRepository('packages/control/src/actions/gateway.ts');
     const controlSrc = readRepository('packages/control/src/workspace/control.ts');
 
-    assert.match(gatewaySrc, /action\.type === 'tab\.setActive'[\s\S]*workspace\.executor\.browser\.emit\(action\)/);
-    assert.match(controlSrc, /case 'workspace\.setActive'[\s\S]*target\.executor\.browser\.emit\(action\)/);
+    assert.match(gatewaySrc, /action\.type === 'tab\.setActive'[\s\S]*workspace\.browser\.emit\(action\)/);
+    assert.match(controlSrc, /case 'workspace\.setActive'[\s\S]*target\.browser\.emit\(action\)/);
 });
 
 test('extension session uses profile websocket config without bootstrap reset', () => {

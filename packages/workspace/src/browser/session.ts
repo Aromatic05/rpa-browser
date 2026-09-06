@@ -1,16 +1,16 @@
 import path from 'node:path';
 import type { BrowserContext, Page, Worker } from 'playwright';
 import {getLogger} from '@rpa/platform/logging';
-import { createContextManager } from '@rpa/browser/context';
-import { createPageRegistry, type PageRegistry } from '@rpa/browser/registry';
+import { createContextManager } from './context';
+import { createPageRegistry, type PageRegistry } from './registry';
 import {startActionServer, type ActionServer, type ActionServerHttpHandler, type ActionTransportTap} from '@rpa/shared/server';
 import type { Action } from '@rpa/shared/action';
-import type { PortAllocator } from '../service/ports';
+import type { PortAllocator } from '@rpa/executor/runtime';
 import {
     resolveExtensionBuildStampPath,
     startExtensionDevReloader,
     type ExtensionDevReloader,
-} from '@rpa/browser/reload';
+} from './reload';
 
 export type BrowserSessionStatus = 'stopped' | 'starting' | 'running' | 'stopping';
 

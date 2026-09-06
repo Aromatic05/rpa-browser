@@ -66,10 +66,10 @@
 - `Architecture/Packages/Platform.md`
 - `Architecture/Packages/Control.md`
 - `Architecture/Packages/Script.md`
-- `Architecture/Packages/Browser.md`
 - `Architecture/Packages/Snapshot.md`
 - `Architecture/Packages/Semantics.md`
 - `Architecture/Packages/Executor.md`
+- `Architecture/Packages/Workspace.md`
 - `Architecture/Packages/Harness.md`
 - `Architecture/RuntimeArchitecture.md`：Agent/Executor/Extension runtime topology。
 - `Architecture/Launcher.md`：dev/product process supervisor、instance lock 与 child process lifecycle。

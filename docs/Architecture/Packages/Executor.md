@@ -63,10 +63,9 @@ Executor 没有 package 根 export。主要 subpath：
 @rpa/executor/session
 @rpa/executor/rules
 @rpa/executor/mcp
-@rpa/executor/browser
 ```
 
-不存在 `@rpa/executor/workspace`。
+不存在 `@rpa/executor/workspace` 或 `@rpa/executor/browser`。Workspace aggregate 与 concrete BrowserSession/PageRegistry 都由 `@rpa/workspace` 持有；executor 只暴露自己声明的执行 ports。
 
 ## MCP
 

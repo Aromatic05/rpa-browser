@@ -21,8 +21,12 @@ workspace
 Workspace
 ├── workflow
 ├── tabs
+├── browser
+│   ├── BrowserSession
+│   ├── BrowserContext / CDP
+│   ├── PageRegistry
+│   └── Extension reload
 ├── executor
-│   ├── browser
 │   ├── record
 │   ├── dsl
 │   ├── checkpoint
@@ -41,6 +45,7 @@ Workspace
 
 ```text
 @rpa/workspace/runtime
+@rpa/workspace/browser
 @rpa/workspace/tabs
 @rpa/workspace/workflow
 ```
@@ -57,6 +62,10 @@ Workspace
 - `workspaceSummary`
 
 `toExecutorWorkspaceContext` 是向下调用 executor 的窄映射；executor 永远不接收 WorkspaceRegistry。
+
+### `browser`
+
+`src/browser/` 拥有 workspace-specific 浏览器生命周期，包括 BrowserSession、BrowserContext/CDP、PageRegistry、profile 与 Extension reload。`Workspace.browser` 与 `Workspace.executor` 并列；executor 只消费 `ExecutorPageRegistryPort` / `WorkspaceBrowserPort` 这类自己定义的窄接口，不依赖 `@rpa/workspace`。
 
 ### `tabs`
 
@@ -102,7 +111,7 @@ Workspace 绝不能 import Control。
 ## 关键不变量
 
 1. `workspace.name === workspace.workflow.name`。
-2. `Workspace` 显式持有 `executor: WorkspaceExecutor`。
+2. `Workspace` 显式持有 `browser: WorkspaceBrowserSession` 与 `executor: WorkspaceExecutor`，二者并列。
 3. Workspace 不知道 Registry。
 4. executor 不知道完整 Workspace aggregate，只接收 `ExecutorWorkspaceContext`。
 5. destructive control lifecycle 必须先通过 Workspace execution ownership 检查。

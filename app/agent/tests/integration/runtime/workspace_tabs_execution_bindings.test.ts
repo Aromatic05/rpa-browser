@@ -5,7 +5,7 @@ import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {awaitPageBoundBinding} from '@rpa/executor/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type { PageRegistry } from '@rpa/browser/registry';
+import type { PageRegistry } from '@rpa/workspace/browser';
 import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };

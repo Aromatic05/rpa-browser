@@ -88,7 +88,7 @@ export const createTabsControl = (deps: { recordingState: RecordingState; navDed
 
                 const requestedCreateId = typeof payload.createId === 'string' ? payload.createId.trim() : '';
                 const tabName = requestedCreateId || crypto.randomUUID();
-                workspace.executor.browser.pageRegistry.createPendingBindingClaim({
+                workspace.browser.pageRegistry.createPendingBindingClaim({
                     bindingName: tabName,
                     source,
                     url: urlHint,
@@ -135,7 +135,7 @@ export const createTabsControl = (deps: { recordingState: RecordingState; navDed
                 } else {
                     workspace.tabs.updateTab(tabName, { updatedAt: boundAt });
                 }
-                await workspace.executor.browser.pageRegistry.claimPendingBinding(tabName);
+                await workspace.browser.pageRegistry.claimPendingBinding(tabName);
                 return { reply: replyAction(action, { workspaceName: workspace.name, tabName, chromeTabNo, windowId, reportedAt: boundAt }), events: [] };
             }
 

@@ -11,8 +11,8 @@ import { getRunnerConfig } from '@rpa/platform/config';
 import type {Action} from '@rpa/shared/action';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import {createExecutionBindings} from '@rpa/executor/execution';
-import type { PageRegistry } from '@rpa/browser/registry';
-import type {WorkspaceBrowserSession} from '@rpa/executor/browser';
+import type { PageRegistry } from '@rpa/workspace/browser';
+import type {WorkspaceBrowserSession} from '@rpa/workspace/browser';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '@rpa/harness/workspace';
 

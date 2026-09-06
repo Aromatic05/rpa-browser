@@ -59,7 +59,7 @@ export const handleWorkspaceControlAction = async ({action, registry}: Workspace
             const target = registry.getWorkspace(targetName);
             if (!target) {throw new ActionError(ERROR_CODES.ERR_NOT_FOUND, `workspace not found: ${targetName}`);}
             registry.setActiveWorkspace(targetName);
-            target.executor.browser.emit(action);
+            target.browser.emit(action);
             return {reply: replyAction(action, {workspaceName: targetName}), events: []};
         }
         case 'workspace.close': {
@@ -103,7 +103,7 @@ export const handleWorkspaceControlAction = async ({action, registry}: Workspace
                     workflowName,
                     workspaceName: workspace.name,
                     opened: true,
-                    browserStarted: workspace.executor.browser.status === 'running',
+                    browserStarted: workspace.browser.status === 'running',
                 }),
                 events: [event],
             };

@@ -39,7 +39,10 @@ packages/harness
     └─ Agent loop、model、conversation、session、continuation、debug、workbench
 
 packages/executor
-    └─ DSL linker/runtime、runner/Step、workflow、recording、checkpoint、workspace runtime
+    └─ DSL linker/runtime、runner/Step、workflow、recording、checkpoint、MCP execution
+
+packages/workspace
+    └─ 单 Workspace aggregate、BrowserSession、BrowserContext/CDP、PageRegistry、tabs/router
 
 packages/semantics
     └─ Entity Rules、semantic binding、跨端 annotation/entity contracts
@@ -47,14 +50,11 @@ packages/semantics
 packages/snapshot
     └─ canonical observation、relation/locator indexes、control/form/table structural model
 
-packages/browser
-    └─ BrowserContext、CDP、profile、PageRegistry 等 primitive
-
 packages/script
     └─ syntax/AST、query、compute、effect semantics
 
 packages/control
-    └─ Action/MCP/Control contracts 与 transport schema
+    └─ WorkspaceRegistry、global lifecycle、Action dispatch、Control RPC
 
 packages/platform
     └─ config、logging、security、storage

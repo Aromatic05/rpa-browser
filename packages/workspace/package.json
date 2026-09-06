@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./browser": "./src/public/browser.ts",
     "./runtime": "./src/public/runtime.ts",
     "./tabs": "./src/public/tabs.ts",
     "./workflow": "./src/public/workflow.ts"
@@ -11,6 +12,7 @@
     "@rpa/executor": "workspace:*",
     "@rpa/platform": "workspace:*",
     "@rpa/shared": "workspace:*",
+    "chokidar": "^3.6.0",
     "playwright": "^1.57.0"
   },
   "scripts": {

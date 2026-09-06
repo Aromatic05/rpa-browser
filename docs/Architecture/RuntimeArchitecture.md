@@ -114,9 +114,9 @@ ExecutorActionInput
 
 ## 5. Browser session
 
-底层 browser primitive 位于 `@rpa/browser`；workspace-level BrowserSession implementation 位于 `packages/executor/src/runtime/browser/browser_session.ts`。
+BrowserSession 与底层 BrowserContext/CDP/PageRegistry/reload primitive 都由 `@rpa/workspace` 持有，实现位于 `packages/workspace/src/browser/`。
 
-应用级 `app/agent/src/host/workspace_factory.ts` 创建 BrowserSession 并交给 `@rpa/workspace` 聚合。
+应用级 `app/agent/src/host/workspace_factory.ts` 通过 `@rpa/workspace/browser` 创建 workspace-specific BrowserSession，再交给 `createWorkspace` 聚合。
 
 Action WebSocket transport 归 `@rpa/shared/server`；Extension 对端归 `@rpa/shared/client`。BrowserSession 不认识 WorkspaceRegistry，只接受：
 

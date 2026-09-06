@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { getLogger } from '@rpa/platform/logging';
-import { launchLocalChromeForCdp, readBrowserProfileOwner, resolveChromeExecutable } from './cdp_launcher';
+import { launchLocalChromeForCdp, readBrowserProfileOwner, resolveChromeExecutable } from './cdp';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

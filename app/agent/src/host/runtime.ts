@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type {Page} from 'playwright';
-import {resolvePaths} from '@rpa/browser/context';
+import {resolvePaths} from '@rpa/workspace/browser';
 import {createControlServer, registerControlShutdown} from '@rpa/control/channel';
 import {
     createActionDispatcher,
@@ -175,11 +175,11 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
 
     const emitAction = (action: Action): void => {
         if (action.workspaceName) {
-            workspaceRegistry.getWorkspace(action.workspaceName)?.executor.browser.emit(action);
+            workspaceRegistry.getWorkspace(action.workspaceName)?.browser.emit(action);
             return;
         }
         for (const workspace of workspaceRegistry.listWorkspaces()) {
-            workspace.executor.browser.emit(action);
+            workspace.browser.emit(action);
         }
     };
 

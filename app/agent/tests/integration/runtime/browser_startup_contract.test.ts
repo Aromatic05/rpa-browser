@@ -7,8 +7,8 @@ import test from 'node:test';
 import net from 'node:net';
 
 import {startActionServer} from '@rpa/shared/server';
-import {readBrowserProfileOwner} from '@rpa/browser/profile';
-import {buildStartPageUrl, resolveInteractiveStartUrl} from '@rpa/executor/browser';
+import {readBrowserProfileOwner} from '@rpa/workspace/browser';
+import {buildStartPageUrl, resolveInteractiveStartUrl} from '@rpa/workspace/browser';
 
 const reservePort = async (): Promise<number> => await new Promise((resolve, reject) => {
     const server = net.createServer();

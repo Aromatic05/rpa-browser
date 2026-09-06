@@ -43,7 +43,7 @@ try {
     await host.startControl();
     logNotice(`Control RPC listening on ${host.controlEndpoint()}`);
     const workspace = host.workspaceRegistry.createWorkspace('default', ensureWorkflowOnFs('default'));
-    await workspace.executor.browser.start();
+    await workspace.browser.start();
     logNotice('Playwright Chromium launched with extension.');
     const mcpResult = await workspace.executor.mcp.start();
     logNotice('Workspace MCP server started', {

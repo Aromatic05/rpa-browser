@@ -2,7 +2,7 @@
 
 ## 定位
 
-`WorkspaceBrowserSession` 位于 `packages/executor/src/runtime/browser/browser_session.ts`。它是 `@rpa/browser` 低层 BrowserContext/PageRegistry 与 executor RuntimeWorkspace 之间的组合层。
+`WorkspaceBrowserSession` 位于 `packages/workspace/src/browser/session.ts`。它与 BrowserContext、CDP、PageRegistry、Extension reload 一起属于单 Workspace 的 browser subsystem；Executor 只通过自己声明的 browser/PageRegistry port 使用其中需要的执行能力。
 
 它负责：
 
@@ -53,7 +53,7 @@ Start/stop 都有 single-flight promise。并发调用不会创建两个 Browser
 `RPA_BROWSER_MODE`：
 
 - `extension`：使用正常扩展 Chromium context；
-- `cdp`：连接 CDP。若 `RPA_CDP_ENDPOINT` 未设置，由 browser package 启动受管 Chromium；若设置则连接外部 endpoint。
+- `cdp`：连接 CDP。若 `RPA_CDP_ENDPOINT` 未设置，由 Workspace browser subsystem 启动受管 Chromium；若设置则连接外部 endpoint。
 
 可配置：
 
@@ -79,7 +79,7 @@ RPA_START_URL
 8. wait rpa.runtime.ready matches build/session
 9. open/resolve interactive start URL
 10. wait newtab has a real tab binding
-11. bind PageRegistry + RuntimeWorkspace tab
+11. bind PageRegistry + Workspace tab
 12. optional start Extension dev reloader
 13. status=running
 ```
@@ -138,7 +138,7 @@ BrowserSession 等待：
 
 - newtab 页面真实存在；
 - sessionStorage/runtime 已有 tab name；
-- RuntimeWorkspace 已知该 tab；
+- Workspace 已知该 tab；
 - PageRegistry 能把同一真实 Page 绑定到该 tab name。
 
 只有四者同时成立才认为 start page 已绑定。
@@ -151,13 +151,13 @@ PageRegistry 的 `getContext` 在 BrowserSession 为 stopped 时可以触发 `se
 
 ## Action WS
 
-BrowserSession 管理当前 workspace 的 Action WebSocket client。Extension 发来的 Action 进入 executor dispatcher；executor 需要 Extension 完成 tab lifecycle 操作时也通过同一 session emit。
+BrowserSession 管理当前 workspace 的 Action WebSocket server。Extension 发来的 Action 进入 Control dispatcher；Workspace/Executor 需要 Extension 完成 tab lifecycle 操作时也通过同一 session emit。
 
 ## Dev reload
 
 当 `RPA_EXTENSION_AUTO_RELOAD` 开启时：
 
-- browser package watcher 发现受跟踪 Extension build 更新；
+- Workspace browser reload watcher 发现受跟踪 Extension build 更新；
 - reload 当前 context；
 - 重新执行 Extension session configure/readiness；
 - 不创建第二个 workspace session。

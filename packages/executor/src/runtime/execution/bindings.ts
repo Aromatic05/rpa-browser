@@ -6,29 +6,28 @@ import { installPageMutationObserver } from '../../runner/session/page_mutation'
 import type { RunnerPluginHost } from '../../runner/hotreload/plugin_host';
 import type { CreateTraceToolsFn } from '../../runner/plugin_entry';
 import type { TraceContext, TraceHooks, TraceSink } from '../../runner/trace/types';
-import type {ExecutorWorkspaceContext} from '../context';
-import type { PageRegistry } from '@rpa/browser/registry';
+import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '../context';
 
 export type ExecutionBinding = {
     workspaceName: string;
     tabName: string;
-    pageRegistry: PageRegistry;
+    pageRegistry: ExecutorPageRegistryPort;
     page: Page;
     traceTools: BrowserAutomationTools;
     traceCtx: TraceContext;
 };
 
 export type ExecutionBindings = {
-    bindPage: (input: { workspaceName: string; tabName: string; page: Page; pageRegistry?: PageRegistry }) => ExecutionBinding;
+    bindPage: (input: { workspaceName: string; tabName: string; page: Page; pageRegistry?: ExecutorPageRegistryPort }) => ExecutionBinding;
     awaitExecutableTab: (input: {
         workspace: ExecutorWorkspaceContext;
-        pageRegistry: PageRegistry;
+        pageRegistry: ExecutorPageRegistryPort;
         tabName: string;
         timeoutMs: number;
     }) => Promise<ExecutionBinding>;
     createExecutableTab: (input: {
         workspace: ExecutorWorkspaceContext;
-        pageRegistry: PageRegistry;
+        pageRegistry: ExecutorPageRegistryPort;
         tabName: string;
         startUrl?: string;
     }) => Promise<ExecutionBinding>;
@@ -37,7 +36,7 @@ export type ExecutionBindings = {
 };
 
 type ExecutionBindingsOptions = {
-    pageRegistry?: PageRegistry;
+    pageRegistry?: ExecutorPageRegistryPort;
     traceHooks?: TraceHooks;
     traceSinks?: TraceSink[];
     pluginHost?: RunnerPluginHost;
@@ -77,7 +76,7 @@ export const createExecutionBindings = (options: ExecutionBindingsOptions): Exec
         });
     }
 
-    const createBinding = (workspaceName: string, tabName: string, page: Page, pageRegistry: PageRegistry): ExecutionBinding => {
+    const createBinding = (workspaceName: string, tabName: string, page: Page, pageRegistry: ExecutorPageRegistryPort): ExecutionBinding => {
         const { tools, ctx } = resolveCreateTraceTools()({
             page,
             context: page.context(),
@@ -112,7 +111,7 @@ export const createExecutionBindings = (options: ExecutionBindingsOptions): Exec
         return binding;
     };
 
-    const bindPage = (input: { workspaceName: string; tabName: string; page: Page; pageRegistry?: PageRegistry }): ExecutionBinding => {
+    const bindPage = (input: { workspaceName: string; tabName: string; page: Page; pageRegistry?: ExecutorPageRegistryPort }): ExecutionBinding => {
         const existing = bindings.get(keyOf(input.workspaceName, input.tabName));
         if (existing?.page === input.page) {
             activeTabs.set(input.workspaceName, input.tabName);
@@ -127,7 +126,7 @@ export const createExecutionBindings = (options: ExecutionBindingsOptions): Exec
 
     const buildTimeoutError = async (input: {
         workspace: ExecutorWorkspaceContext;
-        pageRegistry: PageRegistry;
+        pageRegistry: ExecutorPageRegistryPort;
         tabName: string;
         timeoutMs: number;
     }) => {

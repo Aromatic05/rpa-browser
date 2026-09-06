@@ -3,7 +3,7 @@ import type {RunStepsDeps} from '@rpa/executor/runner';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import type {ExecutionBinding} from '@rpa/executor/execution';
-import type { PageRegistry } from '@rpa/browser/registry';
+import type { PageRegistry } from '@rpa/workspace/browser';
 import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
 import { getRunnerConfig } from '@rpa/platform/config';
 

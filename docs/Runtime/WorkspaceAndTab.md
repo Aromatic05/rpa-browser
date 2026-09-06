@@ -72,7 +72,7 @@ Workspace 显式持有 `executor: WorkspaceExecutor`。需要调用 executor han
 
 ## BrowserSession ownership
 
-Workspace 内部 `executor.browser` 是 `WorkspaceBrowserSession`，实现位于 `packages/executor/src/runtime/browser/browser_session.ts`，底层 primitive 位于 `@rpa/browser`。
+Workspace 内部 `browser` 是 `WorkspaceBrowserSession`，与 `executor` 并列。BrowserSession、BrowserContext、CDP、PageRegistry 与 reload 实现统一位于 `packages/workspace/src/browser/`。
 
 应用级创建位于 `app/agent/src/host/workspace_factory.ts`：先创建 workspace-specific BrowserSession，再传给 `createWorkspace` 聚合。
 

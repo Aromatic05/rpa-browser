@@ -80,7 +80,7 @@ export const createRuntimeLifecycle = (deps: RuntimeLifecycleDeps): RuntimeLifec
         if (workspace.tabs.hasTab(bindingName)) {
             workspace.tabs.bindPage(bindingName, page);
         }
-        deps.runtimeRegistry.bindPage({ workspaceName, tabName: bindingName, page, pageRegistry: workspace.executor.browser.pageRegistry });
+        deps.runtimeRegistry.bindPage({ workspaceName, tabName: bindingName, page, pageRegistry: workspace.browser.pageRegistry });
 
         if (deps.isWorkspaceRecordingEnabled(deps.recordingState, workspaceName)) {
             deps.attachTabToRecordingManifest(deps.recordingState, workspaceName, bindingName, {
@@ -110,7 +110,7 @@ export const createRuntimeLifecycle = (deps: RuntimeLifecycleDeps): RuntimeLifec
         if (watchdogTimer) {return;}
         watchdogTimer = setInterval(() => {
             for (const workspace of deps.workspaceRegistry.listWorkspaces()) {
-                const pageRegistry = workspace.executor.browser.pageRegistry;
+                const pageRegistry = workspace.browser.pageRegistry;
                 const staleTabs = pageRegistry.listStaleBindings(deps.pingTimeoutMs, Date.now());
                 for (const stale of staleTabs) {
                     if (staleNotifiedTabs.has(stale.bindingName)) {continue;}
@@ -190,7 +190,7 @@ export const createMcpPageLifecycle = (deps: McpPageLifecycleDeps): McpPageLifec
             workspaceName: workspace.name,
             tabName,
             page,
-            pageRegistry: workspace.executor.browser.pageRegistry,
+            pageRegistry: workspace.browser.pageRegistry,
         });
     },
     onBindingClosed: (tabName: string) => {

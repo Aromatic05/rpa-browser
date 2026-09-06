@@ -20,7 +20,7 @@ const stubStop = (workspace: Workspace, name: string, order: string[]) => {
         return {serviceName: 'mcp', workspaceName: name, status: 'stopped'};
     };
     workspace.executor.runner.stop = async () => {order.push('runner');};
-    workspace.executor.browser.stop = async () => {order.push('browserSession');};
+    workspace.browser.stop = async () => {order.push('browserSession');};
 };
 
 const closeWorkspace = (registry: ReturnType<typeof createWorkspaceHarness>['registry'], name: string, id: string) =>

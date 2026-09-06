@@ -37,22 +37,22 @@ export const routeWorkspaceAction = async (deps: ActionGatewayDeps, action: Acti
         if (!workspace) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, `workspace not found: ${workspaceName}`);}
 
         if (action.type === 'tab.open') {
-            await workspace.executor.browser.start();
+            await workspace.browser.start();
             const payload = isRecord(action.payload) ? action.payload : {};
             const requested = typeof payload.createId === 'string' ? payload.createId.trim() : '';
             const createId = requested || crypto.randomUUID();
-            workspace.executor.browser.emit({...action, payload: {...payload, createId}});
+            workspace.browser.emit({...action, payload: {...payload, createId}});
             return replyAction(action, {workspaceName, createId, source: 'tab.open'});
         }
         if (action.type === 'tab.close') {
             const payload = isRecord(action.payload) ? action.payload : {};
             const tabName = typeof payload.tabName === 'string' ? payload.tabName.trim() : '';
-            workspace.executor.browser.emit(action);
+            workspace.browser.emit(action);
             return replyAction(action, {workspaceName, tabName, source: 'tab.close'});
         }
 
         const result = await workspace.router.handle(action, workspace);
-        if (action.type === 'tab.setActive') {workspace.executor.browser.emit(action);}
+        if (action.type === 'tab.setActive') {workspace.browser.emit(action);}
         for (const event of result.events) {deps.emit?.(event);}
         return result.reply;
     } catch (error) {

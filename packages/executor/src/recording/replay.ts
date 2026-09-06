@@ -13,9 +13,8 @@ import type { RunStepsDeps } from '../runner/run_steps';
 import { runStepList } from '../runner/run_steps';
 import type { RecordingManifest } from './recording';
 import type { RecordingEnhancementMap } from './types';
-import type {ExecutorWorkspaceContext} from '../runtime/context';
+import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '../runtime/context';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import type { PageRegistry } from '@rpa/browser/registry';
 import { isValidStepResolve } from '../runner/steps/resolve_utils';
 import { getLogger } from '@rpa/platform/logging';
 
@@ -43,7 +42,7 @@ type ReplayRequest = {
     stopOnError: boolean;
     workspace: ExecutorWorkspaceContext;
     runtime: ExecutionBindings;
-    pageRegistry: PageRegistry;
+    pageRegistry: ExecutorPageRegistryPort;
     isCanceled?: () => boolean;
     onEvent?: (event: ReplayEvent) => void | Promise<void>;
     deps?: RunStepsDeps;

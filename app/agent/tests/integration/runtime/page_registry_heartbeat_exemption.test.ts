@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {BrowserContext, Page} from 'playwright';
-import {createPageRegistry} from '@rpa/browser/registry';
+import {createPageRegistry} from '@rpa/workspace/browser';
 
 type MutablePage = Page & {setUrl: (url: string) => void};
 
