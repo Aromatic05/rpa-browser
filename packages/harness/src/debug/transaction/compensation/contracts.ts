@@ -1,4 +1,4 @@
-import type {StepArgsMap, StepResult, StepUnion} from '@rpa/executor/steps';
+import type {StepArgsMap, StepResult, StepUnion} from '@rpa/script/steps';
 
 export type DebugCompensationPort = {
     execute: (step: StepUnion) => Promise<StepResult>;

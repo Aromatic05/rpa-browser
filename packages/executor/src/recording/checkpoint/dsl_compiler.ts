@@ -4,7 +4,7 @@ import {validateDslSource} from '../../dsl/runtime';
 import {createWorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';
 import {buildEntityRuleExportIndex} from '../../workflow';
 import type {ExecutorActionInput} from '../../runtime/context';
-import type {StepResolve} from '../../runner/steps/types';
+import type {StepResolve} from '@rpa/script/steps';
 import type {CheckpointEntityRuleOption} from './types';
 
 export type RecordedDslOperation =

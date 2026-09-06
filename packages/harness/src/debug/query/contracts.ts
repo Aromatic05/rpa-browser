@@ -1,6 +1,6 @@
 import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {QueryIRExecutionError} from '@rpa/executor/session';
-import type {BrowserQueryResult} from '@rpa/executor/steps';
+import type {BrowserQueryResult} from '@rpa/script/steps';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
 import type {WorldViewDescriptor} from '../../worldview/contracts';

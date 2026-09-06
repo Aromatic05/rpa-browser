@@ -6,7 +6,7 @@ import {runDslSource} from '@rpa/executor/language';
 import type {DslCheckpointProvider} from '@rpa/executor/language';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 type StubCall = {

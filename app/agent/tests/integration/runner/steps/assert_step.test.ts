@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {executeBrowserAssert} from '@rpa/executor/steps';
-import type {Step} from '@rpa/executor/steps';
+import type {Step} from '@rpa/script/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';

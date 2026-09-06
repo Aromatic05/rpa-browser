@@ -4,7 +4,7 @@ import {createDslControl} from '@rpa/executor/language';
 import { ActionError, toFailedAction } from '@rpa/shared/action';
 import { DslValidationError } from '@rpa/script/syntax';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {EntityRuleExportIndex} from '@rpa/executor/workflow';
 
 const exportIndex: EntityRuleExportIndex = {

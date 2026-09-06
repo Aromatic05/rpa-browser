@@ -1,4 +1,4 @@
-import type { StepResolve } from '../../runner/steps/types';
+import type { StepResolve } from '@rpa/script/steps';
 import type { Workflow } from '../../workflow';
 import type { DslResolveResolver } from './types';
 

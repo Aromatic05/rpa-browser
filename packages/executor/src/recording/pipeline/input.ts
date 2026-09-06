@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 import { appendWorkspaceRecordingEvent, appendWorkspaceRecordingStep } from './step';
 import {isWorkspaceRecordingEnabled, type RecordingState} from './state';
 import type { RecorderEvent } from '../capture/recorder';
-import type { StepUnion } from '../../runner/steps/types';
+import type { StepUnion } from '@rpa/script/steps';
 import { recordFirstTabPageUrl } from '../tab_lifecycle_recorder';
 
 export type RecorderIngestResult = {

@@ -3,7 +3,7 @@ import { getLogger } from '@rpa/shared/logging';
 import type {PageSnapshotSessionEntry} from '../../snapshot';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import { isAutomaticRecoveryCheckpoint, getCheckpointMatchRules, type Checkpoint, type MatchRule } from '../types';
-import type { EntityKind } from '../../runner/steps/types';
+import type { EntityKind } from '@rpa/script/steps';
 import type {
     RecoveryFailureContext,
     RecoverySelection,

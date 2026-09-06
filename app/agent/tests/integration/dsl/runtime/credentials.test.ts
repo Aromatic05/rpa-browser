@@ -2,12 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {collectCredentialRefs, createCredentialResolvingStepExecutor, isCredentialRefString, resolveCredentialRefsDeep} from '@rpa/executor/language';
 import {
-    createCredentialRef,
-    createMemoryCredentialResolver,
-    serializeCredentialRef,
-    type CredentialResolver,
-} from '@rpa/shared/security';
-import type {StepResult, StepUnion} from '@rpa/executor/steps';
+    createCredentialRef, createMemoryCredentialResolver, serializeCredentialRef, type CredentialResolver, } from '@rpa/shared/security';
+import type {StepResult} from '@rpa/script/steps';
+import type {StepUnion} from '@rpa/script/steps';
 
 const CANARY = 'tok_canary_3f9a2c_d0e1f2';
 

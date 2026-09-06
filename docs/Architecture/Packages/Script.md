@@ -4,7 +4,7 @@
 
 `@rpa/script` 拥有 Automation 的**可计算程序语义**。它既包含不依赖浏览器运行时的 DSL/Compute/Effect 定义，也包含只依赖 canonical Snapshot 的 QueryPlan 与 SemanticBindings 计算。
 
-当前 `@rpa/*` 直接依赖只有 `@rpa/snapshot`。它不 import Playwright，不持有 Page/Workspace/Workflow，也不执行 Step。
+当前 `@rpa/*` 直接依赖只有 `@rpa/snapshot`。它不 import Playwright，不持有 Page/Workspace/Workflow，也不执行 Step；它拥有 Step 的纯数据协议，物理执行仍由 Executor 完成。
 
 它负责：
 
@@ -14,6 +14,7 @@
 - Browser Query IR 与 schema；
 - Entity Rules QueryPlan compile/execute；
 - SemanticBindings build/merge；
+- Step/StepResolve/StepArgsMap 与持久化 Step/Resolve YAML contract；
 - step 级 Entity Rules selection/control；
 - Compute expression；
 - Effect semantics declaration。
@@ -27,6 +28,7 @@
 @rpa/script/entity
 @rpa/script/compute
 @rpa/script/effects
+@rpa/script/steps
 ```
 
 ## Syntax
@@ -45,6 +47,19 @@ source text
 `parser/parse_dsl.ts` 把文本变成 typed AST；`source_map.ts` 记录 statement/source range。`analysis/` 提供 available variables、definite assignment 与 asset reference 分析。
 
 Normalize/Validate 只做语言与静态语义，不读取真实 Page。真正需要 Workflow provider、Step executor 或 runtime state 的 link/runtime 仍在 `@rpa/executor`。
+
+## Step protocol
+
+`src/steps/` 定义 Automation instruction 的纯数据协议：`Step`、`StepName`、`StepArgsMap`、`StepResolve`、单步结果与 Step/Resolve persistence validation。它只描述“做什么”，不持有 Page/Locator/Workspace，也不包含 runner queue、signal、cursor 等执行状态。
+
+```text
+@rpa/script/steps          Program instruction / persisted shape
+        ↓ consumed by
+@rpa/executor/steps        physical executors / effect classification
+@rpa/executor/runner       queue / signal / checkpoint / streaming result
+```
+
+因此 Workflow/Recording 可以持久化 Step，而不需要反向依赖 Runner。
 
 ## Query
 
@@ -117,12 +132,12 @@ irreversible
         ↑
         | imports
 @rpa/executor
-  link -> runtime -> Step / PageSession / persistence integration
+  link -> runtime -> Step execution / PageSession / persistence integration
 ```
 
 数据流方向可以是 Snapshot facts -> Script semantic computation -> Executor runtime，但 ownership/dependency 仍严格是 `executor -> script -> snapshot`。
 
-如果代码需要 Playwright Page、Workspace、Workflow mutation、PageSession 或 Step executor，它就不应该放在 `script`。
+如果代码需要 Playwright Page、Workspace、Workflow mutation、PageSession、runner state 或 Step executor，它就不应该放在 `script`。
 
 ## 关键不变量
 

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import type { Page } from '@playwright/test';
+import type {Page } from '@playwright/test';
 import path from 'node:path';
 import { createPageRegistry } from '@rpa/workspace/browser';
 import { createWorkspaceHarness } from './workspace_harness';
@@ -9,7 +9,8 @@ import {createExecutionBindings} from '@rpa/executor/execution';
 import {createNoopHooks} from '@rpa/executor/trace';
 import {runStepList} from '@rpa/executor/runner';
 import { getRunnerConfig } from '@rpa/shared/config';
-import type {StepArgsMap, StepName, StepUnion} from '@rpa/executor/steps';
+import type {StepArgsMap} from '@rpa/script/steps';
+import type {StepName, StepUnion} from '@rpa/script/steps';
 import {RunnerPluginHost} from '@rpa/executor/plugin';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';

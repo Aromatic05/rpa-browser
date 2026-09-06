@@ -1,7 +1,7 @@
 import type {PageObservation} from '@rpa/snapshot/model';
 import type {PageSnapshotSessionEntry} from '../../snapshot';
 import {compileBrowserQuery} from '@rpa/script/query';
-import type {BrowserQueryResult, StepArgsMap} from '../steps/types';
+import type {BrowserQueryResult, StepArgsMap} from '@rpa/script/steps';
 import {buildPageSessionEntityView} from './entity_view';
 import {executePageSessionQueryIR, type QueryIRExecutionError} from './query_ir';
 

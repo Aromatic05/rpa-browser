@@ -1,4 +1,4 @@
-import type { StepName, StepResult, StepUnion } from '../types';
+import type { StepName, StepResult, StepUnion } from '@rpa/script/steps';
 import type { RunStepsDeps, RunStepsExecutionContext } from '../../run_steps';
 import { executeBrowserClick } from './click';
 import { executeBrowserFill } from './fill';

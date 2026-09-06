@@ -4,7 +4,7 @@ import { startAgent, runStep, dispatch, type AgentHandle } from '../../helpers/e
 import { startFixtureServer } from '../../helpers/server';
 import { sendControlEval } from '@rpa/control/channel';
 import type { Action } from '@rpa/shared/action';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 
 const WORKSPACE = 'default';
 

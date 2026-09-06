@@ -4,7 +4,7 @@ import { ERROR_CODES } from '@rpa/shared/action';
 import type {ExecutorActionInput} from '../runtime/context';
 import type {ExecutorActionResult} from '../runtime/context';
 import type { Checkpoint } from '.';
-import type { StepResolve } from '../runner/steps/types';
+import type { StepResolve } from '@rpa/script/steps';
 import {workflowArtifactRevision, type Workflow, type WorkflowCheckpoint} from '../workflow';
 import { createWorkspaceCheckpointRuntime } from './store';
 import { createWorkspaceCheckpointProvider } from './provider';

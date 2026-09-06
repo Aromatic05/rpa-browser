@@ -1,4 +1,4 @@
-import type {EntityKind} from '../../runner/steps/types';
+import type {EntityKind} from '@rpa/script/steps';
 
 export const normalizeText = (value: unknown): string | undefined =>
     typeof value === 'string' && value.trim() ? value.trim() : undefined;

@@ -1,4 +1,4 @@
-import type {EntityKind, StepName} from '../../runner/steps/types';
+import type {EntityKind, StepName} from '@rpa/script/steps';
 
 export type CheckpointRecordKind = 'procedure' | 'recovery';
 export type CheckpointProcedureOutputKind = 'none' | 'table.currentRows' | 'table.rowCount';

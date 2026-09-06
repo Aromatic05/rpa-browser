@@ -1,4 +1,4 @@
-import type { BrowserQueryResult } from '../../runner/steps/types';
+import type { BrowserQueryResult } from '@rpa/script/steps';
 
 export type DslTargetRef = {
     nodeId: string;

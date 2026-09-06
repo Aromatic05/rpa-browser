@@ -2,7 +2,7 @@ import test from 'node:test';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import assert from 'node:assert/strict';
 import {clearCheckpointRecording, createRecordingState, finishCheckpointRecording, getCheckpointRecordingSession, getRecordingBundle, getWorkspaceUnsavedRecordingBundle, resetWorkspaceUnsavedRecording, startCheckpointRecording} from '@rpa/executor/recording';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 
 const snapshotPort = {
     markDirty: () => undefined,

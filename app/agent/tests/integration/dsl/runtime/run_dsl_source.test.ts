@@ -6,7 +6,7 @@ import { DslValidationError } from '@rpa/script/syntax';
 import type {DslCheckpointProvider} from '@rpa/executor/language';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 const createDeps = (calls: Array<Record<string, unknown>>): RunStepsDeps =>

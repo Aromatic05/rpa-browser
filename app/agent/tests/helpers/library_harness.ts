@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {createWorkspaceHarness} from './workspace_harness';
 import {createWorkflowOnFs, type Workflow, type WorkflowEntityRules, type WorkflowRecording} from '@rpa/executor/workflow';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import {createWorkspaceLibrary} from '@rpa/harness/library';
 import type {Library} from '@rpa/harness/library';
 

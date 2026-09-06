@@ -6,7 +6,7 @@ import {createDslResolveResolver, type DslEntityRulesResolver} from '@rpa/execut
 import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
 import type {DslCheckpointProvider} from '@rpa/executor/language';
-import type {StepResolve} from '@rpa/executor/steps';
+import type {StepResolve} from '@rpa/script/steps';
 import {WorkflowError} from '@rpa/executor/workflow';
 import type {
     ProgramCloseResult,

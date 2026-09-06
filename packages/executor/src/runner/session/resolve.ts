@@ -1,8 +1,8 @@
 import type {CanonicalLocator} from '@rpa/snapshot/locator';
 import type {ObservationNodeId} from '@rpa/snapshot/model';
 import type {PageSnapshotSessionEntry} from '../../snapshot';
-import type {StepResolve} from '../steps/types';
-import {normalizeStepResolve} from '../steps/resolve_utils';
+import type {StepResolve} from '@rpa/script/steps';
+import {normalizeStepResolve} from '@rpa/script/steps';
 
 export type PageSessionResolveCandidate = {
     nodeId: ObservationNodeId;

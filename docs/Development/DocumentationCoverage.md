@@ -77,6 +77,7 @@
 | `packages/harness/src/public` | `docs/Architecture/Packages/Harness.md`, `docs/Architecture/Packages.md` | 539 | explicit package facade surface |
 | `packages/control/src/control` | `docs/Contract/ControlRPCProtocol.md`, `docs/Architecture/Packages/Control.md` | 538 | local JSONL control transport |
 | `packages/script/src/binding` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/EntityRules.md` | 518 | SemanticLayer/Bindings build/merge |
+| `packages/script/src/steps` | `docs/Architecture/Packages/Script.md`, `docs/Contract/StepProtocol.md` | 576 | Step/StepResolve protocol、persistence validation、result contract |
 | `packages/harness/src/model` | `docs/Runtime/ModelRuntime.md`, `docs/Runtime/Config.md` | 416 | model runtime/settings/setup |
 | `packages/shared/src/action` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/Packages/Shared.md` | 400+ | Action envelope/catalog/classification/result contract |
 | `packages/script/src/query` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md`, `docs/Runtime/EntityRules.md` | 1600+ | Browser Query IR + Entity Rules QueryPlan compiler/executor |

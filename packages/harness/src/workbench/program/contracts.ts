@@ -1,5 +1,5 @@
 import type {DslDiagnostic} from '@rpa/script/syntax';
-import type {StepResolve} from '@rpa/executor/steps';
+import type {StepResolve} from '@rpa/script/steps';
 
 export type ProgramDocumentLifecycle = 'open' | 'closed';
 

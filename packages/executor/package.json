@@ -16,7 +16,6 @@
     "./rules": "./src/public/rules.ts",
     "./runner": "./src/public/runner.ts",
     "./runtime": "./src/public/runtime.ts",
-    "./serialization": "./src/public/serialization.ts",
     "./session": "./src/public/session.ts",
     "./steps": "./src/public/steps.ts",
     "./trace": "./src/public/trace.ts",

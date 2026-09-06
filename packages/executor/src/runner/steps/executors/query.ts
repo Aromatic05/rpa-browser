@@ -1,6 +1,6 @@
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps';
 import {ensureFreshPageSession, queryPageSessionEntry} from '../../session';
-import type {Step, StepResult} from '../types';
+import type {Step, StepResult} from '@rpa/script/steps';
 
 export const executeBrowserQuery = async (
     step: Step<'browser.query'>,

@@ -1,4 +1,4 @@
-import type {StepName, StepUnion} from '../../runner/steps/types';
+import type {StepName, StepUnion} from '@rpa/script/steps';
 import type {RecordingEnhancementMap} from '../types';
 import type {CheckpointRecordedStepSummary} from './types';
 import {normalizeText} from './value';

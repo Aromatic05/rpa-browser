@@ -8,11 +8,14 @@
  */
 
 import type {Rect} from '@rpa/snapshot/model';
-import type { SelectOptionKind } from './executors/select_option/types';
-import type {StepEntityRulesControl} from '@rpa/script/entity';
-import type { SnapshotProjectionViewMode } from '../../snapshot/projection';
-import type {ComputeExpr} from '@rpa/script/compute';
-import type {BrowserQueryRequest} from '@rpa/script/query';
+import type {SelectOptionControlKind} from '@rpa/snapshot/control';
+import type {StepEntityRulesControl} from '../entity';
+
+import type {ComputeExpr} from '../compute/types';
+import type {BrowserQueryRequest} from '../query/contracts';
+
+export type SelectOptionKind = SelectOptionControlKind;
+export type SnapshotProjectionViewMode = 'overview' | 'interaction' | 'annotation' | 'debug' | 'full';
 
 export type BBox = Rect;
 
@@ -348,12 +351,7 @@ export type StepResult = {
     error?: { code: string; message: string; details?: unknown };
 };
 
-export type RunStepsRequest = {
-    workspaceName: string;
-    steps: StepUnion[];
-    stepResolves?: Record<string, StepResolve>;
-    options?: { dryRun?: boolean; stopOnError?: boolean; maxConcurrency?: number };
-};
+
 
 export type RunStepsResult = {
     ok: boolean;

@@ -6,7 +6,7 @@ import {
 } from '../../session';
 import {visibleTextEvaluation} from '../../page/visible_text';
 import {awaitPageBoundBinding} from '../helpers/runtime_binding';
-import type {Step, StepResult} from '../types';
+import type {Step, StepResult} from '@rpa/script/steps';
 
 const assertError = (stepId: string, message: string, details?: unknown): StepResult => ({
     stepId,

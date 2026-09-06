@@ -1,11 +1,8 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {Checkpoint as RunnerCheckpoint} from '../checkpoint';
-import {
-    validateCheckpointFileForSerialization,
-    validateStepFileForSerialization,
-    validateStepResolveFileForSerialization,
-} from './serialization/types';
-import type {StepResolve, StepUnion} from './steps/types';
+import {validateCheckpointFileForSerialization} from '../checkpoint/serialization';
+import {validateStepFileForSerialization, validateStepResolveFileForSerialization} from '@rpa/script/steps';
+import type {StepResolve, StepUnion} from '@rpa/script/steps';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     Boolean(value) && typeof value === 'object' && !Array.isArray(value);

@@ -6,7 +6,7 @@ import {handleWorkspaceControlAction} from '@rpa/control/workspace';
 import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
 import { isRequestActionType } from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {setRecordedStepEnricherForTest} from '@rpa/executor/recording';
 import {createRecorderEventSinkHandler} from '@rpa/executor/recording';

@@ -1,7 +1,8 @@
 import type {DslEffectDescriptor} from '@rpa/executor/debug';
-import type {BrowserQueryResult, StepArgsMap} from '@rpa/executor/steps';
+import type {BrowserQueryResult} from '@rpa/script/steps';
+import type {StepArgsMap} from '@rpa/script/steps';
 import {observedRevisionFromMeta} from '@rpa/executor/language';
-import type {SelectOptionKind} from '@rpa/executor/steps';
+import type {SelectOptionKind} from '@rpa/script/steps';
 
 const SELECT_OPTION_KINDS = new Set<SelectOptionKind>([
     'native_select',

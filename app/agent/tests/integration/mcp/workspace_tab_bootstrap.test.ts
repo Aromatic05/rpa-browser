@@ -5,7 +5,7 @@ import {createWorkspaceToolHandlers} from '@rpa/executor/mcp';
 import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
 import {runWorkspaceExecution} from '@rpa/executor/execution';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 

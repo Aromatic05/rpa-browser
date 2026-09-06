@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {proveTransactionLocalWorldLineage, worldConflictStepResult} from '@rpa/harness/debug';
 import type {DebugEffectRecord} from '@rpa/harness/debug';
 import type {WorldView} from '@rpa/harness/observation';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {DslStatementLocation} from '@rpa/executor/debug';
 
 const location: DslStatementLocation = Object.freeze({

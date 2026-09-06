@@ -11,7 +11,7 @@ import {
     type WorkflowEntityRules,
 } from '../workflow';
 import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
-import type {StepResolve} from '../runner/steps/types';
+import type {StepResolve} from '@rpa/script/steps';
 import type {DslCheckpointProvider} from '../dsl/emit';
 import type {Checkpoint} from './types';
 import {scanDslAssetReferences} from '@rpa/script/syntax';

@@ -18,7 +18,7 @@ import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/executor/workflow';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {WorldView} from '@rpa/harness/observation';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';

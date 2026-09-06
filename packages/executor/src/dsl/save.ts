@@ -1,7 +1,7 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {DslValidationError} from '@rpa/script/syntax';
-import type {StepResolve} from '../runner/steps/types';
-import {validateStepResolveFileForSerialization} from '../runner/serialization/types';
+import type {StepResolve} from '@rpa/script/steps';
+import {validateStepResolveFileForSerialization} from '@rpa/script/steps';
 import type {Workflow, WorkflowDsl} from '../workflow';
 import type {DslCheckpointProvider} from './emit';
 import {createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver} from './link';

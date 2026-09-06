@@ -1,4 +1,4 @@
-import type { Step, StepResult, StepUnion } from './steps/types';
+import type { Step, StepResult, StepUnion } from '@rpa/script/steps';
 
 type CachedStepResult = {
     ok: boolean;

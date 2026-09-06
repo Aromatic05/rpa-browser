@@ -13,7 +13,7 @@ import {
     type RunStepsDeps,
     type StepResult,
 } from '../../runner/run_steps';
-import type { StepResolve, StepUnion } from '../../runner/steps/types';
+import type { StepResolve, StepUnion } from '@rpa/script/steps';
 
 const DEFAULT_POLL_LIMIT = 100;
 

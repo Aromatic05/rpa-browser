@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDslDebugController} from '@rpa/executor/debug';
 import {runDslSource} from '@rpa/executor/language';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 
 const deps = {} as RunStepsDeps;
 const noopPort = {

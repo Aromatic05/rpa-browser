@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import { getLogger } from '@rpa/shared/logging';
-import type { StepName } from '../../runner/steps/types';
+import type { StepName } from '@rpa/script/steps';
 import { enrichRecordedStepWithSnapshot } from './build';
 import type { RecorderEvent } from '../capture/recorder';
 import type { RecordingState } from '../pipeline/state';

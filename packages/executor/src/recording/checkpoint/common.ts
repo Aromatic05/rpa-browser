@@ -1,8 +1,8 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {ExecutorActionInput} from '../../runtime/context';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
-import {isValidStepResolve, normalizeStepResolve} from '../../runner/steps/resolve_utils';
-import type {EntityKind, StepName, StepResolve, StepUnion} from '../../runner/steps/types';
+import {isValidStepResolve, normalizeStepResolve} from '@rpa/script/steps';
+import type {EntityKind, StepName, StepResolve, StepUnion} from '@rpa/script/steps';
 import type {WorkflowDummy} from '../../workflow';
 import type {RecordingEnhancementMap} from '../types';
 import type {CheckpointEntityRuleOption, CheckpointRecordKind, CheckpointRecordSavePayload} from './types';

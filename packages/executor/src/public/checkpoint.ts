@@ -56,3 +56,16 @@ export type {
     CheckpointAction,
     CheckpointCtx,
 } from '../checkpoint/types';
+
+export {
+    validateCheckpointFileForSerialization,
+    validateCheckpointResolveFileForSerialization,
+    validateSingleCheckpointFileForSerialization,
+} from '../checkpoint/serialization';
+export type {
+    CheckpointFile,
+    CheckpointHint,
+    CheckpointHintFile,
+    CheckpointResolveFile,
+    SingleCheckpointFile,
+} from '../checkpoint/serialization';

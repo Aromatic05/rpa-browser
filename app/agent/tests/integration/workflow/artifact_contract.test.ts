@@ -11,7 +11,7 @@ import {createDslCodec} from '@rpa/executor/workflow';
 import {workflowRootDir, workflowsRootDir} from '@rpa/executor/workflow';
 import {withWorkflowMutationLock, withWorkflowMutationLocksAsync} from '@rpa/executor/workflow';
 import {runStepList, type RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;

@@ -1,3 +1,4 @@
+import type {SnapshotProjectionViewMode} from '@rpa/script/steps';
 import type {ControlComponent} from '@rpa/snapshot/control';
 import type {FormComponent} from '@rpa/snapshot/form';
 import type {TableComponent, TableRow} from '@rpa/snapshot/table';
@@ -16,7 +17,6 @@ import type {
     SnapshotProjectionNode,
     SnapshotProjectionOptions,
     SnapshotProjectionTable,
-    SnapshotProjectionViewMode,
 } from './contracts';
 
 const OVERVIEW_ROLES = new Set([

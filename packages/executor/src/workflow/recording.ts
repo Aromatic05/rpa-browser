@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { StepUnion } from '../runner/steps/types';
-import type { StepResolve } from '../runner/steps/types';
-import type { StepFile, StepResolveFile } from '../runner/serialization/types';
-import { validateStepFileForSerialization, validateStepResolveFileForSerialization } from '../runner/serialization/types';
+import type { StepUnion } from '@rpa/script/steps';
+import type { StepResolve } from '@rpa/script/steps';
+import type { StepFile, StepResolveFile } from '@rpa/script/steps';
+import { validateStepFileForSerialization, validateStepResolveFileForSerialization } from '@rpa/script/steps';
 import { listDirectories, readValidatedYamlFile, readYamlFile, removePath, requireArtifactName, workflowArtifactPath, writeYamlFile } from './fs';
 import { invalidWorkflowArtifact } from './errors';
 import type { WorkflowCodec } from './store';

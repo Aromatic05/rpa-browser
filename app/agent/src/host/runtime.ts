@@ -23,7 +23,7 @@ import {
 } from '@rpa/executor/runner';
 import {runControlEval} from '@rpa/executor/runtime';
 import {runDslSource} from '@rpa/executor/language';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import {createPortAllocator, type PortAllocator} from '@rpa/executor/runtime';
 import {PageSnapshotSessionStore, SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import {FileSink, createLoggingHooks, createNoopHooks} from '@rpa/executor/trace';

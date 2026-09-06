@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import { installRecorder, type RecorderEvent } from './capture/recorder';
-import type { StepName } from '../runner/steps/types';
+import type { StepName } from '@rpa/script/steps';
 import {
     appendWorkspaceRecordingEvent,
     appendWorkspaceRecordingStep,

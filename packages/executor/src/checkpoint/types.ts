@@ -1,7 +1,7 @@
 import type { RunStatus, RunStepsDeps } from '../runner/run_steps_types';
 import type { FailedCtx } from '../runner/failed_ctx';
-import type { EntityKind, StepArgsMap, StepName, StepResult, StepUnion } from '../runner/steps/types';
-import type { SerializedStepUnion } from '../runner/serialization/types';
+import type { EntityKind, StepArgsMap, StepName, StepResult, StepUnion } from '@rpa/script/steps';
+import type { SerializedStepUnion } from '@rpa/script/steps';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 
 export type MatchRule =

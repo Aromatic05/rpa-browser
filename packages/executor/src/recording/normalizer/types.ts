@@ -10,7 +10,7 @@ import type {
     StepName,
     StepResolve,
     StepUnion,
-} from '../../runner/steps/types';
+} from '@rpa/script/steps';
 
 export type NormalizeContext = {
     state: RecordingState;

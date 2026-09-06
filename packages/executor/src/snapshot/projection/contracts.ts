@@ -1,7 +1,7 @@
 import type {ActivityFacts, AnalysisDiagnostic, Evidence, GeometryRecord, ObservationCompleteness, ObservationNodeId, RuntimeStateRecord, TreeScopeKind, TreeScopeStatus} from '@rpa/snapshot/model';
 import type {PageSessionRefreshReason, PageSnapshotSessionEntry} from '../session/contracts';
+import type {SnapshotProjectionViewMode} from '@rpa/script/steps';
 
-export type SnapshotProjectionViewMode = 'overview' | 'interaction' | 'annotation' | 'debug' | 'full';
 
 export type SnapshotProjectionFilter = {
     role?: string | string[];

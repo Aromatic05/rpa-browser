@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {requireRunStepsWorkspace} from './workspace';
-import type { StepResult as ExecStepResult, StepUnion } from './steps/types';
-import { validateCheckpointFileForSerialization } from './serialization/types';
+import type { StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
+import { validateCheckpointFileForSerialization } from '../checkpoint/serialization';
 import { resolveStepArgsRefs } from './step_refs';
 import { isAutomaticRecoveryCheckpoint, runCheckpoint, materializeReferencedCheckpointRuntimeSnapshot, type Checkpoint as RunnerCheckpoint } from '../checkpoint';
 import { getFailedCtx } from './failed_ctx';
@@ -20,7 +20,7 @@ import type {
     StepSink,
     StepsQueue,
 } from './run_steps_types';
-import type { StepResolve } from './steps/types';
+import type { StepResolve } from '@rpa/script/steps';
 import { injectStepResolve } from './step_resolve';
 import type { DslCheckpointProvider } from '../dsl/emit';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';

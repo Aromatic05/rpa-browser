@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {executeBrowserCompute} from '@rpa/executor/steps';
-import type {Step} from '@rpa/executor/steps';
+import type {Step} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 const createDeps = (cache: Record<string, unknown> = {}): RunStepsDeps =>

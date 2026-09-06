@@ -1,4 +1,4 @@
-import type { StepName, StepUnion } from '../../runner/steps/types';
+import type { StepName, StepUnion } from '@rpa/script/steps';
 import { getLogger } from '@rpa/shared/logging';
 
 const isTabLifecycleStep = (stepName: StepName): boolean =>

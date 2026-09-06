@@ -9,7 +9,7 @@ import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {type SemanticBusinessBinding, type SemanticBindings} from '@rpa/script/binding';
 import {type PageSnapshotCapture} from '@rpa/executor/session';
 import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
-import type {Step} from '@rpa/executor/steps';
+import type {Step} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});

@@ -1,7 +1,7 @@
 import {evaluateComputeExpression, type ComputeEvalScope} from '@rpa/script/compute';
 import type {RunLocalStepResults, RunStepsDeps} from '../../run_steps';
 import {awaitPageBoundBinding} from '../helpers/runtime_binding';
-import type {Step, StepResult} from '../types';
+import type {Step, StepResult} from '@rpa/script/steps';
 
 export const executeBrowserCompute = async (
     step: Step<'browser.compute'>,

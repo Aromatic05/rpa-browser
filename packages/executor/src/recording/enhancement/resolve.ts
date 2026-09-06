@@ -1,5 +1,5 @@
-import type {StepResolve} from '../../runner/steps/types';
-import {normalizeStepResolve} from '../../runner/steps/resolve_utils';
+import type {StepResolve} from '@rpa/script/steps';
+import {normalizeStepResolve} from '@rpa/script/steps';
 import type {CanonicalLocator} from '@rpa/snapshot/locator';
 import type {RecordPageSnapshot} from '../pipeline/snapshot';
 

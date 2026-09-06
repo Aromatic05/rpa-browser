@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import type { StepResolve } from '../runner/steps/types';
-import type { StepResolveFile } from '../runner/serialization/types';
-import { validateStepResolveFileForSerialization } from '../runner/serialization/types';
+import type { StepResolve } from '@rpa/script/steps';
+import type { StepResolveFile } from '@rpa/script/steps';
+import { validateStepResolveFileForSerialization } from '@rpa/script/steps';
 import { readTextFile, readValidatedYamlFile, removePath, requireArtifactName, workflowArtifactPath, writeTextFile, writeYamlFile } from './fs';
 import { invalidWorkflowArtifact } from './errors';
 import type { WorkflowCodec } from './store';

@@ -6,7 +6,8 @@ import {maybeRunCheckpoint} from '@rpa/executor/checkpoint';
 import {foldCheckpointResult} from '@rpa/executor/checkpoint';
 import type {CheckpointCtx} from '@rpa/executor/checkpoint';
 import type {FailedCtx} from '@rpa/executor/runner';
-import type {StepResult, StepUnion} from '@rpa/executor/steps';
+import type {StepResult} from '@rpa/script/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 import { createV2BusinessPage } from '../../../helpers/v2_business_page';
 

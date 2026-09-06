@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { RunStepsDeps, StepResult as TaskStepResult } from '../../runner/run_steps';
-import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '../../runner/steps/types';
+import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '@rpa/script/steps';
 import {evaluateComputeExpression} from '@rpa/script/compute';
 import { runDslCheckpointCall, type DslCheckpointProvider } from '../emit/checkpoint_call';
 import { getLogger, type Logger } from '@rpa/shared/logging';

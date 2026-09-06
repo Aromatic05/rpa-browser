@@ -45,21 +45,9 @@ export {
 export {
     executeBrowserQuery,
 } from '../runner/steps/executors/query';
-export type {
-    SelectOptionKind,
-} from '../runner/steps/executors/select_option/types';
 export {
     executeBrowserSnapshot,
 } from '../runner/steps/executors/snapshot';
 export {
     awaitPageBoundBinding,
 } from '../runner/steps/helpers/runtime_binding';
-export type {
-    BrowserQueryResult,
-    Step,
-    StepArgsMap,
-    StepName,
-    StepResolve,
-    StepResult,
-    StepUnion,
-} from '../runner/steps/types';

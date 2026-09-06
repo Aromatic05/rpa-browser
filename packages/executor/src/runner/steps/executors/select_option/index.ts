@@ -1,5 +1,5 @@
 import { awaitPageBoundBinding } from '../../helpers/runtime_binding';
-import type { Step, StepResult } from '../../types';
+import type { Step, StepResult } from '@rpa/script/steps';
 import type { RunStepsDeps } from '../../../run_steps';
 import {executeSelectOptionOnPage} from '@rpa/snapshot/control';
 

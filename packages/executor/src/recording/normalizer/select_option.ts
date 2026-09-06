@@ -1,4 +1,4 @@
-import type { StepUnion } from '../../runner/steps/types';
+import type { StepUnion } from '@rpa/script/steps';
 import { getLogger } from '@rpa/shared/logging';
 import type { RecorderEvent } from '../capture/recorder';
 import {
@@ -15,7 +15,7 @@ import type {
     PendingSuppressedClick,
     RecordingState,
 } from '../pipeline/state';
-import type { SelectOptionKind } from '../../runner/steps/executors/select_option/types';
+import type {SelectOptionKind} from '@rpa/script/steps';
 import type {
     NormalizeContext,
     NormalizeHandledResult,

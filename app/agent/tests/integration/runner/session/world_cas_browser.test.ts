@@ -6,7 +6,8 @@ import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
 import {stepExecutors} from '@rpa/executor/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {Step, StepUnion} from '@rpa/executor/steps';
+import type {Step} from '@rpa/script/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {Workflow} from '@rpa/executor/workflow';
 
 const step = <T extends StepUnion['name']>(

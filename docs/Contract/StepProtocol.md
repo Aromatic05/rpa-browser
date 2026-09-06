@@ -2,7 +2,7 @@
 
 ## 概述
 
-Step 是 `@rpa/executor` 内部统一执行单元，服务于 MCP、DSL、record/play、control-rpc。对应 `packages/executor/src/runner/steps/types.ts` 与 `packages/executor/src/runner/run_steps*.ts`。
+Step 是 Automation Program 的统一 instruction protocol，服务于 MCP、DSL、record/play、control-rpc。纯数据模型与 Step/Resolve persistence contract 由 `@rpa/script/steps`（`packages/script/src/steps/`）拥有；`@rpa/executor/steps` 只拥有物理 executor/effect classification，`packages/executor/src/runner/run_steps*.ts` 拥有 queue、signal、cursor 与 streaming runtime。
 
 ## 规范
 
@@ -54,7 +54,7 @@ Step 是 `@rpa/executor` 内部统一执行单元，服务于 MCP、DSL、record
 
 ### 5. runSteps 请求协议
 
-`run_steps_types.ts` 请求：
+Executor `run_steps_types.ts` 的运行请求：
 
 - `runId`
 - `workspaceName`

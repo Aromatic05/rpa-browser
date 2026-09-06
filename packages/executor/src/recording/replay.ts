@@ -6,16 +6,16 @@
  * - 当前录制已统一为 Step 序列
  */
 
-import type { RunStepsResult } from '../runner/steps/types';
-import type { StepUnion } from '../runner/steps/types';
-import type { StepResolve } from '../runner/steps/types';
+import type { RunStepsResult } from '@rpa/script/steps';
+import type { StepUnion } from '@rpa/script/steps';
+import type { StepResolve } from '@rpa/script/steps';
 import type { RunStepsDeps } from '../runner/run_steps';
 import { runStepList } from '../runner/run_steps';
 import type { RecordingManifest } from './recording';
 import type { RecordingEnhancementMap } from './types';
 import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '../runtime/context';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import { isValidStepResolve } from '../runner/steps/resolve_utils';
+import { isValidStepResolve } from '@rpa/script/steps';
 import { getLogger } from '@rpa/shared/logging';
 
 export type ReplayOptions = {

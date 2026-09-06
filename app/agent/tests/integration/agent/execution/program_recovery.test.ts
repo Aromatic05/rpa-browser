@@ -6,7 +6,7 @@ import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import type {AgentProgramExecutor} from '@rpa/harness/execution';
 import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
 import type {DslCheckpointProvider} from '@rpa/executor/language';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';

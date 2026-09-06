@@ -1,5 +1,5 @@
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps_types';
-import type {Step, StepResult} from '../types';
+import type {Step, StepResult} from '@rpa/script/steps';
 import {ensureFreshPageSession} from '../../session/capture';
 import {
     buildSnapshotProjection,

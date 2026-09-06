@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/executor/workflow';

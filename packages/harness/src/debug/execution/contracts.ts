@@ -1,7 +1,8 @@
 import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {RunDslSourceResult} from '@rpa/executor/language';
 import type {DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation} from '@rpa/executor/debug';
-import type {StepName, StepResult} from '@rpa/executor/steps';
+import type {StepName} from '@rpa/script/steps';
+import type {StepResult} from '@rpa/script/steps';
 import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';

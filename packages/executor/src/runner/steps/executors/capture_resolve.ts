@@ -6,7 +6,7 @@ import {
 } from '../../session';
 import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
 import {type PageSnapshotSessionEntry} from '../../../snapshot';
-import type {ResolveHint, Step, StepResult} from '../types';
+import type {ResolveHint, Step, StepResult} from '@rpa/script/steps';
 
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;

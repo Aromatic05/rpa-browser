@@ -11,7 +11,7 @@ const readAgentFile = async (relativePath: string) => await fs.readFile(path.joi
 const readRepoFile = async (relativePath: string) => await fs.readFile(path.join(repoRoot, relativePath), 'utf-8');
 
 test('StepName guard', async () => {
-    const source = await readAgentFile('../../packages/executor/src/runner/steps/types.ts');
+    const source = await readAgentFile('../../packages/script/src/steps/types.ts');
 
     for (const forbidden of [
         'browser.query_entity',
@@ -32,7 +32,7 @@ test('StepName guard', async () => {
 });
 
 test('action entity target guard', async () => {
-    const source = await readAgentFile('../../packages/executor/src/runner/steps/types.ts');
+    const source = await readAgentFile('../../packages/script/src/steps/types.ts');
 
     assert.equal(source.includes('entityTarget'), false);
     assert.match(source, /'browser\.click':\s*\{/);
@@ -101,9 +101,10 @@ test('checkpoint matching consumes V2 PageSession entities', async () => {
 });
 
 test('serialization guard', async () => {
-    const stepTypesSource = await readAgentFile('../../packages/executor/src/runner/steps/types.ts');
+    const stepTypesSource = await readAgentFile('../../packages/script/src/steps/types.ts');
     const captureResolveSource = await readAgentFile('../../packages/executor/src/runner/steps/executors/capture_resolve.ts');
-    const serializationSource = await readAgentFile('../../packages/executor/src/runner/serialization/types.ts');
+    const stepSerializationSource = await readAgentFile('../../packages/script/src/steps/serialization.ts');
+    const checkpointSerializationSource = await readAgentFile('../../packages/executor/src/checkpoint/serialization.ts');
     const serializationTestSource = await readAgentFile('tests/integration/runner/serialization/serialization_yaml.test.ts');
 
     assert.equal(stepTypesSource.includes('export type Target'), false);
@@ -140,16 +141,17 @@ test('serialization guard', async () => {
     }
     assert.equal(captureResolveSource.includes('semanticBindingsByProfile'), true);
 
-    for (const required of ['assertNoCoreHintFields', 'assertNoLegacyActionTargetFields', 'resolve', 'rawContext', 'locatorCandidates', 'replayHints', 'StepResolveFile', 'SerializedStep']) {
-        assert.equal(serializationSource.includes(required), true, `serialization types missing ${required}`);
+    for (const required of ['CORE_FORBIDDEN_FIELDS', 'resolve', 'rawContext', 'locatorCandidates', 'replayHints', 'StepResolveFile', 'SerializedStep', 'validateSerializedStepForSerialization']) {
+        assert.equal(stepSerializationSource.includes(required), true, `step serialization missing ${required}`);
     }
     for (const required of ['SingleCheckpointFile', 'CheckpointResolveFile', 'validateSingleCheckpointFileForSerialization', 'validateCheckpointResolveFileForSerialization']) {
-        assert.equal(serializationSource.includes(required), true, `serialization types missing ${required}`);
+        assert.equal(checkpointSerializationSource.includes(required), true, `checkpoint serialization missing ${required}`);
     }
-    assert.equal(serializationSource.includes('StepHintFile'), false);
-    assert.equal(serializationSource.includes('resolveId?: string;'), false);
+    assert.equal(stepSerializationSource.includes('StepHintFile'), false);
+    assert.equal(checkpointSerializationSource.includes('StepHintFile'), false);
+    assert.equal(stepSerializationSource.includes('resolveId?: string;'), false);
 
     assert.equal(serializationTestSource.includes('steps\\[0\\]\\.args\\.target\\.rawContext'), true);
     assert.equal(serializationTestSource.includes('checkpoints\\[0\\]\\.content\\[0\\]\\.step\\.args\\.hint'), true);
-    assert.equal(serializationSource.includes('use nodeId instead'), true);
+    assert.equal(stepSerializationSource.includes('use nodeId instead'), true);
 });

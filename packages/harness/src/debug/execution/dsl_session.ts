@@ -6,7 +6,8 @@ import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOu
 import type {Checkpoint} from '@rpa/executor/checkpoint';
 import {classifyBrowserOperation} from '@rpa/executor/steps';
 import {injectStepResolve} from '@rpa/executor/runner';
-import type {StepResolve, StepResult, StepUnion} from '@rpa/executor/steps';
+import type {StepResolve} from '@rpa/script/steps';
+import type {StepResult, StepUnion} from '@rpa/script/steps';
 import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
 import {compileDslSource, runDslSource, type RunDslContext, type RunDslSourceResult, type StepExecutionPort} from '@rpa/executor/language';
 import type {ComputeEvalScope} from '@rpa/script/compute';

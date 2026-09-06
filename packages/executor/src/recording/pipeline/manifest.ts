@@ -1,4 +1,4 @@
-import type { StepUnion } from '../../runner/steps/types';
+import type { StepUnion } from '@rpa/script/steps';
 import type { RecordingEnhancementMap } from '../types';
 import type { RecordingState } from './state';
 

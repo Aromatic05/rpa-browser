@@ -6,7 +6,7 @@ import {exportProgramExecutionImage, parseProgramExecutionImage, rehydrateProgra
 import type {WorldView} from '@rpa/harness/observation';
 import type {DslEntityRulesProfile, DslEntityRulesResolver} from '@rpa/executor/language';
 import type {StepExecutionPort} from '@rpa/executor/language';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
 import {buildEntityRuleComponentSnapshots} from '@rpa/executor/rules';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';

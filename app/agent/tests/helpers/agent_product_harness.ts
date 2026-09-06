@@ -11,7 +11,7 @@ import type {EntityRulePageApplicability, EntityRuleMatchArtifact, EntityRuleAnn
 import {stepExecutors} from '@rpa/executor/steps';
 import {runStepList, readResultPipe} from '@rpa/executor/runner';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import type {WorkspaceRegistry} from '@rpa/control/workspace';

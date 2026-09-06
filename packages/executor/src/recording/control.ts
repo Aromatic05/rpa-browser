@@ -33,7 +33,7 @@ import { setRecorderRuntimeEnabled, type RecorderEvent } from './capture/recorde
 import { ingestRecordPayload } from './pipeline/input';
 import {disableWorkspaceRecording as disableWorkspaceRecordingState} from './pipeline/state';
 import { replayRecording, type ReplayEvent, type ReplayOptions } from './replay';
-import type { StepResolve, StepUnion } from '../runner/steps/types';
+import type { StepResolve, StepUnion } from '@rpa/script/steps';
 import type { WorkflowDummy, WorkflowRecording } from '../workflow';
 import {
     buildRecordedCheckpoint,

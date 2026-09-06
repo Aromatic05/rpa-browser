@@ -9,7 +9,7 @@ import {
     type PageSessionEntityRecord,
     type RuntimeEntityKind,
 } from '../../session';
-import type {Step, StepResult} from '../types';
+import type {Step, StepResult} from '@rpa/script/steps';
 
 export const executeBrowserEntity = async (
     step: Step<'browser.entity'>,

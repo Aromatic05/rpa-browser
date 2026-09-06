@@ -221,3 +221,28 @@ test('runner and harness do not receive arbitrary Workspace lookup capability', 
         }
     }
 });
+
+test('Step protocol is owned by script rather than executor implementation facade', () => {
+    const scriptSteps = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'steps.ts'), 'utf8');
+    const executorSteps = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'steps.ts'), 'utf8');
+    const executorManifest = readJson(path.join(packagesRoot, 'executor', 'package.json'));
+    assert.match(scriptSteps, /\bStepUnion\b/u, 'script steps facade must expose the Step protocol');
+    assert.doesNotMatch(executorSteps, /@rpa\/script\/steps/u, 'executor steps facade must not re-export the Script Step protocol');
+    assert.equal(executorManifest.exports?.['./serialization'], undefined, 'executor must not restore a generic serialization facade');
+});
+
+test('Workflow persistence never depends on Runner internals', () => {
+    for (const filePath of walkSourceFiles(path.join(packagesRoot, 'executor', 'src', 'workflow'))) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const source = readFileSync(filePath, 'utf8');
+        for (const specifier of moduleSpecifiers(source)) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, path.join(packagesRoot, 'executor', 'src', 'runner')),
+                false,
+                `Workflow persistence must consume lower-level contracts instead of Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});

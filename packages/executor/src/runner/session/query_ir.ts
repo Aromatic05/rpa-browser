@@ -1,7 +1,7 @@
 import {resolveSemanticRole, type ObservationNodeId, type PageObservation} from '@rpa/snapshot/model';
 import {type PageSnapshotSessionEntry} from '../../snapshot';
 import type {QueryIR, QueryPredicate} from '@rpa/script/query';
-import type {BrowserQueryResult} from '../steps/types';
+import type {BrowserQueryResult} from '@rpa/script/steps';
 import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from './entity_view';
 
 export type QueryIRExecutionError = {

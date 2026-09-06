@@ -1,8 +1,8 @@
 import type {Page} from 'playwright';
 import {getLogger} from '@rpa/shared/logging';
 import {resolveSemanticRole, type ObservationNodeId, type RuntimeStateRecord} from '@rpa/snapshot/model';
-import type {ResolveHint} from '../../runner/steps/types';
-import {normalizeResolveHint} from '../../runner/steps/resolve_utils';
+import type {ResolveHint} from '@rpa/script/steps';
+import {normalizeResolveHint} from '@rpa/script/steps';
 import type {RecorderEvent} from '../capture/recorder';
 import type {RecordingState} from '../pipeline/state';
 import type {

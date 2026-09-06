@@ -1,7 +1,7 @@
 import type { Page } from 'playwright';
 import crypto from 'crypto';
 import { getLogger } from '@rpa/shared/logging';
-import type { ResolveHint, ResolvePolicy, Step, StepArgsMap, StepMeta, StepName, StepResolve, StepUnion } from '../../runner/steps/types';
+import type { ResolveHint, ResolvePolicy, Step, StepArgsMap, StepMeta, StepName, StepResolve, StepUnion } from '@rpa/script/steps';
 import type { RecorderEvent } from '../capture/recorder';
 import { startRecordedStepEnrichment } from '../enhancement/queue';
 import { ensureManifest, ensureTabInManifest } from './manifest';

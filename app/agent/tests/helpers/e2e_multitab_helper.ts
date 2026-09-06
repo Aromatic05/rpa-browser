@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { sendControlEval } from '@rpa/control/channel';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type { Action } from '@rpa/shared/action';
 import {e2eRuntimePortEnv} from './e2e_runtime_env';
 

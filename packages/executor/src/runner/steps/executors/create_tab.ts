@@ -1,4 +1,4 @@
-import type { Step, StepResult } from '../types';
+import type { Step, StepResult } from '@rpa/script/steps';
 import {requireRunStepsWorkspace} from '../../workspace';
 import type { RunStepsDeps } from '../../run_steps';
 import { mapTraceError } from '../helpers/target';

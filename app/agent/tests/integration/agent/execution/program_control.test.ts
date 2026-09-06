@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {WorldView} from '@rpa/harness/observation';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';

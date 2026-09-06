@@ -11,7 +11,7 @@ import {createDslEntityRulesResolver} from '@rpa/executor/language';
 import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createWorkflowCheckpointProvider} from '@rpa/executor/workflow';
 import {createCheckpointCodec} from '@rpa/executor/workflow';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {WorkflowArtifact, WorkflowEntityRules} from '@rpa/executor/workflow';
 
 const entityRule: WorkflowEntityRules = {

@@ -1,5 +1,5 @@
 import type {CredentialResolver} from '@rpa/shared/security';
-import type {StepResult, StepUnion} from '../../../runner/steps/types';
+import type {StepResult, StepUnion} from '@rpa/script/steps';
 import type {StepExecutionPort} from '../run_dsl';
 import {resolveCredentialRefsDeep} from './credential_refs';
 

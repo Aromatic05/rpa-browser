@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordingManifest, RecordingState, WorkspaceSavedSnapshot } from './recording';
-import type { StepUnion } from '../runner/steps/types';
+import type { StepUnion } from '@rpa/script/steps';
 import type { RecordingEnhancementMap } from './types';
 
 type PersistedRecordingBundle = {

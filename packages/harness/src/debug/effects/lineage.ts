@@ -1,6 +1,7 @@
 import type {WorldRevision, WorldView} from '../../worldview/contracts';
 import type {ExpectedWorldPrecondition} from '@rpa/executor/language';
-import type {StepResult, StepUnion} from '@rpa/executor/steps';
+import type {StepResult} from '@rpa/script/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {DebugEffectRecord} from './contracts';
 
 /**

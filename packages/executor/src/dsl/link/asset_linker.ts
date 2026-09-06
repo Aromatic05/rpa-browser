@@ -1,6 +1,6 @@
 import type { DslExpr, DslProgram, DslStmt } from '@rpa/script/syntax';
 import type { DslDiagnostic } from '@rpa/script/syntax';
-import type { StepResolve } from '../../runner/steps/types';
+import type { StepResolve } from '@rpa/script/steps';
 import {
     linkEntityAction,
     linkEntityExpr,

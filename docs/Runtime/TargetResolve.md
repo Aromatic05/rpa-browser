@@ -150,7 +150,7 @@ Replay 加载 sidecar/enrichment 后把 resolve 注入对应 Step。Resolve hint
 ## 关键实现
 
 - `packages/executor/src/runner/step_resolve.ts`
-- `packages/executor/src/runner/steps/resolve_utils.ts`
+- `packages/script/src/steps/resolve.ts`
 - `packages/executor/src/runner/steps/executors/`
 - `packages/snapshot/src/components/control/action/target.ts`
 - `packages/snapshot/src/indexes/locator/execute.ts`

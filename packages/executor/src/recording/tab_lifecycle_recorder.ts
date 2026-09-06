@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { RecordingState } from './recording';
 import { appendWorkspaceRecordingStep, getWorkspaceUnsavedToken } from './recording';
-import type { StepUnion } from '../runner/steps/types';
+import type { StepUnion } from '@rpa/script/steps';
 
 type TabLifecycleInput = {
     workspaceName: string;

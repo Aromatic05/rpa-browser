@@ -4,7 +4,7 @@ import type { RecordingEnhancementMap } from '../types';
 import type { RecordingManifest, WorkspaceSavedSnapshot } from './manifest';
 import { flushPendingFillEvents } from './pending';
 import crypto from 'node:crypto';
-import type { StepResolve, StepUnion } from '../../runner/steps/types';
+import type { StepResolve, StepUnion } from '@rpa/script/steps';
 
 export type PendingCheckboxGroupSession = {
     kind: 'checkbox_group';

@@ -1,4 +1,4 @@
-import type { ResolveHint, ResolvePolicy } from '../runner/steps/types';
+import type { ResolveHint, ResolvePolicy } from '@rpa/script/steps';
 
 export type RecordedSemanticHints = {
     entityNodeId?: string;

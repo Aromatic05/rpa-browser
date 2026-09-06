@@ -7,7 +7,7 @@ import { runDsl, type RunDslContext, type RunDslResult } from './run_dsl';
 import type { DslDiagnostic } from '@rpa/script/syntax';
 import type {DslProgram} from '@rpa/script/syntax';
 import type {DslSourceMap} from '@rpa/script/syntax';
-import type {StepResolve} from '../../runner/steps/types';
+import type {StepResolve} from '@rpa/script/steps';
 
 export type RunDslSourceResult = RunDslResult & {
     diagnostics: DslDiagnostic[];

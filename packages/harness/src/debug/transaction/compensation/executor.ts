@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type {DslEffectDescriptor, DslEffectOutcome, DslScopeSnapshot, DslStatementLocation} from '@rpa/executor/debug';
-import type {StepResult, StepUnion} from '@rpa/executor/steps';
+import type {StepResult} from '@rpa/script/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import type {WorldView, WorldViewSource} from '../../../worldview/contracts';
 import type {DebugEffectJournal, DebugEffectJournalEntry, DebugEffectRecord} from '../../effects/contracts';
 import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';

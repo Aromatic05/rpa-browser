@@ -6,7 +6,8 @@ import { DslRuntimeError, DslValidationError } from '@rpa/script/syntax';
 import type {DslCheckpointProvider} from '@rpa/executor/language';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
-import type {StepResolve, StepUnion} from '@rpa/executor/steps';
+import type {StepResolve} from '@rpa/script/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 type StubCall = {

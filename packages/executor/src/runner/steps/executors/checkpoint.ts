@@ -1,4 +1,4 @@
-import type { Step, StepResult } from '../types';
+import type { Step, StepResult } from '@rpa/script/steps';
 import {
     executeStepWithRuntimeContracts,
     type RunLocalStepResults,
@@ -7,7 +7,7 @@ import {
 } from '../../run_steps';
 import { runCheckpointProcedure } from '../../../checkpoint/runtime';
 import { runCheckpointDslBody } from '../../../checkpoint/dsl_body';
-import type {StepResolve, StepUnion} from '../types';
+import type {StepResolve, StepUnion} from '@rpa/script/steps';
 
 export const executeBrowserCheckpoint = async (
     step: Step<'browser.checkpoint'>,

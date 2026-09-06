@@ -1,5 +1,5 @@
-import type { StepName, StepResolve, StepResult, StepUnion } from './steps/types';
-import { isValidStepResolve } from './steps/resolve_utils';
+import type { StepName, StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
+import { isValidStepResolve } from '@rpa/script/steps';
 
 const STEP_RESOLVE_STEP_NAMES: ReadonlySet<StepName> = new Set<StepName>([
     'browser.take_screenshot', 'browser.click', 'browser.fill', 'browser.type',

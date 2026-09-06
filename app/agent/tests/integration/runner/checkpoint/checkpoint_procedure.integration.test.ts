@@ -6,7 +6,7 @@ import type {CheckpointAction} from '@rpa/executor/checkpoint';
 import {executeBrowserCheckpoint} from '@rpa/executor/steps';
 import {executeBrowserCompute} from '@rpa/executor/steps';
 import {executeBrowserQuery} from '@rpa/executor/steps';
-import type {StepUnion} from '@rpa/executor/steps';
+import type {StepUnion} from '@rpa/script/steps';
 import {buildControlSnapshot} from '@rpa/snapshot/control';
 import {buildFormSnapshot} from '@rpa/snapshot/form';
 import {buildLocatorIndex} from '@rpa/snapshot/locator';

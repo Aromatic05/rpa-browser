@@ -1,5 +1,5 @@
 import type {DslComputeExpr, DslExpr, DslProgram, DslStmt, PageQueryExpr, QueryExpr} from '@rpa/script/syntax';
-import type {StepName} from '../../runner/steps/types';
+import type {StepName} from '@rpa/script/steps';
 import type {BrowserOperationClassification} from '../../runner/steps/effects';
 import type {EffectSemantics} from '@rpa/script/effects';
 import type {QueryIR} from '@rpa/script/query';
