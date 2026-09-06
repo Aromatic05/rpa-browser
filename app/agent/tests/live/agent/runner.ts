@@ -84,7 +84,7 @@ export const openLiveAgentEvalSession = async (
                     type: 'agent.run',
                     workspaceName,
                     payload: request,
-                }, workspace, registry);
+                }, workspace);
                 return response.reply.payload as AgentRunResult;
             },
         };

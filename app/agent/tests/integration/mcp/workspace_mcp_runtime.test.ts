@@ -4,11 +4,11 @@ import crypto from 'node:crypto';
 import {createMcpControl} from '@rpa/executor/mcp';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import {createWorkspaceToolHandlers} from '@rpa/executor/mcp';
-import {createWorkspaceTabs} from '@rpa/executor/workspace';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
-import type {WorkspaceRegistry} from '@rpa/executor/workspace';
+import {createWorkspaceTabs} from '@rpa/workspace/tabs';
+import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
+import type {WorkspaceRegistry} from '@rpa/control/workspace';
 import type {WorkspaceService} from '@rpa/executor/runtime';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import type {Workflow} from '@rpa/executor/workflow';
 
 const stubWorkflow = (name: string) => ({ name }) as Workflow;
@@ -68,7 +68,6 @@ const invoke = async (
 ) => await control.handle({
     action: stubAction(type, workspace.name),
     workspace,
-    workspaceRegistry: {} as WorkspaceRegistry,
 });
 
 test('mcp.start returns workspaceName, serviceName, port, status', async () => {

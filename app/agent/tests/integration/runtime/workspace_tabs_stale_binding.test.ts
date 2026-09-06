@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
-import {createTabsControl, createWorkspaceTabs} from '@rpa/executor/workspace';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import {createTabsControl, createWorkspaceTabs} from '@rpa/workspace/tabs';
+import type {Workspace as RuntimeWorkspace} from '@rpa/workspace/runtime';
 import { createTestRecordingState } from '../../helpers/recording_state';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };
 
@@ -183,11 +183,7 @@ test('tab.report keeps a stale tab stale and tab.list exposes deterministic bind
 
     const tabsControl = createTabsControl({ recordingState: createTestRecordingState(), navDedupeWindowMs: 1200 });
     const workspace = { name: 'ws-1', tabs, state: 'idle' } as unknown as RuntimeWorkspace;
-    const result = await tabsControl.handle({
-        action: stubAction('tab.list', { workspaceName: 'ws-1' }),
-        workspace,
-        workspaceRegistry: { getWorkspace: () => workspace },
-    } as never);
+    const result = await tabsControl.handle(stubAction('tab.list', {workspaceName: 'ws-1'}), workspace);
     const payload = result.reply.payload as { tabs: Array<Record<string, unknown>> };
     assert.equal(payload.tabs[0].tabName, 'stale-tab');
     assert.equal(payload.tabs[0].binding, 'stale');

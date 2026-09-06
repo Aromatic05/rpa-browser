@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider, resolveStepEntityRulesExecution} from '@rpa/executor/rules';
 import type { EntityRuleConfig } from '@rpa/platform/config';
 import {createWorkflowOnFs, deleteWorkflowFromFs, type Workflow, type WorkflowEntityRules} from '@rpa/executor/workflow';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 
 const action = (type: string, workspaceName: string, payload?: Record<string, unknown>) => ({
     v: 1 as const,
@@ -154,7 +154,6 @@ test('workspace entity_rules actions persist and expose profiles through the run
         const invoke = async (type: string, payload?: Record<string, unknown>) => await runtime.handle({
             action: action(type, workflowName, payload),
             workspace,
-            workspaceRegistry: {} as any,
         });
         const rules = {
             ...profile('orders', 'table'),
@@ -278,7 +277,6 @@ test('entity_rules.save rejects profiles that cannot compile into an executable 
                     annotation: invalid.annotation,
                 }),
                 workspace,
-                workspaceRegistry: {} as any,
             }),
             (error: unknown) => error instanceof ActionError
                 && error.code === ERROR_CODES.ERR_BAD_ARGS
@@ -313,7 +311,6 @@ test('entity_rules.list exposes catalog entries whose artifacts cannot be loaded
     const result = await runtime.handle({
         action: action('entity_rules.list', invalidWorkflow.name),
         workspace: {workflow: invalidWorkflow} as any,
-        workspaceRegistry: {} as any,
     });
     assert.deepEqual((result.reply.payload as {rules: unknown[]}).rules, [{
         profileName: 'broken-profile',

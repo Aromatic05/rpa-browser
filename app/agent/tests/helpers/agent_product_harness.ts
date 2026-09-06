@@ -14,8 +14,8 @@ import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
 import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
-import type {WorkspaceRegistry} from '@rpa/executor/workspace';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import type {WorkspaceRegistry} from '@rpa/control/workspace';
+import type {Workspace} from '@rpa/workspace/runtime';
 import {
     newProductSmokeMatrix,
     recordEntry,
@@ -62,7 +62,7 @@ export type ProductSmokeSession = {
     page: Page;
     workspaceName: string;
     registry: WorkspaceRegistry;
-    workspace: RuntimeWorkspace;
+    workspace: Workspace;
     runStepsDeps: RunStepsDeps;
     dataDir: string;
     workflowRoot: string;
@@ -131,7 +131,7 @@ export const openProductSmokeSession = async (
     workspace.tabs.bindPage('main', page);
     harness.runStepsDeps.resolveEntityRulesProvider = (name: string) => {
         const target = harness.registry.getWorkspace(name);
-        return target ? target.entityRules.getProvider(target.workflow) : null;
+        return target ? target.executor.entityRules.getProvider(target.workflow) : null;
     };
 
     const matrix = newProductSmokeMatrix();

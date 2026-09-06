@@ -6,7 +6,7 @@ import path from 'node:path';
 import {chromium, type Page} from 'playwright';
 import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
-import type {Action} from '@rpa/control/actions';
+import type {Action} from '@rpa/shared/action';
 import type {Workflow} from '@rpa/executor/workflow';
 import type {
     AnnotatorPickReply,
@@ -37,7 +37,6 @@ const invoke = async (
         payload: {annotatorProtocol: 'projection-v1', ...(payload ?? {})},
     } satisfies Action,
     workspace: {name: 'ws-1', workflow} as never,
-    workspaceRegistry: {} as never,
 });
 
 test('real Element Plus and Ant Design pages expose canonical annotator form table action and dialog targets', async () => {

@@ -8,7 +8,7 @@
  */
 
 import type { BrowserContext, Locator, Page } from 'playwright';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import type {
     ConsoleEntry,
     NetworkEntry,

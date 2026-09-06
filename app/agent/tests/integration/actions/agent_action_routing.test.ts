@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {classifyActionRoute, isWorkspaceAction} from '@rpa/control/actions';
-import {REQUEST_ACTION_TYPES, isRequestActionType} from '@rpa/control/actions';
-import type {Action} from '@rpa/control/actions';
+import {classifyActionRoute, isWorkspaceAction} from '@rpa/shared/action';
+import {REQUEST_ACTION_TYPES, isRequestActionType} from '@rpa/shared/action';
+import type {Action} from '@rpa/shared/action';
 
 const action = (type: string, workspaceName?: string): Action => ({
     v: 1,

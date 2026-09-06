@@ -19,16 +19,19 @@
 
 | Source | Owner docs | Responsibility |
 | --- | --- | --- |
+| `packages/shared` | `docs/Architecture/Packages/Shared.md` | 跨端 Action/Control contract |
 | `packages/platform` | `docs/Architecture/Packages/Platform.md` | Config、logging、security、storage 基础设施 |
-| `packages/control` | `docs/Architecture/Packages/Control.md` | Action、Control RPC、MCP transport |
+| `packages/control` | `docs/Architecture/Packages/Control.md` | Workspace 管理面、Action dispatch、Control RPC |
 | `packages/script` | `docs/Architecture/Packages/Script.md` | DSL 纯语言、Query、Compute、Effect semantics |
 | `packages/browser` | `docs/Architecture/Packages/Browser.md` | BrowserContext、CDP、PageRegistry、reload |
 | `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
 | `packages/semantics` | `docs/Architecture/Packages/Semantics.md` | Entity Rules QueryPlan / semantic binding |
 | `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
+| `packages/workspace` | `docs/Architecture/Packages/Workspace.md` | 单 Workspace aggregate、tabs、router |
 | `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
 | `app/agent` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Architecture/WorkspaceComposition.md` | Agent/MCP composition root 与进程入口 |
 | `app/extension` | `docs/Architecture/Extension.md`, `docs/Architecture/WorkbenchFrontend.md`, `docs/Architecture/ContentRuntime.md` | Browser Extension surfaces/runtime |
+| `app/launcher` | `docs/Architecture/Launcher.md`, `docs/Development/Running.md` | dev/product process supervisor 与 launcher process primitives |
 | `app/agent/debug/snapshot-viewer` | `app/agent/debug/snapshot-viewer/README.md`, `docs/Runtime/Snapshot.md` | 独立 Snapshot V2 调试 viewer |
 | `app/agent/tree-sitter-rpa-dsl` | `app/agent/tree-sitter-rpa-dsl/README.md`, `docs/Architecture/WorkbenchFrontend.md` | Automation DSL Tree-sitter grammar/WASM |
 
@@ -48,7 +51,7 @@
 | `packages/snapshot/src/components` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 5790 | Control/Form/Table component assembly 与 atomic actions |
 | `packages/harness/src/debug` | `docs/Runtime/Debugger.md` | 5790 | retained debugger、transaction、rollback、rewind、patch/recovery |
 | `packages/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |
-| `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/BrowserSession.md`, `docs/Runtime/WorkspaceAndTab.md` | 4040 | RuntimeWorkspace、BrowserSession、Action router/services |
+| `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/BrowserSession.md`, `docs/Runtime/WorkspaceAndTab.md` | 4040 | Executor context、BrowserSession、execution/MCP services |
 | `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3542 | link/emit/runtime/debug/credential integration |
 | `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/EntityRules.md`, `docs/Runtime/Annotator.md` | 3391 | PageSession/projection/Entity Rules runtime adapter |
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
@@ -56,7 +59,7 @@
 | `packages/executor/src/workflow` | `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | 2218 | artifact persistence、CAS、transaction、copy/rename |
 | `packages/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
 | `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
-| `packages/control/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Control.md` | 1517 | MCP schema/tool registry/HTTP transport |
+| `packages/executor/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Executor.md` | 1582 | MCP schema/tool catalog/HTTP transport |
 | `packages/browser/src/runtime` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Browser.md` | 1327 | context/CDP/PageRegistry/reload lifecycle |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
 | `packages/platform/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Platform.md` | 1217 | secret/credential/redaction/auth primitives |
@@ -67,7 +70,8 @@
 | `packages/harness/src/workspace` | `docs/Architecture/WorkspaceComposition.md` | 835 | workspace-level Agent/Workbench composition |
 | `packages/platform/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Platform.md` | 792 | schema/default/load/validation |
 | `packages/snapshot/src/indexes` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/TargetResolve.md` | 785 | relation/ownership/locator indexes |
-| `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 754 | process entrypoints / composition / control |
+| `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 156 | thin process entrypoints |
+| `app/agent/src/host` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 642 | Agent/MCP shared host composition、workspace factory、page/runtime lifecycle |
 | `packages/harness/src/tools` | `docs/Runtime/AgentExecution.md`, `docs/Runtime/AgentObservability.md` | 733 | Agent tool adapters、classification/context bounds |
 | `packages/harness/src/continuation` | `docs/Runtime/Continuation.md`, `docs/Runtime/Debugger.md` | 711 | ProgramExecutionImage export/parse/rehydrate |
 | `packages/harness/src/report` | `docs/Runtime/AgentObservability.md`, `docs/Runtime/ProductProjection.md` | 673 | durable/sanitized run report projection |
@@ -77,7 +81,7 @@
 | `packages/control/src/control` | `docs/Contract/ControlRPCProtocol.md`, `docs/Architecture/Packages/Control.md` | 538 | local JSONL control transport |
 | `packages/semantics/src/binding` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 518 | SemanticLayer/Bindings build/merge |
 | `packages/harness/src/model` | `docs/Runtime/ModelRuntime.md`, `docs/Runtime/Config.md` | 416 | model runtime/settings/setup |
-| `packages/control/src/actions` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/Packages/Control.md` | 413 | Action envelope/type/result classification |
+| `packages/shared/src/action` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/Packages/Shared.md` | 400+ | Action envelope/catalog/classification/result contract |
 | `packages/script/src/query` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 409 | Query IR contracts/compiler |
 
 ## 小模块的覆盖原则

@@ -10,18 +10,22 @@ test('agent/../../packages/control/src/mcp/server.ts does not exist', () => {
     assert.equal(fs.existsSync(path.join(projectRoot, '../../packages/control/src/mcp/server.ts')), false);
 });
 
-test('agent/../../packages/control/src/mcp/index.ts does not export startMcpServer', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/mcp/index.ts'), 'utf8');
+test('control package has no MCP implementation directory', () => {
+    assert.equal(fs.existsSync(path.join(projectRoot, '../../packages/control/src/mcp')), false);
+});
+
+test('@rpa/executor/mcp does not export startMcpServer', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/executor/src/public/mcp.ts'), 'utf8');
     assert.ok(!content.includes('startMcpServer'));
 });
 
-test('agent/../../packages/control/src/mcp/index.ts does not export createMcpServer', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/mcp/index.ts'), 'utf8');
+test('@rpa/executor/mcp does not export createMcpServer', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/executor/src/public/mcp.ts'), 'utf8');
     assert.ok(!content.includes('createMcpServer'));
 });
 
-test('agent/../../packages/control/src/mcp/index.ts does not export McpToolDeps (only WorkspaceMcpToolDeps)', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/mcp/index.ts'), 'utf8');
+test('@rpa/executor/mcp does not export legacy McpToolDeps', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/executor/src/public/mcp.ts'), 'utf8');
     assert.ok(!/(?<!Workspace)McpToolDeps/.test(content));
 });
 
@@ -66,24 +70,25 @@ test('no repo references to createMcpServer export/import', () => {
     assert.equal(result, '');
 });
 
-test('tool_registry.ts does not reference createToolHandlers', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/mcp/tool_registry.ts'), 'utf8');
+test('tool_catalog.ts does not reference createToolHandlers', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/executor/src/mcp/tool_catalog.ts'), 'utf8');
     assert.ok(!/createToolHandlers\b/.test(content));
 });
 
-test('tool_registry.ts does not import PageRegistry', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/mcp/tool_registry.ts'), 'utf8');
+test('tool_catalog.ts does not import PageRegistry', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/executor/src/mcp/tool_catalog.ts'), 'utf8');
     assert.ok(!content.includes('PageRegistry'));
 });
 
-test('tool_registry.ts does not import WorkspaceRegistry', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/mcp/tool_registry.ts'), 'utf8');
+test('tool_catalog.ts does not import WorkspaceRegistry', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/executor/src/mcp/tool_catalog.ts'), 'utf8');
     assert.ok(!/WorkspaceRegistry/.test(content));
 });
 
-test('mcp_main.ts starts MCP via workspace.mcp.start', () => {
+test('mcp entrypoint starts MCP via workspace-owned executor', () => {
     const content = fs.readFileSync(path.join(projectRoot, 'src/entrypoints/mcp.ts'), 'utf8');
-    assert.ok(content.includes('workspace.mcp.start'));
+    assert.ok(content.includes('workspace.executor.mcp.start'));
+    assert.ok(!content.includes('workspace.mcp.start'));
 });
 
 test('mcp_main.ts does not reference startMcpServer', () => {
@@ -131,7 +136,7 @@ test('browser.* tool names are preserved in createWorkspaceToolHandlers map', ()
 });
 
 test('browser.* are not registered as action types', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/control/src/actions/action_types.ts'), 'utf8');
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/shared/src/action/types.ts'), 'utf8');
     assert.ok(!content.includes("'browser.goto'"));
     assert.ok(!content.includes("'browser.click'"));
     assert.ok(!content.includes("'browser.snapshot'"));

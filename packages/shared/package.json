@@ -1,0 +1,21 @@
+{
+  "name": "@rpa/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./action": "./src/public/action.ts",
+    "./control": "./src/public/control.ts",
+    "./client": "./src/public/client.ts",
+    "./server": "./src/public/server.ts",
+    "./route": "./src/public/route.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.10"
+  }
+}

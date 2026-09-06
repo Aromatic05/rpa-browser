@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {mountCheckpointRecorderUI} from '../checkpoint_recorder_ui.js';
-import type {Action} from '../../shared/types.js';
+import type {Action} from '@rpa/shared/action';
 
 const reply = (type: string, payload: Record<string, unknown> = {}): Action => ({
     v: 1,

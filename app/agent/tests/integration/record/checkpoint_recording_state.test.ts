@@ -47,7 +47,7 @@ test('canceling checkpoint recording removes only its isolated buffer', () => {
 });
 
 import {createRecordControl} from '@rpa/executor/recording';
-import type {Action} from '@rpa/control/actions';
+import type {Action} from '@rpa/shared/action';
 import type {WorkflowArtifact, WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/executor/workflow';
 
 const checkpointSaveAction = (payload: Record<string, unknown>): Action => ({
@@ -156,7 +156,6 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
             retryOriginal: true,
         }),
         workspace: workspace as never,
-        workspaceRegistry: {} as never,
     });
 
     assert.equal(result.reply.type, 'checkpoint.record.save.result');
@@ -183,7 +182,6 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
         async () => await control.handle({
             action: checkpointSaveAction({name: '另一个名称', triggerKind: 'invalid'}),
             workspace: workspace as never,
-            workspaceRegistry: {} as never,
         }),
         /触发条件无效/,
     );
@@ -192,7 +190,6 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
         async () => await control.handle({
             action: checkpointSaveAction({name: '关闭登录提示', triggerKind: 'not_found'}),
             workspace: workspace as never,
-            workspaceRegistry: {} as never,
         }),
         /已有同名检查点/,
     );
@@ -205,7 +202,6 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
         async () => await control.handle({
             action: checkpointSaveAction({name: '链接失败不得保存', triggerKind: 'not_found'}),
             workspace: workspace as never,
-            workspaceRegistry: {} as never,
         }),
         /不支持将录制步骤/,
     );

@@ -11,6 +11,7 @@ export {
 export {
     createRecordControl,
 } from '../recording/control';
+export type {RecordControl, RecordControlServices} from '../recording/control';
 export {
     enrichRecordedStepWithSnapshot,
 } from '../recording/enhancement/build';
@@ -56,6 +57,7 @@ export type {
 export {
     replayRecording,
 } from '../recording/replay';
+export type {ReplayOptions} from '../recording/replay';
 export {
     createRecorderEventSinkHandler,
     installRecorderEventSink,
@@ -63,3 +65,4 @@ export {
 export type {
     RecordedStepEnhancement,
 } from '../recording/types';
+export {recordTabActivated, recordTabClosed, recordTabCreated} from '../recording/tab_lifecycle_recorder';

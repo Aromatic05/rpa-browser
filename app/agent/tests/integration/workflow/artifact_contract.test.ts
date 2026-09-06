@@ -87,18 +87,18 @@ test('workflow manifest entry.dsl is authoritative for default DSL actions and m
 
         const { registry } = createWorkspaceHarness();
         const workspace = registry.createWorkspace(name, loadWorkflowFromFs(name));
-        const got = await workspace.router.handle({ v: 1, id: 'get-entry', type: 'dsl.get', workspaceName: name } as any, workspace as any, registry as any);
+        const got = await workspace.router.handle({ v: 1, id: 'get-entry', type: 'dsl.get', workspaceName: name } as any, workspace as any);
         assert.equal((got.reply.payload as { dslName: string; content: string }).dslName, 'chosen');
         assert.equal((got.reply.payload as { content: string }).content, 'wait 2');
 
-        const saved = await workspace.router.handle({ v: 1, id: 'save-entry', type: 'dsl.save', workspaceName: name, payload: { content: '' } } as any, workspace as any, registry as any);
+        const saved = await workspace.router.handle({ v: 1, id: 'save-entry', type: 'dsl.save', workspaceName: name, payload: { content: '' } } as any, workspace as any);
         assert.equal((saved.reply.payload as { dslName: string }).dslName, 'chosen');
-        const ran = await workspace.router.handle({ v: 1, id: 'run-entry', type: 'dsl.run', workspaceName: name } as any, workspace as any, registry as any);
+        const ran = await workspace.router.handle({ v: 1, id: 'run-entry', type: 'dsl.run', workspaceName: name } as any, workspace as any);
         assert.equal(ran.reply.type, 'dsl.run.result');
 
         fs.rmSync(path.join(workflowRootDir(name), 'dsls', 'chosen.dsl'));
         await assert.rejects(
-            () => workspace.router.handle({ v: 1, id: 'missing-entry', type: 'dsl.get', workspaceName: name } as any, workspace as any, registry as any),
+            () => workspace.router.handle({ v: 1, id: 'missing-entry', type: 'dsl.get', workspaceName: name } as any, workspace as any),
             (error: any) => error?.code === 'ERR_NOT_FOUND',
         );
         fs.writeFileSync(manifestPath, YAML.stringify({ ...manifest, entry: {} }), 'utf8');
@@ -696,7 +696,7 @@ test('dsl.save persists owned resolves for reload and dsl.run injects them into 
         await workspace.router.handle({
             v: 1, id: 'save-resolve', type: 'dsl.save', workspaceName: name,
             payload: {content: 'use resolves "main" as recorded\nclick recorded.dismissBanner', stepResolves: sidecar},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
 
         const reloaded = loadWorkflowFromFs(name);
         assert.equal((reloaded.get('main', {kind: 'dsl'}) as any)?.stepResolves.dismissBanner?.hint?.raw?.selector, '#dismiss');
@@ -704,7 +704,7 @@ test('dsl.save persists owned resolves for reload and dsl.run injects them into 
         const reloadedWorkspace = reloadedRegistry.createWorkspace(name, reloaded);
         await reloadedWorkspace.router.handle({
             v: 1, id: 'run-resolve', type: 'dsl.run', workspaceName: name,
-        } as any, reloadedWorkspace as any, reloadedRegistry as any);
+        } as any, reloadedWorkspace as any);
         assert.equal(observed.length, 1);
         assert.equal(observed[0].resolve?.hint?.raw?.selector, '#dismiss');
         assert.equal((observed[0].args as {resolveId?: string}).resolveId, undefined);
@@ -726,13 +726,13 @@ test('dsl.save preserves omitted sidecars and rejects invalid candidates before 
         const workspace = registry.createWorkspace(name, workflow);
         await workspace.router.handle({
             v: 1, id: 'preserve-sidecar', type: 'dsl.save', workspaceName: name, payload: {content: 'wait 2'},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal((loadWorkflowFromFs(name).get('main', {kind: 'dsl'}) as any)?.stepResolves.dismissBanner?.hint?.raw?.selector, '#dismiss');
 
         await assert.rejects(() => workspace.router.handle({
             v: 1, id: 'invalid-sidecar', type: 'dsl.save', workspaceName: name,
             payload: {content: 'wait 3', stepResolves: {dismissBanner: {}}},
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
         const afterFailure = loadWorkflowFromFs(name).get('main', {kind: 'dsl'});
         assert.equal((afterFailure as any)?.content, 'wait 2');
         assert.equal((afterFailure as any)?.stepResolves.dismissBanner?.hint?.raw?.selector, '#dismiss');
@@ -747,7 +747,7 @@ test('dsl.save preserves omitted sidecars and rejects invalid candidates before 
                 content: 'use resolves "main" as recorded\nclick recorded.dismissBanner',
                 stepResolves: {dismissBanner: {hint: {raw: {selector: '#repaired'}}}},
             },
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const repaired = loadWorkflowFromFs(name).get('main', {kind: 'dsl'});
         assert.equal((repaired as any)?.stepResolves.dismissBanner?.hint?.raw?.selector, '#repaired');
     } finally {
@@ -770,7 +770,7 @@ test('dsl.save rejects missing checkpoint dependencies before persistence', asyn
             type: 'dsl.save',
             workspaceName: name,
             payload: {content: 'use checkpoint "missing-procedure"'},
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
 
         assert.equal((workflow.get('main', {kind: 'dsl'}) as any)?.content, 'wait 1');
     } finally {
@@ -789,7 +789,7 @@ test('dsl authoring revision rejects stale saves after direct filesystem edits',
 
         const initial = await workspace.router.handle({
             v: 1, id: 'dsl-revision-get-1', type: 'dsl.get', workspaceName: name,
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const initialRevision = (initial.reply.payload as {artifactRevision?: string}).artifactRevision;
         assert.equal(typeof initialRevision, 'string');
 
@@ -801,14 +801,14 @@ test('dsl authoring revision rejects stale saves after direct filesystem edits',
                 type: 'dsl.save',
                 workspaceName: name,
                 payload: {content: 'wait 3', expectedRevision: initialRevision},
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: any) => error?.code === 'ERR_CONFLICT',
         );
         assert.equal((workflow.get('main', {kind: 'dsl'}) as any)?.content, 'wait 2');
 
         const current = await workspace.router.handle({
             v: 1, id: 'dsl-revision-get-2', type: 'dsl.get', workspaceName: name,
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const currentRevision = (current.reply.payload as {artifactRevision?: string}).artifactRevision;
         assert.equal(typeof currentRevision, 'string');
         assert.notEqual(currentRevision, initialRevision);
@@ -818,7 +818,7 @@ test('dsl authoring revision rejects stale saves after direct filesystem edits',
             type: 'dsl.save',
             workspaceName: name,
             payload: {content: 'wait 3', expectedRevision: currentRevision},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(typeof (saved.reply.payload as {artifactRevision?: string}).artifactRevision, 'string');
         assert.equal((workflow.get('main', {kind: 'dsl'}) as any)?.content, 'wait 3');
     } finally {
@@ -849,14 +849,14 @@ test('checkpoint.get exposes persisted body DSL without bloating checkpoint.list
 
         const listed = await workspace.router.handle({
             v: 1, id: 'checkpoint-list', type: 'checkpoint.list', workspaceName: name,
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const listItem = (listed.reply.payload as {checkpoints: Array<Record<string, unknown>>}).checkpoints[0];
         assert.equal(Object.hasOwn(listItem, 'bodyDsl'), false);
 
         const got = await workspace.router.handle({
             v: 1, id: 'checkpoint-get', type: 'checkpoint.get', workspaceName: name,
             payload: {checkpointId: 'procedure-body'},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal((got.reply.payload as {bodyDsl?: string}).bodyDsl, 'wait 1');
     } finally {
         cleanup(name);
@@ -891,7 +891,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
                     savedHint: {why: 'preserve this hint'},
                 },
             },
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(saved.reply.type, 'checkpoint.save.result');
 
         await workspace.router.handle({
@@ -902,7 +902,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
             payload: {
                 checkpoint: {...checkpoint, priority: 4},
             },
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
 
         const loaded = await workspace.router.handle({
             v: 1,
@@ -910,7 +910,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
             type: 'checkpoint.get',
             workspaceName: name,
             payload: {checkpointId: checkpoint.id},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal((loaded.reply.payload as {bodyDsl?: string}).bodyDsl, 'output ready = input.ready');
         assert.equal(
             (loaded.reply.payload as {checkpoint: {priority?: number}}).checkpoint.priority,
@@ -933,7 +933,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
             payload: {
                 checkpoint: {...checkpoint, id: 'missing-body'},
             },
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
         await assert.rejects(() => workspace.router.handle({
             v: 1,
             id: 'save-invalid-sidecar-type',
@@ -944,7 +944,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
                 bodyDsl: 'wait 1',
                 stepResolves: [],
             },
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
 
         await assert.rejects(() => workspace.router.handle({
             v: 1,
@@ -957,7 +957,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
                 stepResolves: {},
                 hints: {},
             },
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
         assert.equal(workflow.get('invalid-body-source', {kind: 'checkpoint'}), null);
 
         await assert.rejects(() => workspace.router.handle({
@@ -971,7 +971,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
                 stepResolves: {},
                 hints: {},
             },
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
         assert.equal(workflow.get('missing-nested-checkpoint', {kind: 'checkpoint'}), null);
 
         await assert.rejects(() => workspace.router.handle({
@@ -985,7 +985,7 @@ test('checkpoint.save persists DSL bodies and preserves them across metadata-onl
                 stepResolves: {},
                 hints: {},
             },
-        } as any, workspace as any, registry as any));
+        } as any, workspace as any));
         assert.equal(workflow.get('recursive-checkpoint', {kind: 'checkpoint'}), null);
     } finally {
         cleanup(name);
@@ -1011,7 +1011,7 @@ test('checkpoint authoring revision rejects stale save and delete operations', a
             type: 'checkpoint.save',
             workspaceName: name,
             payload: {checkpoint, bodyDsl: 'output value = input.value', expectedRevision: null},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const firstRevision = (created.reply.payload as {artifactRevision?: string}).artifactRevision;
         assert.equal(typeof firstRevision, 'string');
 
@@ -1021,7 +1021,7 @@ test('checkpoint authoring revision rejects stale save and delete operations', a
             type: 'checkpoint.save',
             workspaceName: name,
             payload: {checkpoint: {...checkpoint, priority: 5}, expectedRevision: firstRevision},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const secondRevision = (updated.reply.payload as {artifactRevision?: string}).artifactRevision;
         assert.equal(typeof secondRevision, 'string');
         assert.notEqual(secondRevision, firstRevision);
@@ -1033,7 +1033,7 @@ test('checkpoint authoring revision rejects stale save and delete operations', a
                 type: 'checkpoint.save',
                 workspaceName: name,
                 payload: {checkpoint: {...checkpoint, priority: 9}, expectedRevision: firstRevision},
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: any) => error?.code === 'ERR_CONFLICT',
         );
         await assert.rejects(
@@ -1043,7 +1043,7 @@ test('checkpoint authoring revision rejects stale save and delete operations', a
                 type: 'checkpoint.delete',
                 workspaceName: name,
                 payload: {checkpointId: checkpoint.id, expectedRevision: firstRevision},
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: any) => error?.code === 'ERR_CONFLICT',
         );
 
@@ -1053,7 +1053,7 @@ test('checkpoint authoring revision rejects stale save and delete operations', a
             type: 'checkpoint.delete',
             workspaceName: name,
             payload: {checkpointId: checkpoint.id, expectedRevision: secondRevision},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal((removed.reply.payload as {deleted?: boolean}).deleted, true);
         assert.equal(workflow.get(checkpoint.id, {kind: 'checkpoint'}), null);
     } finally {
@@ -1083,7 +1083,7 @@ test('persisted recordings retain resolveId associations through production load
         const saved = await workspace.router.handle({
             v: 1, id: 'record-save', type: 'record.save', workspaceName: name,
             payload: { recordingName: 'recording-1', includeStepResolve: true },
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(saved.reply.type, 'record.save.result');
         const loaded = loadWorkflowFromFs(name).get('recording-1', { kind: 'recording' });
         assert.equal(loaded?.kind, 'recording');

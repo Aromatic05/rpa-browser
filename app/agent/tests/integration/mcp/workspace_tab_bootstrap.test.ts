@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
 import {createWorkspaceToolHandlers} from '@rpa/executor/mcp';
-import {createWorkspaceTabs} from '@rpa/executor/workspace';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
-import {runWorkspaceExecution} from '@rpa/executor/workspace';
+import {createWorkspaceTabs} from '@rpa/workspace/tabs';
+import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
+import {runWorkspaceExecution} from '@rpa/executor/execution';
 import type {StepUnion} from '@rpa/executor/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 
 const createStubPage = (url = 'about:blank'): Page => ({
     url: () => url,

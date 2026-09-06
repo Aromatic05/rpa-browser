@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import crypto from 'node:crypto';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import { dispatch, startAgent } from '../../helpers/e2e_multitab_helper';
 import {deleteWorkflowFromFs} from '@rpa/executor/workflow';
 

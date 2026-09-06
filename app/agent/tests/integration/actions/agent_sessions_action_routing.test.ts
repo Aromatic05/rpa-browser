@@ -2,9 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import {classifyActionRoute, isWorkspaceAction} from '@rpa/control/actions';
-import {REQUEST_ACTION_TYPES, isRequestActionType} from '@rpa/control/actions';
-import type {Action} from '@rpa/control/actions';
+import {
+    classifyActionRoute,
+    classifyActionType,
+    isRequestActionType,
+    isWorkspaceAction,
+    REQUEST_ACTION_TYPES,
+    validateActionEnvelope,
+} from '@rpa/shared/action';
+import type {Action} from '@rpa/shared/action';
 
 const repoRoot = path.resolve(process.cwd(), '../..');
 
@@ -45,41 +51,32 @@ test('agent.sessions commands are classified as workspace-scoped', () => {
 });
 
 test('agent.sessions reply types are derived replies', async () => {
-    const {isReplyActionType} = await import('@rpa/control/actions');
+    const {isReplyActionType} = await import('@rpa/shared/action');
     for (const type of SESSION_TYPES) {
         assert.equal(isReplyActionType(`${type}.result`), true);
         assert.equal(isReplyActionType(`${type}.failed`), true);
     }
 });
 
-test('extension action registry matches agent for agent.sessions', async () => {
-    const extTypes = await import(path.resolve(repoRoot, 'app/extension/src/actions/action_types.ts'));
-    const extClassify = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
+test('extension consumes the shared action registry for agent.sessions', async () => {
+    const dispatcherSource = await import('node:fs/promises').then(async ({readFile}) =>
+        await readFile(path.resolve(repoRoot, 'app/extension/src/actions/dispatcher.ts'), 'utf8'),
+    );
+    assert.match(dispatcherSource, /from '@rpa\/shared\/action'/u);
     for (const type of SESSION_TYPES) {
-        assert.equal(extTypes.isRequestActionType(type), true, `extension: ${type} must be registered`);
-        assert.equal(extTypes.classifyActionType(type), 'command', `extension: ${type} classifies as command`);
-        assert.equal(
-            extClassify.classifyActionRoute(action(type, 'ws-1')),
-            'workspace',
-            `extension: ${type} with workspaceName routes to workspace`,
-        );
-        assert.equal(
-            extClassify.classifyActionRoute(action(type)),
-            'workspace',
-            `extension: ${type} without workspaceName routes to workspace`,
-        );
+        assert.equal(isRequestActionType(type), true, `${type} must be registered`);
+        assert.equal(classifyActionType(type), 'command', `${type} classifies as command`);
+        assert.equal(classifyActionRoute(action(type, 'ws-1')), 'workspace');
+        assert.equal(classifyActionRoute(action(type)), 'workspace');
     }
 });
 
-test('extension envelope accepts agent.sessions commands as workspace commands', async () => {
-    const {validateActionEnvelope} = await import(path.resolve(repoRoot, 'app/extension/src/actions/envelope.ts'));
+test('shared envelope accepts agent.sessions commands used by the extension dispatcher', () => {
     for (const type of SESSION_TYPES) {
-        const ok = validateActionEnvelope({v: 1, id: 'req-1', type, workspaceName: 'ws-1', payload: {}});
-        assert.equal(ok.ok, true, `${type} envelope must validate`);
-    }
-    for (const type of SESSION_TYPES) {
-        const ok = validateActionEnvelope({v: 1, id: 'req-2', type, payload: {}});
-        assert.equal(ok.ok, true, `${type} envelope must validate without workspaceName`);
+        const withWorkspace = validateActionEnvelope({v: 1, id: 'req-1', type, workspaceName: 'ws-1', payload: {}});
+        assert.equal(withWorkspace.ok, true, `${type} envelope must validate`);
+        const withoutWorkspace = validateActionEnvelope({v: 1, id: 'req-2', type, payload: {}});
+        assert.equal(withoutWorkspace.ok, true, `${type} envelope must validate without workspaceName`);
     }
 });
 

@@ -6,7 +6,7 @@ Workflow 是 workspace-scoped artifact persistence boundary，当前实现归属
 
 - public facade：`packages/executor/src/public/workflow.ts`
 - persistence：`packages/executor/src/workflow/`
-- runtime lifecycle/control：`packages/executor/src/runtime/control_plane.ts` 与 workspace controls
+- runtime lifecycle/control：`packages/control/src/workspace/control.ts` 与 `@rpa/workspace` single-workspace controls
 
 `workspaceName === workflowName` 是运行时 identity 不变量，但 Workflow artifact 本身不持有 Browser/Page runtime object。
 
@@ -71,7 +71,7 @@ type WorkflowManifest = {
 
 约束：
 
-- `name` 必须与目录/RuntimeWorkspace identity 一致。
+- `name` 必须与目录/Workspace identity 一致。
 - `entry.dsl` 是默认 DSL 的唯一 authority，默认新 workflow 为 `main`。
 - `catalog` 是 cache/display metadata，不是 artifact existence 的 authority。
 - artifact 是否存在由 `dsls/recordings/checkpoints/entity_rules` 的真实文件决定。

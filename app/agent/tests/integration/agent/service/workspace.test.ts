@@ -36,7 +36,7 @@ test('workspace defaults agent.run to the program-first read-only planner', asyn
             model: 'baseline',
         },
     };
-    const result = await workspace.router.handle(request, workspace, registry);
+    const result = await workspace.router.handle(request, workspace);
     const payload = result.reply.payload as any;
 
     assert.equal(result.reply.type, 'agent.run.result');
@@ -67,7 +67,7 @@ test('workspace rejects an invalid structured program before starting retained e
             model: 'unused',
             source: 'this is not valid dsl !!!',
         },
-    }, workspace, registry);
+    }, workspace);
     const payload = result.reply.payload as any;
 
     assert.equal(payload.executionMode, 'program');
@@ -96,7 +96,7 @@ test('workspace classifies missing runtime input refs as compile-invalid before 
             source: 'click input.target\noutput ok = input.ok',
             input: {target: {nodeId: 'sync', ok: 'nested-wrongly'}},
         },
-    }, workspace, registry);
+    }, workspace);
     const payload = result.reply.payload as any;
 
     assert.equal(payload.executionMode, 'program');
@@ -126,7 +126,7 @@ test('workspace executes a pure structured program without requiring a debugger 
             source: 'output ok = input.ok',
             input: {ok: true},
         },
-    }, workspace, registry);
+    }, workspace);
     const payload = result.reply.payload as any;
 
     assert.equal(payload.executionMode, 'program');
@@ -165,7 +165,7 @@ test('workspace Agent explicitly persists a completed Program through the workfl
             provider: 'workspace-save-faux',
             model: 'save',
         },
-    }, workspace, registry);
+    }, workspace);
     const payload = result.reply.payload as any;
     const saved = workspace.workflow.get('generated', {kind: 'dsl'});
 

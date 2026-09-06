@@ -1,8 +1,8 @@
-import { replyAction } from '@rpa/control/actions';
-import { ActionError } from '@rpa/control/actions';
-import { ERROR_CODES } from '@rpa/control/actions';
-import type { WorkspaceRouterInput } from '../runtime/workspace/router';
-import type { ControlPlaneResult } from '../runtime/control_plane';
+import { replyAction } from '@rpa/shared/action';
+import { ActionError } from '@rpa/shared/action';
+import { ERROR_CODES } from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../runtime/context';
+import type {ExecutorActionResult} from '../runtime/context';
 import type { Checkpoint } from '../runner/checkpoint';
 import type { StepResolve } from '../runner/steps/types';
 import {workflowArtifactRevision, type Workflow, type WorkflowCheckpoint} from '../workflow';
@@ -15,7 +15,7 @@ import { DslValidationError } from '@rpa/script/syntax';
 import { validateDslCheckpointGraph } from '../dsl/validate';
 
 export type CheckpointControl = {
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
     getProvider: (workflow: Workflow) => DslCheckpointProvider;
 };
 

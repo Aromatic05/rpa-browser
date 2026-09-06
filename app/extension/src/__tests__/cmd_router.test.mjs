@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createCmdRouter } from '../../dist/background/cmd_router.js';
-import { ACTION_TYPES } from '../../dist/actions/action_types.js';
+import { ACTION_TYPES } from '@rpa/shared/action';
 import { MSG } from '../../dist/shared/protocol.js';
 
 const log = async (name, fn) => {
@@ -87,7 +87,7 @@ await log('workspace.list action triggers refresh dispatch', async () => {
     let refreshed = 0;
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             return { ok: true, data: {} };
         }),
@@ -112,7 +112,7 @@ await log('window focus keeps workspace session scoped', async () => {
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             return { ok: true, data: { workspaceName: 'ws-1', tabName: 'tab-1' } };
         }),
@@ -154,7 +154,7 @@ await log('window remove keeps router stable', async () => {
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.WORKSPACE_CREATE) {
                 return { ok: true, data: { workspaceName: 'ws-new' } };
@@ -183,7 +183,7 @@ await log('inbound tab.setActive activates the mapped tab without focusing its d
     };
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async () => ({ ok: true, data: {} })),
+        actionClient: withActionReplies(async () => ({ ok: true, data: {} })),
         onRefresh: () => undefined,
     });
 
@@ -216,7 +216,7 @@ await log('inbound workspace.setActive never focuses a desktop window', async ()
     };
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async () => ({ ok: true, data: {} })),
+        actionClient: withActionReplies(async () => ({ ok: true, data: {} })),
         onRefresh: () => undefined,
     });
 
@@ -239,7 +239,7 @@ await log('workspace.create returns workspace shell without opening window', asy
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.WORKSPACE_CREATE) {
                 return { ok: true, data: { workspaceName: 'ws-new' } };
@@ -283,7 +283,7 @@ await log('inbound tab.open creates the Chrome tab at the requested startUrl', a
     chrome.tabs.get = async (tabId) => ({id: tabId, windowId: 7, url: created.at(-1)?.url ?? 'about:blank'});
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             if (action.type === ACTION_TYPES.TAB_OPENED) {
                 return {ok: true, data: {workspaceName: 'ws-bound', tabName: action.payload?.createId}};
             }
@@ -309,7 +309,7 @@ await log('panel control actions are not rebound to sender workspace', async () 
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.WORKSPACE_LIST) {
                 return { ok: true, data: { activeWorkspaceName: 'ws-bound', workspaces: [{ workspaceName: 'ws-bound', tabCount: 1 }] } };
@@ -363,7 +363,7 @@ await log('panel record actions are rebound without refreshing recordings', asyn
     let refreshed = 0;
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.WORKSPACE_LIST) {
                 return { ok: true, data: { activeWorkspaceName: 'ws-bound', workspaces: [{ workspaceName: 'ws-bound', tabCount: 1 }] } };
@@ -418,7 +418,7 @@ await log('tabs.onCreated emits tab.opened binding action', async () => {
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.TAB_OPENED) {
                 return { ok: true, data: { workspaceName: 'ws-1', tabName: 'tab-new' } };
@@ -461,7 +461,7 @@ await log('runtime bootstrap tab is never published as a workspace tab', async (
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             return {ok: true, data: {}};
         }),
@@ -484,7 +484,7 @@ await log('tabs.onCreated emits tab.opened once for pre-bound URL mapping', asyn
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.TAB_OPENED) {
                 return { ok: true, data: { workspaceName: 'ws-url', tabName: 'tab-new' } };
@@ -518,7 +518,7 @@ await log('workflow.open projection uses workspaceName/tabName without payload t
     let refreshed = 0;
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async () => ({ ok: true, data: {} })),
+        actionClient: withActionReplies(async () => ({ ok: true, data: {} })),
         onRefresh: () => {
             refreshed += 1;
         },
@@ -539,7 +539,7 @@ await log('agent-created window binds from preferred content tabName', async () 
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             return { ok: true, data: {} };
         }),
@@ -622,7 +622,7 @@ await log('workspace.list works without tab token', async () => {
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             if (action.type === ACTION_TYPES.WORKSPACE_LIST) {
                 return { ok: true, data: { workspaces: [{ workspaceName: 'ws-shell', tabCount: 0 }], activeWorkspaceName: 'ws-shell' } };
@@ -659,7 +659,7 @@ await log('router rejects non-request action type from panel ingress', async () 
     globalThis.chrome = createChromeMock();
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async () => {
+        actionClient: withActionReplies(async () => {
             throw new Error('ws should not be called');
         }),
         onRefresh: () => undefined,
@@ -692,7 +692,7 @@ await log('router snapshot restores tab identity without reopening existing tabs
     const firstSent = [];
     const first = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             firstSent.push(action);
             if (action.type === ACTION_TYPES.TAB_OPENED) {
                 return {ok: true, data: {tabName: 'tab-preserved'}};
@@ -710,7 +710,7 @@ await log('router snapshot restores tab identity without reopening existing tabs
     const secondSent = [];
     const second = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             secondSent.push(action);
             return {ok: true, data: {}};
         }),
@@ -760,7 +760,7 @@ await log('MSG.PRODUCT travels as one agent.product Action over the session WS w
         const sent = [];
         const router = createCmdRouter({
             sessionWorkspaceName: 'ws-bound',
-            wsClient: {
+            actionClient: {
                 sendAction: async (action) => {
                     sent.push(action);
                     return {
@@ -801,7 +801,7 @@ await log('Workbench execution-producing Chat actions are pinned to the originat
     const sent = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: withActionReplies(async (action) => {
+        actionClient: withActionReplies(async (action) => {
             sent.push(action);
             return {ok: true, data: {}};
         }),
@@ -857,7 +857,7 @@ await log('MSG.PRODUCT converts Action failures preserving stale/not_found/confl
     for (const [code, expected, productCode] of cases) {
         const router = createCmdRouter({
             sessionWorkspaceName: 'ws-bound',
-            wsClient: {
+            actionClient: {
                 sendAction: async (action) => ({
                     v: 1,
                     id: 'reply-product',
@@ -889,7 +889,7 @@ await log('MSG.PRODUCT rejects malformed requests without touching the WS plane'
     globalThis.chrome = createChromeMock();
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-bound',
-        wsClient: {
+        actionClient: {
             sendAction: async () => {
                 throw new Error('ws must not be called for malformed product requests');
             },
@@ -919,7 +919,7 @@ await log('Workbench buildPropose gets an authoring-length WS timeout without ch
     const calls = [];
     const router = createCmdRouter({
         sessionWorkspaceName: 'ws-build-timeout',
-        wsClient: {
+        actionClient: {
             sendAction: async (action, options) => {
                 calls.push({action, options});
                 return toReplyAction(action, {ok: true, data: {proposalId: 'p1', source: 'output ok = input.ok', semanticChangeSummary: 'ok', changed: true}});

@@ -9,7 +9,7 @@ import {
     normalizeAgentSessionReport,
     sanitizeForDisplay,
 } from '../agent_session_ui.js';
-import type {Action} from '../../shared/types.js';
+import type {Action} from '@rpa/shared/action';
 
 const flush = async (): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 0));

@@ -1,4 +1,4 @@
-import type { Action } from '../shared/types.js';
+import type { Action } from '@rpa/shared/action';
 
 export type PanelActionKind = 'control' | 'workspace';
 

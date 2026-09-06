@@ -13,7 +13,7 @@ import type { RunStepsDeps } from '../runner/run_steps';
 import { runStepList } from '../runner/run_steps';
 import type { RecordingManifest } from './recording';
 import type { RecordingEnhancementMap } from './types';
-import type { RuntimeWorkspace } from '../runtime/workspace/workspace';
+import type {ExecutorWorkspaceContext} from '../runtime/context';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { PageRegistry } from '@rpa/browser/registry';
 import { isValidStepResolve } from '../runner/steps/resolve_utils';
@@ -41,7 +41,7 @@ type ReplayRequest = {
     stepResolves?: Record<string, StepResolve>;
     recordingManifest?: RecordingManifest;
     stopOnError: boolean;
-    workspace: RuntimeWorkspace;
+    workspace: ExecutorWorkspaceContext;
     runtime: ExecutionBindings;
     pageRegistry: PageRegistry;
     isCanceled?: () => boolean;
@@ -164,11 +164,11 @@ const clearPendingClosedTabEffect = (register: TabEffectRegister): void => {
     register.pendingClosedTab = { state: 'empty' };
 };
 
-const snapshotRuntimeTabNames = (workspace: RuntimeWorkspace): Set<string> =>
+const snapshotRuntimeTabNames = (workspace: ExecutorWorkspaceContext): Set<string> =>
     new Set(workspace.tabs.listTabs().map((tab) => tab.name));
 
 const waitForNewTabEffect = async (
-    workspace: RuntimeWorkspace,
+    workspace: ExecutorWorkspaceContext,
     before: Set<string>,
     timeoutMs: number,
 ): Promise<Set<string>> => {
@@ -188,7 +188,7 @@ const collectTabEffectsFromDiff = (
     before: Set<string>,
     after: Set<string>,
     currentStepName: string,
-    workspace?: RuntimeWorkspace,
+    workspace?: ExecutorWorkspaceContext,
 ): void => {
     for (const tabName of after) {
         if (!before.has(tabName) && currentStepName !== 'browser.create_tab') {

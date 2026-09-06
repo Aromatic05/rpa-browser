@@ -1,5 +1,5 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../../runtime/context';
 import type {StepEntityRulesControl} from '@rpa/semantics/control';
 import {isValidStepResolve, normalizeStepResolve} from '../../runner/steps/resolve_utils';
 import type {EntityKind, StepName, StepResolve, StepUnion} from '../../runner/steps/types';
@@ -30,7 +30,7 @@ const checkpointIdBase = (name: string, kind: CheckpointRecordKind): string => {
 };
 
 export const uniqueCheckpointId = (
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     name: string,
     kind: CheckpointRecordKind,
 ): string => {
@@ -43,7 +43,7 @@ export const uniqueCheckpointId = (
 };
 
 export const validateCheckpointName = (
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     payload: CheckpointRecordSavePayload,
 ): string => {
     const name = (payload.name || '').trim();

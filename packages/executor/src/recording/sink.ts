@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Page } from 'playwright';
-import type { Action } from '@rpa/control/actions';
-import { ACTION_TYPES } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
+import { ACTION_TYPES } from '@rpa/shared/action';
 import type { RecordingState } from './recording';
 import { setRecorderEventSink, trackWorkspaceRecordingEvent } from './recording';
 import { ingestRecorderEvent } from './pipeline/input';

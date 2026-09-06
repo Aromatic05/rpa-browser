@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { startAgent, runStep, dispatch, type AgentHandle } from '../../helpers/e2e_multitab_helper';
 import { startFixtureServer } from '../../helpers/server';
 import { sendControlEval } from '@rpa/control/channel';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import type {StepUnion} from '@rpa/executor/steps';
 
 const WORKSPACE = 'default';

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const sourceRoot = path.resolve(import.meta.dirname, '../../../src');
-const contexts = ['entrypoints'] as const;
+const contexts = ['entrypoints', 'host'] as const;
 type Context = typeof contexts[number];
 
 const walkTypescript = (directory: string): string[] => fs
@@ -54,10 +54,13 @@ test('bounded context imports preserve the architectural dependency direction', 
             if (!targetFile || !targetFile.startsWith(sourceRoot + path.sep)) {continue;}
             const targetContext = contextOf(targetFile);
             if (!targetContext) {continue;}
+            const allowedContexts: ReadonlySet<Context> = sourceContext === 'entrypoints'
+                ? new Set<Context>(['entrypoints', 'host'])
+                : new Set<Context>(['host']);
             assert.equal(
-                targetContext,
-                sourceContext,
-                `${sourceContext} must not use a relative import across source contexts: ${path.relative(sourceRoot, sourceFile)} -> ${path.relative(sourceRoot, targetFile)}`,
+                allowedContexts.has(targetContext),
+                true,
+                `${sourceContext} must not depend on ${targetContext}: ${path.relative(sourceRoot, sourceFile)} -> ${path.relative(sourceRoot, targetFile)}`,
             );
         }
     }

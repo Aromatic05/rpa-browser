@@ -1,3 +1,5 @@
+export {createCheckpointControl} from '../checkpoint/control';
+export type {CheckpointControl} from '../checkpoint/control';
 export {
     createWorkspaceCheckpointProvider,
 } from '../checkpoint/provider';

@@ -1,19 +1,23 @@
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import type { RunnerConfig } from '@rpa/platform/config';
 import { runDslSource } from '../../dsl/runtime';
 import type { DslCheckpointProvider } from '../../dsl/emit';
 import type { RunStepsDeps } from '../../runner/run_steps';
 import type { StepResult, StepUnion } from '../../runner/steps/types';
-import type { WorkspaceRegistry } from '../workspace/registry';
+import type {ExecutorWorkspaceContext} from '../context';
 import { runStepList } from '../../runner/run_steps';
-import type { ControlEvalRequest, ControlEvalResponse } from '@rpa/control/channel';
+import type { ControlEvalRequest, ControlEvalResponse } from '@rpa/shared/control';
+
+export type ControlEvalWorkspaceResolver = {
+    getWorkspace(workspaceName: string): ExecutorWorkspaceContext | null;
+};
 
 export type ControlEvalContextDeps = {
     deps: RunStepsDeps;
-    workspaceRegistry: WorkspaceRegistry;
+    workspaceRegistry: ControlEvalWorkspaceResolver;
     config: RunnerConfig;
     dispatch: (action: Action) => Promise<Action>;
-    resolveWorkspace: (workspaceName: string) => ReturnType<WorkspaceRegistry['getWorkspace']>;
+    resolveWorkspace: (workspaceName: string) => ExecutorWorkspaceContext | null;
     checkpointProvider?: (workspaceName: string) => DslCheckpointProvider | undefined;
 };
 
@@ -21,10 +25,10 @@ const evalState: Record<string, unknown> = {};
 
 export type ControlEvalRuntimeContext = {
     deps: RunStepsDeps;
-    workspaceRegistry: WorkspaceRegistry;
+    workspaceRegistry: ControlEvalWorkspaceResolver;
     config: RunnerConfig;
     dispatch: (action: Action) => Promise<Action>;
-    resolveWorkspace: (workspaceName?: string) => ReturnType<WorkspaceRegistry['getWorkspace']>;
+    resolveWorkspace: (workspaceName?: string) => ExecutorWorkspaceContext | null;
     runStep: (step: StepUnion, workspaceName?: string) => Promise<StepResult>;
     runDsl: (source: string, input?: Record<string, unknown>, workspaceName?: string) => Promise<unknown>;
     log: (...args: unknown[]) => void;

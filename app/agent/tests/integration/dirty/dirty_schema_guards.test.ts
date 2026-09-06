@@ -7,7 +7,7 @@ import {
     browserCloseTabInputSchema,
     browserSwitchTabInputSchema,
     toolInputJsonSchemas,
-} from '@rpa/control/mcp';
+} from '@rpa/executor/mcp';
 import type {RecordingManifest} from '@rpa/executor/recording';
 import type {RecordingTabManifest} from '@rpa/executor/recording';
 import type {RecordedStepEnhancement} from '@rpa/executor/recording';
@@ -64,7 +64,7 @@ test('mcp tool schemas expose single tabName fields', () => {
 });
 
 test('guards avoid duplicate legacy address checks', () => {
-    const dispatcherText = fs.readFileSync(path.join(ROOT, '../../packages/executor/src/runtime/actions/dispatcher.ts'), 'utf8');
+    const dispatcherText = fs.readFileSync(path.join(ROOT, '../../packages/control/src/actions/dispatcher.ts'), 'utf8');
     const indexText = fs.readFileSync(path.join(ROOT, 'src/entrypoints/agent.ts'), 'utf8');
 
     assert.equal(dispatcherText.includes("'tabName' in payload"), false);

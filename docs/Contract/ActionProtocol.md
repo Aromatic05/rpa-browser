@@ -2,12 +2,14 @@
 
 ## 概述
 
-Action 是 Extension 与 Agent/runtime 之间的消息 envelope。协议与 action catalog 归 `@rpa/control/actions`；实际 control/workspace dispatch 归 `@rpa/executor`。
+Action 是 Extension 与 Agent/runtime 之间的消息 envelope。协议与 action catalog 的唯一 owner 是 `@rpa/shared/action`；Control 负责全局 route/Workspace lookup，单 Workspace 的 prefix forwarding 归 `@rpa/workspace`。
 
 关键实现：
 
-- `packages/control/src/actions/`：Action 类型、catalog、envelope/classify/result contract。
-- `packages/executor/src/runtime/actions/`：WS client、dispatcher、control/workspace gateway。
+- `packages/shared/src/action/`：Action 类型、catalog、envelope/classify/result contract。
+- `packages/control/src/actions/`：全局 dispatcher、control/workspace gateway 与 projection。
+- `packages/shared/src/action/server.ts`：Agent 侧 Action WebSocket server。
+- `packages/shared/src/action/client.ts`：Extension 侧 Action WebSocket client。
 - `app/agent/src/entrypoints/agent.ts`：应用装配。
 - `app/extension/src/actions/`：Extension adapter 侧 envelope/classifier/gateway。
 
@@ -112,7 +114,7 @@ mcp.*
 agent.*
 ```
 
-这些 command 使用顶层 `action.workspaceName` 选择 RuntimeWorkspace。
+这些 command 使用顶层 `action.workspaceName` 由 Control 选择 `Workspace`。
 
 ### Fallback
 
@@ -125,7 +127,7 @@ agent.*
 
 ## WorkspaceRouter
 
-`packages/executor/src/runtime/workspace/router.ts` 只做 prefix forwarding：
+`packages/workspace/src/router.ts` 基于 `@rpa/shared/route` 的 longest-prefix snapshot，只做单 Workspace 内 prefix forwarding：
 
 ```text
 tab.*                    -> TabsControl
@@ -139,13 +141,13 @@ mcp.*                    -> McpControl
 agent.*                  -> Agent control adapter
 ```
 
-Router 不解析 control-plane lifecycle，不应承担 workspace lookup 或 workflow filesystem mutation。
+Router 不解析 control-plane lifecycle，不承担 Workspace lookup 或 workflow filesystem mutation，也不接受 WorkspaceRegistry 参数。
 
 ## Tab identity
 
 - Action 顶层没有 `tabName`。
 - workspace browser operation 需要指定 tab 时，在 action/tool payload 使用 `tabName`。
-- Runtime tab identity 归 `WorkspaceTabs`。
+- Runtime tab identity 归 `@rpa/workspace` 的 `WorkspaceTabs`。
 - Chrome tab/window/bindingName 映射只存在于 Extension adapter 与 browser-session binding 层，不进入通用 Action address schema。
 
 已删除 `tab.init`。
@@ -195,7 +197,7 @@ workflow.record.save
 
 ## 一致性验证
 
-Agent/Extension adapter 不要求源码文件逐字相同，但共同 Action 的 envelope 与 route semantics 必须通过 integration tests 保持一致：
+Agent/Extension 不再各自维护 Action protocol 副本；共同 envelope/catalog/classifier 直接消费 `@rpa/shared/action`，adapter 行为由 integration tests 验证：
 
 - `app/agent/tests/integration/actions/classify_discipline.test.ts`
 - `app/agent/tests/integration/actions/agent_sessions_action_routing.test.ts`

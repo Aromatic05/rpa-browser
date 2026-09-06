@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDslControl} from '@rpa/executor/language';
-import { ActionError, toFailedAction } from '@rpa/control/actions';
+import { ActionError, toFailedAction } from '@rpa/shared/action';
 import { DslValidationError } from '@rpa/script/syntax';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 import type {StepUnion} from '@rpa/executor/steps';
@@ -97,7 +97,6 @@ const createInput = (
             ...(payload ? {payload} : {}),
         },
         workspace,
-        workspaceRegistry: {} as any,
     });
 };
 
@@ -241,7 +240,7 @@ test('dsl.run freezes the referenced procedure graph before executing earlier DS
     const control = createDslControl({runStepsDeps: deps});
     const result = await control.handle({
         action: {v: 1, id: 'frozen-procedure', type: 'dsl.run', workspaceName: workspace.name, payload: {input: {seed: {nodeId: 'seed'}}}},
-        workspace, workspaceRegistry: {} as any,
+        workspace,
     });
     assert.equal(result.reply.type, 'dsl.run.result');
     assert.deepEqual(calls, ['seed', '#frozen']);

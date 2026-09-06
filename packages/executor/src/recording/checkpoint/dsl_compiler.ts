@@ -1,9 +1,9 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {createDslEntityRulesResolver, createDslResolveResolver} from '../../dsl/link';
 import {validateDslSource} from '../../dsl/runtime';
 import {createWorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';
 import {buildEntityRuleExportIndex} from '../../workflow';
-import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
+import type {ExecutorActionInput} from '../../runtime/context';
 import type {StepResolve} from '../../runner/steps/types';
 import type {CheckpointEntityRuleOption} from './types';
 
@@ -16,7 +16,7 @@ export type RecordedDslOperation =
     | {kind: 'snapshot'};
 
 export const compileRecordedCheckpointDsl = (options: {
-    workspace: WorkspaceRouterInput['workspace'];
+    workspace: ExecutorActionInput['workspace'];
     checkpointId: string;
     entity: CheckpointEntityRuleOption;
     operations: readonly RecordedDslOperation[];

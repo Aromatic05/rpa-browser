@@ -8,8 +8,8 @@
 import { createLogger, createBufferedLogForwarder, setLogForwarder, type LogEntry } from '../shared/logger.js';
 import { MSG } from '../shared/protocol.js';
 import { send } from '../shared/send.js';
-import { createWsClient, type WsClient } from '../actions/ws_client.js';
-import {isRequestActionType} from '../actions/action_types.js';
+import {createActionClient, type ActionClient} from '@rpa/shared/client';
+import {isRequestActionType} from '@rpa/shared/action';
 import { createCmdRouter } from '../background/cmd_router.js';
 import { createActionBus } from '../background/action_bus.js';
 import { readSessionConfig, SESSION_CONFIG_KEYS } from '../background/session_config.js';
@@ -51,7 +51,7 @@ let refreshInFlight = false;
 let refreshQueued = false;
 let activeSessionKey = '';
 let activeWorkspaceName = '';
-let activeWsClient: WsClient | null = null;
+let activeActionClient: ActionClient | null = null;
 
 const dispatchRefresh = () => {
     if (refreshInFlight) {
@@ -120,7 +120,7 @@ const initializeRuntime = async () => {
             await writeRuntimeReady({...sessionConfig, sessionKey});
             return;
         }
-        if (activeWorkspaceName !== sessionConfig.workspaceName || !activeWsClient) {
+        if (activeWorkspaceName !== sessionConfig.workspaceName || !activeActionClient) {
             log.warning('session workspace changed; reloading extension runtime', {
                 previous: activeSessionKey,
                 next: sessionKey,
@@ -133,7 +133,7 @@ const initializeRuntime = async () => {
             next: sessionKey,
         });
         await chrome.storage.local.remove(RUNTIME_READY_KEY);
-        await activeWsClient.reconnect(sessionConfig.wsPort);
+        await activeActionClient.reconnect(sessionConfig.wsPort);
         activeSessionKey = sessionKey;
         await writeRuntimeReady({...sessionConfig, sessionKey});
         scheduleRefresh();
@@ -142,7 +142,7 @@ const initializeRuntime = async () => {
 
     await chrome.storage.local.remove(RUNTIME_READY_KEY);
     let router: ReturnType<typeof createCmdRouter> | null = null;
-    const wsClient = createWsClient({
+    const actionClient = createActionClient({
         wsPort: sessionConfig.wsPort,
         onAction: (action) => {
             if (!router) {
@@ -152,11 +152,12 @@ const initializeRuntime = async () => {
             router.handleInboundAction(action);
             actionBus.publish(action);
         },
-        logger: log,
+        tap: (stage, data) => { log.warning('[RPA:ws.tap]', {ts: Date.now(), stage, ...data}); },
+        onError: (error) => { log.warning('ws error', {message: error.message}); },
     });
 
     router = createCmdRouter({
-        wsClient,
+        actionClient,
         sessionWorkspaceName: sessionConfig.workspaceName,
         onRefresh: scheduleRefresh,
         logger: log,
@@ -194,7 +195,7 @@ const initializeRuntime = async () => {
     );
 
     try {
-        await wsClient.connect();
+        await actionClient.connect();
     } catch (error) {
         unsubscribeActionBus();
         throw error;
@@ -203,11 +204,11 @@ const initializeRuntime = async () => {
     initialized = true;
     activeSessionKey = sessionKey;
     activeWorkspaceName = sessionConfig.workspaceName;
-    activeWsClient = wsClient;
+    activeActionClient = actionClient;
 
     const logForwarder = createBufferedLogForwarder(
         (entries: LogEntry[]) => {
-            wsClient.sendFireAndForget({
+            actionClient.sendFireAndForget({
                 v: 1,
                 id: crypto.randomUUID(),
                 type: 'log.ext',

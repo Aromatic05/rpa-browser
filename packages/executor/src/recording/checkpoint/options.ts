@@ -1,5 +1,5 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../../runtime/context';
 import {
     entityRuleProfileApplies,
     projectEntityRuleEntities,
@@ -11,7 +11,7 @@ import {normalizeText} from './value';
 const ENTITY_RULE_DUMMY: WorkflowDummy = {kind: 'entity_rules'};
 
 export const checkpointEntityRuleOptions = (
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     pageUrl: string,
 ): CheckpointEntityRuleOption[] => workspace.workflow
     .list(ENTITY_RULE_DUMMY)
@@ -38,7 +38,7 @@ export const checkpointEntityRuleOptions = (
     });
 
 export const requireCheckpointEntityRuleOption = (
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     pageUrl: string,
     selection: {profileName?: unknown; businessTag?: unknown; entityKind?: unknown},
 ): CheckpointEntityRuleOption => {

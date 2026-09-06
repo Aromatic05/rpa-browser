@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {mountFloatingUI} from '../floating_ui.js';
-import type {Action} from '../../shared/types.js';
+import type {Action} from '@rpa/shared/action';
 
 const flush = async (): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 0));

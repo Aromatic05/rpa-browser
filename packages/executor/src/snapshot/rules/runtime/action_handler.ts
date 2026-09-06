@@ -1,7 +1,7 @@
-import { replyAction } from '@rpa/control/actions';
-import { ActionError, ERROR_CODES } from '@rpa/control/actions';
-import type { ControlPlaneResult } from '../../../runtime/control_plane';
-import type { WorkspaceRouterInput } from '../../../runtime/workspace/router';
+import { replyAction } from '@rpa/shared/action';
+import { ActionError, ERROR_CODES } from '@rpa/shared/action';
+import type {ExecutorActionResult} from '../../../runtime/context';
+import type {ExecutorActionInput} from '../../../runtime/context';
 import {
     entityRulesArtifactRevision,
     validateWorkflowEntityRules,
@@ -24,7 +24,7 @@ import {
 } from './presentation';
 
 export type EntityRulesAnnotatorPort = {
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
 };
 
 export type CreateEntityRulesRuntimeOptions = {
@@ -32,7 +32,7 @@ export type CreateEntityRulesRuntimeOptions = {
 };
 
 export type EntityRulesRuntime = {
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
     getProvider: (workflow: Workflow) => WorkspaceEntityRulesProvider;
     execute: (input: ExecuteEntityRulesInput) => EntityRulesExecutionResult;
     executePage: typeof executeEntityRulesOnPage;

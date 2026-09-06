@@ -1,0 +1,17 @@
+{
+  "name": "rpa-launcher",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/dev.ts --mode=extension",
+    "dev:cdp": "tsx src/dev.ts --mode=cdp",
+    "start": "tsx src/product.ts",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  }
+}

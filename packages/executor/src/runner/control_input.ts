@@ -1,4 +1,4 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {Checkpoint as RunnerCheckpoint} from './checkpoint';
 import {
     validateCheckpointFileForSerialization,

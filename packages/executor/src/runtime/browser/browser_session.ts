@@ -3,9 +3,8 @@ import type { BrowserContext, Page, Worker } from 'playwright';
 import {getLogger} from '@rpa/platform/logging';
 import { createContextManager } from '@rpa/browser/context';
 import { createPageRegistry, type PageRegistry } from '@rpa/browser/registry';
-import { startActionWsClient, type ActionWsClient, type ActionWsTap } from '../actions/ws_client';
-import type { Action } from '@rpa/control/actions';
-import type { WorkspaceRegistry } from '../workspace/registry';
+import {startActionServer, type ActionServer, type ActionServerHttpHandler, type ActionTransportTap} from '@rpa/shared/server';
+import type { Action } from '@rpa/shared/action';
 import type { PortAllocator } from '../service/ports';
 import {
     resolveExtensionBuildStampPath,
@@ -32,14 +31,17 @@ export type CreateWorkspaceBrowserSessionOptions = {
     tabNameKey: string;
     extensionPaths: string[];
     userDataRoot: string;
-    workspaceRegistry: WorkspaceRegistry;
+    hasRuntimeTab: (tabName: string) => boolean;
+    resetRuntimeTabs: () => void;
+    projectReply?: (action: Action, reply: Action) => readonly Action[];
+    projectBroadcast?: (action: Action) => readonly Action[];
     portAllocator: PortAllocator;
     dispatchAction: (action: Action) => Promise<Action>;
     onPageBound?: (page: Page, bindingName: string) => void;
     onBindingClosed?: (bindingName: string) => void;
     onError?: (error: unknown) => void;
     onListening?: (workspaceName: string, url: string) => void;
-    wsTap?: ActionWsTap;
+    wsTap?: ActionTransportTap;
 };
 
 type ExtensionRuntimeReady = {
@@ -58,6 +60,25 @@ type ExtensionRuntimeState = {
     buildId: string;
     manifestVersion: string;
     ready: ExtensionRuntimeReady | null;
+};
+
+const START_PAGE_HTML = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RPA Browser</title></head>
+<body data-rpa-start-page="true"><main><h1>RPA Browser</h1><p>The extension is connecting to the local agent.</p></main></body>
+</html>`;
+
+const handleStartPageRequest: ActionServerHttpHandler = (request, response) => {
+    const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (request.method !== 'GET' || (requestUrl.pathname !== '/' && requestUrl.pathname !== '/rpa-start')) {
+        return false;
+    }
+    response.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+    });
+    response.end(START_PAGE_HTML);
+    return true;
 };
 
 export const buildStartPageUrl = (workspaceName: string, wsPort: number): string => {
@@ -179,7 +200,7 @@ const configureExtensionSession = async (
 const awaitStartPageBinding = async (input: {
     context: BrowserContext;
     pageRegistry: PageRegistry;
-    workspaceRegistry: WorkspaceRegistry;
+    hasRuntimeTab: (tabName: string) => boolean;
     workspaceName: string;
     tabNameKey: string;
 }): Promise<string> => {
@@ -209,8 +230,7 @@ const awaitStartPageBinding = async (input: {
             }))
             : {tabName: '', wsStatus: 'page-missing', tokenText: '', startError: '', readyState: ''};
         const tabName = pageState.tabName;
-        const workspace = input.workspaceRegistry.getWorkspace(input.workspaceName);
-        const hasRuntimeTab = Boolean(tabName && workspace?.tabs.hasTab(tabName));
+        const hasRuntimeTab = Boolean(tabName && input.hasRuntimeTab(tabName));
         let boundPage: Page | null = null;
         if (page && tabName) {
             await input.pageRegistry.bindPage(page, tabName);
@@ -249,14 +269,14 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
     let wsPort: number | null = null;
     let cdpPort: number | null = null;
     let status: BrowserSessionStatus = 'stopped';
-    let wsClient: ActionWsClient | null = null;
+    let actionServer: ActionServer | null = null;
     let startPromise: Promise<void> | null = null;
     let stopPromise: Promise<void> | null = null;
     let sessionRef: WorkspaceBrowserSession | null = null;
     let extensionDevReloader: ExtensionDevReloader | null = null;
 
     const resetWorkspaceTabs = (): void => {
-        options.workspaceRegistry.getWorkspace(options.workspaceName)?.tabs.reset();
+        options.resetRuntimeTabs();
     };
 
     const createSessionContextManager = (assignedCdpPort: number | null, startUrl: string) => createContextManager({
@@ -327,17 +347,19 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                     cdpPort,
                     resolveInteractiveStartUrl(options.workspaceName, wsPort),
                 );
-                wsClient = startActionWsClient({
+                actionServer = startActionServer({
                     port: wsPort,
                     host: '127.0.0.1',
-                    workspaceRegistry: options.workspaceRegistry,
+                    projectReply: options.projectReply,
+                    projectBroadcast: options.projectBroadcast,
                     dispatchAction: options.dispatchAction,
                     onError: options.onError ?? (() => undefined),
                     onListening: (url) => options.onListening?.(options.workspaceName, url),
-                    wsTap: options.wsTap,
+                    tap: options.wsTap,
+                    handleHttp: handleStartPageRequest,
                 });
 
-                await wsClient.waitForListening(5000);
+                await actionServer.waitForListening(5000);
                 actionLog.info('[RPA:agent]', 'browser startup stage', {
                     workspaceName: options.workspaceName,
                     stage: 'context.start',
@@ -360,11 +382,11 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                     buildId: extensionRuntime.buildId,
                     manifestVersion: extensionRuntime.manifestVersion,
                 });
-                await wsClient.waitForClient(10_000);
+                await actionServer.waitForClient(10_000);
                 const startTabName = await awaitStartPageBinding({
                     context,
                     pageRegistry,
-                    workspaceRegistry: options.workspaceRegistry,
+                    hasRuntimeTab: options.hasRuntimeTab,
                     workspaceName: options.workspaceName,
                     tabNameKey: options.tabNameKey,
                 });
@@ -398,8 +420,8 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                 status = 'stopped';
                 await extensionDevReloader?.close().catch(() => undefined);
                 extensionDevReloader = null;
-                await wsClient?.close().catch(() => undefined);
-                wsClient = null;
+                await actionServer?.close().catch(() => undefined);
+                actionServer = null;
                 await contextManager.close().catch(() => undefined);
                 resetWorkspaceTabs();
                 releasePorts();
@@ -414,7 +436,7 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                 if (startPromise) {
                     await startPromise.catch(() => undefined);
                 }
-                if (status === 'stopped' && !wsClient && wsPort === null && cdpPort === null) {return;}
+                if (status === 'stopped' && !actionServer && wsPort === null && cdpPort === null) {return;}
                 status = 'stopping';
                 let closeError: unknown;
                 try {
@@ -424,11 +446,11 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                 }
                 extensionDevReloader = null;
                 try {
-                    await wsClient?.close();
+                    await actionServer?.close();
                 } catch (error) {
                     closeError = error;
                 }
-                wsClient = null;
+                actionServer = null;
                 try {
                     await contextManager.close();
                 } catch (error) {
@@ -447,7 +469,7 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
             }
         },
         emit: (action) => {
-            wsClient?.broadcastAction(action);
+            actionServer?.broadcastAction(action);
         },
     };
     sessionRef = session;

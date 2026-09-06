@@ -1,5 +1,5 @@
-import { ActionError } from '@rpa/control/actions';
-import { ERROR_CODES } from '@rpa/control/actions';
+import { ActionError } from '@rpa/shared/action';
+import { ERROR_CODES } from '@rpa/shared/action';
 import type { Checkpoint } from '../runner/checkpoint';
 import type { StepResolve } from '../runner/steps/types';
 import type { Workflow, WorkflowCheckpoint, WorkflowDummy } from '../workflow';

@@ -1,10 +1,10 @@
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import type {ExecutionBinding} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/browser/registry';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
 import { getRunnerConfig } from '@rpa/platform/config';
 
 export type TestExecutionBinding = Omit<Partial<ExecutionBinding>, 'page' | 'pageRegistry' | 'traceTools' | 'traceCtx'> & {
@@ -116,7 +116,12 @@ export const completeRunStepsDeps = (
         state: 'idle',
         createdAt: 0,
         updatedAt: 0,
-        browserSession: { pageRegistry },
+        browserSession: {pageRegistry},
+        checkpoint: {getProvider: () => ({getCheckpoint: () => null, getCheckpointResolves: () => null, getCheckpointBody: () => null, listCheckpoints: () => []})},
+        entityRules: {getProvider: () => ({availability: 'missing', workflowName: workspaceName})},
+        mcp: {start: async () => ({serviceName: 'mcp', workspaceName, status: 'running'}), stop: async () => ({serviceName: 'mcp', workspaceName, status: 'stopped'}), status: () => ({serviceName: 'mcp', workspaceName, status: 'stopped'})},
+        executionOwner: null,
+        executionLease: null,
         tabs: {
             getActiveTab: () => tab,
             getTab: (name: string) => (name === tabName ? tab : null),
@@ -125,7 +130,7 @@ export const completeRunStepsDeps = (
             bindPage: () => tab,
             updateTab: () => tab,
         },
-    } as unknown as RuntimeWorkspace;
+    } as unknown as ExecutorWorkspaceContext;
 
     const defaultConfig = getRunnerConfig();
     const config = {
@@ -152,7 +157,7 @@ export const completeRunStepsDeps = (
                 ...workspace,
                 name,
                 workflow: {name},
-            } as RuntimeWorkspace;
+            } as ExecutorWorkspaceContext;
         }),
         dispatchAction: partial.dispatchAction || (async (action: Action) => createReply(action)),
     } as RunStepsDeps;

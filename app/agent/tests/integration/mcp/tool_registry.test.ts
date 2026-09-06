@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getToolSpecs, resolveEnabledToolNames } from '@rpa/control/mcp';
+import { getToolSpecs, resolveEnabledToolNames } from '@rpa/executor/mcp';
 
 test('resolveEnabledToolNames excludes debug tools by default', () => {
     const enabled = resolveEnabledToolNames({});

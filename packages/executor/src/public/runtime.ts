@@ -1,14 +1,9 @@
 export {
-    handleRuntimeControlAction,
-} from '../runtime/control_plane';
-export type {
-    ControlPlaneResult,
-} from '../runtime/control_plane';
-export {
     runControlEval,
 } from '../runtime/control/eval';
 export type {
     ControlEvalContextDeps,
+    ControlEvalWorkspaceResolver,
 } from '../runtime/control/eval';
 export {
     createPortAllocator,

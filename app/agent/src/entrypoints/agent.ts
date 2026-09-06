@@ -1,176 +1,60 @@
-import path from 'node:path';
 import assert from 'node:assert/strict';
-import type { Page } from 'playwright';
-import { resolvePaths } from '@rpa/browser/context';
-import {createWorkspaceRegistry} from '@rpa/executor/workspace';
-import {createExecutionBindings} from '@rpa/executor/execution';
-import {createRecordingState, ensureRecorder, isWorkspaceRecordingEnabled, attachTabToRecordingManifest, cleanupRecording} from '@rpa/executor/recording';
-import {setRecorderRuntimeEnabled} from '@rpa/executor/recording';
-import { failedAction, type Action } from '@rpa/control/actions';
-import { ERROR_CODES } from '@rpa/control/actions';
-import {createRunnerScopeRegistry} from '@rpa/executor/runner';
-import {createConsoleStepSink, setRunStepsDeps} from '@rpa/executor/runner';
-import { getRunnerConfig } from '@rpa/platform/config';
-import {FileSink, createLoggingHooks, createNoopHooks} from '@rpa/executor/trace';
-import { initLogger, getLogger, resolveLogPath } from '@rpa/platform/logging';
-import {RunnerPluginHost} from '@rpa/executor/plugin';
-import {createActionDispatcher} from '@rpa/executor/actions';
-import { createControlServer, registerControlShutdown } from '@rpa/control/channel';
-import {runControlEval} from '@rpa/executor/runtime';
+import {
+    attachTabToRecordingManifest,
+    cleanupRecording,
+    ensureRecorder,
+    installRecorderEventSink,
+    isWorkspaceRecordingEnabled,
+    setRecorderRuntimeEnabled,
+} from '@rpa/executor/recording';
 import {ensureWorkflowOnFs} from '@rpa/executor/workflow';
-import {createRuntimeLifecycle} from '@rpa/executor/browser';
-import {installRecorderEventSink} from '@rpa/executor/recording';
-import {createPortAllocator} from '@rpa/executor/runtime';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
-import {createRecordingSnapshotPort} from '@rpa/executor/recording';
-import {composeWorkspaceAgentDependencies} from './composition';
-import {redactSecretValues} from '@rpa/harness/report';
+import {getLogger} from '@rpa/platform/logging';
+import {createRuntimeLifecycle} from '../host/lifecycle';
+import {createRuntimeHost} from '../host/runtime';
 
-const TAB_NAME_KEY = '__rpa_tab_name';
-const TAB_PING_TIMEOUT_MS = 45000;
-const TAB_PING_WATCHDOG_INTERVAL_MS = 5000;
-const REPLAY_OPTIONS = {
-    clickDelayMs: 300,
-    stepIntervalMs: 900,
-    scroll: { minDelta: 220, maxDelta: 520, minSteps: 2, maxSteps: 4 },
-};
-const NAV_DEDUPE_WINDOW_MS = 1200;
+const TAB_PING_TIMEOUT_MS = 45_000;
+const TAB_PING_WATCHDOG_INTERVAL_MS = 5_000;
 const actionLog = getLogger('action');
-const log = (...args: unknown[]) => { actionLog.info('[RPA:agent]', ...args); };
-const logWarning = (...args: unknown[]) => { actionLog.warning('[RPA:agent]', ...args); };
-const logError = (...args: unknown[]) => { actionLog.error('[RPA:agent]', ...args); };
+const log = (...args: unknown[]) => {actionLog.info('[RPA:agent]', ...args);};
+const logError = (...args: unknown[]) => {actionLog.error('[RPA:agent]', ...args);};
 const WS_TAP_ENABLED = process.env.RPA_WS_TAP === '1';
-
 const wsTap = (stage: string, data: Record<string, unknown>) => {
-    if (!WS_TAP_ENABLED) {return;}
-    actionLog.warning('[RPA:ws.tap]', { ts: Date.now(), stage, ...data });
-};
-// eslint-disable-next-line prefer-const -- assigned after dependency construction and captured by earlier closures.
-let workspaceRegistry: ReturnType<typeof createWorkspaceRegistry>;
-let dispatchActionForTrace: (action: Action) => Promise<Action> = async () => {
-    throw new Error('dispatchAction not initialized');
+    if (WS_TAP_ENABLED) {actionLog.warning('[RPA:ws.tap]', {ts: Date.now(), stage, ...data});}
 };
 
-const emitAction = (action: Action) => {
-    if (action.workspaceName) {
-        workspaceRegistry.getWorkspace(action.workspaceName)?.browserSession.emit(action);
-        return;
-    }
-    for (const workspace of workspaceRegistry.listWorkspaces()) {
-        workspace.browserSession.emit(action);
-    }
-};
-
-const paths = resolvePaths();
-
-let onPageBoundHook: (page: Page, bindingName: string) => void = () => undefined;
-let onBindingClosedHook: (bindingName: string) => void = () => undefined;
-
-const config = getRunnerConfig();
-initLogger(config);
+const host = await createRuntimeHost({
+    watchPluginDev: true,
+    wsTap,
+    onWorkspaceWsError: (error) => {
+        logError('action.dispatch.failed', {
+            message: error instanceof Error ? error.message : String(error),
+        });
+    },
+    onWorkspaceWsListening: (workspaceName, url) => {
+        log('workspace WS listening', {workspaceName, url});
+    },
+});
+log('agent composition', host.composed.describe());
 
 process.on('unhandledRejection', (reason) => {
-    const message = reason instanceof Error ? reason.message : String(reason);
-    actionLog.error('[RPA:agent]', 'unhandled rejection', { message, stack: reason instanceof Error ? reason.stack : undefined });
+    actionLog.error('[RPA:agent]', 'unhandled rejection', {
+        message: reason instanceof Error ? reason.message : String(reason),
+        stack: reason instanceof Error ? reason.stack : undefined,
+    });
 });
 process.on('uncaughtException', (error) => {
-    actionLog.error('[RPA:agent]', 'uncaught exception', {
-        message: error.message,
-        stack: error.stack,
-    });
+    actionLog.error('[RPA:agent]', 'uncaught exception', {message: error.message, stack: error.stack});
     process.exit(1);
 });
 
-const actionLogger = getLogger('action');
-const traceSinks = config.observability.traceFileEnabled
-    ? [new FileSink(resolveLogPath(config.observability.traceFilePath))]
-    : [];
-const runnerPluginHost = new RunnerPluginHost(path.resolve(process.cwd(), '.runner-dist/plugin.mjs'));
-await runnerPluginHost.load();
-if (process.env.NODE_ENV !== 'production') {
-    runnerPluginHost.watchDev(path.resolve(process.cwd(), '.runner-dist'));
-}
-
-const pageSession = new PageSnapshotSessionStore();
-const runtimeRegistry = createExecutionBindings({
-    traceSinks,
-    traceHooks: config.observability.traceConsoleEnabled ? createLoggingHooks() : createNoopHooks(),
-    pluginHost: runnerPluginHost,
-    dispatchAction: async (action) => await dispatchActionForTrace(action),
-    onPageMutation: (page) => {
-        pageSession.markDirty(page, 'interaction');
-    },
-});
-
-const runStepsDeps: RunStepsDeps = {
-    runtime: runtimeRegistry,
-    pageSession,
-    snapshotProjection: new SnapshotProjectionBaselineStore(),
-    resolveWorkspace: (workspaceName: string) => {
-        const workspace = workspaceRegistry.getWorkspace(workspaceName);
-        if (!workspace) {
-            throw new Error(`workspace not found: ${workspaceName}`);
-        }
-        return workspace;
-    },
-    dispatchAction: async () => {
-        throw new Error('dispatchAction not initialized');
-    },
-    stepSinks: [createConsoleStepSink('[step]')],
-    config,
-    pluginHost: runnerPluginHost,
-};
-setRunStepsDeps(runStepsDeps);
-const recordingState = createRecordingState({snapshotPort: createRecordingSnapshotPort(runStepsDeps)});
-
-const composed = await composeWorkspaceAgentDependencies(config);
-log('agent composition', composed.describe());
-
-workspaceRegistry = createWorkspaceRegistry({
-    tabNameKey: TAB_NAME_KEY,
-    extensionPaths: paths.extensionPaths,
-    userDataRoot: paths.userDataRoot,
-    runtime: runtimeRegistry,
-    recordingState,
-    replayOptions: REPLAY_OPTIONS,
-    navDedupeWindowMs: NAV_DEDUPE_WINDOW_MS,
-    emit: (action) => {
-        emitAction(action);
-    },
-    runStepsDeps,
-    runnerConfig: config,
-    portAllocator: createPortAllocator(),
-    agentFactory: composed.agentFactory,
-    dispatchAction: async (action) => await handleAction(action),
-    onPageBound: (page, bindingName) => {
-        onPageBoundHook(page, bindingName);
-    },
-    onBindingClosed: (bindingName) => {
-        onBindingClosedHook(bindingName);
-    },
-    onWsError: (error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        logError('action.dispatch.failed', { message });
-    },
-    onWsListening: (workspaceName, url) => { log('workspace WS listening', { workspaceName, url }); },
-    wsTap,
-});
-runStepsDeps.resolveEntityRulesProvider = (workspaceName: string) => {
-    const workspace = workspaceRegistry.getWorkspace(workspaceName);
-    return workspace ? workspace.entityRules.getProvider(workspace.workflow) : null;
-};
 const lifecycle = createRuntimeLifecycle({
-    workspaceRegistry,
-    runtimeRegistry,
-    recordingState,
-    navDedupeWindowMs: NAV_DEDUPE_WINDOW_MS,
+    workspaceRegistry: host.workspaceRegistry,
+    runtimeRegistry: host.runtimeRegistry,
+    recordingState: host.recordingState,
+    navDedupeWindowMs: host.navDedupeWindowMs,
     pingTimeoutMs: TAB_PING_TIMEOUT_MS,
     pingWatchdogIntervalMs: TAB_PING_WATCHDOG_INTERVAL_MS,
-    emit: (action) => {
-        emitAction(action);
-    },
+    emit: host.emitAction,
     ensureWorkflow: ensureWorkflowOnFs,
     ensureRecorder,
     setRecorderRuntimeEnabled,
@@ -178,106 +62,35 @@ const lifecycle = createRuntimeLifecycle({
     attachTabToRecordingManifest,
     cleanupRecording,
 });
-onPageBoundHook = lifecycle.onPageBound;
-onBindingClosedHook = lifecycle.onBindingClosed;
+host.setPageHooks(lifecycle);
 lifecycle.startWatchdog();
 
 installRecorderEventSink({
-    recordingState,
-    navDedupeWindowMs: NAV_DEDUPE_WINDOW_MS,
-    emit: (action) => {
-        emitAction(action);
-    },
+    recordingState: host.recordingState,
+    navDedupeWindowMs: host.navDedupeWindowMs,
+    emit: host.emitAction,
     findWorkspaceNameByTabName: lifecycle.findWorkspaceNameByTabName,
     wsTap,
 });
 
-const runnerScope = createRunnerScopeRegistry(2);
-const actionDispatcher = createActionDispatcher({
-    workspaceRegistry,
-    log: actionLogger,
-    emit: (action) => {
-        emitAction(action);
-    },
-});
-dispatchActionForTrace = async (action) => await actionDispatcher.dispatch(action);
-runStepsDeps.dispatchAction = async (action) => await actionDispatcher.dispatch(action);
+host.registerShutdown(log, lifecycle.stopWatchdog);
 
-const handleAction = async (action: Action) => {
-    log('action.inbound', {
-        id: action.id,
-        type: action.type,
-        workspaceName: action.workspaceName || null,
-        payload: redactSecretValues(action.payload ?? null).value,
-        payloadKeys:
-            action.payload && typeof action.payload === 'object'
-                ? Object.keys(action.payload)
-                : [],
-    });
-
-    try {
-        if (action.workspaceName) {
-            return await runnerScope.run(action.workspaceName, async () => actionDispatcher.dispatch(action));
-        }
-        return await actionDispatcher.dispatch(action);
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        logWarning('action.dispatch.error', {
-            id: action.id,
-            type: action.type,
-            message,
-            workspaceName: action.workspaceName || null,
-        });
-        return failedAction(action, ERROR_CODES.ERR_BAD_ARGS, message);
+try {
+    await host.startControl();
+    if (host.workspaceRegistry.listWorkspaces().length === 0) {
+        const workspace = host.workspaceRegistry.createWorkspace('default', ensureWorkflowOnFs('default'));
+        assert.ok(workspace.name, 'bootstrap workspaceName missing');
+        host.workspaceRegistry.setActiveWorkspace(workspace.name);
+        await workspace.executor.browser.start();
+        log('workspace.bootstrap.created', {workspaceName: workspace.name});
     }
-};
-
-const controlEvalContext = {
-    deps: runStepsDeps,
-    workspaceRegistry,
-    config,
-    dispatch: async (action: Action) => await actionDispatcher.dispatch(action),
-    resolveWorkspace: (workspaceName: string) => workspaceRegistry.getWorkspace(workspaceName),
-    checkpointProvider: (workspaceName: string) => {
-        const workspace = workspaceRegistry.getWorkspace(workspaceName);
-        if (!workspace) {
-            return undefined;
-        }
-        return workspace.checkpoint.getProvider(workspace.workflow);
-    },
-};
-const controlServer = createControlServer({
-    evaluate: async (request) => await runControlEval(request, controlEvalContext),
-});
-registerControlShutdown({
-    close: async () => {
-        await controlServer.close();
-        lifecycle.stopWatchdog();
-        await Promise.allSettled(
-            workspaceRegistry.listWorkspaces().map(async (workspace) => {
-                await workspace.agent.stop().catch(() => undefined);
-                await workspace.mcp.stop().catch(() => undefined);
-                await workspace.browserSession.stop();
-            }),
-        );
-    },
-}, log);
-
-(async () => {
-    await controlServer.start();
-    if (workspaceRegistry.listWorkspaces().length === 0) {
-        const created = workspaceRegistry.createWorkspace('default', ensureWorkflowOnFs('default'));
-        assert.ok(created.name, 'bootstrap workspaceName missing');
-        workspaceRegistry.setActiveWorkspace(created.name);
-        await created.browserSession.start();
-        log('workspace.bootstrap.created', { workspaceName: created.name });
-    }
-    log(`Control RPC listening on ${controlServer.endpoint}`);
+    log(`Control RPC listening on ${host.controlEndpoint()}`);
     log('Agent runtime initialized.');
-    process.stdout.write(`[rpa-agent] ready: control=${controlServer.endpoint}\n`);
-})().catch((error) => {
+    process.stdout.write(`[rpa-agent] ready: control=${host.controlEndpoint()}\n`);
+} catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError('Fatal startup error:', message);
     console.error(`[rpa-agent] startup failed: ${message}`);
+    await host.close(lifecycle.stopWatchdog).catch(() => undefined);
     process.exit(1);
-});
+}

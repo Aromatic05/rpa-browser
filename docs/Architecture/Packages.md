@@ -16,16 +16,19 @@
 ```text
 app/
 ├── agent/
-└── extension/
+├── extension/
+└── launcher/
 
 packages/
+├── shared/
 ├── platform/
-├── control/
 ├── script/
 ├── browser/
 ├── snapshot/
 ├── semantics/
 ├── executor/
+├── workspace/
+├── control/
 └── harness/
 ```
 
@@ -35,21 +38,24 @@ packages/
 
 | Package | 当前 owner | 直接依赖 |
 | --- | --- | --- |
+| `@rpa/shared` | Action / Control wire contract | 无 |
 | `@rpa/platform` | config、logging、security、storage | 无 |
-| `@rpa/control` | Action envelope/type catalog、Control/MCP schema 与 HTTP transport contract | `platform` |
 | `@rpa/script` | Automation syntax/AST、query、compute、effect semantics | 无 |
-| `@rpa/browser` | BrowserContext、CDP、profile、PageRegistry/reload 等浏览器 primitive | `platform` |
-| `@rpa/snapshot` | canonical observation、relation/locator indexes、control/form/table structural model | 无 |
-| `@rpa/semantics` | semantic binding、Entity Rules query/control、annotator/entity cross-app contracts | `snapshot` |
-| `@rpa/executor` | DSL linker/runtime、runner/Step、workflow、recording、checkpoint、runtime integration | `browser`, `control`, `platform`, `script`, `semantics`, `snapshot` |
-| `@rpa/harness` | Agent loop/model/session/continuation/debug/workbench/product orchestration | `control`, `executor`, `platform`, `script`, `semantics`, `snapshot` |
+| `@rpa/browser` | BrowserContext、CDP、profile、PageRegistry/reload primitive | `platform` |
+| `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
+| `@rpa/semantics` | semantic binding、Entity Rules query/control | `snapshot` |
+| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP、browser execution | `browser`, `platform`, `script`, `semantics`, `shared`, `snapshot` |
+| `@rpa/workspace` | 单 Workspace aggregate、tabs、router；显式持有 executor | `executor`, `platform`, `shared` |
+| `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `platform`, `shared`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `platform`, `script`, `semantics`, `shared`, `snapshot`, `workspace` |
 
-`app/agent` 组合全部后端 package；`app/extension` 当前仅直接消费 `@rpa/semantics` 的跨端 contract，其余通信通过 Action/Product transport 完成。
+`app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 直接消费 `@rpa/shared/action` 与必要的跨端 semantic contract。
 
 ## Package 详细文档
 
 本文件只定义跨 package ownership/DAG。各 package 内部结构由下列文档负责：
 
+- `docs/Architecture/Packages/Shared.md`
 - `docs/Architecture/Packages/Platform.md`
 - `docs/Architecture/Packages/Control.md`
 - `docs/Architecture/Packages/Script.md`
@@ -57,6 +63,7 @@ packages/
 - `docs/Architecture/Packages/Snapshot.md`
 - `docs/Architecture/Packages/Semantics.md`
 - `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
 
 生产源码覆盖不是靠人工记忆维护：`docs/Development/DocumentationCoverage.md` 把 package/一级 subsystem 映射到文档 owner，repo-contract 会动态检查新增的大模块是否仍未文档化。
@@ -66,31 +73,32 @@ packages/
 `A -> B` 表示 A 依赖 B：
 
 ```text
-platform
+shared
   ^
-  ├── control
-  └── browser
+  ├──────── executor ────────> workspace ────────> control
+  │             ^                  ^
+  │             │                  │
+  └──────────── harness ───────────┘
 
-script            snapshot
-                    ^
-                    └── semantics
+platform -> browser
+snapshot -> semantics
 
-browser ─┐
-control ─┤
-platform ┤
-script ──┼──> executor
-semantics┤       ^
-snapshot ┘       │
-                 │
-control ─────────┤
-platform ────────┤
-script ──────────┼──> harness
-semantics ───────┤
-snapshot ────────┘
+executor -> browser/platform/script/semantics/snapshot/shared
+workspace -> executor/platform/shared
+control -> workspace/platform/shared
+harness -> workspace/executor/platform/script/semantics/snapshot/shared
 
-packages/* -> app/*    禁止
-app/agent -> packages/* 允许（composition root）
+packages/* -> app/*      禁止
+app/* -> packages/*      允许（composition root）
 ```
+
+最关键的 ownership chain：
+
+```text
+control -> WorkspaceRegistry -> Workspace -> executor
+```
+
+禁止反向 `executor -> workspace/control`，也禁止 `workspace -> control`。
 
 仓库门禁位于 `scripts/__tests__/package_architecture.test.mjs`，会验证 package 集合、允许依赖、循环、facade 和 deep import。
 
@@ -99,10 +107,13 @@ app/agent -> packages/* 允许（composition root）
 每个 package 的 `package.json#exports` 只能指向 `src/public/*.ts`。例如：
 
 ```text
+@rpa/shared/action     -> packages/shared/src/public/action.ts
 @rpa/browser/context   -> packages/browser/src/public/context.ts
 @rpa/snapshot/model    -> packages/snapshot/src/public/model.ts
 @rpa/semantics/entity  -> packages/semantics/src/public/entity.ts
 @rpa/executor/workflow -> packages/executor/src/public/workflow.ts
+@rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
+@rpa/control/workspace -> packages/control/src/public/workspace.ts
 @rpa/harness/workbench -> packages/harness/src/public/workbench.ts
 ```
 
@@ -124,7 +135,8 @@ app/agent -> packages/* 允许（composition root）
 
 ```text
 app/agent/
-├── src/entrypoints/   # agent / mcp / control / composition
+├── src/entrypoints/   # thin agent / mcp / control entrypoints
+├── src/host/          # app-only runtime composition / lifecycle
 ├── scripts/
 ├── tests/
 ├── static/
@@ -132,7 +144,11 @@ app/agent/
 └── tree-sitter-rpa-dsl/
 ```
 
-业务 runtime 不应回流到 `app/agent/src`。需要复用的逻辑必须归属某个 package。
+`app/agent/src/host` 允许保留必须同时了解多个 package 的应用级 composition/lifecycle glue；可被其他应用独立复用的 domain/runtime 逻辑仍必须下沉到明确 package。
+
+### `app/launcher`
+
+`app/launcher` 只拥有 dev/product supervisor、single-instance lock 与 launcher child-tree cleanup。它不 import domain package，也不接管 Chrome/Workspace/Agent 内部 lifecycle。详见 `docs/Architecture/Launcher.md`。
 
 ### `app/extension`
 

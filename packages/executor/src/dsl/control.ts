@@ -1,11 +1,11 @@
-import { replyAction } from '@rpa/control/actions';
-import { ActionError, ERROR_CODES } from '@rpa/control/actions';
-import type { WorkspaceRouterInput } from '../runtime/workspace/router';
-import type { ControlPlaneResult } from '../runtime/control_plane';
+import { replyAction } from '@rpa/shared/action';
+import { ActionError, ERROR_CODES } from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../runtime/context';
+import type {ExecutorActionResult} from '../runtime/context';
 import { runDslSource, validateDslSource } from './runtime';
 import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver } from './link';
 import { DslValidationError } from '@rpa/script/syntax';
-import { runWorkspaceExecution } from '../runtime/workspace/execution_coordinator';
+import { runWorkspaceExecution } from '../runtime/execution/workspace';
 import type { RunStepsDeps } from '../runner/run_steps';
 import type { WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime/contracts';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
@@ -22,10 +22,10 @@ export type DslControlServices = {
 };
 
 export type DslControl = {
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
 };
 
-const requireWorkspaceWorkflow = (input: WorkspaceRouterInput): Workflow => {
+const requireWorkspaceWorkflow = (input: ExecutorActionInput): Workflow => {
     const {workspace} = input;
     if (workspace.workflow.name !== workspace.name) {
         throw new ActionError(
@@ -52,7 +52,7 @@ const requireDsl = (workflow: Workflow, dslName: string): WorkflowDsl => {
 };
 
 const resolveEntityRulesResolver = (
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     workflow: Workflow,
 ): DslEntityRulesResolver | undefined => {
     const entityRules = (workspace as {entityRules?: {getProvider: (workflow: Workflow) => WorkspaceEntityRulesProvider}}).entityRules;

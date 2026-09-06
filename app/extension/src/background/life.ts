@@ -1,5 +1,5 @@
-import type { Action } from '../shared/types.js';
-import { ACTION_TYPES } from '../actions/action_types.js';
+import type { Action } from '@rpa/shared/action';
+import { ACTION_TYPES } from '@rpa/shared/action';
 import { MSG } from '../shared/protocol.js';
 import { send } from '../shared/send.js';
 import type { RouterState, TabRuntimeState } from './state.js';

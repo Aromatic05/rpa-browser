@@ -1,7 +1,7 @@
-import {replyAction} from '@rpa/control/actions';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import type {ControlPlaneResult} from '../../runtime/control_plane';
-import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
+import {replyAction} from '@rpa/shared/action';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
+import type {ExecutorActionResult} from '../../runtime/context';
+import type {ExecutorActionInput} from '../../runtime/context';
 import {
     buildAnnotatorProjection,
     resolveAnnotatorPoint,
@@ -35,7 +35,7 @@ export const createRunnerAnnotatorController = (
     input: CreateRunnerAnnotatorControllerInput,
 ): EntityRulesAnnotatorPort => ({
     handle: async (routerInput) => {
-        const run = async (): Promise<ControlPlaneResult> => {
+        const run = async (): Promise<ExecutorActionResult> => {
             const {action, workspace} = routerInput;
             const rawPayload = requirePayload(action.payload);
             const protocol = requireAnnotatorProtocol(rawPayload);
@@ -121,11 +121,11 @@ export const createRunnerAnnotatorController = (
 
 const projectReply = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     explicit: boolean,
     profileName: string | undefined,
     tabName: string | undefined,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const {entry, binding} = await ensureFreshPageSession(deps, input.workspace.name, {explicit, tabName});
     const profile = profileName
         ? requireProfile(input.workspace.workflow.get(profileName, {kind: 'entity_rules'}), profileName)
@@ -149,10 +149,10 @@ const projectReply = async (
 
 const applyReply = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: AnnotatorApplyPayload,
     tabName: string | undefined,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const current = await ensureFreshPageSession(deps, input.workspace.name, {tabName});
     let materialized;
     try {
@@ -184,10 +184,10 @@ const applyReply = async (
 
 const checkReply = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     draft: AnnotatorDraft,
     tabName: string | undefined,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const {entry, binding} = await ensureFreshPageSession(deps, input.workspace.name, {tabName});
     const evaluation = evaluateAnnotatorDraft(entry, draft, 'check');
     const projection = buildAnnotatorProjection(
@@ -200,11 +200,11 @@ const checkReply = async (
 
 const saveReply = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     draft: AnnotatorDraft,
     tabName: string | undefined,
     expectedRevision: string | null | undefined,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const current = await ensureFreshPageSession(deps, input.workspace.name, {tabName});
     const checked = evaluateAnnotatorDraft(current.entry, draft, 'save');
     if (!checked.validation.ok || !checked.profile) {
@@ -240,10 +240,10 @@ const saveReply = async (
 
 const pickReply = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: AnnotatorPickPayload,
     tabName: string | undefined,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const current = await ensureFreshPageSession(deps, input.workspace.name, {tabName});
     const pointResolution = resolveAnnotatorPoint(current.entry, payload.point);
     if (pointResolution.status !== 'resolved') {

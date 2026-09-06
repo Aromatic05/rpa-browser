@@ -1,0 +1,115 @@
+# `@rpa/workspace` 单 Workspace 聚合
+
+## 定位
+
+`@rpa/workspace` 是**一个 Workspace 的 runtime aggregate owner**。它位于 executor 之上，把多个执行能力组合成一个 Workspace，但不知道全局 WorkspaceRegistry 或其他 Workspace。
+
+直接依赖：
+
+```text
+shared
+platform
+executor
+   ^
+   |
+workspace
+```
+
+关键 ownership：
+
+```text
+Workspace
+├── workflow
+├── tabs
+├── executor
+│   ├── browser
+│   ├── record
+│   ├── dsl
+│   ├── checkpoint
+│   ├── entityRules
+│   ├── runner
+│   └── mcp
+├── agent
+├── router
+├── state
+└── execution lease
+```
+
+这意味着 executor 是 Workspace 的内部执行能力，而不是 Workspace 的 owner。
+
+## Public facade
+
+```text
+@rpa/workspace/runtime
+@rpa/workspace/tabs
+@rpa/workspace/workflow
+```
+
+### `runtime`
+
+`src/runtime.ts` 创建 `Workspace` aggregate，并提供：
+
+- `createWorkspace`
+- `toExecutorWorkspaceContext`
+- `assertWorkspaceReplaceable`
+- `requireWorkspaceState`
+- `stopWorkspace`
+- `workspaceSummary`
+
+`toExecutorWorkspaceContext` 是向下调用 executor 的窄映射；executor 永远不接收 WorkspaceRegistry。
+
+### `tabs`
+
+`src/tabs.ts` 是 runtime tab identity/active state owner；`src/tab_control.ts` 处理 workspace-scoped `tab.*` Action。
+
+### `router`
+
+`src/router.ts` 使用 `@rpa/shared/route` 的 PrefixRoute snapshot，只在**单 Workspace 内**按 prefix 转发：
+
+```text
+tab.*          -> TabsControl
+record/play.*  -> RecordControl
+dsl.*          -> DslControl
+checkpoint.*   -> CheckpointControl
+entity_rules.* -> EntityRulesRuntime
+task.run.*     -> RunnerControl
+mcp.*          -> McpControl
+agent.*        -> Agent control adapter
+```
+
+Router 不做 workspace lookup，不处理 create/remove/rename，不认识 Registry。
+
+## 与 Control 的边界
+
+Control 持有多个 Workspace：
+
+```text
+Control WorkspaceRegistry
+├── Workspace A
+├── Workspace B
+└── Workspace C
+```
+
+因此这些操作属于 `@rpa/control`：
+
+- create/remove/rename/list Workspace；
+- active Workspace；
+- workflow lifecycle；
+- 全局 Action dispatch/projection。
+
+Workspace 绝不能 import Control。
+
+## 关键不变量
+
+1. `workspace.name === workspace.workflow.name`。
+2. `Workspace` 显式持有 `executor: WorkspaceExecutor`。
+3. Workspace 不知道 Registry。
+4. executor 不知道完整 Workspace aggregate，只接收 `ExecutorWorkspaceContext`。
+5. destructive control lifecycle 必须先通过 Workspace execution ownership 检查。
+
+## 相关文档
+
+- `docs/Runtime/WorkspaceAndTab.md`
+- `docs/Architecture/RuntimeArchitecture.md`
+- `docs/Architecture/Packages/Control.md`
+- `docs/Architecture/Packages/Executor.md`

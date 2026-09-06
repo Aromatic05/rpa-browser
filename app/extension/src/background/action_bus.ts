@@ -1,4 +1,4 @@
-import type { Action } from '../shared/types.js';
+import type { Action } from '@rpa/shared/action';
 
 type ActionPattern = string;
 type ActionSubscriber = (action: Action) => void | Promise<void>;

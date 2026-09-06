@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {ActionError} from '@rpa/control/actions';
+import {ActionError} from '@rpa/shared/action';
 import {createAgentControl} from '@rpa/harness/service';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import {createSessionManager} from '@rpa/harness/service';

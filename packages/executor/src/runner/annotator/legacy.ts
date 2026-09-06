@@ -1,8 +1,8 @@
-import {replyAction} from '@rpa/control/actions';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {replyAction} from '@rpa/shared/action';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {EffectDeclaration} from '@rpa/script/effects';
-import type {ControlPlaneResult} from '../../runtime/control_plane';
-import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
+import type {ExecutorActionResult} from '../../runtime/context';
+import type {ExecutorActionInput} from '../../runtime/context';
 import {
     buildAnnotatorProjection,
     resolveAnnotatorPoint,
@@ -120,9 +120,9 @@ const paginationVisualId = (entityId: string): string => `${entityId}_pgpage`;
 
 export const handleLegacyAnnotatorAction = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     switch (input.action.type) {
         case 'entity_rules.annotator.open':
             return await legacyOpen(deps, input, payload);
@@ -143,9 +143,9 @@ export const handleLegacyAnnotatorAction = async (
 
 const legacyOpen = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const tabName = optionalString(payload.tabName);
     const current = await ensureFreshPageSession(deps, input.workspace.name, {tabName});
     const requestedProfileName = optionalString(payload.profileName);
@@ -203,9 +203,9 @@ const selectLegacyCanvasEntity = (
 
 const legacyPick = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const fingerprint = requireFingerprint(payload.fingerprint);
     const current = await ensureFreshPageSession(deps, input.workspace.name, {
         tabName: optionalString(payload.tabName),
@@ -263,9 +263,9 @@ const legacyPick = async (
 
 const legacyRecognize = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const source = requireCanvas(payload.canvasDraft);
     const current = await ensureFreshPageSession(deps, input.workspace.name, {
         explicit: true,
@@ -295,9 +295,9 @@ const legacyRecognize = async (
 
 const legacyVisualize = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const canvasDraft = requireCanvas(payload.canvasDraft);
     const current = await ensureFreshPageSession(deps, input.workspace.name, {
         explicit: true,
@@ -315,9 +315,9 @@ const legacyVisualize = async (
 
 const legacyCheck = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const canvasDraft = requireCanvas(payload.canvasDraft);
     const current = await ensureFreshPageSession(deps, input.workspace.name, {
         tabName: optionalString(payload.tabName),
@@ -337,9 +337,9 @@ const legacyCheck = async (
 
 const legacySave = async (
     deps: RunStepsDeps,
-    input: Pick<WorkspaceRouterInput, 'action' | 'workspace'>,
+    input: Pick<ExecutorActionInput, 'action' | 'workspace'>,
     payload: Readonly<Record<string, unknown>>,
-): Promise<ControlPlaneResult> => {
+): Promise<ExecutorActionResult> => {
     const canvasDraft = requireCanvas(payload.canvasDraft);
     const requestedProfileName = optionalString(payload.profileName);
     if (requestedProfileName) {canvasDraft.profileName = requestedProfileName;}
@@ -1261,7 +1261,7 @@ const hasTarget = (target: LegacyTarget): boolean => Boolean(
 );
 
 const findProfileByName = (
-    workflow: WorkspaceRouterInput['workspace']['workflow'],
+    workflow: ExecutorActionInput['workspace']['workflow'],
     requestedName: string,
 ): WorkflowEntityRules | undefined => {
     const found = workflow.get(requestedName, {kind: 'entity_rules'});
@@ -1269,7 +1269,7 @@ const findProfileByName = (
 };
 
 const findMatchingProfiles = (
-    workflow: WorkspaceRouterInput['workspace']['workflow'],
+    workflow: ExecutorActionInput['workspace']['workflow'],
     pageUrl: string,
 ): WorkflowEntityRules[] => {
     const matches: WorkflowEntityRules[] = [];
@@ -1297,7 +1297,7 @@ const profileDisplayName = (profile: WorkflowEntityRules): string => {
         ?? profile.name;
 };
 const suggestProfileName = (
-    workflow: WorkspaceRouterInput['workspace']['workflow'],
+    workflow: ExecutorActionInput['workspace']['workflow'],
     pageUrl: string,
 ): string => {
     let suffix = 'rule';

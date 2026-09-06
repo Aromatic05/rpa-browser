@@ -1,5 +1,5 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import type {WorkspaceRouterInput} from '../../runtime/workspace/router';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../../runtime/context';
 import type {Checkpoint, MatchRule} from '../../runner/checkpoint';
 import type {StepName, StepResolve, StepUnion} from '../../runner/steps/types';
 import type {WorkflowCheckpoint} from '../../workflow';
@@ -12,7 +12,7 @@ import type {CheckpointEntityRuleOption, CheckpointRecordSavePayload} from './ty
 import {normalizeText} from './value';
 
 export const buildRecordedRecoveryCheckpoint = (
-    workspace: WorkspaceRouterInput['workspace'], steps: readonly StepUnion[], enrichments: RecordingEnhancementMap, payload: CheckpointRecordSavePayload,
+    workspace: ExecutorActionInput['workspace'], steps: readonly StepUnion[], enrichments: RecordingEnhancementMap, payload: CheckpointRecordSavePayload,
 ): WorkflowCheckpoint => {
     const name = validateCheckpointName(workspace, payload);
     validateRecoveryPayload(payload);

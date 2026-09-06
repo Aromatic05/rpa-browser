@@ -1,6 +1,6 @@
 import type { Locator, Page } from 'playwright';
 import type { PageRegistry } from '@rpa/browser/registry';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import type { ToolResult, TraceContext, TraceOpName } from '../types';
 
 export type CreateToolsOptions = {

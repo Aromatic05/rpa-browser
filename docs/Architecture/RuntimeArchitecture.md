@@ -2,72 +2,99 @@
 
 ## 概述
 
-本文描述当前 `app/agent` 装配出的 workspace runtime，包括 Action 路由、RuntimeWorkspace、browser session、MCP/Agent service 与执行 ownership。Package 依赖本身见 [Packages.md](./Packages.md)。
-
-## 1. Action 路由
-
-Action contract 由 `@rpa/control/actions` 提供，Agent 运行时 dispatcher 位于 `packages/executor/src/runtime/actions/`。
-
-### 1.1 Envelope
-
-- `v === 1`。
-- 顶层 runtime address 只允许 `workspaceName`。
-- 顶层禁止 `scope/workspaceId/tabToken/tabName/tabId/windowId/chromeTabNo`。
-- payload 禁止 `scope/workspaceId/tabToken/tabId`。
-- `payload.tabName` 是具体 workspace action 的业务参数，可以存在。
-- 顶层 `workspaceName` 与 `payload.workspaceName` 不能同时存在。
-
-### 1.2 Route classification
-
-`classifyActionType` 先区分 command/reply/event。command 再由 `classifyActionRoute` 路由：
-
-- 明确的 control command（如 `workspace.*` lifecycle、`workflow.*` lifecycle）进入 control plane。
-- `tab.* / record.* / play.* / dsl.* / checkpoint.* / entity_rules.* / task.run.* / mcp.* / agent.*` 进入 workspace route。
-- 其他 command 若显式带 `workspaceName`，进入 workspace route；否则进入 control route。
-- 顶层与 payload 同时声明 workspaceName 时为 invalid。
-
-Extension 侧保留自己的 browser-adapter classifier；两侧通过 routing integration tests 锁定共同 Action 的一致性，而不是依赖源码共址。
-
-## 2. RuntimeWorkspace
-
-`RuntimeWorkspace` 定义在 `packages/executor/src/runtime/workspace/workspace.ts`：
+当前 Agent runtime 的核心 ownership 是：
 
 ```text
-RuntimeWorkspace
-├── name
-├── workflow
-├── browserSession
+shared          protocol contract
+  ^
+executor        execution capabilities
+  ^
+workspace       one Workspace aggregate
+  ^
+control         Workspace collection / control plane
+  ^
+app/agent       process composition root
+  ^
+app/launcher    outer process supervisor
+```
+
+Package DAG 见 [Packages.md](./Packages.md)。
+
+## 1. Action contract 与 routing
+
+Action 单一协议源是 `@rpa/shared/action`：
+
+- envelope；
+- request/fixed-event catalog；
+- command/reply/event classification；
+- control/workspace route classification；
+- failure/reply contract。
+
+Extension 与 Agent 不再维护两份 catalog/classifier。
+
+Control 的 `packages/control/src/actions/dispatcher.ts` 消费该 contract：
+
+```text
+Action
+  -> shared envelope/classify
+  -> control route
+     or workspace route
+```
+
+Global lifecycle 由 `packages/control/src/workspace/control.ts` 处理；workspace-scoped action 先由 Control 找到 `Workspace`，再调用该 Workspace 的 router。
+
+## 2. Workspace aggregate
+
+`Workspace` 定义在 `packages/workspace/src/runtime.ts`：
+
+```text
+Workspace
+├── name / workflow
 ├── tabs
-├── record
-├── dsl
-├── checkpoint
-├── entityRules
-├── runner
-├── mcp
+├── executor
+│   ├── browser
+│   ├── record / dsl / checkpoint
+│   ├── entityRules / runner / mcp
 ├── agent
 ├── router
-├── state
-├── executionOwner
-├── executionLease
-├── createdAt
-└── updatedAt
+└── execution state/lease
 ```
 
 关键不变量：
 
-- `workspace.name === workflow.name`。
-- Browser lifecycle 由 workspace-owned `browserSession` 管理。
-- Workspace execution 通过 `executionOwner/executionLease` 做互斥 ownership；record/play/task/dsl 等不能无条件并发修改同一 workspace。
-- `mcp` 与 `agent` 是独立 `WorkspaceService`，没有额外的 `serviceLifecycle` 聚合对象。
+- `workspace.name === workflow.name`；
+- Workspace 显式持有 executor；
+- Workspace 不知道 Registry；
+- executor 不知道完整 Workspace aggregate。
 
-## 3. WorkspaceRouter
+## 3. Control plane
 
-`packages/executor/src/runtime/workspace/router.ts` 只负责 workspace command 前缀转发，不承担 control-plane lifecycle：
+`packages/control/src/workspace/registry.ts` 持有多个 Workspace：
+
+```text
+WorkspaceRegistry
+├── Workspace A
+├── Workspace B
+└── activeWorkspaceName
+```
+
+Control-owned lifecycle：
+
+```text
+workspace.list/create/setActive/close
+workflow.list/create/open/rename/saveAs/resetDefault
+log.ext
+```
+
+Control 不 import executor；需要 stop/state guard 时只调用 `@rpa/workspace/runtime` facade。
+
+## 4. WorkspaceRouter
+
+`packages/workspace/src/router.ts` 是单 Workspace prefix forwarder：
 
 ```text
 tab.*          -> TabsControl
-record.*       -> RecordControl
-play.*         -> RecordControl
+record/play.*  -> RecordControl
 dsl.*          -> DslControl
 checkpoint.*   -> CheckpointControl
 entity_rules.* -> EntityRulesRuntime
@@ -76,125 +103,86 @@ mcp.*          -> McpControl
 agent.*        -> Agent control adapter
 ```
 
-未支持的 workspace action 返回结构化 unsupported failure。
-
-## 4. Browser session 与 tabs
-
-Browser primitive 位于 `@rpa/browser`，workspace-level browser lifecycle glue 位于 `@rpa/executor`：
+非 tab executor handler 收到的是：
 
 ```text
-@rpa/browser
-    BrowserContext / CDP / PageRegistry primitives
-        ^
-        |
-@rpa/executor/runtime/browser
-    WorkspaceBrowserSession / lifecycle
-        ^
-        |
-RuntimeWorkspace.tabs
+ExecutorActionInput
+  -> ExecutorWorkspaceContext
 ```
 
-`WorkspaceTabs` 负责业务 tab identity 与 Page binding：
+该 context 由 `toExecutorWorkspaceContext(workspace)` 构造，不含 Registry。
 
-- 创建/关闭/切换 tab identity。
-- 等待或创建真实 Page binding。
-- 维护 active tab。
-- 接受 Extension lifecycle report/ping/reassign。
+## 5. Browser session
 
-Extension background 产生 binding name，并通过 Action 生命周期将浏览器 tab 绑定到 workspace；Agent 不再提供 `tab.init`。
+底层 browser primitive 位于 `@rpa/browser`；workspace-level BrowserSession implementation 位于 `packages/executor/src/runtime/browser/browser_session.ts`。
 
-## 5. MCP service
+应用级 `app/agent/src/host/workspace_factory.ts` 创建 BrowserSession 并交给 `@rpa/workspace` 聚合。
 
-协议/schema/server implementation 归属 `@rpa/control/mcp`；workspace tool binding 与 service lifecycle 归属 `@rpa/executor/runtime/mcp`。
+Action WebSocket transport 归 `@rpa/shared/server`；Extension 对端归 `@rpa/shared/client`。BrowserSession 不认识 WorkspaceRegistry，只接受：
+
+- 当前 Workspace 的 tab lookup/reset callbacks；
+- Action dispatch；
+- generic reply/broadcast projection callbacks。
+
+## 6. MCP
+
+MCP schema/tool catalog/HTTP server 与 runtime binding 都属于 executor：
 
 ```text
-app/agent/src/entrypoints/mcp.ts
-    -> workspace.mcp.start()
-    -> createWorkspaceMcpService
-    -> createWorkspaceMcpRuntime
-    -> @rpa/control/mcp createMcpHttpServer
-    -> createWorkspaceToolHandlers
-    -> Step / runSteps
+packages/executor/src/mcp/
+packages/executor/src/runtime/mcp/
 ```
 
-`WorkspaceMcpRuntime` 只需要缩窄的 workspace `{name, tabs}`，不会持有全局 WorkspaceRegistry/PageRegistry。端口通过 `PortAllocator` 按 `(workspaceName, serviceName)` 分配。
-
-## 6. Agent service
-
-Agent runtime 归属 `@rpa/harness`。`app/agent/src/entrypoints/composition.ts` 负责把：
-
-- model settings
-- credential resolver
-- governance
-- session/report storage
-- auth/redaction
-
-组合为 `createWorkspaceAgentFactory`，再由 RuntimeWorkspace 持有 workspace-scoped `agent` service/control。
-
-`app/agent` 不实现 Agent loop 本身。
-
-## 7. Execution ownership
-
-`packages/executor/src/runtime/workspace/execution_coordinator.ts` 是 workspace 执行互斥边界。需要产生真实 browser/workflow side effect 的 operation 必须通过 workspace execution lease，而不是各自维护互不知情的 busy flag。
-
-典型 owner：
-
-- record
-- play/replay
-- DSL run
-- task/Agent run
-- authoring takeover
-
-这使 Stop/Pause/Resume、workflow lifecycle 与 destructive mutation 能基于统一 ownership 判断。
-
-## 8. 代码位置
+调用链：
 
 ```text
-app/agent/src/entrypoints/
-├── agent.ts
-├── composition.ts
-├── control.ts
-└── mcp.ts
-
-packages/control/src/
-├── actions/
-├── control/
-└── mcp/
-
-packages/browser/src/runtime/
-
-packages/executor/src/
-├── runtime/
-│   ├── actions/
-│   ├── browser/
-│   ├── control/
-│   ├── execution/
-│   ├── mcp/
-│   ├── service/
-│   └── workspace/
-├── runner/
-├── dsl/
-├── workflow/
-├── recording/
-├── checkpoint/
-└── snapshot/
-
-packages/harness/src/
-├── loop/
-├── conversation/
-├── execution/
-├── continuation/
-├── service/
-└── workbench/
+Workspace.executor.mcp
+ -> createWorkspaceMcpService
+ -> WorkspaceMcpRuntime
+ -> createMcpHttpServer
+ -> workspace tool handlers
+ -> Step / runSteps
 ```
 
-## 9. 关键回归测试
+MCP 只拿当前 Workspace 的窄 ports，不知道全局 Registry。
+
+## 7. Agent service
+
+Agent loop/model/session/workbench 属于 `@rpa/harness`。`app/agent/src/host/agent.ts` 创建 `WorkspaceAgentFactory`，由 `@rpa/workspace` 持有 workspace-scoped agent service/control。
+
+## 8. Execution ownership
+
+`packages/executor/src/runtime/execution/workspace.ts` 是 execution lease primitive。它操作 `ExecutorWorkspaceContext`，统一拒绝同一 Workspace 上不兼容的 record/play/dsl/task side effect。
+
+Control 做 destructive lifecycle 前，通过 Workspace facade 调用这一 ownership 检查。
+
+## 9. 应用 composition
+
+```text
+app/launcher/src/
+├── dev.ts
+├── product.ts
+└── process.ts
+
+app/agent/src/
+├── entrypoints/
+│   ├── agent.ts
+│   ├── control.ts
+│   └── mcp.ts
+└── host/
+    ├── agent.ts
+    ├── runtime.ts
+    ├── lifecycle.ts
+    └── workspace_factory.ts
+```
+
+`runtime.ts` 是 Agent/MCP 共用的 Host composition root；`workspace_factory.ts` 负责 BrowserSession 与 Workspace 的具体装配。外层 `app/launcher` 只管理进程，不进入 domain composition。package 层不通过互相反向依赖完成 composition。
+
+## 10. 关键回归测试
 
 - `app/agent/tests/integration/actions/classify_discipline.test.ts`
 - `app/agent/tests/integration/runtime/workspace_router_boundary.test.ts`
 - `app/agent/tests/integration/runtime/workspace_router_aggregate.test.ts`
 - `app/agent/tests/integration/runtime/workspace_browser_session_boundaries.test.ts`
-- `app/agent/tests/integration/mcp/legacy_guard.test.ts`
+- `app/agent/tests/integration/agent/workspace/workspace_owner_guard.test.ts`
 - `scripts/__tests__/package_architecture.test.mjs`
-
-这些测试分别锁定 Action routing、workspace aggregate、browser-session ownership、MCP legacy 边界和 package DAG。

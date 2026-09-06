@@ -2,44 +2,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Workflow} from '@rpa/executor/workflow';
 import type {WorkspaceServiceStopResult} from '@rpa/executor/runtime';
-import { ActionError, ERROR_CODES } from '@rpa/control/actions';
-import {handleRuntimeControlAction} from '@rpa/executor/runtime';
-import {acquireWorkspaceExecution, runWorkspaceExecution} from '@rpa/executor/workspace';
+import { ActionError, ERROR_CODES } from '@rpa/shared/action';
+import {handleWorkspaceControlAction} from '@rpa/control/workspace';
+import {acquireWorkspaceExecution, runWorkspaceExecution} from '@rpa/executor/execution';
 import { createWorkspaceHarness } from '../../../helpers/workspace_harness';
+import {toExecutorWorkspaceContext, type Workspace} from '@rpa/workspace/runtime';
 
 const uniqueName = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
-type StoppableWorkspace = {
-    agent: { stop: () => Promise<WorkspaceServiceStopResult> };
-    mcp: { stop: () => Promise<WorkspaceServiceStopResult> };
-    runner: { stop: () => Promise<void> };
-    browserSession: { stop: () => Promise<void> };
-};
-
-const stubStop = (workspace: StoppableWorkspace, name: string, order: string[]) => {
+const stubStop = (workspace: Workspace, name: string, order: string[]) => {
     workspace.agent.stop = async () => {
         order.push('agent');
-        return { serviceName: 'agent', workspaceName: name, status: 'stopped' };
+        return {serviceName: 'agent', workspaceName: name, status: 'stopped'};
     };
-    workspace.mcp.stop = async () => {
+    workspace.executor.mcp.stop = async () => {
         order.push('mcp');
-        return { serviceName: 'mcp', workspaceName: name, status: 'stopped' };
+        return {serviceName: 'mcp', workspaceName: name, status: 'stopped'};
     };
-    workspace.runner.stop = async () => {order.push('runner');};
-    workspace.browserSession.stop = async () => {order.push('browserSession');};
+    workspace.executor.runner.stop = async () => {order.push('runner');};
+    workspace.executor.browser.stop = async () => {order.push('browserSession');};
 };
 
 const closeWorkspace = (registry: ReturnType<typeof createWorkspaceHarness>['registry'], name: string, id: string) =>
-    handleRuntimeControlAction({
-        action: { v: 1, id, type: 'workspace.close', payload: { workspaceName: name } },
-        workspaceRegistry: registry,
-    } as never);
+    handleWorkspaceControlAction({
+        action: {v: 1, id, type: 'workspace.close', payload: {workspaceName: name}},
+        registry,
+    });
 
 test('registry.removeWorkspace rejects a paused owner hold and keeps the workspace registered', async () => {
     const { registry } = createWorkspaceHarness();
     const name = uniqueName('guard-remove');
     const workspace = registry.createWorkspace(name, { name } as Workflow);
-    const hold = acquireWorkspaceExecution(workspace, 'agent.session.hold', { kind: 'agent', id: 'agent-keep', intent: 'paused' });
+    const hold = acquireWorkspaceExecution(toExecutorWorkspaceContext(workspace), 'agent.session.hold', { kind: 'agent', id: 'agent-keep', intent: 'paused' });
 
     assert.throws(
         () => registry.removeWorkspace(name),
@@ -62,7 +56,7 @@ test('registry blocks remove and rename for an active execution owner mid-run', 
     const targetName = uniqueName('guard-active-target');
     const workspace = registry.createWorkspace(name, { name } as Workflow);
 
-    await runWorkspaceExecution(workspace, 'agent.program.start', async () => {
+    await runWorkspaceExecution(toExecutorWorkspaceContext(workspace), 'agent.program.start', async () => {
         assert.throws(
             () => registry.removeWorkspace(name),
             (error: unknown) => error instanceof ActionError
@@ -102,7 +96,7 @@ test('workspace.close shutdown continues past the first failing service and stil
     stubStop(workspace, name, order);
     workspace.agent.stop = async () => {order.push('agent'); throw new Error('agent-stop-failed');};
 
-    await assert.rejects(() => closeWorkspace(registry, name, 'close-error'), /agent-stop-failed/);
+    await assert.rejects(() => closeWorkspace(registry, name, 'close-error'), /failed to stop cleanly/);
     assert.deepEqual(order, ['agent', 'mcp', 'runner', 'browserSession']);
     assert.equal(registry.getWorkspace(name), workspace);
 });
@@ -114,7 +108,7 @@ test('workspace.close rejects while an agent execution is active and leaves the 
     const order: string[] = [];
     stubStop(workspace, name, order);
 
-    await runWorkspaceExecution(workspace, 'agent.program.start', async () => {
+    await runWorkspaceExecution(toExecutorWorkspaceContext(workspace), 'agent.program.start', async () => {
         await assert.rejects(
             () => closeWorkspace(registry, name, 'close-active'),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
@@ -128,7 +122,7 @@ test('workspace.close cannot silently drop a paused agent hold: removal is refus
     const { registry } = createWorkspaceHarness();
     const name = uniqueName('close-held');
     const workspace = registry.createWorkspace(name, { name } as Workflow);
-    const hold = acquireWorkspaceExecution(workspace, 'agent.session.hold', { kind: 'agent', id: 'agent-held', intent: 'paused' });
+    const hold = acquireWorkspaceExecution(toExecutorWorkspaceContext(workspace), 'agent.session.hold', { kind: 'agent', id: 'agent-held', intent: 'paused' });
 
     await assert.rejects(
         () => closeWorkspace(registry, name, 'close-held'),

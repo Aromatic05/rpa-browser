@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
-import type { ControlEvalRequest, ControlEvalResponse } from './protocol';
+import type { ControlEvalRequest, ControlEvalResponse } from '@rpa/shared/control';
 import { getDefaultControlEndpoint } from './transport';
 
 export type ControlClientOptions = {

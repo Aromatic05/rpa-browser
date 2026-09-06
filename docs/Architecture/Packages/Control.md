@@ -1,105 +1,84 @@
-# `@rpa/control` 控制与协议基础设施
+# `@rpa/control` 控制面
 
 ## 定位
 
-`@rpa/control` 收纳跨模块共享的控制协议与 transport：
+`@rpa/control` 是多 Workspace 的**管理面 owner**。它持有 `WorkspaceRegistry`、全局 Action dispatch/projection 与本地 Control RPC；单 Workspace 的内部执行能力属于 `@rpa/workspace` / `@rpa/executor`。
 
-- Action envelope/type catalog；
-- Action reply/error contract；
-- 本地 Control RPC；
-- MCP HTTP transport、schema 和 tool registry contract。
-
-它不实现业务 action。真正的 workflow/tab/record/dsl/agent 行为在 `@rpa/executor` / `@rpa/harness`。
-
-依赖：
+直接依赖：
 
 ```text
-@rpa/platform
-      ^
-      |
-@rpa/control
-      ^
-      +---- @rpa/executor
-      +---- @rpa/harness
+platform
+shared
+workspace
+   ^
+   |
+control
 ```
+
+禁止依赖 executor；Control 若需要停止/检查 Workspace，只能调用 Workspace facade。
 
 ## Public facade
 
 ```text
-@rpa/control/actions
 @rpa/control/channel
-@rpa/control/mcp
+@rpa/control/workspace
+```
+
+### `workspace`
+
+`src/workspace/registry.ts` 持有：
+
+```text
+name -> Workspace
+activeWorkspaceName
+```
+
+负责 create/get/list/remove/rename/setActive 与 registry change notification。
+
+`src/workspace/control.ts` 处理全局 lifecycle：
+
+```text
+workspace.list/create/setActive/close
+workflow.list/create/open/rename/saveAs/resetDefault
+log.ext
 ```
 
 ### `actions`
 
-内部目录 `src/actions/`：
+Control 的 `src/actions/` 只实现**管理面 routing glue**：
 
-- `action_types.ts`：所有合法 request/fixed event 类型；
-- `envelope.ts`：Action envelope 结构；
-- `classify.ts`：command/reply/event 分类；
-- `results.ts`：统一成功/失败 reply；
-- `action_protocol.ts`：协议辅助。
+- `dispatcher.ts`：消费 `@rpa/shared/action` 的 classify/envelope contract；
+- `gateway.ts`：control route 与 single-workspace route；
+- `projection.ts`：Workspace changed/sync/list projection。
 
-Action 是 Extension/Agent runtime 之间的控制 envelope，不是 Step。
+Action 协议本身不在 Control，owner 是 `@rpa/shared/action`。
 
 ### `channel`
 
-内部目录 `src/control/`：
+`src/control/` 是本地 Control RPC transport：Unix socket / Windows named pipe、JSON Lines client/server、shutdown。Wire contract 由 `@rpa/shared/control` 提供。
 
-- local endpoint 解析；
-- Unix socket / Windows named pipe transport；
-- JSON Lines request/reply；
-- client/server；
-- shutdown 注册。
-
-Control RPC 是本机开发/诊断通道。具体 eval 由 executor 的 `runControlEval` 实现，因此 transport package 不需要认识 runtime 对象。
-
-### `mcp`
-
-内部目录 `src/mcp/`：
-
-- `contracts.ts`：handler/tool contract；
-- `schemas.ts`：MCP input schema；
-- `tool_registry.ts`：工具描述注册；
-- `server_runtime.ts`：HTTP POST MCP transport。
-
-MCP transport 只把 `tools/list` / `tools/call` 交给注入的 handler；browser/workspace tool handler 位于 executor。
-
-## Action 与 Step 的边界
+## 与 Workspace 的边界
 
 ```text
-Extension / external client
-        |
-      Action
-        |
-control/executor dispatcher
-        |
-   domain handler
-        |
-       Step
-        |
-   browser runtime
+control
+  -> WorkspaceRegistry
+      -> Workspace
+          -> executor
 ```
 
-因此：
-
-- Action 表达“对 runtime 发什么控制请求”；
-- Step 表达“executor 要执行什么自动化指令”；
-- MCP 是外部 tool transport；
-- 三者不能互相替代。
+Control 可以选择某个 Workspace 并调用其公开能力，但不能直接 import executor internals。
 
 ## 关键不变量
 
-1. 协议层不得 import executor/harness。
-2. 未知 Action type 必须显式 unsupported，不能 fallback。
-3. request/reply/event 分类必须由 catalog 驱动。
-4. transport 不持有 workspace/domain 状态。
-5. MCP handler 注入而不是在 control package 内直接调用 browser。
+1. Control 持有 Workspace 集合；Workspace 不反向知道 Control。
+2. Registry 不 import browser/executor。
+3. Action envelope/catalog 不在 Control 复制维护。
+4. global lifecycle 不进入 WorkspaceRouter。
+5. Control package 不直接拥有 MCP tool schema/server；这些是 executor 执行 surface。
 
 ## 相关文档
 
-- `Contract/ActionProtocol.md`
-- `Contract/MCPProtocol.md`
-- `Contract/ControlRPCProtocol.md`
-- `Contract/ControlEvalProtocol.md`
+- `docs/Contract/ActionProtocol.md`
+- `docs/Contract/ControlRPCProtocol.md`
+- `docs/Contract/ControlEvalProtocol.md`
+- `docs/Runtime/WorkspaceAndTab.md`

@@ -7,6 +7,7 @@ export type {
 export {
     createRunnerControl,
 } from '../runner/control';
+export type {RunnerControl, RunnerControlDeps} from '../runner/control';
 export type {
     FailedCtx,
 } from '../runner/failed_ctx';

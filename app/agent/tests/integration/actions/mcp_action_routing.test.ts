@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { classifyActionRoute, isControlAction, isWorkspaceAction } from '@rpa/control/actions';
+import { classifyActionRoute, isControlAction, isWorkspaceAction } from '@rpa/shared/action';
 import {
     REQUEST_ACTION_TYPES,
     classifyActionType,
     isRequestActionType,
-} from '@rpa/control/actions';
+} from '@rpa/shared/action';
 import { createWorkspaceHarness } from '../../helpers/workspace_harness';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
+import {toExecutorWorkspaceContext} from '@rpa/workspace/runtime';
 
 const stubAction = (type: string, opts?: { workspaceName?: string; payload?: Record<string, unknown> }): Action => ({
     v: 1,
@@ -105,10 +106,9 @@ test('mcp.status routes through workspace gateway with workspaceName', async () 
     const wsName = `ws-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wsName, { name: wsName } as any);
 
-    const result = await ws.mcp.handle({
+    const result = await ws.executor.mcp.handle({
         action: stubAction('mcp.status', { workspaceName: wsName }),
-        workspace: ws,
-        workspaceRegistry: registry,
+        workspace: toExecutorWorkspaceContext(ws),
     });
 
     const payload = result.reply.payload as Record<string, unknown>;

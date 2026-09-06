@@ -4,7 +4,7 @@ import type {RunStepsDeps} from '@rpa/executor/runner';
 import {buildPageSessionEntityView, ensurePageSessionForPage} from '@rpa/executor/session';
 import {resolveExecutableLocator} from '@rpa/snapshot/locator';
 import {highlightElementFourCorners} from '@rpa/executor/trace';
-import type {WorkspaceTabs} from '@rpa/executor/workspace';
+import type {WorkspaceTabs} from '@rpa/workspace/tabs';
 import type {EntityKind, EntityRef} from '../presentation/contracts';
 
 export type EntityRevealMode = 'hover' | 'reveal';

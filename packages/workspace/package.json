@@ -1,0 +1,19 @@
+{
+  "name": "@rpa/workspace",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./runtime": "./src/public/runtime.ts",
+    "./tabs": "./src/public/tabs.ts",
+    "./workflow": "./src/public/workflow.ts"
+  },
+  "dependencies": {
+    "@rpa/executor": "workspace:*",
+    "@rpa/platform": "workspace:*",
+    "@rpa/shared": "workspace:*",
+    "playwright": "^1.57.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

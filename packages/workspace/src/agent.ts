@@ -1,0 +1,23 @@
+import type {RunnerConfig} from '@rpa/platform/config';
+import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {PortAllocator, WorkspaceService} from '@rpa/executor/runtime';
+import type {WorkspaceTabs} from './tabs';
+
+export type WorkspaceAgentBinding = {
+    service: WorkspaceService;
+    control: {
+        handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
+    };
+};
+
+export type WorkspaceAgentFactoryDeps = {
+    workspaceName: string;
+    tabs: WorkspaceTabs;
+    runStepsDeps: RunStepsDeps;
+    runnerConfig: RunnerConfig;
+    portAllocator: PortAllocator;
+    runWorkspaceExecution: <T>(actionType: string, run: () => Promise<T>) => Promise<T>;
+};
+
+export type WorkspaceAgentFactory = (deps: WorkspaceAgentFactoryDeps) => WorkspaceAgentBinding;

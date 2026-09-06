@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { classifyActionRoute, isControlAction, isWorkspaceAction } from '@rpa/control/actions';
-import { isRequestActionType } from '@rpa/control/actions';
-import type { Action } from '@rpa/control/actions';
+import { classifyActionRoute, isControlAction, isWorkspaceAction } from '@rpa/shared/action';
+import { isRequestActionType } from '@rpa/shared/action';
+import type { Action } from '@rpa/shared/action';
 
 const stubAction = (
     type: string,
@@ -188,81 +188,57 @@ test('unknown action type routes to invalid', () => {
     assert.equal(classifyActionRoute(action), 'invalid');
 });
 
-// ---- extension classification parity ----
+// ---- shared Action classification is the single source ----
+import fs from 'node:fs';
 import path from 'node:path';
 
 const repoRoot = path.resolve(process.cwd(), '../..');
 
-test('agent and extension classify control routing is consistent', async () => {
-    const extMod = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
-
+test('shared classifier covers control routing used by both runtimes', () => {
     const controlCases: Action[] = [
         stubAction('workspace.list'),
         stubAction('workspace.create'),
-        stubAction('workspace.setActive', { payload: { workspaceName: 'ws-1' } }),
+        stubAction('workspace.setActive', {payload: {workspaceName: 'ws-1'}}),
         stubAction('workflow.list'),
         stubAction('workflow.create'),
         stubAction('workflow.open'),
         stubAction('workflow.rename'),
     ];
     for (const action of controlCases) {
-        assert.equal(classifyActionRoute(action), 'control', `agent: ${action.type} should be control`);
-        assert.equal(extMod.classifyActionRoute(action), 'control', `extension: ${action.type} should be control`);
+        assert.equal(classifyActionRoute(action), 'control', `${action.type} should be control`);
     }
 });
 
-test('agent and extension classify workspace routing is consistent', async () => {
-    const extMod = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
-
+test('shared classifier covers workspace routing used by both runtimes', () => {
     const workspaceCases = [
-        'tab.list', 'tab.close', 'tab.open',
-        'tab.bind', 'tab.setActive', 'tab.opened', 'tab.report', 'tab.activated',
-        'tab.closed', 'tab.ping',
-        'record.start', 'record.stop', 'record.get', 'record.save',
-        'record.load', 'record.clear', 'record.list', 'record.event',
-        'play.start', 'play.stop',
-        'dsl.get', 'dsl.save', 'dsl.test', 'dsl.run',
-        'task.run.start', 'task.run.push', 'task.run.poll',
-        'task.run.checkpoint', 'task.run.halt', 'task.run.suspend',
-        'task.run.continue', 'task.run.flush', 'task.run.resume',
-        'checkpoint.list', 'checkpoint.get', 'checkpoint.save', 'checkpoint.delete',
-        'checkpoint.record.start', 'checkpoint.record.stop', 'checkpoint.record.get',
-        'checkpoint.record.save', 'checkpoint.record.cancel',
-        'mcp.start', 'mcp.stop', 'mcp.status',
+        'tab.list', 'tab.close', 'tab.open', 'tab.bind', 'tab.setActive', 'tab.opened', 'tab.report',
+        'tab.activated', 'tab.closed', 'tab.ping', 'record.start', 'record.stop', 'record.get', 'record.save',
+        'record.load', 'record.clear', 'record.list', 'record.event', 'play.start', 'play.stop', 'dsl.get',
+        'dsl.save', 'dsl.test', 'dsl.run', 'task.run.start', 'task.run.push', 'task.run.poll',
+        'task.run.checkpoint', 'task.run.halt', 'task.run.suspend', 'task.run.continue', 'task.run.flush',
+        'task.run.resume', 'checkpoint.list', 'checkpoint.get', 'checkpoint.save', 'checkpoint.delete',
+        'checkpoint.record.start', 'checkpoint.record.stop', 'checkpoint.record.get', 'checkpoint.record.save',
+        'checkpoint.record.cancel', 'mcp.start', 'mcp.stop', 'mcp.status',
     ];
     for (const type of workspaceCases) {
-        const action = stubAction(type, { workspaceName: 'ws-1' });
-        assert.equal(classifyActionRoute(action), 'workspace', `agent: ${type} should be workspace`);
-        assert.equal(extMod.classifyActionRoute(action), 'workspace', `extension: ${type} should be workspace`);
+        assert.equal(classifyActionRoute(stubAction(type, {workspaceName: 'ws-1'})), 'workspace', `${type} should be workspace`);
     }
 });
 
-test('agent and extension classify fixed events consistently', async () => {
-    const extMod = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
-    const action = stubAction('tab.reassigned', { workspaceName: 'ws-1' });
-    assert.equal(classifyActionRoute(action), 'event');
-    assert.equal(extMod.classifyActionRoute(action), 'event');
-});
-
-test('agent and extension classify invalid routing is consistent', async () => {
-    const extMod = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
-
-    // coexistence → invalid
-    const coexist = stubAction('tab.list', { workspaceName: 'ws-1', payload: { workspaceName: 'ws-2' } });
-    assert.equal(classifyActionRoute(coexist), 'invalid');
-    assert.equal(extMod.classifyActionRoute(coexist), 'invalid');
-
-    // tab.init → invalid
-    const tabInit = stubAction('tab.init');
-    assert.equal(classifyActionRoute(tabInit), 'invalid');
-    assert.equal(extMod.classifyActionRoute(tabInit), 'invalid');
-
-    // deleted actions → invalid
+test('shared classifier covers fixed events and invalid routes', () => {
+    assert.equal(classifyActionRoute(stubAction('tab.reassigned', {workspaceName: 'ws-1'})), 'event');
+    assert.equal(classifyActionRoute(stubAction('tab.init')), 'invalid');
     for (const deleted of ['workspace.save', 'workspace.restore', 'workflow.status']) {
-        const action = stubAction(deleted);
-        assert.equal(classifyActionRoute(action), 'invalid', `agent: ${deleted} should be invalid`);
-        assert.equal(extMod.classifyActionRoute(action), 'invalid', `extension: ${deleted} should be invalid`);
+        assert.equal(classifyActionRoute(stubAction(deleted)), 'invalid', `${deleted} should be invalid`);
     }
+});
+
+test('extension has no local Action catalog or classifier copy', () => {
+    for (const file of ['action_protocol.ts', 'action_types.ts', 'classify.ts', 'envelope.ts', 'results.ts']) {
+        assert.equal(fs.existsSync(path.join(repoRoot, 'app/extension/src/actions', file)), false, `${file} must remain shared-owned`);
+    }
+    const dispatcher = fs.readFileSync(path.join(repoRoot, 'app/extension/src/actions/dispatcher.ts'), 'utf8');
+    assert.match(dispatcher, /@rpa\/shared\/action/);
 });
 
 test('browser.* action types are not request actions', () => {
@@ -275,23 +251,13 @@ test('browser.* action types are not request actions', () => {
 // ---- CONTROL_ACTIONS / WORKSPACE_ACTIONS must not exist ----
 
 test('agent classify does not export CONTROL_ACTIONS', async () => {
-    const mod = await import('@rpa/control/actions');
+    const mod = await import('@rpa/shared/action');
     assert.equal('CONTROL_ACTIONS' in mod, false);
 });
 
 test('agent classify does not export WORKSPACE_ACTIONS', async () => {
-    const mod = await import('@rpa/control/actions');
+    const mod = await import('@rpa/shared/action');
     assert.equal('WORKSPACE_ACTIONS' in mod, false);
-});
-
-test('extension classify does not export CONTROL_ACTIONS', async () => {
-    const extMod = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
-    assert.equal('CONTROL_ACTIONS' in extMod, false);
-});
-
-test('extension classify does not export WORKSPACE_ACTIONS', async () => {
-    const extMod = await import(path.resolve(repoRoot, 'app/extension/src/actions/classify.ts'));
-    assert.equal('WORKSPACE_ACTIONS' in extMod, false);
 });
 
 // ---- workspace route with payload.workspaceName specifically invalid ----

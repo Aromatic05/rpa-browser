@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
-import {createWorkspaceTabs} from '@rpa/executor/workspace';
+import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {awaitPageBoundBinding} from '@rpa/executor/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type { PageRegistry } from '@rpa/browser/registry';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };
 

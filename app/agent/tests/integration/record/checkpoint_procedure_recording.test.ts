@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {buildRecordedCheckpoint, checkpointEntityRuleOptions} from '@rpa/executor/recording';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {runDslSource} from '@rpa/executor/language';
 import {runCheckpointDslBody} from '@rpa/executor/checkpoint';
 import {createDslEntityRulesResolver} from '@rpa/executor/language';

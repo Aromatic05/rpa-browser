@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { replyAction } from '@rpa/control/actions';
-import { ActionError } from '@rpa/control/actions';
-import { ERROR_CODES } from '@rpa/control/actions';
-import type { WorkspaceRouterInput } from '../runtime/workspace/router';
-import type { ControlPlaneResult } from '../runtime/control_plane';
+import { replyAction } from '@rpa/shared/action';
+import { ActionError } from '@rpa/shared/action';
+import { ERROR_CODES } from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../runtime/context';
+import type {ExecutorActionResult} from '../runtime/context';
 import {
     closeStepsQueue,
     createResultPipe,
@@ -33,7 +33,7 @@ import {
     readStepResolves,
     readSteps,
 } from './control_input';
-import {acquireWorkspaceExecution, type WorkspaceExecutionRelease} from '../runtime/workspace/execution_coordinator';
+import {acquireWorkspaceExecution, type WorkspaceExecutionRelease} from '../runtime/execution/workspace';
 
 type TaskRunState = {
     runId: string;
@@ -59,7 +59,7 @@ export type RunnerControlDeps = {
 };
 
 export type RunnerControl = {
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
     stop: () => Promise<void>;
 };
 

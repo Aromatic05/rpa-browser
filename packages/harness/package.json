@@ -26,14 +26,15 @@
     "@earendil-works/pi-agent-core": "0.83.0",
     "@earendil-works/pi-ai": "0.83.0",
     "@earendil-works/pi-coding-agent": "0.83.0",
-    "@rpa/control": "workspace:*",
     "@rpa/executor": "workspace:*",
     "@rpa/platform": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/semantics": "workspace:*",
     "@rpa/snapshot": "workspace:*",
     "playwright": "^1.57.0",
-    "zod": "3.23.8"
+    "zod": "3.23.8",
+    "@rpa/shared": "workspace:*",
+    "@rpa/workspace": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.19.19"

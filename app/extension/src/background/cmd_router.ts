@@ -1,8 +1,8 @@
 import { createLogger, type Logger } from '../shared/logger.js';
-import type { Action } from '../shared/types.js';
-import { ACTION_TYPES } from '../actions/action_types.js';
+import type { Action } from '@rpa/shared/action';
+import { ACTION_TYPES } from '@rpa/shared/action';
 import { MSG } from '../shared/protocol.js';
-import type { WsClient } from '../actions/ws_client.js';
+import type {ActionClient} from '@rpa/shared/client';
 import {
     productReplyFromAction,
     type ProductRequestEnvelope,
@@ -13,7 +13,7 @@ import { dispatchActionRequest } from '../actions/dispatcher.js';
 import { projectInboundAction } from './projection.js';
 
 export type CmdRouterOptions = {
-    wsClient: WsClient;
+    actionClient: ActionClient;
     sessionWorkspaceName: string;
     onRefresh: () => void;
     logger?: Logger;
@@ -85,7 +85,7 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
     const log = options.logger ?? createLogger('sw');
     const state = createRouterState(log);
 
-    const sendAction = async (action: Action): Promise<Action> => await options.wsClient.sendAction(action);
+    const sendAction = async (action: Action): Promise<Action> => await options.actionClient.sendAction(action);
 
     const life = createLifecycleRuntime({
         state,
@@ -367,7 +367,7 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     }
                     productRequest = {...request, tabName: bound.tabName};
                 }
-                const reply = await options.wsClient.sendAction({
+                const reply = await options.actionClient.sendAction({
                     v: 1,
                     id: crypto.randomUUID(),
                     type: ACTION_TYPES.AGENT_PRODUCT,
@@ -418,7 +418,7 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                         }
                     }
                 }
-                const reply = await dispatchActionRequest(typedMessage.action, options.wsClient);
+                const reply = await dispatchActionRequest(typedMessage.action, options.actionClient);
                 if (isRecord(action) && shouldRefreshAfterContentAction(action)) {
                     options.onRefresh();
                 }

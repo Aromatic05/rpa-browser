@@ -514,7 +514,6 @@ test('a factory without productDefaults leaves the product start surface truthfu
                 payload: {verb: 'startTask', prompt: 'download the invoice'},
             },
             workspace: {} as never,
-            workspaceRegistry: {} as never,
         }),
         /defaults are not configured/,
     );

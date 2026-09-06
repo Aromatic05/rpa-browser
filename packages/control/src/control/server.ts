@@ -4,7 +4,7 @@ import {
     parseControlEvalRequest,
     type ControlEvalRequest,
     type ControlEvalResponse,
-} from './protocol';
+} from '@rpa/shared/control';
 import { createControlTransport } from './transport';
 
 export type ControlEvalHandler = (request: ControlEvalRequest) => Promise<ControlEvalResponse>;

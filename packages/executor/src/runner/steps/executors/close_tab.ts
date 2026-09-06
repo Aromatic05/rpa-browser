@@ -1,6 +1,6 @@
 import type { Step, StepResult } from '../types';
 import type { RunStepsDeps } from '../../run_steps';
-import { ACTION_TYPES } from '@rpa/control/actions';
+import { ACTION_TYPES } from '@rpa/shared/action';
 import crypto from 'node:crypto';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

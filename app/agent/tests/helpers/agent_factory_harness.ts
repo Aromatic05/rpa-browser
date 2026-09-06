@@ -4,10 +4,10 @@ import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type { RunnerConfig } from '@rpa/platform/config';
-import type {WorkspaceAgentFactoryDeps} from '@rpa/executor/workspace';
+import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import type {AgentModelRuntime} from '@rpa/harness/model';
-import type { Action } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
 import {
     createFauxCore,
     fauxAssistantMessage,

@@ -1,12 +1,12 @@
 import type { Page } from 'playwright';
-import type { Action } from '@rpa/control/actions';
-import { ActionError, ERROR_CODES } from '@rpa/control/actions';
+import type { Action } from '@rpa/shared/action';
+import { ActionError, ERROR_CODES } from '@rpa/shared/action';
 import { createTraceTools, type BrowserAutomationTools } from '../../runner/trace';
 import { installPageMutationObserver } from '../../runner/session/page_mutation';
 import type { RunnerPluginHost } from '../../runner/hotreload/plugin_host';
 import type { CreateTraceToolsFn } from '../../runner/plugin_entry';
 import type { TraceContext, TraceHooks, TraceSink } from '../../runner/trace/types';
-import type { RuntimeWorkspace } from '../workspace/workspace';
+import type {ExecutorWorkspaceContext} from '../context';
 import type { PageRegistry } from '@rpa/browser/registry';
 
 export type ExecutionBinding = {
@@ -21,13 +21,13 @@ export type ExecutionBinding = {
 export type ExecutionBindings = {
     bindPage: (input: { workspaceName: string; tabName: string; page: Page; pageRegistry?: PageRegistry }) => ExecutionBinding;
     awaitExecutableTab: (input: {
-        workspace: RuntimeWorkspace;
+        workspace: ExecutorWorkspaceContext;
         pageRegistry: PageRegistry;
         tabName: string;
         timeoutMs: number;
     }) => Promise<ExecutionBinding>;
     createExecutableTab: (input: {
-        workspace: RuntimeWorkspace;
+        workspace: ExecutorWorkspaceContext;
         pageRegistry: PageRegistry;
         tabName: string;
         startUrl?: string;
@@ -126,7 +126,7 @@ export const createExecutionBindings = (options: ExecutionBindingsOptions): Exec
     };
 
     const buildTimeoutError = async (input: {
-        workspace: RuntimeWorkspace;
+        workspace: ExecutorWorkspaceContext;
         pageRegistry: PageRegistry;
         tabName: string;
         timeoutMs: number;

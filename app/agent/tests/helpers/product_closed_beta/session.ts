@@ -7,7 +7,7 @@ import {sendControlEval} from '@rpa/control/channel';
 import {dispatch, runStep} from '../e2e_multitab_helper';
 import {e2eRuntimePortEnv} from '../e2e_runtime_env';
 import type {StepUnion} from '@rpa/executor/steps';
-import type {Action} from '@rpa/control/actions';
+import type {Action} from '@rpa/shared/action';
 import type {ClosedBetaModelHandle} from './faux_model_server';
 
 /**

@@ -1,4 +1,4 @@
-import type {Action} from '../shared/types.js';
+import type {Action} from '@rpa/shared/action';
 
 type RecorderPhase = 'idle' | 'setup' | 'recording' | 'review' | 'saving' | 'success';
 type CheckpointKind = 'procedure' | 'recovery';

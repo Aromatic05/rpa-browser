@@ -7,7 +7,7 @@
  */
 
 import { MSG, type TransportError, type TransportResult } from './protocol.js';
-import type { Action } from './types.js';
+import type {Action} from '@rpa/shared/action';
 
 const DEFAULT_TIMEOUT_MS = 20000;
 const deriveTransportFailedActionType = (actionType: string): string =>

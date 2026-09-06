@@ -1,0 +1,16 @@
+export type {
+    ExecutorActionInput,
+    ExecutorActionResult,
+    ExecutorWorkspaceContext,
+    WorkspaceBrowserPort,
+    WorkspaceCheckpointPort,
+    WorkspaceEntityRulesPort,
+    WorkspaceExecutionIntent,
+    WorkspaceExecutionLease,
+    WorkspaceExecutionOwnerKind,
+    WorkspaceMcpPort,
+    WorkspaceState,
+    WorkspaceTab,
+    WorkspaceTabBindingState,
+    WorkspaceTabsPort,
+} from '../runtime/context';

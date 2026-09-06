@@ -9,14 +9,16 @@ const packagesRoot = path.join(root, 'packages');
 const appRoot = path.join(root, 'app');
 
 const allowedPackageDependencies = Object.freeze({
+    shared: [],
     platform: [],
-    control: ['platform'],
+    control: ['platform', 'shared', 'workspace'],
     script: [],
     browser: ['platform'],
     snapshot: [],
     semantics: ['snapshot'],
-    executor: ['browser', 'control', 'platform', 'script', 'semantics', 'snapshot'],
-    harness: ['control', 'executor', 'platform', 'script', 'semantics', 'snapshot'],
+    executor: ['browser', 'platform', 'script', 'semantics', 'shared', 'snapshot'],
+    workspace: ['executor', 'platform', 'shared'],
+    harness: ['executor', 'platform', 'script', 'semantics', 'shared', 'snapshot', 'workspace'],
 });
 
 const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
@@ -68,7 +70,7 @@ const isInside = (candidate, directory) => candidate === directory || candidate.
 
 const workspaceRoots = [
     ...[...packages.values()].map((pkg) => ({kind: 'package', name: pkg.name, directory: pkg.directory, manifest: pkg.manifest})),
-    ...['agent', 'extension'].map((name) => {
+    ...['agent', 'extension', 'launcher'].map((name) => {
         const directory = path.join(appRoot, name);
         return {kind: 'app', name, directory, manifest: readJson(path.join(directory, 'package.json'))};
     }),

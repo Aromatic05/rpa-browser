@@ -6,8 +6,8 @@ import path from 'node:path';
 import {createRunnerControl} from '@rpa/executor/runner';
 import {setRunStepsDeps} from '@rpa/executor/runner';
 import type {StepResult, StepUnion} from '@rpa/executor/steps';
-import type {Action} from '@rpa/control/actions';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import type {Action} from '@rpa/shared/action';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {getRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import type {TaskCheckpointStore} from '@rpa/executor/runner';
@@ -32,19 +32,16 @@ test('task.run.start rejects an active duplicate run id', async () => {
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const runId = 'duplicate-active-run';
 
     await control.handle({
         action: action('task.run.start', {runId}),
         workspace,
-        workspaceRegistry,
     });
     await assert.rejects(
         () => control.handle({
             action: action('task.run.start', {runId}),
             workspace,
-            workspaceRegistry,
         }),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_CONFLICT,
     );
@@ -52,7 +49,6 @@ test('task.run.start rejects an active duplicate run id', async () => {
     await control.handle({
         action: action('task.run.halt', {runId}),
         workspace,
-        workspaceRegistry,
     });
 });
 
@@ -77,13 +73,11 @@ test('task.run.poll retains terminal results until the client drains them', asyn
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const runId = 'terminal-result-retention';
 
     await control.handle({
         action: action('task.run.start', {runId}),
         workspace,
-        workspaceRegistry,
     });
     await control.handle({
         action: action('task.run.push', {
@@ -92,7 +86,6 @@ test('task.run.poll retains terminal results until the client drains them', asyn
             close: true,
         }),
         workspace,
-        workspaceRegistry,
     });
     for (let attempt = 0; attempt < 50 && !executed; attempt += 1) {
         await new Promise((resolveWait) => setTimeout(resolveWait, 5));
@@ -103,7 +96,6 @@ test('task.run.poll retains terminal results until the client drains them', asyn
         () => control.handle({
             action: action('task.run.push', {runId, steps: {id: 'invalid'}}),
             workspace,
-            workspaceRegistry,
         }),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_ARGS,
     );
@@ -114,7 +106,6 @@ test('task.run.poll retains terminal results until the client drains them', asyn
                 steps: [{id: 'late-click', name: 'browser.click', args: {nodeId: 'late'}}],
             }),
             workspace,
-            workspaceRegistry,
         }),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
     );
@@ -123,7 +114,6 @@ test('task.run.poll retains terminal results until the client drains them', asyn
             () => control.handle({
                 action: action(type, {runId}),
                 workspace,
-                workspaceRegistry,
             }),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
@@ -133,7 +123,6 @@ test('task.run.poll retains terminal results until the client drains them', asyn
         () => control.handle({
             action: action('task.run.poll', {runId, cursor: 2}),
             workspace,
-            workspaceRegistry,
         }),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_ARGS,
     );
@@ -141,7 +130,6 @@ test('task.run.poll retains terminal results until the client drains them', asyn
     const polled = await control.handle({
         action: action('task.run.poll', {runId, cursor: 0}),
         workspace,
-        workspaceRegistry,
     });
     const payload = polled.reply.payload as {items: StepResult[]; done: boolean; cursor: number};
     assert.equal(payload.items.length, 1);
@@ -167,11 +155,10 @@ test('task run execution ownership is released when a run reaches a terminal che
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const runId = 'terminal-releases-owner';
     const workspaceState = () => workspace.state;
 
-    await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.start', {runId}), workspace});
     assert.equal(workspaceState(), 'executing');
     await control.handle({
         action: action('task.run.push', {
@@ -180,7 +167,6 @@ test('task run execution ownership is released when a run reaches a terminal che
             close: true,
         }),
         workspace,
-        workspaceRegistry,
     });
     for (let attempt = 0; attempt < 100 && workspaceState() !== 'idle'; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 2));
@@ -199,7 +185,6 @@ test('task.run.start rejects malformed checkpoint assets before registering the 
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const invalidPayloads = [
         {checkpoints: {}},
         {checkpoints: [{id: 'invalid-recovery', kind: 'recovery', trigger: {matchRules: []}}]},
@@ -214,19 +199,16 @@ test('task.run.start rejects malformed checkpoint assets before registering the 
             () => control.handle({
                 action: action('task.run.start', {runId, ...invalid}),
                 workspace,
-                workspaceRegistry,
             }),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_ARGS,
         );
         await control.handle({
             action: action('task.run.start', {runId}),
             workspace,
-            workspaceRegistry,
         });
         await control.handle({
             action: action('task.run.halt', {runId}),
             workspace,
-            workspaceRegistry,
         });
     }
 });
@@ -251,25 +233,21 @@ test('task.run.start rolls back runtime identity when checkpoint persistence fai
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
         const runId = 'persist-failed-start';
 
         await assert.rejects(() => control.handle({
             action: action('task.run.start', {runId}),
             workspace,
-            workspaceRegistry,
         }));
 
         fs.rmSync(checkpointPath, {recursive: true});
         await control.handle({
             action: action('task.run.start', {runId}),
             workspace,
-            workspaceRegistry,
         });
         await control.handle({
             action: action('task.run.halt', {runId}),
             workspace,
-            workspaceRegistry,
         });
     } finally {
         fs.rmSync(root, {recursive: true, force: true});
@@ -305,22 +283,19 @@ test('completed persisted runs cannot be restarted or resumed with the same iden
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
         const runId = 'terminal-run-id';
         const steps = [{id: 'click-once', name: 'browser.click', args: {nodeId: 'button'}}];
 
-        await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+        await control.handle({action: action('task.run.start', {runId}), workspace});
         await control.handle({
             action: action('task.run.push', {runId, steps, close: true}),
             workspace,
-            workspaceRegistry,
         });
         let done = false;
         for (let attempt = 0; attempt < 100 && !done; attempt += 1) {
             const poll = await control.handle({
                 action: action('task.run.poll', {runId, cursor: 0}),
                 workspace,
-                workspaceRegistry,
             });
             done = (poll.reply.payload as {done: boolean}).done;
             if (!done) {await new Promise((resolveWait) => setTimeout(resolveWait, 5));}
@@ -328,14 +303,13 @@ test('completed persisted runs cannot be restarted or resumed with the same iden
         assert.equal(done, true);
 
         await assert.rejects(
-            () => control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry}),
+            () => control.handle({action: action('task.run.start', {runId}), workspace}),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_CONFLICT,
         );
         await assert.rejects(
             () => control.handle({
                 action: action('task.run.resume', {runId, steps, close: true}),
                 workspace,
-                workspaceRegistry,
             }),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
@@ -370,10 +344,9 @@ test('task.run.halt waits for an active step to quiesce before releasing workspa
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const runId = 'halt-active-step-owner';
 
-    await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.start', {runId}), workspace});
     await control.handle({
         action: action('task.run.push', {
             runId,
@@ -381,7 +354,6 @@ test('task.run.halt waits for an active step to quiesce before releasing workspa
             close: true,
         }),
         workspace,
-        workspaceRegistry,
     });
     await stepStarted;
 
@@ -389,7 +361,6 @@ test('task.run.halt waits for an active step to quiesce before releasing workspa
     const haltPromise = control.handle({
         action: action('task.run.halt', {runId}),
         workspace,
-        workspaceRegistry,
     }).then((result) => {
         haltSettled = true;
         return result;
@@ -401,7 +372,6 @@ test('task.run.halt waits for an active step to quiesce before releasing workspa
         () => control.handle({
             action: action('task.run.start', {runId: 'halt-active-step-overlap'}),
             workspace,
-            workspaceRegistry,
         }),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
     );
@@ -462,9 +432,8 @@ test('task.run.halt reports completion when natural terminal persistence wins th
         checkpointStore,
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
 
-    await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.start', {runId}), workspace});
     await control.handle({
         action: action('task.run.push', {
             runId,
@@ -472,14 +441,12 @@ test('task.run.halt reports completion when natural terminal persistence wins th
             close: true,
         }),
         workspace,
-        workspaceRegistry,
     });
     await terminalPersistence;
 
     const haltPromise = control.handle({
         action: action('task.run.halt', {runId}),
         workspace,
-        workspaceRegistry,
     }).then(
         (result) => result,
         (error: unknown) => assert.fail(error instanceof Error ? error : String(error)),
@@ -511,24 +478,21 @@ test('task.run.halt keeps the run active when terminal checkpoint persistence fa
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
         const runId = 'halt-persist-failure';
 
-        await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+        await control.handle({action: action('task.run.start', {runId}), workspace});
         fs.rmSync(checkpointPath);
         fs.mkdirSync(checkpointPath);
 
         await assert.rejects(() => control.handle({
             action: action('task.run.halt', {runId}),
             workspace,
-            workspaceRegistry,
         }));
 
         fs.rmSync(checkpointPath, {recursive: true});
         const halted = await control.handle({
             action: action('task.run.halt', {runId}),
             workspace,
-            workspaceRegistry,
         });
         assert.equal(
             (halted.reply.payload as {checkpoint: {status: string}}).checkpoint.status,
@@ -545,7 +509,6 @@ test('task run controls enforce workspace ownership for active and persisted run
     setRunStepsDeps(deps);
     const workspace = deps.resolveWorkspace('ws-1');
     const otherWorkspace = {...workspace, name: 'ws-2'} as typeof workspace;
-    const workspaceRegistry = {} as never;
     const activeControl = createRunnerControl({
         runnerConfig: {
             ...baseConfig,
@@ -556,7 +519,6 @@ test('task run controls enforce workspace ownership for active and persisted run
     await activeControl.handle({
         action: action('task.run.start', {runId: activeRunId}),
         workspace,
-        workspaceRegistry,
     });
 
     for (const request of [
@@ -565,14 +527,13 @@ test('task run controls enforce workspace ownership for active and persisted run
         action('task.run.halt', {runId: activeRunId}),
     ]) {
         await assert.rejects(
-            () => activeControl.handle({action: request, workspace: otherWorkspace, workspaceRegistry}),
+            () => activeControl.handle({action: request, workspace: otherWorkspace}),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_CONFLICT,
         );
     }
     await activeControl.handle({
         action: action('task.run.halt', {runId: activeRunId}),
         workspace,
-        workspaceRegistry,
     });
 
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rpa-run-workspace-owner-'));
@@ -609,7 +570,6 @@ test('task run controls enforce workspace ownership for active and persisted run
             () => persistedControl.handle({
                 action: action('task.run.resume', {runId: persistedRunId, steps: []}),
                 workspace: otherWorkspace,
-                workspaceRegistry,
             }),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_CONFLICT,
         );
@@ -629,35 +589,32 @@ test('suspend and continue signals publish observable runner state transitions',
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const runId = 'observable-suspend-run';
-    await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.start', {runId}), workspace});
 
-    await control.handle({action: action('task.run.suspend', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.suspend', {runId}), workspace});
     await new Promise((resolveWait) => setTimeout(resolveWait, 5));
     const suspended = await control.handle({
         action: action('task.run.checkpoint', {runId}),
         workspace,
-        workspaceRegistry,
     });
     assert.equal(
         (suspended.reply.payload as {checkpoint: {status: string}}).checkpoint.status,
         'suspended',
     );
 
-    await control.handle({action: action('task.run.continue', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.continue', {runId}), workspace});
     await new Promise((resolveWait) => setTimeout(resolveWait, 5));
     const running = await control.handle({
         action: action('task.run.checkpoint', {runId}),
         workspace,
-        workspaceRegistry,
     });
     assert.equal(
         (running.reply.payload as {checkpoint: {status: string}}).checkpoint.status,
         'running',
     );
 
-    await control.handle({action: action('task.run.halt', {runId}), workspace, workspaceRegistry});
+    await control.handle({action: action('task.run.halt', {runId}), workspace});
 });
 
 test('task run identifiers reject malformed external values before registration', async () => {
@@ -671,13 +628,11 @@ test('task run identifiers reject malformed external values before registration'
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     for (const runId of ['', '   ', ' padded ', 42, 'r'.repeat(129)]) {
         await assert.rejects(
             () => control.handle({
                 action: action('task.run.start', {runId}),
                 workspace,
-                workspaceRegistry,
             }),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_ARGS,
         );
@@ -686,12 +641,10 @@ test('task run identifiers reject malformed external values before registration'
     await control.handle({
         action: action('task.run.start', {runId: 'valid-run-id'}),
         workspace,
-        workspaceRegistry,
     });
     await control.handle({
         action: action('task.run.halt', {runId: 'valid-run-id'}),
         workspace,
-        workspaceRegistry,
     });
 });
 
@@ -730,13 +683,11 @@ test('closed resume requires enough step history to reach the persisted cursor',
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
 
         await assert.rejects(
             () => control.handle({
                 action: action('task.run.resume', {runId, steps: [], close: true}),
                 workspace,
-                workspaceRegistry,
             }),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_ARGS,
         );
@@ -744,13 +695,11 @@ test('closed resume requires enough step history to reach the persisted cursor',
         await control.handle({
             action: action('task.run.resume', {runId, steps: [], close: false}),
             workspace,
-            workspaceRegistry,
         });
         assert.equal(workspace.state, 'executing');
         await control.handle({
             action: action('task.run.halt', {runId}),
             workspace,
-            workspaceRegistry,
         });
         assert.equal(workspace.state, 'idle');
     } finally {
@@ -788,9 +737,8 @@ test('runner control stop preserves a durable failed run so it remains resumable
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
 
-        await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+        await control.handle({action: action('task.run.start', {runId}), workspace});
         await control.handle({
             action: action('task.run.push', {
                 runId,
@@ -798,7 +746,6 @@ test('runner control stop preserves a durable failed run so it remains resumable
                 close: true,
             }),
             workspace,
-            workspaceRegistry,
         });
 
         let failedObserved = false;
@@ -864,9 +811,8 @@ test('runner control stop waits for active steps to quiesce and persist a halted
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
 
-        await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+        await control.handle({action: action('task.run.start', {runId}), workspace});
         await control.handle({
             action: action('task.run.push', {
                 runId,
@@ -874,7 +820,6 @@ test('runner control stop waits for active steps to quiesce and persist a halted
                 close: true,
             }),
             workspace,
-            workspaceRegistry,
         });
         await stepStarted;
 
@@ -929,9 +874,8 @@ test('runner control stop leaves active runs untouched when terminal persistence
             },
         });
         const workspace = deps.resolveWorkspace('ws-1');
-        const workspaceRegistry = {} as never;
 
-        await control.handle({action: action('task.run.start', {runId}), workspace, workspaceRegistry});
+        await control.handle({action: action('task.run.start', {runId}), workspace});
         fs.rmSync(checkpointPath);
         fs.mkdirSync(checkpointPath);
 
@@ -941,7 +885,6 @@ test('runner control stop leaves active runs untouched when terminal persistence
         const pushed = await control.handle({
             action: action('task.run.push', {runId, steps: []}),
             workspace,
-            workspaceRegistry,
         });
         assert.equal((pushed.reply.payload as {runId: string}).runId, runId);
 

@@ -17,7 +17,7 @@ test('router tab.list returns tabs array', async () => {
     ws.tabs.createTab({ tabName: 'a' });
     ws.tabs.createTab({ tabName: 'b' });
 
-    const result = await ws.router.handle(action('tab.list', { workspaceName: wsName }), ws, registry);
+    const result = await ws.router.handle(action('tab.list', { workspaceName: wsName }), ws);
     assert.equal(result.reply.type, 'tab.list.result');
     const payload = result.reply.payload as any;
     assert.equal(payload.tabs.length, 2);
@@ -35,7 +35,6 @@ test('router tab.setActive changes the active tab', async () => {
     const result = await ws.router.handle(
         action('tab.setActive', { workspaceName: wsName, payload: { tabName: 'second' } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.setActive.result');
     assert.equal(ws.tabs.getActiveTab()?.name, 'second');
@@ -49,7 +48,6 @@ test('router tab.opened preserves command createId as tab identity without commi
     const result = await ws.router.handle(
         action('tab.opened', { workspaceName: wsName, payload: { createId: 'create-42', chromeTabNo: 42, windowId: 7, urlHint: 'https://ext.io', titleHint: 'Ext', source: 'extension.sw', openedAt: 1000 } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.bind');
     const tabName = (result.reply.payload as any).tabName as string;
@@ -62,7 +60,6 @@ test('router tab.opened preserves command createId as tab identity without commi
     const result2 = await ws.router.handle(
         action('tab.opened', { workspaceName: wsName, payload: { chromeTabNo: 43, windowId: 7, urlHint: 'https://ext2.io', titleHint: 'Ext2', source: 'extension.sw', openedAt: 2000 } }),
         ws,
-        registry,
     );
     assert.equal(result2.reply.type, 'tab.bind');
     const tabName2 = (result2.reply.payload as any).tabName as string;
@@ -79,7 +76,6 @@ test('router tab.report returns stale when tab unknown', async () => {
     const result = await ws.router.handle(
         action('tab.report', { workspaceName: wsName, payload: { tabName: '', url: 'https://stale.io', source: 'cdp' } }),
         ws,
-        registry,
     );
     const payload = result.reply.payload as any;
     assert.equal(payload.stale, true);
@@ -94,7 +90,6 @@ test('router tab.ping updates known tab', async () => {
     const result = await ws.router.handle(
         action('tab.ping', { workspaceName: wsName, payload: { tabName: 'alive', url: 'https://alive.io', source: 'cdp', at: 5000 } }),
         ws,
-        registry,
     );
     const payload = result.reply.payload as any;
     assert.equal(payload.stale, undefined);
@@ -110,7 +105,6 @@ test('router tab.closed removes the tab', async () => {
     const result = await ws.router.handle(
         action('tab.closed', { workspaceName: wsName, payload: { tabName: 'kill-me', source: 'cdp' } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.closed.result');
     assert.equal(ws.tabs.hasTab('kill-me'), false);
@@ -125,7 +119,6 @@ test('router tab.reassigned assigns tab to workspace via existing tab', async ()
     const result = await ws.router.handle(
         action('tab.reassigned', { workspaceName: wsName, payload: { tabName: 're-tab', source: 'test' } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.reassigned.result');
     assert.equal(ws.tabs.hasTab('re-tab'), true);
@@ -139,7 +132,7 @@ test('router tab actions reject empty tabName where required', async () => {
     const actions = ['tab.setActive', 'tab.reassigned'];
     for (const type of actions) {
         await assert.rejects(
-            () => ws.router.handle(action(type, { workspaceName: wsName, payload: { tabName: '' } }), ws, registry),
+            () => ws.router.handle(action(type, { workspaceName: wsName, payload: { tabName: '' } }), ws),
             /tabName is required/,
         );
     }
@@ -153,7 +146,6 @@ test('tab.reassigned errors on unknown tab', async () => {
         () => ws.router.handle(
             action('tab.reassigned', { workspaceName: wsName, payload: { tabName: 'ghost', source: 'test' } }),
             ws,
-            registry,
         ),
         /tab not found/,
     );
@@ -167,7 +159,7 @@ test('router does not handle workspace.save', async () => {
     const ws = registry.createWorkspace(wsName, createWorkflowOnFs(wsName));
 
     await assert.rejects(
-        () => ws.router.handle(action('workspace.save', { workspaceName: wsName }), ws, registry),
+        () => ws.router.handle(action('workspace.save', { workspaceName: wsName }), ws),
         /unsupported/,
     );
 });
@@ -178,7 +170,7 @@ test('router does not handle workspace.restore', async () => {
     const ws = registry.createWorkspace(wsName, createWorkflowOnFs(wsName));
 
     await assert.rejects(
-        () => ws.router.handle(action('workspace.restore', { workspaceName: wsName }), ws, registry),
+        () => ws.router.handle(action('workspace.restore', { workspaceName: wsName }), ws),
         /unsupported/,
     );
 });
@@ -189,7 +181,7 @@ test('router does not handle workflow.status', async () => {
     const ws = registry.createWorkspace(wsName, createWorkflowOnFs(wsName));
 
     await assert.rejects(
-        () => ws.router.handle(action('workflow.status', { workspaceName: wsName }), ws, registry),
+        () => ws.router.handle(action('workflow.status', { workspaceName: wsName }), ws),
         /unsupported/,
     );
 });
@@ -200,14 +192,14 @@ test('router does not handle tab.init', async () => {
     const ws = registry.createWorkspace(wsName, createWorkflowOnFs(wsName));
 
     await assert.rejects(
-        () => ws.router.handle(action('tab.init', { workspaceName: wsName }), ws, registry),
+        () => ws.router.handle(action('tab.init', { workspaceName: wsName }), ws),
         /unsupported/,
     );
 });
 
 // ── RuntimeWorkspace aggregate structure ──
 
-test('RuntimeWorkspace directly holds tabs', () => {
+test('Workspace directly holds tabs', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
@@ -215,46 +207,46 @@ test('RuntimeWorkspace directly holds tabs', () => {
     assert.equal(typeof ws.tabs.listTabs, 'function');
 });
 
-test('RuntimeWorkspace directly holds record', () => {
+test('Workspace holds record through executor', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
-    assert.ok(ws.record);
+    assert.ok(ws.executor.record);
 });
 
-test('RuntimeWorkspace directly holds dsl', () => {
+test('Workspace holds dsl through executor', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
-    assert.ok(ws.dsl);
+    assert.ok(ws.executor.dsl);
 });
 
-test('RuntimeWorkspace directly holds checkpoint', () => {
+test('Workspace holds checkpoint through executor', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
-    assert.ok(ws.checkpoint);
+    assert.ok(ws.executor.checkpoint);
 });
 
 
-test('RuntimeWorkspace directly holds runner', () => {
+test('Workspace holds runner through executor', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
-    assert.ok(ws.runner);
+    assert.ok(ws.executor.runner);
 });
 
-test('RuntimeWorkspace directly holds mcp', () => {
+test('Workspace holds mcp through executor', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
-    assert.ok(ws.mcp);
-    assert.equal(typeof ws.mcp.start, 'function');
-    assert.equal(typeof ws.mcp.stop, 'function');
-    assert.equal(typeof ws.mcp.status, 'function');
+    assert.ok(ws.executor.mcp);
+    assert.equal(typeof ws.executor.mcp.start, 'function');
+    assert.equal(typeof ws.executor.mcp.stop, 'function');
+    assert.equal(typeof ws.executor.mcp.status, 'function');
 });
 
-test('RuntimeWorkspace directly holds router', () => {
+test('Workspace directly holds router', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
@@ -262,28 +254,28 @@ test('RuntimeWorkspace directly holds router', () => {
     assert.equal(typeof ws.router.handle, 'function');
 });
 
-test('RuntimeWorkspace does not have tabRegistry', () => {
+test('Workspace does not have tabRegistry', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
     assert.equal('tabRegistry' in ws, false);
 });
 
-test('RuntimeWorkspace does not have getPage', () => {
+test('Workspace does not have getPage', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
     assert.equal('getPage' in ws, false);
 });
 
-test('RuntimeWorkspace does not have controls', () => {
+test('Workspace does not have controls', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
     assert.equal('controls' in ws, false);
 });
 
-test('RuntimeWorkspace does not have serviceLifecycle', () => {
+test('Workspace does not have serviceLifecycle', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
@@ -292,20 +284,20 @@ test('RuntimeWorkspace does not have serviceLifecycle', () => {
 
 // ── workspace.ts construction discipline ──
 
-test('workspace.ts has no null as unknown', () => {
+test('Workspace composition has no null as unknown', () => {
     const src = fs.readFileSync(
-        path.resolve(process.cwd(), '../../packages/executor/src/runtime/workspace/workspace.ts'),
+        path.resolve(process.cwd(), '../../packages/workspace/src/runtime.ts'),
         'utf-8',
     );
     assert.equal(src.includes('null as unknown'), false);
 });
 
-test('workspace.ts has no mcp router backfill', () => {
+test('workspace composition has no router backfill', () => {
     const src = fs.readFileSync(
-        path.resolve(process.cwd(), '../../packages/executor/src/runtime/workspace/workspace.ts'),
+        path.resolve(process.cwd(), '../../packages/workspace/src/runtime.ts'),
         'utf-8',
     );
-    assert.equal(src.includes('workspace.mcp ='), false);
+    assert.equal(src.includes('workspace.executor.mcp ='), false);
     assert.equal(src.includes('workspace.router ='), false);
 });
 
@@ -347,7 +339,6 @@ test('tab.opened goes through TabsControl via router and preserves createId', as
     const result = await ws.router.handle(
         action('tab.opened', { workspaceName: wsName, payload: { createId: 'cdp-create-99', chromeTabNo: 99, windowId: 7, urlHint: 'https://cdp.io', source: 'cdp', openedAt: Date.now() } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.bind');
     const tabName = (result.reply.payload as any).tabName as string;
@@ -363,7 +354,6 @@ test('Agent TabsControl rejects inbound tab.bind', async () => {
         () => ws.router.handle(
             action('tab.bind', { workspaceName: wsName, payload: { tabName: 'someone-else', chromeTabNo: 1, windowId: 1 } }),
             ws,
-            registry,
         ),
         /unsupported tab action/,
     );
@@ -378,7 +368,6 @@ test('tab.reassigned goes through TabsControl via router', async () => {
     const result = await ws.router.handle(
         action('tab.reassigned', { workspaceName: wsName, payload: { tabName: 'reassign-me', source: 'test' } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.reassigned.result');
     assert.equal((result.reply.payload as any).workspaceName, wsName);
@@ -393,7 +382,6 @@ test('tab.bound creates workspace tab and sets active', async () => {
     const result = await ws.router.handle(
         action('tab.bound', { workspaceName: wsName, payload: { tabName: 'bound-tab', chromeTabNo: 7, windowId: 1, url: 'https://bound.io', boundAt: Date.now() } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.bound.result');
     assert.equal((result.reply.payload as any).workspaceName, wsName);
@@ -412,7 +400,6 @@ test('tab.bound updates existing tab without recreating', async () => {
     const result = await ws.router.handle(
         action('tab.bound', { workspaceName: wsName, payload: { tabName: 'existing', chromeTabNo: 8, windowId: 1, url: 'https://existing.io', boundAt: 2000 } }),
         ws,
-        registry,
     );
     assert.equal(result.reply.type, 'tab.bound.result');
     assert.equal(ws.tabs.hasTab('existing'), true);
@@ -428,7 +415,6 @@ test('tab.bound rejects empty tabName', async () => {
         () => ws.router.handle(
             action('tab.bound', { workspaceName: wsName, payload: { tabName: '' } }),
             ws,
-            registry,
         ),
         /tabName is required/,
     );

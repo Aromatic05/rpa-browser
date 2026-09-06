@@ -4,8 +4,8 @@ import {createRunnerControl} from '@rpa/executor/runner';
 import {setRunStepsDeps, type RunStepsDeps, type RunStepsExecutionContext} from '@rpa/executor/runner';
 import type {StepResolve, StepResult, StepUnion} from '@rpa/executor/steps';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
-import type {Action} from '@rpa/control/actions';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import type {Action} from '@rpa/shared/action';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {getRunnerConfig} from '@rpa/platform/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {executeBrowserCheckpoint} from '@rpa/executor/steps';
@@ -57,7 +57,6 @@ test('task.run.start preserves V2 checkpoint assets across streamed step pushes'
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const outerStepResolve: StepResolve = {hint: {target: {nodeId: 'node:approve'}}};
     const checkpointStepResolve: StepResolve = {hint: {target: {nodeId: 'node:recover'}}};
     const checkpoints: Checkpoint[] = [{
@@ -79,7 +78,6 @@ test('task.run.start preserves V2 checkpoint assets across streamed step pushes'
             checkpointBodies,
         }),
         workspace,
-        workspaceRegistry,
     });
     await control.handle({
         action: action('task.run.push', {
@@ -99,7 +97,6 @@ test('task.run.start preserves V2 checkpoint assets across streamed step pushes'
             close: true,
         }),
         workspace,
-        workspaceRegistry,
     });
 
     for (let attempt = 0; attempt < 50 && clickCount < 2; attempt += 1) {
@@ -125,13 +122,11 @@ test('task.run.push rejects checkpoint assets after the run snapshot is frozen',
         },
     });
     const workspace = deps.resolveWorkspace('ws-1');
-    const workspaceRegistry = {} as never;
     const runId = 'run-frozen-checkpoint-assets';
 
     await control.handle({
         action: action('task.run.start', {runId}),
         workspace,
-        workspaceRegistry,
     });
 
     await assert.rejects(
@@ -141,7 +136,6 @@ test('task.run.push rejects checkpoint assets after the run snapshot is frozen',
                 checkpoints: [{id: 'late-procedure', kind: 'procedure', content: []}],
             }),
             workspace,
-            workspaceRegistry,
         }),
         (error: unknown) => error instanceof ActionError
             && error.code === ERROR_CODES.ERR_BAD_ARGS
@@ -151,6 +145,5 @@ test('task.run.push rejects checkpoint assets after the run snapshot is frozen',
     await control.handle({
         action: action('task.run.halt', {runId}),
         workspace,
-        workspaceRegistry,
     });
 });

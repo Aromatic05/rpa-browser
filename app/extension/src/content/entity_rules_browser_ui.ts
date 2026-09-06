@@ -4,7 +4,7 @@ import type {
     EntityRuleProfileView,
     EntityRuleSelection,
 } from '@rpa/semantics/entity';
-import type {Action} from '../shared/types.js';
+import type {Action} from '@rpa/shared/action';
 
 export type EntityRulesBrowserUIOptions = {
     launchers: HTMLElement;

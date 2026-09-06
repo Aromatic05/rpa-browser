@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createActionBus } from '../../dist/background/action_bus.js';
-import { createWsClient } from '../../dist/actions/ws_client.js';
+import {createActionClient} from '@rpa/shared/client';
 import { send } from '../../dist/shared/send.js';
-import { classifyActionType } from '../../dist/actions/action_types.js';
+import { classifyActionType } from '@rpa/shared/action';
 
 const log = async (name, fn) => {
     try {
@@ -84,7 +84,7 @@ await log('ws client resolves pending only on reply actions', async () => {
     globalThis.WebSocket = FakeWebSocket;
     try {
         const received = [];
-        const client = createWsClient({
+        const client = createActionClient({
             wsPort: 17001,
             onAction: (action) => {
                 received.push(action.type);
@@ -135,7 +135,7 @@ await log('ws client reconnect switches ports and closes the previous socket', a
     const OriginalWebSocket = globalThis.WebSocket;
     globalThis.WebSocket = FakeWebSocket;
     try {
-        const client = createWsClient({ wsPort: 17001, onAction: () => undefined });
+        const client = createActionClient({ wsPort: 17001, onAction: () => undefined });
         await client.connect();
         const first = FakeWebSocket.instances.at(-1);
         assert.equal(first.url, 'ws://127.0.0.1:17001');

@@ -75,7 +75,6 @@ const makePlane = async (workspaceName: string): Promise<Plane> => {
                     at: Date.now(),
                 },
                 workspace: {} as any,
-                workspaceRegistry: {} as any,
             });
             return reply;
         },

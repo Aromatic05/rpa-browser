@@ -71,7 +71,9 @@
         "@rpa/snapshot": "workspace:*",
         "@rpa/semantics": "workspace:*",
         "@rpa/executor": "workspace:*",
-        "@rpa/harness": "workspace:*"
+        "@rpa/harness": "workspace:*",
+        "@rpa/shared": "workspace:*",
+        "@rpa/workspace": "workspace:*"
     },
     "devDependencies": {
         "@playwright/test": "^1.57.0",

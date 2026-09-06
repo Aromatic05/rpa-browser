@@ -1,4 +1,4 @@
-import type { Action } from '../shared/types.js';
+import type { Action } from '@rpa/shared/action';
 import { preparePanelAction, pushPanelLog, type PanelLogEntry } from './panel_actions.js';
 import {mountCheckpointRecorderUI} from './checkpoint_recorder_ui.js';
 import {mountEntityRulesBrowserUI} from './entity_rules_browser_ui.js';

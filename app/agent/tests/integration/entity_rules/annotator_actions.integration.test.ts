@@ -6,8 +6,8 @@ import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import type {Action} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
+import type {Action} from '@rpa/shared/action';
 import {buildEntityRuleExportIndex, entityRulesArtifactRevision, type Workflow, type WorkflowArtifact, type WorkflowEntityRules} from '@rpa/executor/workflow';
 import type {
     AnnotatorCheckReply,
@@ -42,7 +42,6 @@ const invoke = async (
 ) => await runtime.handle({
     action: action(type, {annotatorProtocol: 'projection-v1', ...(payload ?? {})}),
     workspace: {name: 'ws-1', workflow: targetWorkflow} as never,
-    workspaceRegistry: {} as never,
 });
 
 
@@ -54,7 +53,6 @@ const invokeCanvas = async (
 ) => await runtime.handle({
     action: action(type, {annotatorProtocol: 'canvas-v1', ...(payload ?? {})}),
     workspace: {name: 'ws-1', workflow: targetWorkflow} as never,
-    workspaceRegistry: {} as never,
 });
 
 
@@ -66,7 +64,6 @@ test('annotator protocol routing requires an explicit discriminator', async () =
     const raw = async (payload: Record<string, unknown>) => await runtime.handle({
         action: action('entity_rules.annotator.open', payload),
         workspace: {name: 'ws-1', workflow} as never,
-        workspaceRegistry: {} as never,
     });
     await assert.rejects(
         async () => await raw({url: 'https://example.test'}),
@@ -101,7 +98,6 @@ test('annotator requests enter the workspace execution coordinator before page c
         () => controller.handle({
             action: action('entity_rules.annotator.open', {annotatorProtocol: 'projection-v1'}),
             workspace: {name: 'ws-1', workflow} as never,
-            workspaceRegistry: {} as never,
         }),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
     );

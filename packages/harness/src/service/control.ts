@@ -1,7 +1,6 @@
-import {replyAction} from '@rpa/control/actions';
-import {ActionError, ERROR_CODES, type ErrorCode} from '@rpa/control/actions';
-import type {ControlPlaneResult} from '@rpa/executor/runtime';
-import type {WorkspaceRouterInput} from '@rpa/executor/workspace';
+import {replyAction} from '@rpa/shared/action';
+import {ActionError, ERROR_CODES, type ErrorCode} from '@rpa/shared/action';
+import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
 import type {WorkspaceServiceStartResult, WorkspaceServiceStatusResult, WorkspaceServiceStopResult} from '@rpa/executor/runtime';
 import {AgentRequestError, parseAgentRunRequest} from '../execution/request';
 import {
@@ -24,7 +23,7 @@ export type AgentControl = {
     stop: () => Promise<WorkspaceServiceStopResult>;
     status: () => WorkspaceServiceStatusResult;
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
     /** Task-centric product control surface. */
     product: ProductController;
 };

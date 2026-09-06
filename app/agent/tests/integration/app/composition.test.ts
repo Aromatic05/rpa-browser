@@ -7,7 +7,7 @@ import path from 'node:path';
 import {loadRunnerConfig} from '@rpa/platform/config';
 import {defaultAgentConfig} from '@rpa/platform/config';
 import {createCredentialRef} from '@rpa/platform/security';
-import {composeWorkspaceAgentDependencies} from '../../../src/entrypoints/composition';
+import {composeWorkspaceAgentDependencies} from '../../../src/host/agent';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import {buildAgentFactoryDeps, createFactoryRunStepsDeps} from '../../helpers/agent_factory_harness';
 
@@ -246,12 +246,18 @@ test('agent and mcp entrypoints share one composition strategy', async () => {
     const agentSource = readFileSync(path.join(entryDir, 'agent.ts'), 'utf8');
     const mcpSource = readFileSync(path.join(entryDir, 'mcp.ts'), 'utf8');
 
+    const hostSource = readFileSync(path.resolve(entryDir, '../host/runtime.ts'), 'utf8');
     for (const source of [agentSource, mcpSource]) {
-        assert.ok(source.includes(`from './composition'`), 'entrypoint must import the shared composition');
-        assert.ok(source.includes('composeWorkspaceAgentDependencies'), 'entrypoint must call the shared composer');
-        assert.ok(source.includes('composed.agentFactory'), 'entrypoint must bind the composed factory');
-        assert.ok(!source.includes('createWorkspaceAgentFactory('), 'entrypoint must not build the factory inline');
+        assert.ok(source.includes(`from '../host/runtime'`), 'entrypoint must import the shared runtime host');
+        assert.ok(source.includes('createRuntimeHost'), 'entrypoint must create the shared runtime host');
+        assert.ok(source.includes('host.composed.describe()'), 'entrypoint may inspect but must not rebuild agent composition');
+        assert.equal(source.includes('composeWorkspaceAgentDependencies'), false, 'entrypoint must not compose agent dependencies inline');
+        assert.equal(source.includes('createExecutionBindings'), false, 'entrypoint must not rebuild execution infrastructure');
+        assert.equal(source.includes('createWorkspaceRegistry'), false, 'entrypoint must not own WorkspaceRegistry construction');
     }
+    assert.ok(hostSource.includes('composeWorkspaceAgentDependencies'), 'host owns agent dependency composition');
+    assert.ok(hostSource.includes('createWorkspaceRegistry'), 'host owns WorkspaceRegistry construction');
+    assert.ok(hostSource.includes('createExecutionBindings'), 'host owns execution infrastructure construction');
 
     await withRunnerFile({}, async (configPath) => {
         const config = loadRunnerConfig({configPath});
@@ -324,7 +330,6 @@ test('an all-empty model config composes a factory whose product start truthfull
                     payload: {verb: 'startTask', prompt: 'look up the order'},
                 },
                 workspace: {} as never,
-                workspaceRegistry: {} as never,
             }),
             /defaults are not configured/,
         );

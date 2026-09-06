@@ -1,8 +1,8 @@
-import type { WorkspaceRouterInput } from '../workspace/router';
-import type { ControlPlaneResult } from '../control_plane';
-import { replyAction } from '@rpa/control/actions';
-import { ActionError } from '@rpa/control/actions';
-import { ERROR_CODES } from '@rpa/control/actions';
+import type {ExecutorActionInput} from '../context';
+import type {ExecutorActionResult} from '../context';
+import { replyAction } from '@rpa/shared/action';
+import { ActionError } from '@rpa/shared/action';
+import { ERROR_CODES } from '@rpa/shared/action';
 import type {
     WorkspaceService,
     WorkspaceServiceStartResult,
@@ -14,7 +14,7 @@ export type McpControl = {
     start: () => Promise<WorkspaceServiceStartResult>;
     stop: () => Promise<WorkspaceServiceStopResult>;
     status: () => WorkspaceServiceStatusResult;
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
 };
 
 export const createMcpControl = (service: WorkspaceService): McpControl => ({

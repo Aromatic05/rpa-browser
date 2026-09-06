@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { ACTION_TYPES } from '@rpa/control/actions';
+import { ACTION_TYPES } from '@rpa/shared/action';
 import type { ToolsBuildContext } from './context';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

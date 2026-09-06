@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ActionError, ERROR_CODES } from '@rpa/control/actions';
-import {acquireWorkspaceExecution, assertWorkspaceExecutionReplaceable, getWorkspaceExecutionLease, pauseWorkspaceExecution, resumeWorkspaceExecution, workspaceExecutionOwnerKind, type WorkspaceExecutionLease} from '@rpa/executor/workspace';
-import {runWorkspaceExecution} from '@rpa/executor/workspace';
-import type {RuntimeWorkspace} from '@rpa/executor/workspace';
+import { ActionError, ERROR_CODES } from '@rpa/shared/action';
+import {acquireWorkspaceExecution, assertWorkspaceExecutionReplaceable, getWorkspaceExecutionLease, pauseWorkspaceExecution, resumeWorkspaceExecution, workspaceExecutionOwnerKind, type WorkspaceExecutionLease} from '@rpa/executor/execution';
+import {runWorkspaceExecution} from '@rpa/executor/execution';
+import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
 
 type LeasedWorkspace = {
     name: string;

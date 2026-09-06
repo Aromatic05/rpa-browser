@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createWorkspaceHarness } from '../../helpers/workspace_harness';
-import {handleRuntimeControlAction} from '@rpa/executor/runtime';
+import {handleWorkspaceControlAction} from '@rpa/control/workspace';
 import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
-import { isRequestActionType } from '@rpa/control/actions';
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import { isRequestActionType } from '@rpa/shared/action';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {setRunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/executor/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
@@ -22,18 +22,18 @@ test('workflow lifecycle actions are handled by runtime control', async () => {
     cleanup(workflowName);
     cleanup(renamed);
 
-    const created = await handleRuntimeControlAction({
+    const created = await handleWorkspaceControlAction({
         action: { v: 1, id: '1', type: 'workflow.create', payload: { workflowName } },
-        workspaceRegistry: registry,
+        registry,
     } as any);
     assert.equal(created.reply.type, 'workflow.create.result');
     const createdWorkspace = registry.getWorkspace(workflowName);
     assert.ok(createdWorkspace);
-    createdWorkspace.browserSession.start = async () => undefined;
+    createdWorkspace.executor.browser.start = async () => undefined;
 
-    const listed = await handleRuntimeControlAction({
+    const listed = await handleWorkspaceControlAction({
         action: { v: 1, id: '2', type: 'workflow.list' },
-        workspaceRegistry: registry,
+        registry,
     } as any);
     assert.equal(listed.reply.type, 'workflow.list.result');
     const initialSummary = ((listed.reply.payload as {workflows: Array<{
@@ -44,9 +44,9 @@ test('workflow lifecycle actions are handled by runtime control', async () => {
     assert.deepEqual(initialSummary, {workflowName, entryDslName: 'main', runnable: false});
 
     createdWorkspace.workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
-    const listedRunnable = await handleRuntimeControlAction({
+    const listedRunnable = await handleWorkspaceControlAction({
         action: {v: 1, id: '2b', type: 'workflow.list'},
-        workspaceRegistry: registry,
+        registry,
     } as any);
     const runnableSummary = ((listedRunnable.reply.payload as {workflows: Array<{
         workflowName: string;
@@ -55,17 +55,17 @@ test('workflow lifecycle actions are handled by runtime control', async () => {
     }>}).workflows).find((item) => item.workflowName === workflowName);
     assert.deepEqual(runnableSummary, {workflowName, entryDslName: 'main', runnable: true});
 
-    const opened = await handleRuntimeControlAction({
+    const opened = await handleWorkspaceControlAction({
         action: { v: 1, id: '3', type: 'workflow.open', payload: { workflowName } },
-        workspaceRegistry: registry,
+        registry,
     } as any);
     assert.equal(opened.reply.type, 'workflow.open.result');
     assert.equal(registry.getWorkspace(workflowName)?.tabs.listTabs().length, 0);
     assert.equal((opened.reply.payload as Record<string, unknown>).browserStarted, false);
 
-    const renamedReply = await handleRuntimeControlAction({
+    const renamedReply = await handleWorkspaceControlAction({
         action: { v: 1, id: '4', type: 'workflow.rename', payload: { fromName: workflowName, toName: renamed } },
-        workspaceRegistry: registry,
+        registry,
     } as any);
     assert.equal(renamedReply.reply.type, 'workflow.rename.result');
     cleanup(workflowName);
@@ -78,11 +78,11 @@ test('workflow.open selects a workflow without creating browser tabs', async () 
     cleanup(workflowName);
     const workflow = createWorkflowOnFs(workflowName);
     const preparedWorkspace = registry.createWorkspace(workflowName, workflow);
-    preparedWorkspace.browserSession.start = async () => undefined;
+    preparedWorkspace.executor.browser.start = async () => undefined;
 
-    const opened = await handleRuntimeControlAction({
+    const opened = await handleWorkspaceControlAction({
         action: { v: 1, id: 'open-tab-1', type: 'workflow.open', payload: { workflowName } },
-        workspaceRegistry: registry,
+        registry,
     } as any);
     assert.equal(opened.reply.type, 'workflow.open.result');
     assert.equal((opened.reply.payload as Record<string, unknown>).workspaceName, workflowName);
@@ -94,9 +94,9 @@ test('workflow.open selects a workflow without creating browser tabs', async () 
     assert.equal(workspace.tabs.listTabs().length, 0);
     workspace.tabs.createTab({ tabName: 'tab-existing' });
 
-    const reopened = await handleRuntimeControlAction({
+    const reopened = await handleWorkspaceControlAction({
         action: { v: 1, id: 'open-tab-2', type: 'workflow.open', payload: { workflowName } },
-        workspaceRegistry: registry,
+        registry,
     } as any);
     assert.deepEqual(reopened.events.map((event) => event.type), ['workspace.changed']);
     assert.equal(workspace.tabs.listTabs().length, 1);
@@ -118,19 +118,19 @@ test('dsl actions are handled by dsl control', async () => {
     } as any);
     const ws = registry.createWorkspace(name, workflow);
     let browserStarts = 0;
-    ws.browserSession.start = async () => {browserStarts += 1;};
+    ws.executor.browser.start = async () => {browserStarts += 1;};
 
-    const got = await ws.router.handle({ v: 1, id: 'd1', type: 'dsl.get', workspaceName: name } as any, ws as any, registry as any);
+    const got = await ws.router.handle({ v: 1, id: 'd1', type: 'dsl.get', workspaceName: name } as any, ws as any);
     assert.equal(got.reply.type, 'dsl.get.result');
 
-    const saved = await ws.router.handle({ v: 1, id: 'd2', type: 'dsl.save', workspaceName: name, payload: { content: '' } } as any, ws as any, registry as any);
+    const saved = await ws.router.handle({ v: 1, id: 'd2', type: 'dsl.save', workspaceName: name, payload: { content: '' } } as any, ws as any);
     assert.equal(saved.reply.type, 'dsl.save.result');
 
-    const tested = await ws.router.handle({ v: 1, id: 'd3', type: 'dsl.test', workspaceName: name, payload: { input: { a: 1 } } } as any, ws as any, registry as any);
+    const tested = await ws.router.handle({ v: 1, id: 'd3', type: 'dsl.test', workspaceName: name, payload: { input: { a: 1 } } } as any, ws as any);
     assert.equal(tested.reply.type, 'dsl.test.result');
     assert.equal(browserStarts, 0, 'read/validation operations never start a browser');
 
-    const ran = await ws.router.handle({ v: 1, id: 'd4', type: 'dsl.run', workspaceName: name, payload: { input: { b: 2 } } } as any, ws as any, registry as any);
+    const ran = await ws.router.handle({ v: 1, id: 'd4', type: 'dsl.run', workspaceName: name, payload: { input: { b: 2 } } } as any, ws as any);
     assert.equal(ran.reply.type, 'dsl.run.result');
     assert.equal(browserStarts, 1, 'browser startup is deferred until execution');
 
@@ -152,11 +152,11 @@ test('workspace.close removes runtime and workflow.open rebuilds it from persist
         const workflow = createWorkflowOnFs(name);
         workflow.save({ kind: 'dsl', name: 'main', content: 'wait 1' } as any);
         const workspace = registry.createWorkspace(name, workflow);
-        workspace.browserSession.stop = async () => undefined;
+        workspace.executor.browser.stop = async () => undefined;
 
-        const closed = await handleRuntimeControlAction({
+        const closed = await handleWorkspaceControlAction({
             action: { v: 1, id: 'close-1', type: 'workspace.close', payload: { workspaceName: name } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(closed.reply.type, 'workspace.close.result');
         assert.equal(registry.getWorkspace(name), null);
@@ -164,13 +164,13 @@ test('workspace.close removes runtime and workflow.open rebuilds it from persist
         const originalCreateWorkspace = registry.createWorkspace.bind(registry);
         registry.createWorkspace = ((workspaceName: string, loadedWorkflow: any) => {
             const next = originalCreateWorkspace(workspaceName, loadedWorkflow);
-            next.browserSession.start = async () => undefined;
+            next.executor.browser.start = async () => undefined;
             return next;
         }) as typeof registry.createWorkspace;
 
-        const reopened = await handleRuntimeControlAction({
+        const reopened = await handleWorkspaceControlAction({
             action: { v: 1, id: 'open-after-close', type: 'workflow.open', payload: { workflowName: name } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(reopened.reply.type, 'workflow.open.result');
         const rebuilt = registry.getWorkspace(name);
@@ -197,26 +197,26 @@ test('an active task run owns the workspace and blocks DSL and destructive lifec
 
         await workspace.router.handle({
             v: 1, id: 'task-owner-start', type: 'task.run.start', workspaceName: source, payload: {runId},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(workspace.state, 'executing');
 
         await assert.rejects(
             () => workspace.router.handle({
                 v: 1, id: 'dsl-while-task', type: 'dsl.run', workspaceName: source,
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
         await assert.rejects(
-            () => handleRuntimeControlAction({
+            () => handleWorkspaceControlAction({
                 action: {v: 1, id: 'close-while-task', type: 'workspace.close', payload: {workspaceName: source}},
-                workspaceRegistry: registry,
+                registry,
             } as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
         await assert.rejects(
-            () => handleRuntimeControlAction({
+            () => handleWorkspaceControlAction({
                 action: {v: 1, id: 'rename-while-task', type: 'workflow.rename', payload: {fromName: source, toName: target}},
-                workspaceRegistry: registry,
+                registry,
             } as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
@@ -225,7 +225,7 @@ test('an active task run owns the workspace and blocks DSL and destructive lifec
 
         await workspace.router.handle({
             v: 1, id: 'task-owner-halt', type: 'task.run.halt', workspaceName: source, payload: {runId},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(workspace.state, 'idle');
     } finally {
         const workspace = registry.getWorkspace(source);
@@ -234,7 +234,7 @@ test('an active task run owns the workspace and blocks DSL and destructive lifec
                 await workspace.router.handle({
                     v: 1, id: 'task-owner-cleanup', type: 'task.run.halt', workspaceName: source,
                     payload: {runId},
-                } as any, workspace as any, registry as any);
+                } as any, workspace as any);
             } catch {}
         }
         cleanup(source);
@@ -284,7 +284,7 @@ test('play.stop waits for an active replay step before releasing the workspace',
 
         const started = await workspace.router.handle({
             v: 1, id: 'play-owner-start', type: 'play.start', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(started.reply.type, 'play.started');
         await stepStarted;
         assert.equal(workspace.state, 'playing');
@@ -292,7 +292,7 @@ test('play.stop waits for an active replay step before releasing the workspace',
         let stopSettled = false;
         const stopPromise = workspace.router.handle({
             v: 1, id: 'play-owner-stop', type: 'play.stop', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any).then((result) => {
+        } as any, workspace as any).then((result) => {
             stopSettled = true;
             return result;
         });
@@ -302,7 +302,7 @@ test('play.stop waits for an active replay step before releasing the workspace',
         await assert.rejects(
             () => workspace.router.handle({
                 v: 1, id: 'dsl-during-replay-stop', type: 'dsl.run', workspaceName: name,
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
 
@@ -374,13 +374,13 @@ test('play.start owns the workspace before browser preflight begins', async () =
 
         const startPromise = workspace.router.handle({
             v: 1, id: 'play-preflight-start', type: 'play.start', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         await preflightStarted;
         assert.notEqual(workspace.state, 'idle');
         await assert.rejects(
             () => workspace.router.handle({
                 v: 1, id: 'dsl-during-play-preflight', type: 'dsl.run', workspaceName: name,
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
 
@@ -443,13 +443,13 @@ test('record.start owns the workspace before page binding preflight completes', 
 
         const startPromise = workspace.router.handle({
             v: 1, id: 'record-preflight-start', type: 'record.start', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         await preflightStarted;
         assert.notEqual(workspace.state, 'idle');
         await assert.rejects(
             () => workspace.router.handle({
                 v: 1, id: 'dsl-during-record-preflight', type: 'dsl.run', workspaceName: name,
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
 
@@ -458,7 +458,7 @@ test('record.start owns the workspace before page binding preflight completes', 
         assert.equal(workspace.state, 'recording');
         await workspace.router.handle({
             v: 1, id: 'record-preflight-stop', type: 'record.stop', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(workspace.state, 'idle');
     } finally {
         releasePreflight?.();
@@ -525,7 +525,7 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
 
         await workspace.router.handle({
             v: 1, id: 'record-stop-start', type: 'record.start', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(workspace.state, 'recording');
 
         const recordEventPromise = workspace.router.handle({
@@ -534,13 +534,13 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
             type: 'record.event',
             workspaceName: name,
             payload: {tabName: 'tab-1', ts: Date.now(), type: 'keydown', key: 'Enter', selector: '#late-button'},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         await recordEventStarted;
 
         let stopSettled = false;
         const stopPromise = workspace.router.handle({
             v: 1, id: 'record-stop-stop', type: 'record.stop', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any).then((result) => {
+        } as any, workspace as any).then((result) => {
             stopSettled = true;
             return result;
         });
@@ -554,13 +554,13 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
             type: 'record.event',
             workspaceName: name,
             payload: {tabName: 'late-tab', ts: Date.now(), type: 'keydown', key: 'Escape'},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal((lateEvent.reply.payload as {accepted?: boolean}).accepted, false);
         assert.equal(latePageBindingCalls, 0);
         await assert.rejects(
             () => workspace.router.handle({
                 v: 1, id: 'dsl-during-record-teardown', type: 'dsl.run', workspaceName: name,
-            } as any, workspace as any, registry as any),
+            } as any, workspace as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
 
@@ -617,7 +617,7 @@ test('record.stop flushes pending choice semantics before recording cleanup', as
 
         await workspace.router.handle({
             v: 1, id: 'record-choice-start', type: 'record.start', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         const token = recordingState.workspaceUnsavedRecording.get(name);
         assert.ok(token);
         recordingState.pendingChoiceEvents.set(token, new Map([[
@@ -643,7 +643,7 @@ test('record.stop flushes pending choice semantics before recording cleanup', as
 
         await workspace.router.handle({
             v: 1, id: 'record-choice-stop', type: 'record.stop', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
 
         const steps = recordingState.recordings.get(token) ?? [];
         assert.equal(steps.length, 1);
@@ -692,7 +692,7 @@ test('record.stop waits for recorder binding ingestion already in normalization'
         workspace.tabs.bindPage('tab-1', page as any);
         await workspace.router.handle({
             v: 1, id: 'record-binding-start', type: 'record.start', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
 
         const sink = createRecorderEventSinkHandler({
             recordingState,
@@ -712,7 +712,7 @@ test('record.stop waits for recorder binding ingestion already in normalization'
         let stopSettled = false;
         const stopPromise = workspace.router.handle({
             v: 1, id: 'record-binding-stop', type: 'record.stop', workspaceName: name, payload: {},
-        } as any, workspace as any, registry as any).then((result) => {
+        } as any, workspace as any).then((result) => {
             stopSettled = true;
             return result;
         });
@@ -741,12 +741,12 @@ test('workflow.resetDefault refuses to replace a workspace owned by an active ta
         const workspace = registry.createWorkspace('default', workflow);
         await workspace.router.handle({
             v: 1, id: 'default-owner-start', type: 'task.run.start', workspaceName: 'default', payload: {runId},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
 
         await assert.rejects(
-            () => handleRuntimeControlAction({
+            () => handleWorkspaceControlAction({
                 action: {v: 1, id: 'reset-while-task', type: 'workflow.resetDefault', payload: {}},
-                workspaceRegistry: registry,
+                registry,
             } as any),
             (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
         );
@@ -754,7 +754,7 @@ test('workflow.resetDefault refuses to replace a workspace owned by an active ta
 
         await workspace.router.handle({
             v: 1, id: 'default-owner-halt', type: 'task.run.halt', workspaceName: 'default', payload: {runId},
-        } as any, workspace as any, registry as any);
+        } as any, workspace as any);
         assert.equal(workspace.state, 'idle');
     } finally {
         const workspace = registry.getWorkspace('default');
@@ -762,7 +762,7 @@ test('workflow.resetDefault refuses to replace a workspace owned by an active ta
             try {
                 await workspace.router.handle({
                     v: 1, id: 'default-owner-cleanup', type: 'task.run.halt', workspaceName: 'default', payload: {runId},
-                } as any, workspace as any, registry as any);
+                } as any, workspace as any);
             } catch {}
         }
         cleanup('default');
@@ -787,10 +787,10 @@ test('workflow.open has no browser or navigation side effects', async () => {
         const workflow = createWorkflowOnFs(name);
         const workspace = registry.createWorkspace(name, workflow);
         let browserStarts = 0;
-        workspace.browserSession.start = async () => {browserStarts += 1;};
-        const opened = await handleRuntimeControlAction({
+        workspace.executor.browser.start = async () => {browserStarts += 1;};
+        const opened = await handleWorkspaceControlAction({
             action: { v: 1, id: 'blank-open', type: 'workflow.open', payload: { workflowName: name } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(opened.reply.type, 'workflow.open.result');
         assert.equal(browserStarts, 0);
@@ -818,9 +818,9 @@ test('workflow.saveAs copies DSL and checkpoint without sharing later mutations'
         } as any);
         registry.createWorkspace(source, sourceWorkflow);
 
-        const savedAs = await handleRuntimeControlAction({
+        const savedAs = await handleWorkspaceControlAction({
             action: { v: 1, id: 'save-as', type: 'workflow.saveAs', payload: { sourceName: source, targetName: target } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(savedAs.reply.type, 'workflow.saveAs.result');
         const targetWorkspace = registry.getWorkspace(target);
@@ -855,11 +855,11 @@ test('workflow.rename migrates artifact providers and removes the old identity',
             hints: {},
         } as any);
         const workspace = registry.createWorkspace(source, workflow);
-        workspace.browserSession.stop = async () => undefined;
+        workspace.executor.browser.stop = async () => undefined;
 
-        const renamed = await handleRuntimeControlAction({
+        const renamed = await handleWorkspaceControlAction({
             action: { v: 1, id: 'rename-artifacts', type: 'workflow.rename', payload: { fromName: source, toName: target } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(renamed.reply.type, 'workflow.rename.result');
         assert.equal(registry.getWorkspace(source), null);
@@ -868,7 +868,7 @@ test('workflow.rename migrates artifact providers and removes the old identity',
         assert.equal(renamedWorkspace.name, target);
         assert.equal(renamedWorkspace.workflow.name, target);
         assert.equal(renamedWorkspace.workflow.get('main', { kind: 'dsl' })?.kind, 'dsl');
-        assert.equal(renamedWorkspace.checkpoint.getProvider(renamedWorkspace.workflow).getCheckpoint('shared')?.id, 'shared');
+        assert.equal(renamedWorkspace.executor.checkpoint.getProvider(renamedWorkspace.workflow).getCheckpoint('shared')?.id, 'shared');
         assert.throws(() => loadWorkflowFromFs(source), /workflow not found/);
     } finally {
         cleanup(source);
@@ -886,16 +886,16 @@ test('workflow.rename preflight failures do not stop the source runtime', async 
         const workspace = registry.createWorkspace(source, createWorkflowOnFs(source));
         createWorkflowOnFs(target);
         const stops: string[] = [];
-        workspace.mcp.stop = async () => {
+        workspace.executor.mcp.stop = async () => {
             stops.push('mcp');
             return {serviceName: 'mcp', workspaceName: source, status: 'stopped'};
         };
-        (workspace.runner as any).stop = async () => {stops.push('runner');};
-        workspace.browserSession.stop = async () => {stops.push('browser');};
+        (workspace.executor.runner as any).stop = async () => {stops.push('runner');};
+        workspace.executor.browser.stop = async () => {stops.push('browser');};
 
-        await assert.rejects(() => handleRuntimeControlAction({
+        await assert.rejects(() => handleWorkspaceControlAction({
             action: {v: 1, id: 'rename-preflight', type: 'workflow.rename', payload: {fromName: source, toName: target}},
-            workspaceRegistry: registry,
+            registry,
         } as any));
 
         assert.deepEqual(stops, []);
@@ -915,15 +915,15 @@ test('workflow.resetDefault discards persisted artifacts and creates a fresh def
         workflow.save({ kind: 'dsl', name: 'main', content: 'wait 1' } as any);
         const previous = registry.createWorkspace('default', workflow);
         let mcpStops = 0;
-        previous.mcp.stop = async () => {
+        previous.executor.mcp.stop = async () => {
             mcpStops += 1;
             return { serviceName: 'mcp', workspaceName: 'default', status: 'stopped' };
         };
-        previous.browserSession.stop = async () => undefined;
+        previous.executor.browser.stop = async () => undefined;
 
-        const reset = await handleRuntimeControlAction({
+        const reset = await handleWorkspaceControlAction({
             action: { v: 1, id: 'reset-default', type: 'workflow.resetDefault', payload: {} },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(reset.reply.type, 'workflow.resetDefault.result');
         const current = registry.getWorkspace('default');
@@ -951,20 +951,20 @@ test('workflow lifecycle stops MCP runner and browser services before removing o
         let closeMcpStops = 0;
         let closeRunnerStops = 0;
         const closeOrder: string[] = [];
-        closeWorkspace.mcp.stop = async () => {
+        closeWorkspace.executor.mcp.stop = async () => {
             closeMcpStops += 1;
             closeOrder.push('mcp');
             return { serviceName: 'mcp', workspaceName: closeName, status: 'stopped' };
         };
-        (closeWorkspace.runner as any).stop = async () => {
+        (closeWorkspace.executor.runner as any).stop = async () => {
             closeRunnerStops += 1;
             closeOrder.push('runner');
         };
-        closeWorkspace.browserSession.stop = async () => {closeOrder.push('browser');};
+        closeWorkspace.executor.browser.stop = async () => {closeOrder.push('browser');};
 
-        await handleRuntimeControlAction({
+        await handleWorkspaceControlAction({
             action: { v: 1, id: 'mcp-close', type: 'workspace.close', payload: { workspaceName: closeName } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(closeMcpStops, 1);
         assert.equal(closeRunnerStops, 1);
@@ -975,26 +975,26 @@ test('workflow lifecycle stops MCP runner and browser services before removing o
         let renameMcpStops = 0;
         let renameRunnerStops = 0;
         const renameOrder: string[] = [];
-        renameWorkspace.mcp.stop = async () => {
+        renameWorkspace.executor.mcp.stop = async () => {
             renameMcpStops += 1;
             renameOrder.push('mcp');
             return { serviceName: 'mcp', workspaceName: renameSource, status: 'stopped' };
         };
-        (renameWorkspace.runner as any).stop = async () => {
+        (renameWorkspace.executor.runner as any).stop = async () => {
             renameRunnerStops += 1;
             renameOrder.push('runner');
         };
-        renameWorkspace.browserSession.stop = async () => {renameOrder.push('browser');};
+        renameWorkspace.executor.browser.stop = async () => {renameOrder.push('browser');};
 
-        await handleRuntimeControlAction({
+        await handleWorkspaceControlAction({
             action: { v: 1, id: 'mcp-rename', type: 'workflow.rename', payload: { fromName: renameSource, toName: renameTarget } },
-            workspaceRegistry: registry,
+            registry,
         } as any);
         assert.equal(renameMcpStops, 1);
         assert.equal(renameRunnerStops, 1);
         assert.deepEqual(renameOrder, ['mcp', 'runner', 'browser']);
         assert.equal(registry.getWorkspace(renameSource), null);
-        assert.equal(registry.getWorkspace(renameTarget)?.mcp.status().status, 'stopped');
+        assert.equal(registry.getWorkspace(renameTarget)?.executor.mcp.status().status, 'stopped');
 
     } finally {
         cleanup(closeName);
@@ -1021,12 +1021,12 @@ test('workflow.open preserves an unbound placeholder instead of spawning another
         const workflow = createWorkflowOnFs(name);
         const workspace = registry.createWorkspace(name, workflow);
         let browserStarts = 0;
-        workspace.browserSession.start = async () => {browserStarts += 1;};
+        workspace.executor.browser.start = async () => {browserStarts += 1;};
         workspace.tabs.createTab({tabName: 'bootstrap-placeholder'});
 
-        const opened = await handleRuntimeControlAction({
+        const opened = await handleWorkspaceControlAction({
             action: {v: 1, id: 'bootstrap-open', type: 'workflow.open', payload: {workflowName: name}},
-            workspaceRegistry: registry,
+            registry,
         } as any);
 
         assert.equal(opened.reply.type, 'workflow.open.result');

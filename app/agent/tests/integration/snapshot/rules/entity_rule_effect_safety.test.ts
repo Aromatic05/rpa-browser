@@ -5,7 +5,7 @@ import {buildEntityRuleExportIndex, entityRulesArtifactRevision, importWorkflowE
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';
-import type {Action} from '@rpa/control/actions';
+import type {Action} from '@rpa/shared/action';
 
 const ordersProfile = (): WorkflowEntityRules => ({
     kind: 'entity_rules',
@@ -197,7 +197,6 @@ test('entity_rules.save persists member effects and get returns them without los
     const invoke = async (type: string, payload: Record<string, unknown>) => await runtime.handle({
         action: action(type, payload),
         workspace: {name: 'ws-1', workflow} as never,
-        workspaceRegistry: {} as never,
     });
 
     const profile = ordersProfile();

@@ -6,7 +6,7 @@ import os from 'node:os';
 import test from 'node:test';
 import net from 'node:net';
 
-import {startActionWsClient} from '@rpa/executor/actions';
+import {startActionServer} from '@rpa/shared/server';
 import {readBrowserProfileOwner} from '@rpa/browser/profile';
 import {buildStartPageUrl, resolveInteractiveStartUrl} from '@rpa/executor/browser';
 
@@ -25,16 +25,21 @@ const reservePort = async (): Promise<number> => await new Promise((resolve, rej
     });
 });
 
+const handleStartPage = (request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse): boolean => {
+    const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+    if (request.method !== 'GET' || (pathname !== '/' && pathname !== '/rpa-start')) {return false;}
+    response.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
+    response.end('<body data-rpa-start-page="true"></body>');
+    return true;
+};
+
 test('workspace browser starts through the main extension newtab surface', async () => {
     const port = await reservePort();
-    const server = startActionWsClient({
+    const server = startActionServer({
         port,
-        workspaceRegistry: {
-            getActiveWorkspace: () => null,
-            listWorkspaces: () => [],
-        } as never,
         dispatchAction: async (action) => action,
         onError: (error) => {throw error;},
+        handleHttp: handleStartPage,
     });
     try {
         await server.waitForListening();
@@ -73,12 +78,8 @@ test('CDP profile owner reports the live Chromium singleton pid', {
 
 test('workspace action server force-closes an unresponsive websocket client', async () => {
     const port = await reservePort();
-    const server = startActionWsClient({
+    const server = startActionServer({
         port,
-        workspaceRegistry: {
-            getActiveWorkspace: () => null,
-            listWorkspaces: () => [],
-        } as never,
         dispatchAction: async (action) => action,
         onError: (error) => {throw error;},
     });

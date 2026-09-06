@@ -1,6 +1,7 @@
 export {
     createDslControl,
 } from '../dsl/control';
+export type {DslControl, DslControlServices} from '../dsl/control';
 export {
     buildClickStep,
     buildFillStep,

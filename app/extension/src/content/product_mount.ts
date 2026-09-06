@@ -11,7 +11,7 @@
  * re-implements an editor or fakes authoring state.
  */
 import { MSG } from '../shared/protocol.js';
-import type { Action } from '../shared/types.js';
+import type { Action } from '@rpa/shared/action';
 import { button, el, muted, sectionTitle } from '../product/components/common.js';
 import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
 import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';

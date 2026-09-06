@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
-import { replyAction, type Action } from '@rpa/control/actions';
-import { ActionError } from '@rpa/control/actions';
-import { ACTION_TYPES } from '@rpa/control/actions';
-import { ERROR_CODES } from '@rpa/control/actions';
-import type { WorkspaceRouterInput } from '../runtime/workspace/router';
-import type { ControlPlaneResult } from '../runtime/control_plane';
-import { acquireWorkspaceExecution, enterWorkspaceState, getWorkspaceState, leaveWorkspaceState, requireWorkspaceState } from '../runtime/workspace/workspace';
+import { replyAction, type Action } from '@rpa/shared/action';
+import { ActionError } from '@rpa/shared/action';
+import { ACTION_TYPES } from '@rpa/shared/action';
+import { ERROR_CODES } from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../runtime/context';
+import type {ExecutorActionResult} from '../runtime/context';
+import { acquireWorkspaceExecution, enterWorkspaceState, getWorkspaceState, leaveWorkspaceState, requireWorkspaceState } from '../runtime/execution/workspace';
 import {
     awaitRecordingEnhancements,
     awaitWorkspaceRecordingEvents,
@@ -79,7 +79,7 @@ const logError = (log: RecordControlServices['log'], ...args: unknown[]): void =
 };
 
 export type RecordControl = {
-    handle: (input: WorkspaceRouterInput) => Promise<ControlPlaneResult>;
+    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
 };
 
 const requireWorkspaceName = (action: Action, type: string): string => {
@@ -90,7 +90,7 @@ const requireWorkspaceName = (action: Action, type: string): string => {
     return workspaceName;
 };
 
-const toSavedRecordingList = (workspace: WorkspaceRouterInput['workspace']) =>
+const toSavedRecordingList = (workspace: ExecutorActionInput['workspace']) =>
     workspace.workflow
         .list(RECORDING_DUMMY)
         .map((item) => {
@@ -99,7 +99,7 @@ const toSavedRecordingList = (workspace: WorkspaceRouterInput['workspace']) =>
             return { recordingName: item.name, stepCount: steps.length };
         });
 
-const listExecutableTabs = (workspace: WorkspaceRouterInput['workspace']) =>
+const listExecutableTabs = (workspace: ExecutorActionInput['workspace']) =>
     workspace.tabs.listTabs().filter((tab) => Boolean(tab.page) && !tab.page?.isClosed());
 
 const setRecorderRuntimeForTabs = async (
@@ -114,7 +114,7 @@ const setRecorderRuntimeForTabs = async (
 
 const quiesceRecordingCapture = async (
     services: RecordControlServices,
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     actionType: string,
 ): Promise<{pageUrl: string}> => {
     const activeTab = workspace.tabs.getActiveTab();
@@ -143,7 +143,7 @@ const quiesceRecordingCapture = async (
 
 const startRecordingCapture = async (
     services: RecordControlServices,
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     actionType: string,
 ): Promise<{pageUrl: string}> => {
     const tabs = listExecutableTabs(workspace);
@@ -164,7 +164,7 @@ const startRecordingCapture = async (
 
 const stopRecordingCapture = async (
     services: RecordControlServices,
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     actionType: string,
 ): Promise<{pageUrl: string}> => {
     return await quiesceRecordingCapture(services, workspace, actionType);

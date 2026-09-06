@@ -1,39 +1,43 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import {test} from 'node:test';
 
 const agentRoot = path.resolve(import.meta.dirname, '../../..');
 const repositoryRoot = path.resolve(agentRoot, '../..');
 const readAgent = (relativePath: string) => fs.readFileSync(path.join(agentRoot, relativePath), 'utf8');
 const readRepository = (relativePath: string) => fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
 
-test('workspace runtime owns browser session boundaries', () => {
-    const workspaceSrc = readRepository('packages/executor/src/runtime/workspace/workspace.ts');
-    const registrySrc = readRepository('packages/executor/src/runtime/workspace/registry.ts');
+test('workspace aggregate owns executor and app host composes the browser session', () => {
+    const workspaceSrc = readRepository('packages/workspace/src/runtime.ts');
+    const registrySrc = readRepository('packages/control/src/workspace/registry.ts');
+    const factorySrc = readAgent('src/host/workspace_factory.ts');
     const indexSrc = readAgent('src/entrypoints/agent.ts');
 
-    assert.match(workspaceSrc, /browserSession: WorkspaceBrowserSession/);
-    assert.match(registrySrc, /userDataRoot/);
-    assert.match(registrySrc, /createWorkspaceBrowserSession/);
+    assert.match(workspaceSrc, /executor:\s*WorkspaceExecutor/);
+    assert.match(workspaceSrc, /browser:\s*WorkspaceBrowserSession/);
+    assert.match(factorySrc, /createWorkspaceBrowserSession/);
+    assert.match(factorySrc, /createWorkspace\(/);
+    assert.equal(registrySrc.includes('@rpa/executor'), false, 'control registry must not reach through workspace into executor');
+    assert.equal(registrySrc.includes('createWorkspaceBrowserSession'), false);
     assert.equal(indexSrc.includes('await contextManager.getContext()'), false);
-    assert.equal(indexSrc.includes('startActionWsClient'), false);
+    assert.equal(indexSrc.includes('startActionServer'), false);
 });
 
-test('setActive actions are forwarded through workspace browser session', () => {
-    const workspaceGatewaySrc = readRepository('packages/executor/src/runtime/actions/workspace_gateway.ts');
-    const controlPlaneSrc = readRepository('packages/executor/src/runtime/control_plane.ts');
+test('control forwards global and tab activation through the workspace-owned executor browser', () => {
+    const gatewaySrc = readRepository('packages/control/src/actions/gateway.ts');
+    const controlSrc = readRepository('packages/control/src/workspace/control.ts');
 
-    assert.match(workspaceGatewaySrc, /action\.type === 'tab\.setActive'[\s\S]*workspace\.browserSession\.emit\(action\)/);
-    assert.match(controlPlaneSrc, /case 'workspace\.setActive'[\s\S]*target\.browserSession\.emit\(action\)/);
+    assert.match(gatewaySrc, /action\.type === 'tab\.setActive'[\s\S]*workspace\.executor\.browser\.emit\(action\)/);
+    assert.match(controlSrc, /case 'workspace\.setActive'[\s\S]*target\.executor\.browser\.emit\(action\)/);
 });
 
 test('extension session uses profile websocket config without bootstrap reset', () => {
-    const wsClientSrc = readRepository('packages/executor/src/runtime/actions/ws_client.ts');
+    const wsServerSrc = readRepository('packages/shared/src/action/server.ts');
     const cmdRouterSrc = readRepository('app/extension/src/background/cmd_router.ts');
     const lifeSrc = readRepository('app/extension/src/background/life.ts');
 
-    assert.equal(wsClientSrc.includes('17333'), false);
+    assert.equal(wsServerSrc.includes('17333'), false);
     assert.equal(cmdRouterSrc.includes('WORKFLOW_RESET_DEFAULT'), false);
     assert.equal(cmdRouterSrc.includes('WORKSPACE_LIST'), false);
     assert.equal(lifeSrc.includes('resolveWorkspaceName'), false);

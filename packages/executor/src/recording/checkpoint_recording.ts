@@ -1,5 +1,5 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
-import type {WorkspaceRouterInput} from '../runtime/workspace/router';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
+import type {ExecutorActionInput} from '../runtime/context';
 import type {StepUnion} from '../runner/steps/types';
 import type {WorkflowCheckpoint} from '../workflow';
 import type {RecordingEnhancementMap} from './types';
@@ -12,7 +12,7 @@ export {checkpointEntityRuleOptions, requireCheckpointEntityRuleOption} from './
 export {checkpointStepSummary} from './checkpoint/summary';
 
 export const buildRecordedCheckpoint = (
-    workspace: WorkspaceRouterInput['workspace'],
+    workspace: ExecutorActionInput['workspace'],
     steps: readonly StepUnion[],
     enrichments: RecordingEnhancementMap,
     payload: CheckpointRecordSavePayload,

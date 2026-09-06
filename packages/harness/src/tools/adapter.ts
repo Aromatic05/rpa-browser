@@ -1,7 +1,7 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {getToolSpecs, type ToolSpec} from '@rpa/control/mcp';
-import type {McpToolHandler} from '@rpa/control/mcp';
+import {getToolSpecs, type ToolSpec} from '@rpa/executor/mcp';
+import type {McpToolHandler} from '@rpa/executor/mcp';
 import type {WorkspaceMcpToolDeps} from '@rpa/executor/mcp';
 import {getToolHandlers} from '@rpa/executor/mcp';
 import type {AgentWorldRevision} from '../trace/collector';

@@ -1,17 +1,17 @@
 import crypto from 'node:crypto';
 import type { RunStepsDeps } from '../../run_steps_types';
 import type { ExecutionBinding } from '../../../runtime/execution/bindings';
-import type { RuntimeWorkspace } from '../../../runtime/workspace/workspace';
+import type {ExecutorWorkspaceContext} from '../../../runtime/context';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const findLiveTab = (workspace: RuntimeWorkspace) => {
+const findLiveTab = (workspace: ExecutorWorkspaceContext) => {
     const active = workspace.tabs.getActiveTab();
     if (active?.page && !active.page.isClosed()) {return active;}
     return workspace.tabs.listTabs().find((tab) => tab.page && !tab.page.isClosed()) || null;
 };
 
-const waitForLiveTab = async (workspace: RuntimeWorkspace, timeoutMs: number) => {
+const waitForLiveTab = async (workspace: ExecutorWorkspaceContext, timeoutMs: number) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         const tab = findLiveTab(workspace);

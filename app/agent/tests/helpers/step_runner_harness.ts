@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import path from 'node:path';
 import { createPageRegistry } from '@rpa/browser/registry';
 import { createWorkspaceHarness } from './workspace_harness';
+import {toExecutorWorkspaceContext} from '@rpa/workspace/runtime';
 import {createWorkflowOnFs} from '@rpa/executor/workflow';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {createNoopHooks} from '@rpa/executor/trace';
@@ -58,7 +59,7 @@ export const createStepExecutionHarness = async (page: Page, tabName = `test-${c
         pluginHost,
         resolveWorkspace: (name: string) => {
             if (name !== workspaceName) {throw new Error(`workspace not found: ${name}`);}
-            return runtimeWorkspace;
+            return toExecutorWorkspaceContext(runtimeWorkspace);
         },
         dispatchAction: async (action: any) => ({ ...action, id: crypto.randomUUID(), type: `${action.type}.result`, replyTo: action.id }),
     };

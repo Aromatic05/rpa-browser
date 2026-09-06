@@ -1,4 +1,4 @@
-import {ActionError, ERROR_CODES} from '@rpa/control/actions';
+import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {DslValidationError} from '@rpa/script/syntax';
 import type {StepResolve} from '../runner/steps/types';
 import {validateStepResolveFileForSerialization} from '../runner/serialization/types';
