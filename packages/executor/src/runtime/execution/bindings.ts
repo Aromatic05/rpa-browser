@@ -1,11 +1,9 @@
 import type { Page } from 'playwright';
 import type { Action } from '@rpa/shared/action';
 import { ActionError, ERROR_CODES } from '@rpa/shared/action';
-import { createTraceTools, type BrowserAutomationTools } from '../../runner/trace';
-import { installPageMutationObserver } from '../../runner/session/page_mutation';
-import type { RunnerPluginHost } from '../../runner/hotreload/plugin_host';
-import type { CreateTraceToolsFn } from '../../runner/plugin_entry';
-import type { TraceContext, TraceHooks, TraceSink } from '../../runner/trace/types';
+import { createTraceTools, type BrowserAutomationTools } from '../trace';
+import { installPageMutationObserver } from './page_mutation';
+import type { TraceContext, TraceHooks, TraceSink } from '../trace/types';
 import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '../context';
 
 export type ExecutionBinding = {
@@ -35,11 +33,18 @@ export type ExecutionBindings = {
     getBinding: (workspaceName: string, tabName: string) => ExecutionBinding | null;
 };
 
+type CreateTraceToolsFn = typeof createTraceTools;
+
+type ExecutionBindingsPluginPort = {
+    getTraceToolsFactory: () => CreateTraceToolsFn | null;
+    onReload: (handler: (plugin: {createTraceTools: CreateTraceToolsFn}) => void) => () => void;
+};
+
 type ExecutionBindingsOptions = {
     pageRegistry?: ExecutorPageRegistryPort;
     traceHooks?: TraceHooks;
     traceSinks?: TraceSink[];
-    pluginHost?: RunnerPluginHost;
+    pluginHost?: ExecutionBindingsPluginPort;
     dispatchAction?: (action: Action) => Promise<Action>;
     /** Page lifecycle hook fired whenever a bound page's DOM mutates on its own. */
     onPageMutation?: (page: Page) => void;

@@ -18,7 +18,7 @@ export {
 } from '../runner/session/index';
 export {
     installPageMutationObserver,
-} from '../runner/session/page_mutation';
+} from '../runtime/execution/page_mutation';
 export {
     revealPageSessionBusinessEntity,
 } from '../runner/session/reveal';

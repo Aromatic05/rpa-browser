@@ -1,5 +1,5 @@
 import type { StepResult } from '@rpa/script/steps';
-import type { ToolError } from '../../trace/types';
+import type { ToolError } from '../../../runtime/trace/types';
 
 export const mapTraceError = (error: ToolError | undefined): StepResult['error'] => {
     if (!error) {

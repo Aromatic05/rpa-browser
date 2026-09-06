@@ -19,8 +19,10 @@ script   snapshot   shared
 ```text
 runner/      Step 执行器、run state、trace、failure/recovery adapter
 recording/   录制、增强、回放
-runtime/     execution context/service、MCP workspace service、runtime ports
+runtime/     execution context/ports、Trace tools、Page binding lifecycle
 mcp/         MCP schema/tool catalog/HTTP server
+
+`runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
 context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge
 snapshot/    PageSession、projection、Entity Rules runtime adapter

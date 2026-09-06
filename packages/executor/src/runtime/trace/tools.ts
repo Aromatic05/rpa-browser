@@ -20,7 +20,7 @@ import type {
     TraceTags,
 } from './types';
 import type { A11yCandidate } from './a11y/find';
-import type {ExecutorPageRegistryPort} from '../../runtime/context';
+import type {ExecutorPageRegistryPort} from '../context';
 import type { RedactionPolicy } from '@rpa/shared/security';
 import { traceCall } from './trace_call';
 import { createLoggingHooks } from './hooks';

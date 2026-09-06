@@ -291,3 +291,20 @@ test('Checkpoint recovery service never depends on DSL runtime', () => {
         }
     }
 });
+
+test('Executor runtime infrastructure never depends on Runner internals', () => {
+    const runtimeRoot = path.join(packagesRoot, 'executor', 'src', 'runtime');
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    for (const filePath of walkSourceFiles(runtimeRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, runnerRoot),
+                false,
+                `Executor runtime must stay below Runner: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});

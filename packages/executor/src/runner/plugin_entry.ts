@@ -1,4 +1,4 @@
-import { createTraceTools } from './trace/tools';
+import { createTraceTools } from '../runtime/trace/tools';
 import type { ExecutorFn } from './steps/executors';
 import { stepExecutors } from './steps/executors';
 

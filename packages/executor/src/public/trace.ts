@@ -1,15 +1,15 @@
 export {
     adoptA11yNode,
-} from '../runner/trace/a11y/adopt';
+} from '../runtime/trace/a11y/adopt';
 export {
     getDomTree,
-} from '../runner/trace/dom/getDomTree';
+} from '../runtime/trace/dom/getDomTree';
 export type {
     DomTreeNode,
-} from '../runner/trace/dom/getDomTree';
+} from '../runtime/trace/dom/getDomTree';
 export {
     highlightElementFourCorners,
-} from '../runner/trace/highlight/four_corner';
+} from '../runtime/trace/highlight/four_corner';
 export {
     ConsoleSink,
     FileSink,
@@ -17,23 +17,23 @@ export {
     createLoggingHooks,
     createNoopHooks,
     createTraceTools,
-} from '../runner/trace/index';
+} from '../runtime/trace/index';
 export {
     redactTraceEvent,
-} from '../runner/trace/redact';
+} from '../runtime/trace/redact';
 export type {
     ToolsBuildContext,
-} from '../runner/trace/tools/context';
+} from '../runtime/trace/tools/context';
 export {
     createPageTools,
-} from '../runner/trace/tools/page';
+} from '../runtime/trace/tools/page';
 export {
     traceCall,
-} from '../runner/trace/trace_call';
+} from '../runtime/trace/trace_call';
 export type {
     ToolError,
     TraceCache,
     TraceContext,
     TraceEvent,
     TraceHooks,
-} from '../runner/trace/types';
+} from '../runtime/trace/types';

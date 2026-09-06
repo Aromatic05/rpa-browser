@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright';
-import type {ExecutorPageRegistryPort} from '../../../runtime/context';
+import type {ExecutorPageRegistryPort} from '../../context';
 import type { Action } from '@rpa/shared/action';
 import type { ToolResult, TraceContext, TraceOpName } from '../types';
 

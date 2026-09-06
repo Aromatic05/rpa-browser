@@ -1,7 +1,7 @@
 import type {Page} from 'playwright';
 import {resolveExecutableLocator} from '@rpa/snapshot/locator';
 import type {RunStepsDeps} from '../run_steps_types';
-import {highlightElementFourCorners} from '../trace/highlight/four_corner';
+import {highlightElementFourCorners} from '../../runtime/trace/highlight/four_corner';
 import {ensurePageSessionForPage} from './capture';
 import {resolvePageSessionBusinessEntityRoot} from './entity_view';
 

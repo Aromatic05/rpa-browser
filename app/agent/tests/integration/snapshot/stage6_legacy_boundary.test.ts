@@ -21,7 +21,7 @@ const forbiddenPaths = [
     'packages/executor/src/runner/steps/executors/entity_context.ts',
     'packages/executor/src/runner/steps/helpers/resolve_target.ts',
     'packages/executor/src/runner/steps/resolve_builder.ts',
-    'packages/executor/src/runner/trace/runtime/getRuntimeStateMap.ts',
+    'packages/executor/src/runtime/trace/runtime/getRuntimeStateMap.ts',
 ];
 
 const forbiddenProductionTokens = [
