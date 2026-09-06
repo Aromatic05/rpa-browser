@@ -1,12 +1,19 @@
 import {createDslDebugExecutionSession, type CreateDslDebugExecutionSessionOptions} from '../debug/execution/dsl_session';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/execution/contracts';
 import type {WorldViewSource} from '../worldview/contracts';
 import {describeWorldView} from '../worldview/descriptor';
 import {isSameWorldView} from '../worldview/revision';
-import {
-    type ProgramExecutionImageExportResult,
-    type ProgramExecutionRehydrateResult,
-} from './contracts';
+import type {ProgramContinuationError, ProgramExecutionImageExportResult} from './contracts';
 import {parseProgramExecutionImage, jsonRoundTripProgramExecutionImage} from './image';
+
+
+export type ProgramExecutionRehydrateResult =
+    | Readonly<{
+        ok: true;
+        session: DslDebugExecutionSession;
+        pause: Extract<PausedDslDebugExecution, {reason: 'barrier'}>;
+    }>
+    | Readonly<{ok: false; error: ProgramContinuationError}>;
 
 export * from './contracts';
 export * from './image';

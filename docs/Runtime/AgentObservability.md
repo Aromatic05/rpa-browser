@@ -20,6 +20,9 @@ Agent Report     settled Agent run 的版本化、可序列化总结
 
 ## AgentTraceCollector
 
+Trace 数据模型与 collector implementation 分离：`trace/contracts.ts` 定义 `AgentTraceSnapshot` / `AgentToolTrace` / `AgentWorldRevision`，`trace/collector.ts` 只负责从 Pi event 累积这些 contract。Product-visible stream event 则由 `execution/activity_contracts.ts` 定义；collector 只依赖这个窄 event contract，不反向依赖整个 Agent execution result model。
+
+
 Collector 直接订阅 Pi `AgentEvent`。
 
 记录：

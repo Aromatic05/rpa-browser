@@ -1,4 +1,4 @@
-import type {AgentTraceSnapshot} from '../trace/collector';
+import type {AgentTraceSnapshot} from '../trace/contracts';
 import {clearPendingIrreversible, snapshotState, withPendingIrreversible, withTrace, createGovernanceState} from './accounting';
 import {evaluateGovernance} from './decisions';
 import type {EffectObservation, GovernanceDecision, GovernancePolicy, GovernanceState} from './contracts';

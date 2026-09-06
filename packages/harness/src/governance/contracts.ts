@@ -1,4 +1,4 @@
-import type {AgentTraceSnapshot} from '../trace/collector';
+import type {AgentTraceSnapshot} from '../trace/contracts';
 
 export type IrreversibleApprovalMode = 'deny' | 'require-human' | 'allow';
 

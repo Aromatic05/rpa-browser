@@ -14,6 +14,9 @@ executor   script   snapshot   shared   workspace
 
 `app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。
 
+
+Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协议放在具体实现之下：`trace/contracts.ts` 拥有 Agent trace model，`execution/activity_contracts.ts` 拥有 product-visible activity event；`debug/execution/state.ts` 只拥有 pause/savepoint state，`continuation/contracts.ts` 只拥有 durable image contract，完整 live debug session 与 rehydrate orchestration 位于更高层。这样 trace/governance/execution 与 debug/continuation 都保持单向依赖。
+
 ## 一级子系统
 
 ```text

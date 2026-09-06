@@ -4,7 +4,7 @@ import {getToolSpecs, type ToolSpec} from '@rpa/executor/mcp';
 import type {McpToolHandler} from '@rpa/executor/mcp';
 import type {WorkspaceMcpToolDeps} from '@rpa/executor/mcp';
 import {getToolHandlers} from '@rpa/executor/mcp';
-import type {AgentWorldRevision} from '../trace/collector';
+import type {AgentWorldRevision} from '../trace/contracts';
 import {
     resolveAgentBrowserPlanningControlToolNames,
     resolveAgentBrowserReadToolNames,

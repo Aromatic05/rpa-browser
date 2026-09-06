@@ -12,7 +12,8 @@ import type {AgentConversationStore} from '../conversation';
 import {getDefaultAgentModelRuntime, type AgentModelRuntime} from '../model/runtime';
 import {throwIfAgentModelRequestFailed} from '../model/failure';
 import {classifyAgentToolCall, type AgentToolClassification} from '../tools/policy';
-import {createAgentTraceCollector, type AgentTraceSnapshot, type AgentWorldRevision} from '../trace/collector';
+import {createAgentTraceCollector} from '../trace/collector';
+import type {AgentTraceSnapshot, AgentWorldRevision} from '../trace/contracts';
 import {
     createGovernanceController,
     SAFE_UNATTENDED_POLICY,

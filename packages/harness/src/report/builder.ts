@@ -3,7 +3,7 @@ import type {
     AgentProgramExecutionSummary,
     AgentRunResult,
 } from '../execution/types';
-import type {AgentToolTrace, AgentTraceContextMetrics, AgentTraceSnapshot} from '../trace/collector';
+import type {AgentToolTrace, AgentTraceContextMetrics, AgentTraceSnapshot} from '../trace/contracts';
 import {
     AGENT_RUN_REPORT_SCHEMA,
     AGENT_RUN_REPORT_SCHEMA_VERSION,

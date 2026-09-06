@@ -1,4 +1,4 @@
-import type {AgentTraceSnapshot, AgentToolTrace} from '../trace/collector';
+import type {AgentTraceSnapshot, AgentToolTrace} from '../trace/contracts';
 import type {EffectObservation, GovernanceState} from './contracts';
 
 const EMPTY_TRACE: AgentTraceSnapshot = Object.freeze<AgentTraceSnapshot>({

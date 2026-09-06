@@ -1,6 +1,6 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {AgentWorldRevision} from '../../trace/collector';
+import type {AgentWorldRevision} from '../../trace/contracts';
 import {
     debugComputeJsonSchema,
     debugQueryJsonSchema,

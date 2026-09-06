@@ -6,6 +6,9 @@
 
 它不是简单保存 DSL cursor。
 
+
+Continuation contract 与 live debugger session 分层：`debug/execution/state.ts` 定义 pause / execution-savepoint 的纯状态，`continuation/contracts.ts` 定义 JSON-safe durable image 与 export result；`debug/execution/contracts.ts` 在其上定义 live session API，`continuation/index.ts` 才负责 rehydrate orchestration。Durable image contract 不依赖完整 live session，因此 continuation/debugger 的源码依赖保持单向。
+
 ## ProgramExecutionImage
 
 Schema：

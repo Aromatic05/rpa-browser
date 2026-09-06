@@ -5,7 +5,7 @@ export type {
     AgentToolTrace,
     AgentTraceSnapshot,
     AgentWorldRevision,
-} from '../trace/collector';
+} from '../trace/contracts';
 export {
     mergeAgentTraceSnapshots,
 } from '../trace/merge';

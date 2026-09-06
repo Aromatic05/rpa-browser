@@ -4,7 +4,7 @@ import {createPausedDslDebugAgentTools, type PausedDslDebugAgentTools} from '../
 import {debuggerToolsForPause} from '../../debug/execution/agent_surface';
 import type {DslDebugAdvanceResult} from '../../debug/execution/contracts';
 import type {DebugEffectRecord} from '../../debug/effects/contracts';
-import type {AgentWorldRevision} from '../../trace/collector';
+import type {AgentWorldRevision} from '../../trace/contracts';
 import type {
     AgentProgramEffectSummary,
     AgentProgramExecutionSummary,

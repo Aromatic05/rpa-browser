@@ -1,4 +1,4 @@
-import type {AgentTraceSnapshot, AgentTraceContextMetrics, AgentTraceModelUsage} from './collector';
+import type {AgentTraceSnapshot, AgentTraceContextMetrics, AgentTraceModelUsage} from './contracts';
 import {createRedactionPolicy, type RedactionPolicy} from '@rpa/shared/security';
 import {mergeAgentContextAccounts} from '../tools/context/budget';
 

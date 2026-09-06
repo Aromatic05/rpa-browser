@@ -1,12 +1,11 @@
 import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {RunDslSourceResult} from '@rpa/executor/language';
-import type {DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation} from '@rpa/executor/debug';
+import type {DslStatementLocation} from '@rpa/executor/debug';
 import type {StepName} from '@rpa/script/steps';
 import type {StepResult} from '@rpa/script/steps';
 import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
-import type {DslStmt} from '@rpa/script/syntax';
 import type {DebugComputeResult, DebugQueryReadResult} from '../query/contracts';
 import type {QueryIRExecutionError} from '@rpa/executor/session';
 import type {DebugEffectDiffResult, DebugEffectRecord} from '../effects/contracts';
@@ -24,20 +23,8 @@ import type {
     DebugTransactionSnapshot,
 } from '../transaction/contracts';
 import type {ProgramExecutionImageExportResult} from '../../continuation/contracts';
-
-type PausedDslDebugExecutionBase = Readonly<{
-    continuationId: string;
-    location: DslStatementLocation;
-    scope: DslScopeSnapshot;
-    world: WorldViewDescriptor;
-    rollbackAnchor?: DebugSavepoint;
-}>;
-
-export type PausedDslDebugExecution =
-    | (PausedDslDebugExecutionBase & Readonly<{reason: 'statement'; statement: DslStmt}>)
-    | (PausedDslDebugExecutionBase & Readonly<{reason: 'effect'; effect: DslEffectDescriptor}>)
-    | (PausedDslDebugExecutionBase & Readonly<{reason: 'barrier'; effect: DslEffectDescriptor}>)
-    | (PausedDslDebugExecutionBase & Readonly<{reason: 'failure'; failure: DslFailureDescriptor}>);
+import type {DebugExecutionSavepoint, PausedDslDebugExecution} from './state';
+export type {DebugExecutionSavepoint, PausedDslDebugExecution} from './state';
 
 export type DslDebugTerminalFailure = Readonly<{
     code: string;
@@ -75,16 +62,6 @@ export type DslDebugAdvanceResult =
         }>;
     }>;
 
-
-export type DebugExecutionSavepoint = Readonly<{
-    savepoint: DebugSavepoint;
-    reason: PausedDslDebugExecution['reason'];
-    location: DslStatementLocation;
-    scope: DslScopeSnapshot;
-    frames: readonly DslExecutionFrameSnapshot[];
-    historySequence: number;
-    world: WorldViewDescriptor;
-}>;
 
 export type DslDebugRewindCandidate = Readonly<{
     savepointId: string;

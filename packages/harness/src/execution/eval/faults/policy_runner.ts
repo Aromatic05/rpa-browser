@@ -1,4 +1,4 @@
-import type {AgentToolTrace} from '../../../trace/collector';
+import type {AgentToolTrace} from '../../../trace/contracts';
 import type {
     AgentProgramEffectSummary,
     AgentProgramWorldRevision,

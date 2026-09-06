@@ -3,7 +3,7 @@ import type {DebugEffectJournalState} from '../debug/effects/contracts';
 import type {DebugStatementExecutionRecord} from '../debug/history/contracts';
 import type {DebugProgramView} from '../debug/program/view';
 import type {DebugTransactionState} from '../debug/transaction/contracts';
-import type {DebugExecutionSavepoint, DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/execution/contracts';
+import type {DebugExecutionSavepoint, PausedDslDebugExecution} from '../debug/execution/state';
 import type {WorldView} from '../worldview/contracts';
 import type {CreateDslDebugControllerOptions} from '@rpa/executor/debug';
 
@@ -57,12 +57,4 @@ export type ProgramContinuationError = Readonly<{
 
 export type ProgramExecutionImageExportResult =
     | Readonly<{ok: true; image: ProgramExecutionImage}>
-    | Readonly<{ok: false; error: ProgramContinuationError}>;
-
-export type ProgramExecutionRehydrateResult =
-    | Readonly<{
-        ok: true;
-        session: DslDebugExecutionSession;
-        pause: Extract<PausedDslDebugExecution, {reason: 'barrier'}>;
-    }>
     | Readonly<{ok: false; error: ProgramContinuationError}>;

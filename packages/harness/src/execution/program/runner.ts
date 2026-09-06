@@ -18,7 +18,8 @@ import {classifyAgentToolCall, type AgentToolClassification} from '../../tools/p
 import {classifyPausedDslDebugToolCall} from '../../debug/execution/tool_policy';
 import {compactDebuggerSystemPromptForPause} from '../../debug/execution/agent_surface';
 import {mergeAgentTraceSnapshots} from '../../trace/merge';
-import {createAgentTraceCollector, type AgentWorldRevision} from '../../trace/collector';
+import {createAgentTraceCollector} from '../../trace/collector';
+import type {AgentWorldRevision} from '../../trace/contracts';
 import {
     createGovernanceController,
     SAFE_UNATTENDED_POLICY,
