@@ -3,6 +3,7 @@ import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/cont
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {PortAllocator, WorkspaceService} from '@rpa/executor/runtime';
 import type {WorkspaceTabs} from './tabs';
+import type {WorkspaceEntityReveal} from './entity';
 
 export type WorkspaceAgentBinding = {
     service: WorkspaceService;
@@ -18,6 +19,7 @@ export type WorkspaceAgentFactoryDeps = {
     runnerConfig: RunnerConfig;
     portAllocator: PortAllocator;
     runWorkspaceExecution: <T>(actionType: string, run: () => Promise<T>) => Promise<T>;
+    revealEntity: WorkspaceEntityReveal;
 };
 
 export type WorkspaceAgentFactory = (deps: WorkspaceAgentFactoryDeps) => WorkspaceAgentBinding;

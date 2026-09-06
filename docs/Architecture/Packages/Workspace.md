@@ -7,12 +7,9 @@
 直接依赖：
 
 ```text
-shared
-platform
-executor
-   ^
-   |
-workspace
+shared   executor
+   \       /
+    workspace
 ```
 
 关键 ownership：
@@ -33,6 +30,7 @@ Workspace
 │   ├── entityRules
 │   ├── runner
 │   └── mcp
+├── entity reveal
 ├── agent
 ├── router
 ├── state
@@ -60,6 +58,7 @@ Workspace
 - `requireWorkspaceState`
 - `stopWorkspace`
 - `workspaceSummary`
+- `createWorkspaceEntityReveal`
 
 `toExecutorWorkspaceContext` 是向下调用 executor 的窄映射；executor 永远不接收 WorkspaceRegistry。
 
@@ -67,9 +66,22 @@ Workspace
 
 `src/browser/` 拥有 workspace-specific 浏览器生命周期，包括 BrowserSession、BrowserContext/CDP、PageRegistry、profile 与 Extension reload。`Workspace.browser` 与 `Workspace.executor` 并列；executor 只消费 `ExecutorPageRegistryPort` / `WorkspaceBrowserPort` 这类自己定义的窄接口，不依赖 `@rpa/workspace`。
 
-### `tabs`
+### `tabs` / Entity reveal
 
 `src/tabs.ts` 是 runtime tab identity/active state owner；`src/tab_control.ts` 处理 workspace-scoped `tab.*` Action。
+
+`src/entity.ts` 是 Workspace-scoped Entity reveal adapter：Hover 只能作用于当前 active tab，绝不为 hover 切换后台 tab；Reveal 可以先激活显式目标 tab，再取得该 tab 的真实 Page。拿到 Page 后，它只调用 `@rpa/executor/session` 的 reveal primitive，不在 Workspace 复制 PageSession/locator 算法。
+
+因此物理链条是：
+
+```text
+Harness opaque reveal handle
+ -> Workspace tab selection / activation
+ -> Executor PageSession + canonical locator
+ -> Page effect
+```
+
+Harness 不接收 Page/Locator，Executor 不决定 active tab。
 
 ### `router`
 
@@ -115,6 +127,7 @@ Workspace 绝不能 import Control。
 3. Workspace 不知道 Registry。
 4. executor 不知道完整 Workspace aggregate，只接收 `ExecutorWorkspaceContext`。
 5. destructive control lifecycle 必须先通过 Workspace execution ownership 检查。
+6. tab identity/activation 与 Entity reveal 的 Page 选择属于 Workspace；Harness 不能持有 Page，Executor 不能选择 Workspace tab。
 
 ## 相关文档
 

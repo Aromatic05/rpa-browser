@@ -26,6 +26,7 @@ import {createTabsControl} from './tab_control';
 import {createWorkspaceTabs, type WorkspaceTabs} from './tabs';
 import {createWorkspaceRouter, type WorkspaceRouter} from './router';
 import type {WorkspaceAgentFactory} from './agent';
+import {createWorkspaceEntityReveal} from './entity';
 
 export type WorkspaceExecutor = {
     record: RecordControl;
@@ -132,6 +133,11 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         runnerConfig: deps.runnerConfig,
         portAllocator: deps.portAllocator,
         runWorkspaceExecution: runOwnedWorkspaceExecution,
+        revealEntity: createWorkspaceEntityReveal({
+            workspaceName: deps.name,
+            tabs,
+            runStepsDeps: deps.runStepsDeps,
+        }),
     });
     const tabsControl = createTabsControl({
         recordingState: deps.recordingState,

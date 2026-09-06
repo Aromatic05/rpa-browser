@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkbenchEntityService, selectEntityRootLocatorId} from './service';
+import {createWorkbenchEntityService} from './service';
+import type {WorkspaceEntityReveal} from '@rpa/workspace/runtime';
 
 const inertDeps = {
     config: {waitPolicy: {pageReadyTimeoutMs: 500}},
 } as never;
 
+const inertReveal: WorkspaceEntityReveal = async () => ({status: 'stale', message: 'not used'});
+
 test('registered EntityRef is opaque and never exposes semantic lookup keys', () => {
-    const tabs = {
-        getActiveTab: () => ({name: 'tab-1'}),
-        hasTab: () => true,
-        setActiveTab: () => undefined,
-        awaitTabPage: async () => {throw new Error('not used');},
-    } as never;
-    const service = createWorkbenchEntityService({workspaceName: 'ws', tabs, runStepsDeps: inertDeps});
+    const service = createWorkbenchEntityService({
+        workspaceName: 'ws',
+        runStepsDeps: inertDeps,
+        revealEntity: inertReveal,
+    });
     const ref = service.register({
         label: 'Order form',
         profileName: 'orders',
@@ -29,46 +30,40 @@ test('registered EntityRef is opaque and never exposes semantic lookup keys', ()
     assert.equal(service.get(ref.revealTarget)?.label, 'Order form');
 });
 
-test('hover never switches a background tab and reports the Entity as stale for that hover', async () => {
-    let active = 'tab-other';
-    const tabs = {
-        getActiveTab: () => ({name: active}),
-        hasTab: (name: string) => name === 'tab-1' || name === 'tab-other',
-        setActiveTab: (name: string) => {active = name;},
-        awaitTabPage: async () => {throw new Error('hover must not bind a background page');},
-    } as never;
-    const service = createWorkbenchEntityService({workspaceName: 'ws', tabs, runStepsDeps: inertDeps});
+test('reveal delegates the stored semantic target to the Workspace capability without exposing it in EntityRef', async () => {
+    const calls: Parameters<WorkspaceEntityReveal>[0][] = [];
+    const revealEntity: WorkspaceEntityReveal = async (input) => {
+        calls.push(input);
+        return {status: 'highlighted'};
+    };
+    const service = createWorkbenchEntityService({workspaceName: 'ws', runStepsDeps: inertDeps, revealEntity});
     const ref = service.register({
         label: 'Order form', profileName: 'orders', entityKey: 'orderForm', businessTag: 'order.form', tabName: 'tab-1',
     });
-    const revealTarget = ref.revealTarget;
-    assert.ok(revealTarget);
-    const hover = await service.reveal(revealTarget, 'hover');
-    assert.equal(hover.status, 'stale');
-    assert.equal(active, 'tab-other');
+    assert.ok(ref.revealTarget);
+    const result = await service.reveal(ref.revealTarget, 'hover', 450);
+    assert.equal(result.status, 'highlighted');
+    assert.deepEqual(calls, [{
+        profileName: 'orders',
+        businessTag: 'order.form',
+        tabName: 'tab-1',
+        mode: 'hover',
+        highlightMs: 450,
+    }]);
 });
 
 test('expired reveal handle stays a historical label boundary instead of guessing a selector', async () => {
-    const tabs = {
-        getActiveTab: () => ({name: 'tab-1'}),
-        hasTab: () => true,
-        setActiveTab: () => undefined,
-        awaitTabPage: async () => {throw new Error('not used');},
-    } as never;
-    const service = createWorkbenchEntityService({workspaceName: 'ws', tabs, runStepsDeps: inertDeps});
+    let called = false;
+    const service = createWorkbenchEntityService({
+        workspaceName: 'ws',
+        runStepsDeps: inertDeps,
+        revealEntity: async () => {
+            called = true;
+            return {status: 'highlighted'};
+        },
+    });
     const result = await service.reveal('missing-handle', 'reveal');
     assert.equal(result.status, 'stale');
     assert.equal(result.entity.resolvable, false);
-});
-
-test('Entity reveal locator selection is anchored to the Entity root, never its action member control', () => {
-    const selected = selectEntityRootLocatorId(
-        [{businessTag: 'order.form', nodeId: 'root-node'}],
-        {
-            'root-node': ['locator-root'],
-            'submit-button-node': ['locator-action-member'],
-        },
-        'order.form',
-    );
-    assert.deepEqual(selected, {status: 'resolved', locatorId: 'locator-root'});
+    assert.equal(called, false);
 });

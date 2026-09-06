@@ -67,7 +67,7 @@ workflow.saveAs
 workflow.resetDefault
 ```
 
-`workflow.open` loads/creates the RuntimeWorkspace shell and selects it. It **does not start BrowserSession, create a business tab or navigate**.
+`workflow.open` loads/creates the Workspace shell and selects it. It **does not start BrowserSession, create a business tab or navigate**.
 
 ## Workspace authoring
 

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildPageSessionEntityView, queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '@rpa/executor/session';
+import {
+    buildPageSessionEntityView,
+    queryPageSessionBusinessEntity,
+    resolvePageSessionBusinessEntityRoot,
+    resolvePageSessionBusinessTarget,
+} from '@rpa/executor/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 
@@ -80,6 +85,15 @@ test('table member bindings cannot replace the component root business binding',
     const table = buildPageSessionEntityView(entry).entities.find((entity) => entity.kind === 'table');
     assert.equal(table?.businessTag, 'order.table.main');
     assert.equal(table?.bindingId, root.id);
+});
+
+test('business entity root resolution stays on the component root, never an action member', async () => {
+    const {entry, fixture} = await createEntry();
+    const resolved = resolvePageSessionBusinessEntityRoot(entry, 'order.form.main');
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) {return;}
+    assert.equal(resolved.data.nodeId, fixture.nodeIds['orders-form']);
+    assert.notEqual(resolved.data.nodeId, fixture.nodeIds.submit);
 });
 
 test('V2 business query reads canonical table rows and annotation metadata', async () => {

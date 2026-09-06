@@ -2,7 +2,7 @@
 
 ## 定位
 
-每个 RuntimeWorkspace 可以拥有一个 `WorkspaceAgentService`。HTTP server 在：
+每个 Workspace aggregate 可以拥有一个 `WorkspaceAgentService`。HTTP server 在：
 
 ```text
 packages/harness/src/service/server.ts

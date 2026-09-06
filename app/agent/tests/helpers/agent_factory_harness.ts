@@ -67,6 +67,7 @@ export const buildAgentFactoryDeps = (options: {
     runnerConfig: options.runnerConfig,
     portAllocator: options.portAllocator ?? createPortAllocator(options.portBegin ?? 26000),
     runWorkspaceExecution: async (_actionType, run) => await run(),
+    revealEntity: async () => ({status: 'stale', message: 'test workspace has no reveal surface'}),
 });
 
 export type OfflineModelRuntime = {

@@ -31,7 +31,7 @@
 ### Runtime
 
 - `Runtime/Workflow.md`：Workflow artifact、CAS、filesystem transaction。
-- `Runtime/WorkspaceAndTab.md`：RuntimeWorkspace、tab binding、execution ownership。
+- `Runtime/WorkspaceAndTab.md`：Workspace aggregate、tab binding、execution ownership。
 - `Runtime/BrowserSession.md`：Workspace BrowserSession / Extension readiness / CDP lifecycle。
 - `Runtime/Runner.md`：Step queue、ResultPipe、signals、Task runner、recovery。
 - `Runtime/Recording.md`：Recording capture/normalize/enrichment。

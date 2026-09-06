@@ -54,7 +54,7 @@ export type WorkspaceAgentFactoryOptions = {
 
 /**
  * The workspace is created and registered only AFTER this factory returns (see
- * createWorkspace -> createRuntimeWorkspace), so resolution is deferred to the
+ * createWorkspace -> Workspace registration), so resolution is deferred to the
  * first knowledge inspect call. The adapter implements ONLY the narrow
  * read-only port the Knowledge seam uses; every method resolves the real,
  * committed workspace Entity Rules provider at call time. No provider status,
@@ -131,8 +131,8 @@ export const createWorkspaceAgentFactory = (
     });
     const workbenchEntities = createWorkbenchEntityService({
         workspaceName: deps.workspaceName,
-        tabs: deps.tabs,
         runStepsDeps: deps.runStepsDeps,
+        revealEntity: deps.revealEntity,
     });
     const savedAutomationRuns = createSavedAutomationRunService({
         loader: programLibrary,

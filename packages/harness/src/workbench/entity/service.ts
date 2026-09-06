@@ -1,10 +1,6 @@
 import crypto from 'node:crypto';
-import type {Page} from 'playwright';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import {buildPageSessionEntityView, ensurePageSessionForPage} from '@rpa/executor/session';
-import {resolveExecutableLocator} from '@rpa/snapshot/locator';
-import {highlightElementFourCorners} from '@rpa/executor/trace';
-import type {WorkspaceTabs} from '@rpa/workspace/tabs';
+import type {WorkspaceEntityReveal} from '@rpa/workspace/runtime';
 import type {EntityKind, EntityRef} from '../presentation/contracts';
 
 export type EntityRevealMode = 'hover' | 'reveal';
@@ -35,16 +31,10 @@ type StoredEntity = Readonly<{
 
 export type WorkbenchEntityServiceOptions = Readonly<{
     workspaceName: string;
-    tabs: WorkspaceTabs;
     runStepsDeps: RunStepsDeps;
+    revealEntity: WorkspaceEntityReveal;
     now?: () => number;
 }>;
-
-const boundedHighlightMs = (value: number | undefined): number => {
-    if (value === undefined) {return 900;}
-    if (!Number.isFinite(value)) {return 900;}
-    return Math.max(150, Math.min(3000, Math.round(value)));
-};
 
 const publicRef = (stored: StoredEntity, resolvable: boolean): EntityRef => ({
     ...stored.ref,
@@ -60,38 +50,6 @@ const entityKindFromRules = (
     const entity = index?.entities.find((candidate) =>
         candidate.entityKey === input.entityKey && candidate.businessTag === input.businessTag);
     return entity?.kind ?? 'unknown';
-};
-
-const activeTabName = (tabs: WorkspaceTabs): string | null => tabs.getActiveTab()?.name ?? null;
-
-export const selectEntityRootLocatorId = (
-    entities: readonly Readonly<{businessTag?: string; nodeId: string}>[],
-    byNodeId: Readonly<Record<string, readonly string[]>>,
-    businessTag: string,
-):
-    | Readonly<{status: 'resolved'; locatorId: string}>
-    | Readonly<{status: 'missing'}>
-    | Readonly<{status: 'ambiguous'}>
-    | Readonly<{status: 'unresolved'}> => {
-    const roots = entities.filter((entity) => entity.businessTag === businessTag);
-    if (roots.length === 0) {return {status: 'missing'};}
-    if (roots.length > 1) {return {status: 'ambiguous'};}
-    const locatorId = byNodeId[roots[0].nodeId][0];
-    return locatorId ? {status: 'resolved', locatorId} : {status: 'unresolved'};
-};
-
-const resolvePage = async (
-    stored: StoredEntity,
-    mode: EntityRevealMode,
-    options: WorkbenchEntityServiceOptions,
-): Promise<{page: Page; tabName: string} | null> => {
-    const requested = stored.input.tabName ?? activeTabName(options.tabs);
-    if (!requested || !options.tabs.hasTab(requested)) {return null;}
-    if (mode === 'hover' && activeTabName(options.tabs) !== requested) {return null;}
-    if (mode === 'reveal') {options.tabs.setActiveTab(requested);}
-    const page = await options.tabs.awaitTabPage(requested, options.runStepsDeps.config.waitPolicy.pageReadyTimeoutMs || 1500);
-    if (page.isClosed()) {return null;}
-    return {page, tabName: requested};
 };
 
 export const createWorkbenchEntityService = (
@@ -134,46 +92,17 @@ export const createWorkbenchEntityService = (
             };
             return {status: 'stale', entity: stale, message: 'entity reference is no longer available'};
         }
-        const pageTarget = await resolvePage(stored, mode, options);
-        if (!pageTarget) {
-            return {status: 'stale', entity: publicRef(stored, false), message: 'entity page is not currently available'};
-        }
-        const entry = await ensurePageSessionForPage(options.runStepsDeps, options.workspaceName, pageTarget.page, {
-            // Reveal is presentation-only. Never force a new capture merely
-            // because the user hovered/clicked an Entity chip: that would
-            // advance the World revision and invalidate a paused transaction.
-            // ensureFresh still refreshes when the actual page session is
-            // stale, but a stable page keeps the exact pinned revision.
-            entityRules: {selection: 'explicit', profiles: [stored.input.profileName]},
-            entityRulesProvider: options.runStepsDeps.resolveEntityRulesProvider?.(options.workspaceName) ?? undefined,
+        const result = await options.revealEntity({
+            profileName: stored.input.profileName,
+            businessTag: stored.input.businessTag,
+            ...(stored.input.tabName ? {tabName: stored.input.tabName} : {}),
+            mode,
+            ...(highlightMs === undefined ? {} : {highlightMs}),
         });
-        const rootLocator = selectEntityRootLocatorId(
-            buildPageSessionEntityView(entry).entities,
-            entry.capture.control.locators.byNodeId,
-            stored.input.businessTag,
-        );
-        if (rootLocator.status === 'missing') {
-            return {status: 'stale', entity: publicRef(stored, false), message: 'entity root is not present in the current page'};
+        if (result.status === 'highlighted') {
+            return {status: 'highlighted', entity: publicRef(stored, true)};
         }
-        if (rootLocator.status === 'ambiguous') {
-            return {status: 'ambiguous', entity: publicRef(stored, false), message: 'entity root matched multiple page entities'};
-        }
-        if (rootLocator.status === 'unresolved') {
-            return {status: 'unresolved', entity: publicRef(stored, false), message: 'entity root has no resolvable page locator'};
-        }
-        const located = await resolveExecutableLocator(
-            pageTarget.page,
-            entry.capture.control.observation,
-            entry.capture.control.locators,
-            rootLocator.locatorId,
-        );
-        if (located.status !== 'resolved') {
-            const status = located.status === 'ambiguous' ? 'ambiguous' : located.status === 'stale' ? 'stale' : 'unresolved';
-            return {status, entity: publicRef(stored, false), message: located.message};
-        }
-        if (mode === 'reveal') {await located.locator.scrollIntoViewIfNeeded();}
-        await highlightElementFourCorners(located.locator, boundedHighlightMs(highlightMs));
-        return {status: 'highlighted', entity: publicRef(stored, true)};
+        return {status: result.status, entity: publicRef(stored, false), message: result.message};
     };
 
     return {

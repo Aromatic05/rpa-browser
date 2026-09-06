@@ -185,3 +185,17 @@ test('production sources use only declared package facades and never deep-import
         }
     }
 });
+
+test('harness orchestration never owns Playwright runtime objects', () => {
+    const harnessManifest = readJson(path.join(packagesRoot, 'harness', 'package.json'));
+    assert.equal(harnessManifest.dependencies?.playwright, undefined, 'harness must not depend directly on playwright');
+    for (const filePath of walkSourceFiles(path.join(packagesRoot, 'harness', 'src'))) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const source = readFileSync(filePath, 'utf8');
+        assert.equal(
+            /from\s+['"]playwright['"]|import\(\s*['"]playwright['"]\s*\)/.test(source),
+            false,
+            `harness must not import playwright directly: ${path.relative(root, filePath)}`,
+        );
+    }
+});

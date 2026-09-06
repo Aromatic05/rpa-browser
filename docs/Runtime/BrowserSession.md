@@ -173,7 +173,7 @@ status=stopping
  -> close dev reloader
  -> close Action WS
  -> close BrowserContext / managed process
- -> reset RuntimeWorkspace tabs
+ -> reset Workspace tabs
  -> release ports
  -> status=stopped
 ```

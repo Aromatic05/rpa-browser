@@ -48,7 +48,7 @@ Extension 的 import-boundary tests 保持以下约束：
 
 1. explicit `tab.open/tab.bind` lifecycle 建立 binding identity 与 workspace/tab mapping；缺失 mapping 时 background 不生成 fallback binding。
 2. background 通过 session WebSocket 发布/接收 tab lifecycle Action。
-3. Agent/Executor RuntimeWorkspace 与 PageRegistry 把同一 binding 映射到真实 Playwright Page。
+3. Workspace aggregate 与 PageRegistry 把同一 binding 映射到真实 Playwright Page。
 4. content/product surface 只在已有 workspace/session scope 上执行产品动作。
 
 不存在 `tab.init` 生成服务。

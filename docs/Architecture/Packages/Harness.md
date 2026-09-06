@@ -7,14 +7,9 @@
 主要直接依赖：
 
 ```text
-control
-executor
-platform
-script
-semantics
-snapshot
-   \ | /
-   harness
+executor   script   snapshot   shared   workspace
+    \        |        |         |        /
+                     harness
 ```
 
 `app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。
@@ -84,7 +79,7 @@ SessionManager 还拥有：
 - Program draft/CAS；
 - Procedure/Recovery/Page Knowledge resource documents；
 - AutomationRun service；
-- EntityRef reveal；
+- opaque EntityRef registration/reveal orchestration；
 - facade，把上述能力收敛成 Product transport API。
 
 详见 `Runtime/Workbench.md`。
@@ -129,7 +124,7 @@ executor tool deps
 + Resource service
 ```
 
-组装成 `WorkspaceAgentFactory`，再交给 executor RuntimeWorkspace。
+组装成 `WorkspaceAgentFactory`，实现 `@rpa/workspace` 定义的 Agent composition port，再由 Workspace aggregate 在构造时注入当前 workspace 的能力。
 
 这里允许认识多个高层 subsystem，但它不应该把具体业务逻辑重新塞进 factory。
 
@@ -147,13 +142,14 @@ harness/src/service/session
 
 ## 关键不变量
 
-1. harness 不直接绕过 executor 操作 Playwright。
+1. harness 不 import Playwright，也不持有 Page/Locator；浏览器物理执行只能通过 Workspace/Executor capability。
 2. visible transcript/product state 不是 model context source of truth。
 3. Session、Chat、Run 是三个不同生命周期对象。
 4. HITL 用 typed interaction，不用自由文本 prompt 模拟协议。
 5. debug/rollback 必须验证 World lineage，不能逻辑上“假装回滚”。
 6. secrets/raw tool payload 在产品 projection 前裁剪。
 7. workspace factory 负责 wiring，不负责新增 domain state machine。
+8. Workbench Entity service 只保存 opaque reveal handle 与内部 semantic key mapping，tab/Page/locator 解析分别属于 Workspace/Executor。
 
 ## 相关文档
 

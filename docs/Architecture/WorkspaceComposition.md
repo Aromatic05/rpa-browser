@@ -2,14 +2,14 @@
 
 ## 定位
 
-`packages/harness/src/workspace/factory.ts` 是 Harness 的 workspace-level composition point；最终由 `app/agent` 的 entrypoint 把它注入 executor `WorkspaceRegistry`。
+`packages/harness/src/workspace/factory.ts` 是 Harness 的 workspace-level Agent composition point；最终由 `app/agent` 的 composition root 把它作为 `WorkspaceAgentFactory` 注入 `@rpa/workspace`，而多 Workspace registry 由 `@rpa/control` 持有。
 
 它的职责是 wiring，不是实现业务逻辑。
 
 ## 组合图
 
 ```text
-RuntimeWorkspace / Executor deps
+WorkspaceAgentFactoryDeps
   |- tabs
   |- runStepsDeps
   |- execution lease port
@@ -44,7 +44,7 @@ planning-control tools
 full ReAct tools
 ```
 
-Agent 不直接获得 RuntimeWorkspace object。
+Agent 不直接获得完整 Workspace object，只接收 Workspace 明确暴露的窄能力。
 
 ## Conversation ownership
 
@@ -70,7 +70,7 @@ CredentialResolver 只注入 Program executor 的最终执行边界。
 
 `createWorkspaceLibrary` 读取真实 Workflow artifact。
 
-Page Knowledge provider 使用 lazy adapter：factory 被调用时 RuntimeWorkspace 还处于构造过程，因此第一次 inspect 才通过 `runStepsDeps.resolveWorkspace(workspaceName)` 取得已注册 workspace。
+Page Knowledge provider 使用 lazy adapter：factory 被调用时 Workspace aggregate 仍处于构造过程，因此第一次 inspect 才通过 `runStepsDeps.resolveWorkspace(workspaceName)` 取得已注册 workspace 的 executor context。
 
 这是一种生命周期解耦，不是错误 fallback。
 
@@ -88,7 +88,7 @@ router         = createAgentExecutionRouter(default=program)
 
 Factory 在 Agent service 外围再组装：
 
-- Entity reveal service；
+- opaque EntityRef service；
 - saved/frozen AutomationRun；
 - Resource document service；
 - Program document service；
@@ -112,6 +112,8 @@ DSL effect
 
 而不是 Extension 再读 DOM 猜动作含义。
 
+EntityRef 的物理 reveal 也不在 Harness 内实现。Factory 接收 Workspace 注入的 `revealEntity` capability；Harness 只保存 opaque handle 与 semantic key mapping。Workspace 决定 tab，Executor 决定 PageSession/entity root/canonical locator 与 highlight。
+
 ## Agent service
 
 最后创建 `WorkspaceAgentService`：
@@ -122,7 +124,7 @@ DSL effect
 - HTTP service；
 - AgentControl Action adapter。
 
-Executor RuntimeWorkspace 持有这个 service，但 Harness 不反向持有全局 WorkspaceRegistry。
+Workspace aggregate 持有这个 Agent service；Harness 不反向持有 Workspace aggregate 或全局 WorkspaceRegistry。
 
 ## SOLID 边界
 
@@ -141,3 +143,4 @@ Factory 可以知道很多接口，因为它是 composition root；但必须遵�
 4. credential resolver 只在执行边界进入。
 5. knowledge provider 不在 factory 时机伪造未注册 workspace。
 6. factory 不承担 domain business logic。
+7. factory 不把 Page/Locator 传进 Harness；Entity reveal 只接收 Workspace capability。

@@ -132,9 +132,9 @@ inspect
 
 ## Page Knowledge live access
 
-`workspace/factory.ts` 给 Knowledge seam 注入 lazy Entity Rules port：直到第一次 inspect 才从真实 RuntimeWorkspace resolve committed provider。
+`workspace/factory.ts` 给 Knowledge seam 注入 lazy Entity Rules port：直到第一次 inspect 才从真实 Workspace executor context resolve committed provider。
 
-原因：Workspace factory 构造 Agent service 时 RuntimeWorkspace 可能还没有完成注册。这里使用 deferred lookup，而不是制造一个假的 provider snapshot。
+原因：Workspace factory 构造 Agent service 时 Workspace aggregate 可能还没有完成注册。这里使用 deferred lookup，而不是制造一个假的 provider snapshot。
 
 ## Product Library
 

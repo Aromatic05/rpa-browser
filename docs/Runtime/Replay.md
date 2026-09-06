@@ -18,7 +18,7 @@ stepResolves?
 enrichments?
 recordingManifest?
 stopOnError
-RuntimeWorkspace
+Workspace
 ExecutionBindings
 PageRegistry
 ```

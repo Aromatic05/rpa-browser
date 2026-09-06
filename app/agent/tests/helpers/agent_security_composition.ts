@@ -367,6 +367,7 @@ export const buildSecurityHarness = async (
         runnerConfig: config,
         portAllocator,
         runWorkspaceExecution: async (_actionType, run) => await run(),
+        revealEntity: async () => ({status: 'stale', message: 'test workspace has no reveal surface'}),
     });
     const service = binding.service as WorkspaceAgentService;
     return {

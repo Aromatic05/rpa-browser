@@ -373,6 +373,26 @@ const selectOptionControlMeta = (
     return controlKinds.size === 1 ? {controlKind: [...controlKinds][0]} : {};
 };
 
+export const resolvePageSessionBusinessEntityRoot = (
+    entry: PageSnapshotSessionEntry,
+    businessTag: string,
+): EntityOperationResult<{nodeId: ObservationNodeId; meta: Record<string, unknown>}> => {
+    const resolved = resolveBusinessEntity(entry, businessTag);
+    if (!resolved.ok) {return resolved;}
+    return {
+        ok: true,
+        data: {
+            nodeId: resolved.data.nodeId,
+            meta: {
+                businessTag,
+                entityId: resolved.data.id,
+                entityKind: resolved.data.kind,
+                componentId: resolved.data.componentId,
+            },
+        },
+    };
+};
+
 const resolveBusinessEntity = (
     entry: PageSnapshotSessionEntry,
     businessTag: string,

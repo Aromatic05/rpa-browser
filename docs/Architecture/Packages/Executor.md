@@ -2,19 +2,14 @@
 
 ## 定位
 
-`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、record/replay、workflow persistence、MCP tool runtime、browser-session execution glue 等，但**不拥有 WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
+`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、record/replay、workflow persistence、MCP tool runtime、PageSession 与浏览器 effect primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
 
 直接依赖：
 
 ```text
-browser
-platform
-script
-semantics
-snapshot
-shared
-   \ | /
- executor
+script   snapshot   shared
+   \       |       /
+          executor
 ```
 
 `executor` 不依赖 `workspace`、`control` 或 `harness`。
@@ -24,7 +19,7 @@ shared
 ```text
 runner/      Step 执行器、run state、trace、checkpoint recovery
 recording/   录制、增强、回放
-runtime/     browser session、execution context/service、MCP workspace service
+runtime/     execution context/service、MCP workspace service、runtime ports
 mcp/         MCP schema/tool catalog/HTTP server
 context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge
@@ -90,14 +85,31 @@ runtime/mcp/
 
 `runtime/execution/workspace.ts` 提供统一 execution lease primitive。它只操作 `ExecutorWorkspaceContext`，因此可以拒绝 record/play/dsl/task 等对同一 Workspace 的并发 side effect，而不需要知道 Registry。
 
+## PageSession Entity reveal
+
+`@rpa/executor/session` 的 `revealPageSessionBusinessEntity` 是物理 reveal primitive。它接收调用方已经选定的 `Page`，然后沿单一 canonical 链执行：
+
+```text
+Page
+ -> ensure PageSession / Entity Rules profile
+ -> resolve business entity root
+ -> canonical node
+ -> canonical locator
+ -> optional scroll
+ -> highlight
+```
+
+Executor 不决定当前 tab，也不切换 tab；这些 Workspace identity/active-state 语义属于 `@rpa/workspace`。找不到 root/locator 时返回 stale/unresolved/ambiguous，不读取旧 selector 做 fallback。
+
 ## 关键不变量
 
 1. executor 不 import control/workspace/harness。
 2. executor 不做 Workspace lookup。
 3. 所有真实 Automation effect 最终进入统一 Step/execution boundary。
-4. Snapshot/semantics 不反向依赖 executor。
+4. Snapshot/Script 不反向依赖 executor。
 5. Workflow persistence 不持有 Browser/Page runtime object。
 6. MCP/browser handlers 通过显式 ports 获取当前 Workspace 资源，不扫描全局 registry。
+7. Entity reveal 只处理已选定 Page 上的 PageSession/locator 物理解析，不拥有 tab selection。
 
 ## 相关文档
 

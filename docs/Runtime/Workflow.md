@@ -110,7 +110,7 @@ Control-plane workflow actions：
 
 命名只来自显式 payload，例如 `workflowName`、`fromName/toName`、`sourceName/targetName`，不使用隐式 active-workspace fallback。
 
-`workflow.open` 只加载 artifact 并创建/选择同名 RuntimeWorkspace；它**不启动 BrowserSession、不创建业务 tab、不导航**。返回值中的 `browserStarted` 反映既有 browser session 状态，不触发启动。
+`workflow.open` 只加载 artifact 并创建/选择同名 Workspace aggregate；它**不启动 BrowserSession、不创建业务 tab、不导航**。返回值中的 `browserStarted` 反映既有 browser session 状态，不触发启动。
 
 ## Workspace authoring actions
 

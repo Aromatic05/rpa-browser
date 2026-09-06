@@ -281,17 +281,19 @@ revealTarget?
 resolvable
 ```
 
-`revealTarget` 只用于 hover/reveal。后端重新通过 PageSession + Entity Rules + canonical locator 找目标：
+`revealTarget` 只用于 hover/reveal。Harness 只把 opaque handle 映射回内部 semantic key；它不持有 Page/Locator。后端按明确 ownership 链重新解析目标：
 
 ```text
-EntityRef
- -> semantic entity in current PageSession
- -> canonical node
+EntityRef / opaque revealTarget
+ -> Harness: semantic key lookup
+ -> Workspace: target tab selection / activation
+ -> Executor: PageSession + Entity Rules
+ -> canonical entity root
  -> canonical locator
- -> hover / scroll + highlight
+ -> hover / optional scroll + highlight
 ```
 
-Hover 不切 tab；Reveal 可以激活目标 tab。找不到时返回 stale/unresolved/ambiguous，不用旧 selector fallback。
+Hover 不切 tab，也不会为了后台 hover 去 bind Page；Reveal 可以激活目标 tab。找不到时返回 stale/unresolved/ambiguous，不用旧 selector fallback。
 
 ## Build authoring
 

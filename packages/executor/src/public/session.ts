@@ -4,6 +4,7 @@ export {
 export {
     queryPageSessionBusinessEntity,
     resolvePageSessionBusinessTarget,
+    resolvePageSessionBusinessEntityRoot,
 } from '../runner/session/entity_view';
 export type {
     PageSessionEntityRecord,
@@ -18,6 +19,13 @@ export {
 export {
     installPageMutationObserver,
 } from '../runner/session/page_mutation';
+export {
+    revealPageSessionBusinessEntity,
+} from '../runner/session/reveal';
+export type {
+    PageSessionEntityRevealInput,
+    PageSessionEntityRevealResult,
+} from '../runner/session/reveal';
 export {
     executePageSessionQueryIR,
 } from '../runner/session/query_ir';

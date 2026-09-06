@@ -2,7 +2,7 @@
 
 ## 概述
 
-Workflow lifecycle 负责持久 artifact identity 与同名 RuntimeWorkspace shell 的创建/选择/复制/重命名/重置。它与 BrowserSession lifecycle 明确分离：**打开 workflow 不等于打开网页**。
+Workflow lifecycle 负责持久 artifact identity 与同名 Workspace shell 的创建/选择/复制/重命名/重置。它与 BrowserSession lifecycle 明确分离：**打开 workflow 不等于打开网页**。
 
 ## Control-plane actions
 
@@ -36,7 +36,7 @@ workspace.name === workflow.name
 `workflow.create`：
 
 1. 创建 canonical workflow filesystem root/manifest。
-2. 创建同名 RuntimeWorkspace shell。
+2. 创建同名 Workspace shell。
 3. 将其设为 active workspace。
 4. 不因为 create 自动启动 BrowserSession 或创建业务 tab。
 
@@ -47,7 +47,7 @@ workspace.name === workflow.name
 `workflow.open`：
 
 1. 从 filesystem 加载/验证 workflow。
-2. 若同名 RuntimeWorkspace 不存在则创建；存在则复用/选择。
+2. 若同名 Workspace 不存在则创建；存在则复用/选择。
 3. 设为 active workspace。
 4. 返回当前 runtime projection，包括既有 browser session 是否已经运行。
 
@@ -91,7 +91,7 @@ workflow.open
 
 - filesystem workflow identity；
 - artifact provider/runtime ownership；
-- RuntimeWorkspace identity。
+- Workspace identity。
 
 Preflight failure 不能先停止/破坏 source runtime。成功后旧 identity 不再可见。
 
@@ -103,7 +103,7 @@ Preflight failure 不能先停止/破坏 source runtime。成功后旧 identity 
 
 ## workspace.close
 
-`workspace.close` 关闭 runtime workspace/service/browser resources，但不删除 Workflow artifact。之后再次 `workflow.open` 会从持久化内容重建 RuntimeWorkspace。
+`workspace.close` 关闭 runtime workspace/service/browser resources，但不删除 Workflow artifact。之后再次 `workflow.open` 会从持久化内容重建 Workspace aggregate。
 
 ## Browser lifecycle
 
