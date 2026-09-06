@@ -64,8 +64,6 @@ export const runCheckpoint = async (failedCtx: FailedCtx): Promise<CheckpointMai
         executeStep: (step, stepResolves) => failedCtx.executeStep(step, stepResolves),
         rawResult: failedCtx.rawResult,
         executeBody: createRecoveryBodyExecutor({
-            workspaceName: failedCtx.workspaceName,
-            deps: failedCtx.deps,
             runtime: failedCtx.checkpointRuntime!,
         }),
         attempt: selection.attempt,

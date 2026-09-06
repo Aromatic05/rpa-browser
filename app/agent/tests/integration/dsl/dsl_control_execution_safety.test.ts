@@ -1,3 +1,4 @@
+import {createRunnerDslStepExecutionPort, type RunStepsDeps} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDslControl} from '@rpa/executor/language';
@@ -67,6 +68,10 @@ const createEntityRulesProvider = () => ({
         },
 });
 
+const dslControlServices = (deps: RunStepsDeps, workspaceName = 'ws-dsl-control') => ({
+    createStepExecutionPort: () => createRunnerDslStepExecutionPort({workspaceName, deps}),
+});
+
 const createInput = (
     content: string,
     state: {value: 'idle' | 'executing'},
@@ -102,8 +107,7 @@ const createInput = (
 
 test('dsl.validate and compatibility dsl.test have zero execution side effects', async () => {
     let executions = 0;
-    const control = createDslControl({
-        runStepsDeps: completeRunStepsDeps({
+    const control = createDslControl(dslControlServices(completeRunStepsDeps({
             config: {} as any,
             pluginHost: {getExecutors: () => ({
                 'browser.query': async (step: StepUnion) => {
@@ -111,8 +115,7 @@ test('dsl.validate and compatibility dsl.test have zero execution side effects',
                     return {stepId: step.id, ok: true, data: {kind: 'value', value: []}};
                 },
             }) as any} as any,
-        }, {workspaceName: 'ws-dsl-control'}),
-    });
+        }, {workspaceName: 'ws-dsl-control'})));
     const input = createInput(
         'use entity_rules "orders" as order\nlet rows = query order.orderList.currentRows',
         {value: 'idle'},
@@ -128,9 +131,7 @@ test('dsl.validate and compatibility dsl.test have zero execution side effects',
 
 test('dsl.save validates imports and references before persistence', async () => {
     const saved: unknown[] = [];
-    const control = createDslControl({
-        runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws-dsl-control'}),
-    });
+    const control = createDslControl(dslControlServices(completeRunStepsDeps({}, {workspaceName: 'ws-dsl-control'})));
     const input = createInput('wait 1', {value: 'idle'}, {save: (value) => saved.push(value)});
 
     await assert.rejects(
@@ -145,17 +146,16 @@ test('dsl.save validates imports and references before persistence', async () =>
 
 test('dsl.run rejects an invalid procedure body before executing any step', async () => {
     let executions = 0;
-    const control = createDslControl({
-        runStepsDeps: completeRunStepsDeps({
-            config: {} as any,
-            pluginHost: {getExecutors: () => ({
-                'browser.click': async (step: StepUnion) => {
-                    executions += 1;
-                    return {stepId: step.id, ok: true};
-                },
-            }) as any} as any,
-        }, {workspaceName: 'ws-dsl-control'}),
-    });
+    const deps = completeRunStepsDeps({
+        config: {} as any,
+        pluginHost: {getExecutors: () => ({
+            'browser.click': async (step: StepUnion) => {
+                executions += 1;
+                return {stepId: step.id, ok: true};
+            },
+        }) as any} as any,
+    }, {workspaceName: 'ws-dsl-control'});
+    const control = createDslControl(dslControlServices(deps));
     const input = createInput(
         'click input.target\nuse checkpoint "invalid-procedure"',
         {value: 'idle'},
@@ -179,8 +179,7 @@ test('dsl.run rejects an invalid procedure body before executing any step', asyn
 test('dsl.run acquires one workspace execution slot and releases it after completion', async () => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {release = resolve;});
-    const control = createDslControl({
-        runStepsDeps: completeRunStepsDeps({
+    const control = createDslControl(dslControlServices(completeRunStepsDeps({
             config: {} as any,
             pluginHost: {getExecutors: () => ({
                 'browser.query': async (step: StepUnion) => {
@@ -188,8 +187,7 @@ test('dsl.run acquires one workspace execution slot and releases it after comple
                     return {stepId: step.id, ok: true, data: {kind: 'value', value: []}};
                 },
             }) as any} as any,
-        }, {workspaceName: 'ws-dsl-control'}),
-    });
+        }, {workspaceName: 'ws-dsl-control'})));
     const state = {value: 'idle' as const} as {value: 'idle' | 'executing'};
     const input = createInput('let rows = query table "orders" currentRows', state);
     const first = control.handle(input('dsl.run'));
@@ -237,7 +235,7 @@ test('dsl.run freezes the referenced procedure graph before executing earlier DS
             },
         }) as any} as any,
     }, {workspaceName: workspace.name});
-    const control = createDslControl({runStepsDeps: deps});
+    const control = createDslControl(dslControlServices(deps, workspace.name));
     const result = await control.handle({
         action: {v: 1, id: 'frozen-procedure', type: 'dsl.run', workspaceName: workspace.name, payload: {input: {seed: {nodeId: 'seed'}}}},
         workspace,

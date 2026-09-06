@@ -2,7 +2,7 @@ import {createDslDebugController, type CreateDslDebugControllerOptions} from '@r
 import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {runCheckpointRecovery, selectRecovery, enterRecovery} from '@rpa/executor/checkpoint';
-import {entityExistsInPageSessionEntities, textVisibleInPageSession} from '@rpa/executor/runner';
+import {entityExistsInPageSessionEntities, textVisibleInPageSession, type RunStepsDeps} from '@rpa/executor/runner';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
 import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';
@@ -68,9 +68,14 @@ import {
 } from '../../continuation/contracts';
 import {jsonRoundTripProgramExecutionImage} from '../../continuation/image';
 
+export type DslDebugExecutionContext = Omit<RunDslContext, 'debugPort'> & {
+    workspaceName: string;
+    deps: RunStepsDeps;
+};
+
 export type CreateDslDebugExecutionSessionOptions = {
     source: string;
-    context: Omit<RunDslContext, 'debugPort'>;
+    context: DslDebugExecutionContext;
     worldViewSource: WorldViewSource;
     compensationPort?: DebugCompensationPort;
     debug?: CreateDslDebugControllerOptions;
@@ -379,25 +384,26 @@ export const createDslDebugExecutionSession = (
             if (observerProgram) {void observe(async () => {await observerProgram(event);});}
         },
     };
-    const rawStepExecutionPort = options.context.stepExecutionPort;
-    const stepExecutionPort: StepExecutionPort | undefined = rawStepExecutionPort
-        ? {
-            execute: async (step, precondition) => {
-                if (precondition) {
-                    const pinned = await options.worldViewSource.pin();
-                    const retained = journal.list().slice(transactionEffectStartSequence);
-                    const verification = proveTransactionLocalWorldLineage(precondition.revision, pinned, retained);
-                    if (!verification.ok) {
-                        return worldConflictStepResult(step, precondition, pinned.revision);
-                    }
+    const {workspaceName: _workspaceName, deps: _deps, ...dslContext} = options.context;
+    const rawStepExecutionPort = dslContext.stepExecutionPort;
+    const stepExecutionPort: StepExecutionPort = {
+        ...(rawStepExecutionPort.start ? {start: async (context) => {await rawStepExecutionPort.start!(context);}} : {}),
+        execute: async (step, precondition) => {
+            if (precondition) {
+                const pinned = await options.worldViewSource.pin();
+                const retained = journal.list().slice(transactionEffectStartSequence);
+                const verification = proveTransactionLocalWorldLineage(precondition.revision, pinned, retained);
+                if (!verification.ok) {
+                    return worldConflictStepResult(step, precondition, pinned.revision);
                 }
-                return await rawStepExecutionPort.execute(step, precondition);
-            },
-        }
-        : undefined;
+            }
+            return await rawStepExecutionPort.execute(step, precondition);
+        },
+        ...(rawStepExecutionPort.close ? {close: async () => {await rawStepExecutionPort.close!();}} : {}),
+    };
     const runContext: Omit<RunDslContext, 'debugPort'> = {
-        ...options.context,
-        ...(stepExecutionPort ? {stepExecutionPort} : {}),
+        ...dslContext,
+        stepExecutionPort,
     };
     let completion!: Promise<RunDslSourceResult>;
     let active: ActivePause | null = null;
@@ -1847,8 +1853,6 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
                     failure: failureContext,
                     executeStep,
                     executeBody: createRecoveryBodyExecutor({
-                        workspaceName: options.context.workspaceName,
-                        deps: options.context.deps,
                         runtime: recovery.runtime,
                         debugPort: recoveryDebugPort,
                     }),

@@ -1,6 +1,7 @@
+import {runDslWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeDsl, parseDsl, runDsl} from '@rpa/executor/language';
+import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import { DslRuntimeError } from '@rpa/script/syntax';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
@@ -66,7 +67,7 @@ for user in input.users:
         `),
     );
 
-    const result = await runDsl(program, {
+    const result = await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(calls),
         input: {
@@ -84,7 +85,7 @@ for user in input.users:
 test('runDsl throws when for iterable is not an array', async () => {
     await assert.rejects(
         () =>
-            runDsl(
+            runDslWithRunner(
                 normalizeDsl(
                     parseDsl(`
 for user in input.user:
@@ -113,12 +114,12 @@ else:
         `),
     );
 
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(trueCalls),
         input: { enabled: true, submit: 'submit-btn', cancel: 'cancel-btn' },
     });
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(falseCalls),
         input: { enabled: false, submit: 'submit-btn', cancel: 'cancel-btn' },
@@ -143,12 +144,12 @@ test('runDsl promotes a variable assigned by both branches', async () => {
         ],
     });
 
-    const trueResult = await runDsl(program, {
+    const trueResult = await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(trueCalls),
         input: { enabled: true, primary: 'primary-btn', fallback: 'fallback-btn' },
     });
-    const falseResult = await runDsl(program, {
+    const falseResult = await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(falseCalls),
         input: { enabled: false, primary: 'primary-btn', fallback: 'fallback-btn' },
@@ -186,7 +187,7 @@ click selected.target
         }),
     };
 
-    const result = await runDsl(program, {
+    const result = await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(calls),
         input: {enabled: true, primary: 'primary-btn', fallback: 'fallback-btn'},
@@ -249,7 +250,7 @@ test('runDsl can branch on query results and handle nested for/if', async () => 
         ],
     });
 
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl-cf',
         deps: createDeps(calls),
         input: {

@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import {createDslDebugController} from '@rpa/executor/debug';
 import {runDslSource} from '@rpa/executor/language';
 import {DslRuntimeError} from '@rpa/script/syntax';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-
-const deps = {} as RunStepsDeps;
 
 test('ensure failure pauses as an invariant counterexample before later effects', async () => {
     const controller = createDslDebugController({breakOnFailure: true});
@@ -14,8 +11,6 @@ test('ensure failure pauses as an invariant counterexample before later effects'
         ensure compute eq(input.actual, input.expected)
         click input.target
     `, {
-        workspaceName: 'ws-ensure',
-        deps,
         input: {actual: 1, expected: 2, target: {nodeId: 'submit'}},
         debugPort: controller.port,
         stepExecutionPort: {

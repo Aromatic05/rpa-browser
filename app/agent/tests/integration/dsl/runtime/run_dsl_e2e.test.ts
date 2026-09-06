@@ -1,8 +1,9 @@
+import {runDslSourceWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {runDslSource} from '@rpa/executor/language';
+
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {RunStepsDeps} from '@rpa/executor/runner';
@@ -63,7 +64,7 @@ test('runDslSource executes the order flow fixture end to end', async () => {
         getCheckpoint: (id) => (id === checkpoint.id ? checkpoint : null),
     };
 
-    const result = await runDslSource(source, {
+    const result = await runDslSourceWithRunner(source, {
         workspaceName: 'ws-dsl-e2e',
         deps: createDeps(calls),
         checkpointProvider,

@@ -1,8 +1,9 @@
+import {runDslSourceWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDsl } from '@rpa/script/syntax';
 import {createDslEntityRulesResolver, linkDsl, type DslEntityRulesProfile, type DslEntityRulesResolver, type DslResolveResolver} from '@rpa/executor/language';
-import {runDslSource, validateDslSource} from '@rpa/executor/language';
+import { validateDslSource} from '@rpa/executor/language';
 import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {BrowserQueryResult} from '@rpa/script/steps';
@@ -295,7 +296,7 @@ test('runDslSource uses strict explicit profile steps and runtime input for row 
         }) as any} as any,
     }, {workspaceName: 'ws'});
 
-    const result = await runDslSource(
+    const result = await runDslSourceWithRunner(
         'use entity_rules "order-page" as order\nclick order.orderList.row(input.orderNo).edit',
         {workspaceName: 'ws', deps, input: {orderNo: 'SO-42'}, entityRulesResolver: resolver},
     );

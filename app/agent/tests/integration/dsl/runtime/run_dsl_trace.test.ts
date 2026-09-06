@@ -1,6 +1,7 @@
+import {runDslWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeDsl, parseDsl, runDsl} from '@rpa/executor/language';
+import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import type { Logger } from '@rpa/shared/logging';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
@@ -64,7 +65,7 @@ test('runDsl writes stmt and step trace logs', async () => {
         `),
     );
 
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl',
         deps: createDeps(),
         logger,
@@ -82,7 +83,7 @@ test('runDsl scope logs expose value shape without string contents', async () =>
     const logger = createMockLogger(logs);
     const program = normalizeDsl(parseDsl('let password = query entity "secret.value" current'));
 
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl',
         deps: createDeps(),
         logger,

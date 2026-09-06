@@ -1,5 +1,4 @@
 export { resolveDslValue } from './refs';
-export { createDslTaskRunner, type DslTaskRunner } from './task_runner';
 export {
     compileDslSource,
     runDslSource,

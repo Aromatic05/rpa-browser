@@ -61,3 +61,11 @@ export {
 } from '../runner/recovery';
 export type {CheckpointCtx, CheckpointMainOutput} from '../runner/recovery';
 export {entityExistsInPageSessionEntities, textVisibleInPageSession} from '../runner/recovery/world';
+
+export {
+    createDslTaskRunner,
+    createRunnerDslStepExecutionPort,
+    runDslSourceWithRunner,
+    runDslWithRunner,
+} from '../runner/dsl';
+export type {CreateDslTaskRunnerOptions, DslTaskRunner, RunnerDslContext} from '../runner/dsl';

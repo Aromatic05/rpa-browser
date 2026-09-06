@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { runCheckpointProcedure } from '../../checkpoint';
 import {runCheckpointDslBody} from '../runtime/checkpoint_body';
-import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { StepResult, StepUnion } from '@rpa/script/steps';
@@ -18,8 +17,6 @@ export type RunDslCheckpointOptions = {
     scope: DslScope;
     executeStep: (step: StepUnion) => Promise<StepResult>;
     checkpointProvider?: CheckpointProvider;
-    workspaceName: string;
-    deps: RunStepsDeps;
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;
     callStack?: string[];
@@ -54,7 +51,7 @@ export const runDslCheckpointCall = async (
         }
         return await runCheckpointDslBody({
             checkpoint, source: body.source, input, stepResolves: body.stepResolves,
-            executeStep: options.executeStep, workspaceName: options.workspaceName, deps: options.deps,
+            executeStep: options.executeStep,
             entityRulesResolver: options.entityRulesResolver, resolveResolver: options.resolveResolver, callStack: options.callStack,
             checkpointProvider: options.checkpointProvider,
             debugPort: options.debugPort,

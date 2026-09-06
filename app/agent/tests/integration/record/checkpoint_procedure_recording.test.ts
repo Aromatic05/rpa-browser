@@ -397,7 +397,6 @@ test('recorded procedure survives close/reload and executes through the formal c
   orderNo: input.orderNo
   buyer: input.buyer
 }`, {
-            workspaceName: 'ws-reload', deps: {} as never,
             input: {orderNo: 'SO-999', buyer: '李雷'},
             checkpointProvider: createWorkflowCheckpointProvider(new Map([[loaded.name, loaded]])),
             entityRulesResolver: createDslEntityRulesResolver(createWorkspaceEntityRulesProvider(workflow as never)),
@@ -462,7 +461,6 @@ test('recovery recording is triggered by the selected error entity rule and exec
     const calls: StepUnion[] = [];
     await runCheckpointDslBody({
         checkpoint: artifact.checkpoint, source: artifact.bodyDsl!, stepResolves: artifact.stepResolves,
-        workspaceName: 'ws-1', deps: {} as never,
         entityRulesResolver: createDslEntityRulesResolver(createWorkspaceEntityRulesProvider(workflow as never)),
         executeStep: async (step) => {
             calls.push(structuredClone(step));

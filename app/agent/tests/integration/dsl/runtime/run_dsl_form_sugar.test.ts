@@ -1,6 +1,7 @@
+import {runDslSourceWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDslSource} from '@rpa/executor/language';
+
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
@@ -51,7 +52,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
 
 test('runDslSource executes fill form sugar via query then fill', async () => {
     const calls: StubCall[] = [];
-    await runDslSource(
+    await runDslSourceWithRunner(
         `
 fill form "order.form" field "buyer" with input.user.name
         `,
@@ -78,7 +79,7 @@ fill form "order.form" field "buyer" with input.user.name
 
 test('runDslSource executes click form sugar via query then click', async () => {
     const calls: StubCall[] = [];
-    await runDslSource(
+    await runDslSourceWithRunner(
         `
 click form "order.form" action "submit"
         `,
@@ -103,7 +104,7 @@ click form "order.form" action "submit"
 
 test('runDslSource executes table filter and module action sugar', async () => {
     const calls: StubCall[] = [];
-    await runDslSource(
+    await runDslSourceWithRunner(
         `
 fill table "orders.table" filter "订单编号" with input.orderNo
 click table "orders.table" action "search"

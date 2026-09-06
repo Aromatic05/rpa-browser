@@ -4,7 +4,7 @@ import type {RunnerConfig} from '@rpa/shared/config';
 import {createRecordControl, type RecordControl, type RecordingState, type ReplayOptions} from '@rpa/executor/recording';
 import {createDslControl, type DslControl} from '@rpa/executor/language';
 import {createCheckpointControl, type CheckpointControl} from '@rpa/executor/checkpoint';
-import {bindRunStepsWorkspace, createRunnerControl, type RunnerControl, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
+import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunnerControl, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
 import {createMcpControl, createWorkspaceMcpService, type McpControl} from '@rpa/executor/mcp';
 import {createEntityRulesRuntime, type EntityRulesRuntime} from '@rpa/executor/rules';
 import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
@@ -111,7 +111,9 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         emit: deps.emit,
         log: getLogger('action'),
     });
-    const dsl = createDslControl({runStepsDeps: runStepsDeps});
+    const dsl = createDslControl({
+        createStepExecutionPort: () => createRunnerDslStepExecutionPort({workspaceName: deps.name, deps: runStepsDeps}),
+    });
     const checkpoint = createCheckpointControl();
     const entityRules = createEntityRulesRuntime({
         annotator: createRunnerAnnotatorController({

@@ -2,11 +2,10 @@ import { replyAction } from '@rpa/shared/action';
 import { ActionError, ERROR_CODES } from '@rpa/shared/action';
 import type {ExecutorActionInput} from '../runtime/context';
 import type {ExecutorActionResult} from '../runtime/context';
-import { runDslSource, validateDslSource } from './runtime';
+import {runDslSource, validateDslSource, type StepExecutionPort} from './runtime';
 import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver } from './link';
 import { DslValidationError } from '@rpa/script/syntax';
 import { runWorkspaceExecution } from '../runtime/execution/workspace';
-import type { RunStepsDeps } from '../runner/run_steps';
 import type { WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime/contracts';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
 import type { StepResolve } from '@rpa/script/steps';
@@ -18,7 +17,7 @@ import {saveWorkflowDsl} from './save';
 const DSL_DUMMY: WorkflowDummy = {kind: 'dsl'};
 
 export type DslControlServices = {
-    runStepsDeps: RunStepsDeps;
+    createStepExecutionPort: () => StepExecutionPort;
 };
 
 export type DslControl = {
@@ -59,6 +58,13 @@ const resolveEntityRulesResolver = (
     if (!entityRules) {return undefined;}
     return createDslEntityRulesResolver(entityRules.getProvider(workflow));
 };
+
+const resolveEntityRulesProvider = (
+    workspace: ExecutorActionInput['workspace'],
+    workflow: Workflow,
+): WorkspaceEntityRulesProvider | undefined =>
+    (workspace as {entityRules?: {getProvider: (workflow: Workflow) => WorkspaceEntityRulesProvider}})
+        .entityRules?.getProvider(workflow);
 
 const resolveDslResolves = (workflow: Workflow): DslResolveResolver => createDslResolveResolver(workflow);
 
@@ -188,7 +194,7 @@ export const createDslControl = (services: DslControlServices): DslControl => ({
             await workspace.browserSession.start();
             const checkpointRuntime = materializeReferencedCheckpointRuntimeSnapshot({
                 sources: [dsl.content], checkpointProvider: workspace.checkpoint.getProvider(workflow), workflow,
-                entityRulesProvider: services.runStepsDeps.entityRulesProvider?.(),
+                entityRulesProvider: resolveEntityRulesProvider(workspace, workflow),
             });
             const executionEntityRulesResolver = checkpointRuntime.entityRulesResolver || entityRulesResolver;
             const executionResolveResolver = checkpointRuntime.resolveResolver || resolveResolver;
@@ -212,8 +218,7 @@ export const createDslControl = (services: DslControlServices): DslControl => ({
             return await runDslSource(
                 dsl.content,
                 {
-                    workspaceName: workspace.name,
-                    deps: services.runStepsDeps,
+                    stepExecutionPort: services.createStepExecutionPort(),
                     input: payload.input || {},
                     checkpointProvider: checkpointRuntime.provider,
                     entityRulesResolver: executionEntityRulesResolver,

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDslSource} from '@rpa/executor/language';
+import {runDslSource as runDslSourceCore} from '@rpa/executor/language';
+import {runDslSourceWithRunner} from '@rpa/executor/runner';
 import {createDslDebugController} from '@rpa/executor/debug';
 import { DslValidationError } from '@rpa/script/syntax';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
@@ -51,7 +52,7 @@ test('runDslSource executes parse normalize validate and run', async () => {
         getCheckpoint: (id) => (id === checkpoint.id ? checkpoint : null),
     };
 
-    const result = await runDslSource(
+    const result = await runDslSourceWithRunner(
         `
 use checkpoint "ensure_logged_in" with {
   username: input.username
@@ -88,7 +89,7 @@ for user in input.users:
 test('runDslSource throws DslValidationError with diagnostics', async () => {
     await assert.rejects(
         () =>
-            runDslSource(
+            runDslSourceWithRunner(
                 `
 click buyer
                 `,
@@ -108,11 +109,9 @@ click buyer
 test('runDslSource rejects missing runtime input refs before an earlier browser effect can execute', async () => {
     let clickCalls = 0;
     await assert.rejects(
-        () => runDslSource(
+        () => runDslSourceCore(
             'click input.target\noutput ok = input.ok',
             {
-                workspaceName: 'ws-input-preflight',
-                deps: {} as RunStepsDeps,
                 input: {target: {nodeId: 'sync', ok: 'nested-wrongly'}},
                 stepExecutionPort: {
                     execute: async (step) => {
@@ -132,11 +131,9 @@ test('runDslSource rejects missing runtime input refs before an earlier browser 
 
 test('runDslSource accepts present top-level and nested runtime input refs', async () => {
     let clickCalls = 0;
-    const result = await runDslSource(
+    const result = await runDslSourceCore(
         'click input.target\noutput ok = input.ok\noutput name = input.user.name',
         {
-            workspaceName: 'ws-input-preflight',
-            deps: {} as RunStepsDeps,
             input: {target: {nodeId: 'sync'}, ok: true, user: {name: 'alice'}},
             stepExecutionPort: {
                 execute: async (step) => {
@@ -152,7 +149,7 @@ test('runDslSource accepts present top-level and nested runtime input refs', asy
 
 test('runDslSource unwraps production browser.query envelopes before using query values and targets', async () => {
     const calls: Array<Record<string, unknown>> = [];
-    const result = await runDslSource(
+    const result = await runDslSourceWithRunner(
         `
 let buyer = query entity.target "order.form" {
   kind: "form.field"
@@ -196,13 +193,11 @@ fill buyer with rows.0.name
 test('runDslSource resumes from a saved top-level scope without replaying earlier statements', async () => {
     let clickCalls = 0;
     const controller = createDslDebugController({initialMode: 'step'});
-    const running = runDslSource(`
+    const running = runDslSourceCore(`
         click input.target
         let value = compute first(input.next)
         output result = vars.value
     `, {
-        workspaceName: 'ws-dsl-resume',
-        deps: {} as RunStepsDeps,
         input: {target: {nodeId: 'should-not-run'}, next: [2]},
         stepExecutionPort: {
             execute: async (step) => {

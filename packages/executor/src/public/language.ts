@@ -35,7 +35,6 @@ export {
 export {
     compileDslSource,
     createDslScope,
-    createDslTaskRunner,
     getDslValue,
     resolveDslValue,
     setDslValue,

@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import {runDsl} from '@rpa/executor/language';
 import {DslRuntimeError} from '@rpa/script/syntax';
 import type {DslAfterEffectEvent, DslDebugPort} from '@rpa/executor/debug';
-import type {RunStepsDeps} from '@rpa/executor/runner';
 
-const deps = {} as RunStepsDeps;
 const debugPort = (events: DslAfterEffectEvent[]): DslDebugPort => ({
     beforeStatement: () => undefined,
     afterEffect: (event) => {events.push(event);},
@@ -17,8 +15,6 @@ test('afterEffect reports only executed World effects and excludes read steps', 
         {kind: 'act', action: 'snapshot'},
         {kind: 'act', action: 'click', target: {kind: 'ref', ref: 'input.target'}},
     ]}, {
-        workspaceName: 'ws-1',
-        deps,
         input: {target: {nodeId: 'submit'}},
         debugPort: debugPort(events),
         stepExecutionPort: {
@@ -57,8 +53,6 @@ test('linked entity effects preserve explicit business semantics through executi
             },
         },
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: debugPort(events),
         stepExecutionPort: {
             execute: async (step) => step.name === 'browser.query'
@@ -87,8 +81,6 @@ test('failed effect result is emitted before the failure notification', async ()
         action: 'click',
         target: {kind: 'ref', ref: 'input.target'},
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         input: {target: {nodeId: 'missing'}},
         debugPort: {
             beforeStatement: () => undefined,
@@ -117,8 +109,6 @@ test('failed effect result is emitted before the failure notification', async ()
 test('legacy checkpoint action effects emit the same afterEffect lifecycle', async () => {
     const events: DslAfterEffectEvent[] = [];
     await runDsl({body: [{kind: 'checkpoint', id: 'repair'}]}, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: debugPort(events),
         checkpointProvider: {
             getCheckpoint: (id) => id === 'repair' ? {

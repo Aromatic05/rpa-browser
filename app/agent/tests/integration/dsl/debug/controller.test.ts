@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDslDebugController} from '@rpa/executor/debug';
 import {runDslSource} from '@rpa/executor/language';
-import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 
-const deps = {} as RunStepsDeps;
 const noopPort = {
     execute: async (step: StepUnion) => ({stepId: step.id, ok: true, data: {}}),
 };
@@ -17,8 +15,6 @@ test('DSL debugger pauses before statements and step continues from the retained
         output second = output.first
         output result = output.second
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {value: 7},
         stepExecutionPort: noopPort,
         debugPort: controller.port,
@@ -55,8 +51,6 @@ test('DSL debugger uses nested program paths and loop frames', async () => {
             output selected = item
         output result = input.enabled
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {enabled: true, items: ['a', 'b']},
         stepExecutionPort: noopPort,
         debugPort: controller.port,
@@ -93,8 +87,6 @@ test('DSL breakpoint pause does not replay already executed effects', async () =
         output value = input.value
         output result = output.value
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {value: 3},
         stepExecutionPort: {
             execute: async (step) => {
@@ -131,8 +123,6 @@ test('DSL debugger steps into checkpoint DSL bodies with an independent program 
         use checkpoint "ensure"
         output done = input.done
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {done: true},
         stepExecutionPort: noopPort,
         checkpointProvider: {
@@ -170,8 +160,6 @@ test('DSL debugger preserves the full nested checkpoint call stack', async () =>
         ['inner', {id: 'inner', kind: 'procedure' as const, input: {value: true}, body: {language: 'dsl' as const, source: 'body.dsl' as const}}],
     ]);
     const run = runDslSource('use checkpoint "outer"', {
-        workspaceName: 'ws-1',
-        deps,
         stepExecutionPort: noopPort,
         checkpointProvider: {
             getCheckpoint: (id) => checkpoints.get(id) ?? null,
@@ -208,8 +196,6 @@ test('DSL debugger step over skips nested structural statements and pauses at th
           output nested = input.value
         output result = input.value
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {enabled: true, value: 9},
         stepExecutionPort: noopPort,
         debugPort: controller.port,
@@ -238,8 +224,6 @@ test('DSL debugger step out exits the current checkpoint frame before pausing ag
         use checkpoint "ensure"
         output done = input.value
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {value: true},
         stepExecutionPort: noopPort,
         checkpointProvider: {
@@ -277,8 +261,6 @@ test('DSL debugger can cooperatively request a pause at the next statement bound
         snapshot
         output result = input.value
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {value: 5},
         stepExecutionPort: {
             execute: async (step) => {
@@ -312,8 +294,6 @@ test('DSL debugger can cooperatively request stop before the next statement exec
         snapshot
         snapshot
     `, {
-        workspaceName: 'ws-1',
-        deps,
         input: {},
         stepExecutionPort: {
             execute: async (step) => {
@@ -340,8 +320,6 @@ test('DSL debugger can cooperatively request stop before the next statement exec
 test('DSL debugger line breakpoint pauses before the exact source line', async () => {
     const controller = createDslDebugController({breakpoints: [{line: 2}]});
     const run = runDslSource('output first = input.value\noutput second = input.value', {
-        workspaceName: 'ws-1',
-        deps,
         input: {value: 3},
         stepExecutionPort: noopPort,
         debugPort: controller.port,
@@ -359,8 +337,6 @@ test('DSL conditional breakpoint evaluates the frozen statement scope and pauses
         breakpoints: [{line: 2, condition: 'eq(vars.item, "b")'}],
     });
     const run = runDslSource('for item in input.items:\n  output selected = item\noutput done = input.done', {
-        workspaceName: 'ws-1',
-        deps,
         input: {items: ['a', 'b'], done: true},
         stepExecutionPort: noopPort,
         debugPort: controller.port,

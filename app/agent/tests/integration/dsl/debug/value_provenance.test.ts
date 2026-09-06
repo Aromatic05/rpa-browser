@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runDslSource} from '@rpa/executor/language';
 import type {DslDebugPort} from '@rpa/executor/debug';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-
-const deps = {} as RunStepsDeps;
 
 test('DSL debug port reports query, compute and ref value provenance without changing scope values', async () => {
     const events: unknown[] = [];
@@ -20,8 +17,6 @@ test('DSL debug port reports query, compute and ref value provenance without cha
         let present = compute exists(buyer)
         output selected = buyer
     `, {
-        workspaceName: 'ws-provenance',
-        deps,
         debugPort,
         stepExecutionPort: {
             execute: async (step) => step.name === 'browser.query'
@@ -89,8 +84,6 @@ test('value provenance distinguishes checkpoint frames and loop iterations', asy
         for item in input.items:
           output current = item
     `, {
-        workspaceName: 'ws-provenance',
-        deps,
         input: {authenticated: 'alice', items: ['a', 'b']},
         debugPort,
         checkpointProvider: {

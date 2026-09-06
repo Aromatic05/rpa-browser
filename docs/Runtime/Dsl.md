@@ -7,10 +7,26 @@ DSL 是 workflow 的业务自动化编排语言。语言 syntax/AST/query/effect
 当前编译/执行流水线为（跨两个 package，但依赖始终 `executor -> script`）：
 
 ```text
-parse -> link -> normalize -> validate -> runDsl -> runSteps
+parse -> link -> normalize -> validate -> runDsl -> StepExecutionPort
 ```
 
-`link` 负责把 `entity_rules` / resolve symbol 转成运行时可执行目标；`normalize` 负责展开 sugar 和规范化 ref；最终动作仍通过统一 step runner 执行。
+`link` 负责把 `entity_rules` / resolve symbol 转成运行时可执行目标；`normalize` 负责展开 sugar 和规范化 ref。DSL core 只依赖 `StepExecutionPort`；普通 Workspace 执行由 Runner 提供 `createRunnerDslStepExecutionPort`，retained debugger 则可以提供自己的事务化 port。
+
+## Runtime dependency boundary
+
+DSL runtime 不持有 `RunStepsDeps`、Workspace identity 或 Runner queue。`RunDslContext` 只接受语言执行所需的 input/resolvers/debug state 与一个显式 `StepExecutionPort`：
+
+```text
+DSL core
+  runDsl / runDslSource
+        ↓
+  StepExecutionPort
+        ↑
+Runner adapter                  retained transaction adapter
+createRunnerDslStepExecutionPort     debug/session execution port
+```
+
+普通 Runner-backed 调用可以使用 `@rpa/executor/runner` 的 `runDslWithRunner` / `runDslSourceWithRunner`。Runner adapter 负责一个 DSL execution 对应一个持续的 Step queue/runId，并在 DSL core 的 `start/close` lifecycle hooks 上打开和关闭该 stream。依赖方向只有 `runner -> dsl`；DSL 不反向 import Runner。
 
 ## 文件与入口
 

@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import {createDslDebugController} from '@rpa/executor/debug';
 import {runDsl} from '@rpa/executor/language';
 import type {DslProgram} from '@rpa/script/syntax';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-
-const deps = {} as RunStepsDeps;
 
 test('effect breakpoint pauses after linked query but before the browser mutation', async () => {
     const controller = createDslDebugController({breakBeforeEffects: true} as never);
@@ -23,8 +20,6 @@ test('effect breakpoint pauses after linked query but before the browser mutatio
         }],
     };
     const run = runDsl(program, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: controller.port,
         stepExecutionPort: {
             execute: async (step) => {
@@ -84,8 +79,6 @@ test('effect breakpoints ignore read-only DSL steps', async () => {
         }],
     };
     const run = runDsl(program, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: controller.port,
         stepExecutionPort: {
             execute: async (step) => {
@@ -107,8 +100,6 @@ test('effect breakpoint also guards legacy checkpoint action steps before execut
     const controller = createDslDebugController({breakBeforeEffects: true});
     const calls: string[] = [];
     const run = runDsl({body: [{kind: 'checkpoint', id: 'legacy'}]}, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: controller.port,
         checkpointProvider: {
             getCheckpoint: () => ({
@@ -159,8 +150,6 @@ test('commit barrier requires explicit crossing for an irreversible effect', asy
             },
         },
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: controller.port,
         stepExecutionPort: {
             execute: async (step) => {
@@ -194,8 +183,6 @@ test('commit barrier policy does not infer irreversibility from a raw click', as
         action: 'click',
         target: {kind: 'ref', ref: 'input.target'},
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         input: {target: {nodeId: 'raw-click'}},
         debugPort: controller.port,
         stepExecutionPort: {

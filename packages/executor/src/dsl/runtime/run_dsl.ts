@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import type { RunStepsDeps, StepResult as TaskStepResult } from '../../runner/run_steps';
 import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '@rpa/script/steps';
 import {evaluateComputeExpression} from '@rpa/script/compute';
 import {runDslCheckpointCall} from '../emit/checkpoint_call';
@@ -9,7 +8,6 @@ import { buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, build
 import { DslRuntimeError } from '@rpa/script/syntax';
 import type { DslExpr, DslProgram, DslStmt } from '@rpa/script/syntax';
 import { collectDefinitelyAssignedVariables } from '@rpa/script/syntax';
-import { createDslTaskRunner } from './task_runner';
 import {
     createChildDslScope,
     createDslScope,
@@ -41,8 +39,6 @@ import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
 import {compileBrowserQuery} from '@rpa/script/query';
 
 export type RunDslContext = {
-    workspaceName: string;
-    deps: RunStepsDeps;
     input?: Record<string, unknown>;
     failure?: Record<string, unknown>;
     checkpointProvider?: CheckpointProvider;
@@ -50,7 +46,7 @@ export type RunDslContext = {
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;
     stepResolves?: Record<string, StepResolve>;
-    stepExecutionPort?: StepExecutionPort;
+    stepExecutionPort: StepExecutionPort;
     checkpointCallStack?: string[];
     debugPort?: DslDebugPort;
     debugProgramId?: string;
@@ -75,7 +71,9 @@ export type ExpectedWorldPrecondition = Readonly<{
 }>;
 
 export type StepExecutionPort = {
+    start?: (context: {entityRuleProfiles: readonly string[]}) => Promise<void>;
     execute(step: StepUnion, precondition?: ExpectedWorldPrecondition): Promise<ExecutorStepResult>;
+    close?: () => Promise<void>;
 };
 
 export type RunDslResult = {
@@ -91,13 +89,7 @@ export const runDsl = async (program: DslProgram, ctx: RunDslContext): Promise<R
     const entityRuleProfiles = (program.imports ?? [])
         .filter((item) => item.kind === 'entity_rules')
         .map((item) => item.profileName);
-    const taskRunner = ctx.stepExecutionPort ? undefined : createDslTaskRunner({
-        workspaceName: ctx.workspaceName,
-        deps: ctx.deps,
-        stopOnError: true,
-        entityRuleProfiles,
-    });
-    const rawPort: StepExecutionPort = ctx.stepExecutionPort || {execute: async (step) => toExecutorStepResult(await taskRunner!.runStep(step))};
+    const rawPort = ctx.stepExecutionPort;
     const port: StepExecutionPort = {
         execute: async (step, precondition) => {
             const runtimeStep = injectStepResolve(step, ctx.stepResolves);
@@ -107,7 +99,7 @@ export const runDsl = async (program: DslProgram, ctx: RunDslContext): Promise<R
     };
     const logger = ctx.logger || getLogger('dsl');
 
-    await taskRunner?.start();
+    await rawPort.start?.({entityRuleProfiles});
     try {
         if (ctx.resume?.location && ctx.resume.frames) {
             await resumeDslExecution(program, scope, ctx, port, logger, {
@@ -123,7 +115,7 @@ export const runDsl = async (program: DslProgram, ctx: RunDslContext): Promise<R
             });
         }
     } finally {
-        await taskRunner?.close();
+        await rawPort.close?.();
     }
 
     return { scope };
@@ -383,8 +375,6 @@ const executeStmt = async (
                 onStepFailure: async (step, result) => {
                     await pauseOnFailure(step, result, execution);
                 },
-                workspaceName: ctx.workspaceName,
-                deps: ctx.deps,
                 entityRulesResolver: ctx.entityRulesResolver,
                 resolveResolver: ctx.resolveResolver,
                 callStack: ctx.checkpointCallStack,
@@ -866,14 +856,6 @@ const applyEffectResolution = (step: StepUnion, effect: DslEffectDescriptor): St
     return {...step, args: structuredClone(effect.args)} as StepUnion;
 };
 
-const toExecutorStepResult = (result: TaskStepResult): ExecutorStepResult => {
-    return {
-        stepId: result.stepId,
-        ok: result.ok,
-        data: result.data,
-        error: result.error,
-    };
-};
 
 const sleep = async (durationMs: number): Promise<void> => {
     await new Promise<void>((resolve) => setTimeout(resolve, durationMs));

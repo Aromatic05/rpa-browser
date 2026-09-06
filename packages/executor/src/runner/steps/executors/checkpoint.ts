@@ -88,8 +88,6 @@ export const executeBrowserCheckpoint = async (
                 input: step.args.input,
                 stepResolves,
                 executeStep: executeNestedStep,
-                workspaceName,
-                deps,
                 entityRulesResolver: context.entityRulesResolver,
                 resolveResolver: context.resolveResolver,
                 checkpointProvider: provider,

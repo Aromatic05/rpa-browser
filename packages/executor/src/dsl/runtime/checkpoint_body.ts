@@ -3,7 +3,6 @@ import { DslRuntimeError } from '@rpa/script/syntax';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
 import type { StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
-import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type {DslDebugPort, DslExecutionFrameSnapshot} from '../debug/contracts';
 
 export const MAX_CHECKPOINT_DSL_DEPTH = 16;
@@ -15,8 +14,6 @@ export const runCheckpointDslBody = async (options: {
     failure?: Record<string, unknown>;
     stepResolves: Record<string, StepResolve>;
     executeStep: (step: StepUnion) => Promise<StepResult>;
-    workspaceName: string;
-    deps: RunStepsDeps;
     entityRulesResolver?: DslEntityRulesResolver;
     resolveResolver?: DslResolveResolver;
     callStack?: string[];
@@ -37,8 +34,6 @@ export const runCheckpointDslBody = async (options: {
             : options.resolveResolver?.resolveBundle(name) || {resolves: null, diagnostics: []},
     };
     const result = await runDslSource(options.source, {
-        workspaceName: options.workspaceName,
-        deps: options.deps,
         input: {...(options.checkpoint.input || {}), ...(options.input || {})},
         failure: options.failure,
         stepExecutionPort: {execute: options.executeStep},

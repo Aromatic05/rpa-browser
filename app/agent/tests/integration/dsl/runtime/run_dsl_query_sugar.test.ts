@@ -1,6 +1,7 @@
+import {runDslSourceWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDslSource} from '@rpa/executor/language';
+
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
@@ -40,7 +41,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
 
 test('runDslSource executes query table sugar and writes vars', async () => {
     const calls: StubCall[] = [];
-    const result = await runDslSource(
+    const result = await runDslSourceWithRunner(
         `
 let rows = query table "order.list" currentRows
         `,
@@ -62,7 +63,7 @@ let rows = query table "order.list" currentRows
 
 test('runDslSource keeps hasNextPage query sugar as-is', async () => {
     const calls: StubCall[] = [];
-    await runDslSource(
+    await runDslSourceWithRunner(
         `
 let hasNext = query table "order.list" hasNextPage
         `,

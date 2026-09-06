@@ -24,8 +24,6 @@ export const maybeRunCheckpoint = async (ctx: CheckpointCtx): Promise<Checkpoint
         executeStep: (step, stepResolves) => ctx.failedCtx.executeStep(step, stepResolves),
         boundContent: ctx.boundContent,
         executeBody: createRecoveryBodyExecutor({
-            workspaceName: ctx.failedCtx.workspaceName,
-            deps: ctx.failedCtx.deps,
             runtime: ctx.failedCtx.checkpointRuntime!,
         }),
         attempt: typeof ctx.meta?.checkpointAttempt === 'number'

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {parseDsl, parseDslDocument} from '@rpa/script/syntax';
 import {createDslDebugController} from '@rpa/executor/debug';
 import {runDslSource} from '@rpa/executor/language';
-import type {RunStepsDeps} from '@rpa/executor/runner';
 
 test('parseDslDocument maps executable paths to source lines without changing the AST', () => {
     const source = [
@@ -53,8 +52,6 @@ test('runtime source locations stay aligned after DSL normalization', async () =
     const run = runDslSource(`
         fill form "order.form" field "buyer" with input.user.name
     `, {
-        workspaceName: 'ws-source-map',
-        deps: {} as RunStepsDeps,
         input: {user: {name: 'alice'}},
         debugPort: controller.port,
         stepExecutionPort: {

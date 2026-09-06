@@ -319,3 +319,28 @@ test('Step resolve injection and operation classification are Script semantics',
     assert.doesNotMatch(executorRunner, /\binjectStepResolve\b/u);
     assert.doesNotMatch(executorSteps, /\bclassifyBrowserOperation\b|\bgetBrowserOperationStaticClassification\b/u);
 });
+
+test('DSL core never depends on Runner internals', () => {
+    const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    for (const filePath of walkSourceFiles(dslRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, runnerRoot),
+                false,
+                `DSL core must consume StepExecutionPort instead of Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Runner owns Runner-backed DSL adapters, not the language facade', () => {
+    const language = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'language.ts'), 'utf8');
+    const runner = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'runner.ts'), 'utf8');
+    assert.doesNotMatch(language, /\bcreateDslTaskRunner\b|\brunDslSourceWithRunner\b|\brunDslWithRunner\b/u);
+    assert.match(runner, /\bcreateRunnerDslStepExecutionPort\b/u);
+    assert.match(runner, /\brunDslSourceWithRunner\b/u);
+});

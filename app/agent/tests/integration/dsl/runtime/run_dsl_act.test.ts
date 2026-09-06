@@ -1,6 +1,7 @@
+import {runDslWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeDsl, parseDsl, runDsl} from '@rpa/executor/language';
+import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
@@ -66,7 +67,7 @@ test('runDsl executes type/select/snapshot as browser steps', async () => {
         `),
     );
 
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl',
         deps: createDeps(calls),
         input: { text: 'alice', value: 'approved' },
@@ -91,7 +92,7 @@ test('runDsl wait delays execution and does not emit a step', async () => {
     );
 
     const startedAt = Date.now();
-    await runDsl(program, {
+    await runDslWithRunner(program, {
         workspaceName: 'ws-dsl',
         deps: createDeps(calls),
     });

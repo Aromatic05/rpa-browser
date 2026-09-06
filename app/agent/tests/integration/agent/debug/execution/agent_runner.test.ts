@@ -38,6 +38,7 @@ test('continued DSL execution completes without invoking a debugger model when n
             workspaceName: 'ws-1',
             deps: {} as RunStepsDeps,
             input: {value: 8},
+            stepExecutionPort: {execute: async (step) => ({stepId: step.id, ok: true, data: {}})},
         },
         worldViewSource: {pin: async () => view},
         debug: {initialMode: 'continue', breakOnFailure: true},

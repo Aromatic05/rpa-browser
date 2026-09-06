@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {runDsl, runDslSource, type ExpectedWorldPrecondition, type StepExecutionPort} from '@rpa/executor/language';
 import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import type {DslEntityRulesResolver} from '@rpa/executor/language';
-import type {RunStepsDeps} from '@rpa/executor/runner';
 
 type PortCall = {
     name: string;
@@ -59,8 +58,6 @@ test('a query let followed by an ordinary act forwards the observed world revisi
         fill field with input.value
     `));
     await runDsl(program, {
-        workspaceName: 'ws-cas',
-        deps: {} as RunStepsDeps,
         input: {value: 'alice'},
         stepExecutionPort: createPort(calls),
     });
@@ -80,8 +77,6 @@ test('an ordinary act on a Program-input target envelope forwards the envelope r
     const calls: PortCall[] = [];
     const program = normalizeDsl(parseDsl('fill input.target with input.value'));
     await runDsl(program, {
-        workspaceName: 'ws-cas',
-        deps: {} as RunStepsDeps,
         input: {
             target: {
                 nodeId: 'buyer-input',
@@ -104,8 +99,6 @@ test('a direct scalar nodeId target carries no effect precondition', async () =>
     const calls: PortCall[] = [];
     const program = normalizeDsl(parseDsl('fill input.target with input.value'));
     await runDsl(program, {
-        workspaceName: 'ws-cas',
-        deps: {} as RunStepsDeps,
         input: {target: 'buyer-input', value: 'alice'},
         stepExecutionPort: createPort(calls),
     });
@@ -120,8 +113,6 @@ test('a linked_entity_act carries logicalTarget.resolvedAt as the effect precond
         use entity_rules "orders-form" as orders
         click orders.orderForm.submit
     `, {
-        workspaceName: 'ws-cas',
-        deps: {} as RunStepsDeps,
         input: {},
         entityRulesResolver: entityRulesResolver(),
         stepExecutionPort: createPort(calls),

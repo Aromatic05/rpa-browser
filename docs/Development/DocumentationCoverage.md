@@ -39,8 +39,9 @@
 | Source | Owner docs | Audit LOC | What the docs must explain |
 | --- | --- | ---: | --- |
 | `app/extension/src/product` | `docs/Architecture/WorkbenchFrontend.md`, `docs/Contract/WorkbenchProtocol.md` | 14671 | Document FSM、persistent renderer、Composer、CodeMirror/Tree-sitter、Run/Chat/Resource UI |
-| `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 9593 | Step queue/result/signal、Task runner、failure adapter、Step executors |
+| `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 9701 | Step queue/result/signal、Task runner、DSL adapter、failure adapter、Step executors |
 | `packages/executor/src/runner/recovery` | `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 484 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
+| `packages/executor/src/runner/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Runner.md` | 205 | Runner-backed DSL StepExecutionPort / task-stream adapter |
 | `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
 | `packages/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
 | `packages/executor/src/recording` | `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | 7191 | Recorder pipeline、enhancement、replay/tab effect mapping |
@@ -51,7 +52,7 @@
 | `packages/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |
 | `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/WorkspaceAndTab.md`, `docs/Contract/TraceProtocol.md` | 3513 | Executor context、execution bindings、Trace tools、runtime ports |
 | `packages/executor/src/runtime/trace` | `docs/Contract/TraceProtocol.md`, `docs/Runtime/Logging.md` | 2555 | Page/Locator/A11y trace tools、hooks、sinks、redaction |
-| `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3652 | link/emit/runtime/debug/checkpoint-body/credential integration |
+| `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3471 | link/emit/runtime/debug/checkpoint-body/credential integration；仅消费 StepExecutionPort |
 | `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/EntityRules.md`, `docs/Runtime/Annotator.md` | 3391 | PageSession/projection/Entity Rules runtime adapter |
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
 | `packages/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |

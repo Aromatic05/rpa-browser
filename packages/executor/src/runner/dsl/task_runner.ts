@@ -12,13 +12,14 @@ import {
     type Checkpoint,
     type RunStepsDeps,
     type StepResult,
-} from '../../runner/run_steps';
-import type { StepResolve, StepUnion } from '@rpa/script/steps';
+} from '../run_steps';
+import type {StepResolve, StepResult as ExecutorStepResult, StepUnion} from '@rpa/script/steps';
+import type {StepExecutionPort} from '../../dsl/runtime/run_dsl';
 
 const DEFAULT_POLL_LIMIT = 100;
 
 export type DslTaskRunner = {
-    start(): Promise<{ runId: string }>;
+    start(context?: {entityRuleProfiles?: readonly string[]}): Promise<{runId: string}>;
     runStep(step: StepUnion): Promise<StepResult>;
     suspend(): Promise<void>;
     cancel(): Promise<void>;
@@ -30,7 +31,6 @@ export type CreateDslTaskRunnerOptions = {
     deps: RunStepsDeps;
     stopOnError?: boolean;
     stepResolves?: Record<string, StepResolve>;
-    entityRuleProfiles?: readonly string[];
 };
 
 export const createDslTaskRunner = (options: CreateDslTaskRunnerOptions): DslTaskRunner => {
@@ -50,26 +50,26 @@ export const createDslTaskRunner = (options: CreateDslTaskRunnerOptions): DslTas
         updatedAt: Date.now(),
     };
 
-    const runPromise = runSteps(
-        {
-            runId,
-            workspaceName: options.workspaceName,
-            stepsQueue: queue,
-            resultPipe: pipe,
-            signalChannel: signals,
-            stepResolves: options.stepResolves,
-            entityRuleProfiles: options.entityRuleProfiles,
-            stopOnError: options.stopOnError ?? true,
-            onCheckpoint: async (checkpoint) => {
-                latestCheckpoint = checkpoint;
-            },
-        },
-        options.deps,
-    );
+    let runPromise: Promise<Checkpoint> | null = null;
 
-    const start = async (): Promise<{ runId: string }> => {
+    const start = async (context: {entityRuleProfiles?: readonly string[]} = {}): Promise<{runId: string}> => {
+        if (started) {return {runId};}
         started = true;
-        return { runId };
+        runPromise = runSteps(
+            {
+                runId,
+                workspaceName: options.workspaceName,
+                stepsQueue: queue,
+                resultPipe: pipe,
+                signalChannel: signals,
+                stepResolves: options.stepResolves,
+                entityRuleProfiles: context.entityRuleProfiles,
+                stopOnError: options.stopOnError ?? true,
+                onCheckpoint: async (checkpoint) => {latestCheckpoint = checkpoint;},
+            },
+            options.deps,
+        );
+        return {runId};
     };
 
     const runStep = async (step: StepUnion): Promise<StepResult> => {
@@ -86,7 +86,7 @@ export const createDslTaskRunner = (options: CreateDslTaskRunnerOptions): DslTas
             closing = (async () => {
                 sendSignal(signals, 'continue');
                 closeStepsQueue(queue);
-                await runPromise;
+                await runPromise!;
             })();
         }
         await closing;
@@ -99,7 +99,7 @@ export const createDslTaskRunner = (options: CreateDslTaskRunnerOptions): DslTas
             closing = (async () => {
                 sendSignal(signals, 'halt');
                 closeStepsQueue(queue);
-                await runPromise;
+                await runPromise!;
             })();
         }
         await closing;
@@ -133,7 +133,7 @@ export const createDslTaskRunner = (options: CreateDslTaskRunnerOptions): DslTas
             }
 
             if (pipe.closed) {
-                latestCheckpoint = await runPromise;
+                latestCheckpoint = await runPromise!;
                 continue;
             }
 
@@ -147,6 +147,20 @@ export const createDslTaskRunner = (options: CreateDslTaskRunnerOptions): DslTas
         suspend,
         cancel,
         close,
+    };
+};
+
+export const createRunnerDslStepExecutionPort = (
+    options: CreateDslTaskRunnerOptions,
+): StepExecutionPort => {
+    const runner = createDslTaskRunner(options);
+    return {
+        start: async ({entityRuleProfiles}) => {await runner.start({entityRuleProfiles});},
+        execute: async (step): Promise<ExecutorStepResult> => {
+            const result = await runner.runStep(step);
+            return {stepId: result.stepId, ok: result.ok, data: result.data, error: result.error};
+        },
+        close: async () => {await runner.close();},
     };
 };
 

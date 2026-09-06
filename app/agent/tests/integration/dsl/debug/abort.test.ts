@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import {createDslDebugController} from '@rpa/executor/debug';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {runDsl} from '@rpa/executor/language';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-
-const deps = {} as RunStepsDeps;
 
 test('debug abort terminates a retained effect continuation before the browser mutation executes', async () => {
     const controller = createDslDebugController({breakBeforeEffects: true});
@@ -15,8 +12,6 @@ test('debug abort terminates a retained effect continuation before the browser m
         action: 'click',
         target: {kind: 'ref', ref: 'input.target'},
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         input: {target: {nodeId: 'dangerous-button'}},
         debugPort: controller.port,
         stepExecutionPort: {
@@ -44,8 +39,6 @@ test('debug abort before a statement prevents that statement and all later state
         {kind: 'output', name: 'first', expr: {kind: 'ref', ref: 'input.value'}},
         {kind: 'output', name: 'second', expr: {kind: 'ref', ref: 'input.value'}},
     ]}, {
-        workspaceName: 'ws-1',
-        deps,
         input: {value: 1},
         debugPort: controller.port,
         stepExecutionPort: {execute: async (step) => ({stepId: step.id, ok: true, data: {}})},

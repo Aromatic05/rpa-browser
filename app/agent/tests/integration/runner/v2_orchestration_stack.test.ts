@@ -1,6 +1,7 @@
+import {runDslWithRunner} from '@rpa/executor/runner';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeDsl, parseDsl, runDsl} from '@rpa/executor/language';
+import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import {runStepList} from '@rpa/executor/runner';
 import {stepExecutors} from '@rpa/executor/steps';
 import type {Checkpoint} from '@rpa/script/checkpoint';
@@ -155,6 +156,6 @@ test('V2 PageSession supports Step refs, content refs, manual entities, Checkpoi
         }
         click submit
     `));
-    await runDsl(dsl, {workspaceName: 'ws-1', deps});
+    await runDslWithRunner(dsl, {workspaceName: 'ws-1', deps});
     assert.equal(clickedNodeIds.at(-1), fixture.nodeIds.submit);
 });

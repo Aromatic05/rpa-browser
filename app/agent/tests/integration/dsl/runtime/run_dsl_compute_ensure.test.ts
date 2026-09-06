@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runDslSource} from '@rpa/executor/language';
 import {DslRuntimeError} from '@rpa/script/syntax';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-
-const deps = {} as RunStepsDeps;
 
 test('DSL compute is pure and emits no browser steps', async () => {
     const calls: string[] = [];
@@ -14,8 +11,6 @@ test('DSL compute is pure and emits no browser steps', async () => {
         ensure ok
         output result = ok
     `, {
-        workspaceName: 'ws-compute',
-        deps,
         input: {items: ['a', 'b'], expected: 2},
         stepExecutionPort: {
             execute: async (step) => {
@@ -36,8 +31,6 @@ test('ensure failure stops before a later browser effect', async () => {
         ensure compute eq(input.actual, input.expected)
         click input.target
     `, {
-        workspaceName: 'ws-compute',
-        deps,
         input: {actual: 1, expected: 2, target: {nodeId: 'submit'}},
         stepExecutionPort: {
             execute: async (step) => {
@@ -61,8 +54,6 @@ test('compute expressions execute in output if and for positions without browser
         for item in compute get(input.groups, 0):
           output current = item
     `, {
-        workspaceName: 'ws-compute',
-        deps,
         input: {enabled: true, value: 7, groups: [['a', 'b']]},
         stepExecutionPort: {
             execute: async (step) => {

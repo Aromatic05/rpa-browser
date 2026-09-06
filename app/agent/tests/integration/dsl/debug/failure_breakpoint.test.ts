@@ -4,9 +4,6 @@ import {createDslDebugController} from '@rpa/executor/debug';
 import {runDsl} from '@rpa/executor/language';
 import {DslRuntimeError} from '@rpa/script/syntax';
 import type {DslProgram} from '@rpa/script/syntax';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-
-const deps = {} as RunStepsDeps;
 
 test('failure breakpoint suspends after a failed browser step before the DSL error escapes', async () => {
     const controller = createDslDebugController({breakOnFailure: true});
@@ -20,8 +17,6 @@ test('failure breakpoint suspends after a failed browser step before the DSL err
     };
     let settled = false;
     const run = runDsl(program, {
-        workspaceName: 'ws-1',
-        deps,
         input: {target: {nodeId: 'missing-button'}},
         debugPort: controller.port,
         stepExecutionPort: {
@@ -74,8 +69,6 @@ test('failure breakpoint is opt-in and does not change ordinary runtime failures
         action: 'click',
         target: {kind: 'ref', ref: 'input.target'},
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         input: {target: {nodeId: 'missing-button'}},
         debugPort: controller.port,
         stepExecutionPort: {
@@ -95,8 +88,6 @@ test('failure breakpoint also guards failed legacy checkpoint steps', async () =
     const controller = createDslDebugController({breakOnFailure: true});
     let clickCalls = 0;
     const run = runDsl({body: [{kind: 'checkpoint', id: 'repair'}]}, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: controller.port,
         checkpointProvider: {
             getCheckpoint: (id) => id === 'repair' ? {
@@ -146,8 +137,6 @@ test('failure descriptor distinguishes read failures from World effects', async 
             payload: 'table.currentRows',
         },
     }]}, {
-        workspaceName: 'ws-1',
-        deps,
         debugPort: controller.port,
         stepExecutionPort: {
             execute: async (step) => ({

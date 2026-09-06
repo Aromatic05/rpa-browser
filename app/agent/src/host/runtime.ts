@@ -18,11 +18,11 @@ import {RunnerPluginHost} from '@rpa/executor/plugin';
 import {
     bindRunStepsWorkspace,
     createConsoleStepSink,
+    runDslSourceWithRunner,
     runStepList,
     type RunStepsHostDeps,
 } from '@rpa/executor/runner';
 import {runControlEval} from '@rpa/executor/runtime';
-import {runDslSource} from '@rpa/executor/language';
 import type {StepUnion} from '@rpa/script/steps';
 import {createPortAllocator, type PortAllocator} from '@rpa/executor/runtime';
 import {PageSnapshotSessionStore, SnapshotProjectionBaselineStore} from '@rpa/executor/session';
@@ -187,7 +187,7 @@ export const createRuntimeHost = async (options: RuntimeHostOptions = {}): Promi
                     },
                     runDsl: async (source: string, input?: Record<string, unknown>, workspaceName?: string) => {
                         const bound = bindWorkspace(workspaceName);
-                        return await runDslSource(source, {
+                        return await runDslSourceWithRunner(source, {
                             workspaceName: bound.workspace.name,
                             deps: bound.deps,
                             input,

@@ -4,6 +4,8 @@
 
 Runner 位于 `packages/executor/src/runner/`，是所有 Step 的统一执行 ABI。MCP、DSL、Replay、Task runner 最终都依赖同一个 Step executor，而不是各自直接调用 Playwright。
 
+Runner 同时拥有 `runner/dsl/` 的 **Runner-backed DSL adapter**：`createDslTaskRunner` / `createRunnerDslStepExecutionPort` / `runDslWithRunner` / `runDslSourceWithRunner`。这些 adapter 依赖 DSL core；DSL core 本身只看 `StepExecutionPort`，不反向依赖 Runner。
+
 相关 public API：
 
 ```text
