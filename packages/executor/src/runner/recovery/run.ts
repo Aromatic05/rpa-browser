@@ -1,6 +1,7 @@
 import { getLogger } from '@rpa/shared/logging';
+import {createRecoveryBodyExecutor} from '../../dsl/runtime/recovery_body';
 import type { CheckpointCtx } from './types';
-import { runCheckpointRecovery } from './recovery';
+import { runCheckpointRecovery } from '../../checkpoint/recovery';
 
 const log = getLogger('step');
 
@@ -22,8 +23,11 @@ export const maybeRunCheckpoint = async (ctx: CheckpointCtx): Promise<Checkpoint
         },
         executeStep: (step, stepResolves) => ctx.failedCtx.executeStep(step, stepResolves),
         boundContent: ctx.boundContent,
-        workspaceName: ctx.failedCtx.workspaceName,
-        deps: ctx.failedCtx.deps,
+        executeBody: createRecoveryBodyExecutor({
+            workspaceName: ctx.failedCtx.workspaceName,
+            deps: ctx.failedCtx.deps,
+            runtime: ctx.failedCtx.checkpointRuntime!,
+        }),
         attempt: typeof ctx.meta?.checkpointAttempt === 'number'
             ? ctx.meta.checkpointAttempt
             : ctx.failedCtx.checkpointAttempt,

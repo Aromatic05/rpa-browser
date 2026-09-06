@@ -1,6 +1,7 @@
-export { enterRecovery, getEffectiveRecoveryMaxAttempts, evalRecoveryMatchRule, selectRecovery, entityExistsInPageSessionEntities, textVisibleInPageSession } from './select';
+export {enterRecovery, getEffectiveRecoveryMaxAttempts, evalRecoveryMatchRule, selectRecovery} from './select';
 export { bindRecoveryContent, runCheckpointRecovery, retryOriginalStep, foldRecoveryResult, executeRecovery } from './execute';
 export type {
+    RecoveryBodyExecutor,
     RecoveryExecutionOptions,
     RecoveryExecutionResult,
     RecoveryFailureContext,

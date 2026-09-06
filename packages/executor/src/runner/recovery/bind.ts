@@ -1,6 +1,6 @@
 import { getLogger } from '@rpa/shared/logging';
 import type { CheckpointCtx } from './types';
-import { bindRecoveryContent } from './recovery';
+import { bindRecoveryContent } from '../../checkpoint/recovery';
 
 const log = getLogger('step');
 

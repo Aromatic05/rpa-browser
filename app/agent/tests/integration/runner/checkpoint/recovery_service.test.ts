@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {maybePickCheckpoint} from '@rpa/executor/checkpoint';
+import {maybePickCheckpoint} from '@rpa/executor/runner';
 import {selectRecovery} from '@rpa/executor/checkpoint';
 import type {RecoveryWorldProbe} from '@rpa/executor/checkpoint';
 import type {FailedCtx} from '@rpa/executor/runner';

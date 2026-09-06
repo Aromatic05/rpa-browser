@@ -4,37 +4,19 @@ export {
     createWorkspaceCheckpointProvider,
 } from '../checkpoint/provider';
 export {
-    maybeBindCheckpoint,
-} from '../checkpoint/bind';
-export {
-    runCheckpointDslBody,
-} from '../checkpoint/dsl_body';
-export {
-    foldCheckpointResult,
-} from '../checkpoint/fold';
-export {
     materializeReferencedCheckpointRuntimeSnapshot,
 } from '../checkpoint/index';
 export type {CheckpointRuntimeSnapshot} from '../checkpoint/index';
 export {
-    maybeEnterCheckpoint,
-    maybePickCheckpoint,
-} from '../checkpoint/match';
-export {
     enterRecovery,
-    entityExistsInPageSessionEntities,
     runCheckpointRecovery,
     selectRecovery,
-    textVisibleInPageSession,
 } from '../checkpoint/recovery/index';
 export type {
     RecoveryFailureContext,
     RecoveryWorldProbe,
     RunCheckpointRecoveryOutcome,
 } from '../checkpoint/recovery/types';
-export {
-    maybeRunCheckpoint,
-} from '../checkpoint/run';
 export {
     checkpointRuntimeSnapshotFromImage,
     materializeCheckpointRuntimeSnapshot,
@@ -48,4 +30,3 @@ export {
     resolveCheckpointValue,
     runCheckpointProcedure,
 } from '../checkpoint/runtime';
-export type {CheckpointCtx} from '../checkpoint/types';

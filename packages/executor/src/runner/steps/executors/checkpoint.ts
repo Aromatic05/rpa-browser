@@ -6,7 +6,7 @@ import {
     type RunStepsExecutionContext,
 } from '../../run_steps';
 import { runCheckpointProcedure } from '../../../checkpoint/runtime';
-import { runCheckpointDslBody } from '../../../checkpoint/dsl_body';
+import {runCheckpointDslBody} from '../../../dsl/runtime/checkpoint_body';
 import type {StepResolve, StepUnion} from '@rpa/script/steps';
 
 export const executeBrowserCheckpoint = async (

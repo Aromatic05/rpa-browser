@@ -1,10 +1,8 @@
-import type { RunStatus } from '../../runner/run_steps_types';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type { CheckpointRuntimeSnapshot } from '../runtime_snapshot';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {CheckpointStopReason} from '../types';
 import type { EntityKind, StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
-import type { DslDebugPort } from '../../dsl/debug/contracts';
 
 /**
  * Structured failed-step context consumed by the shared recovery selection and
@@ -57,6 +55,15 @@ export type RecoveryStepExecutor = (
     stepResolves?: Record<string, StepResolve>,
 ) => Promise<StepResult>;
 
+
+export type RecoveryBodyExecutor = (input: {
+    checkpoint: Checkpoint;
+    source: string;
+    failure: Record<string, unknown>;
+    stepResolves: Record<string, StepResolve>;
+    executeStep: RecoveryStepExecutor;
+}) => Promise<Record<string, unknown>>;
+
 export type RunCheckpointRecoveryOptions = {
     checkpoint: Checkpoint;
     /** Optional for legacy pipeline unit coverage; the retained Agent always supplies it. */
@@ -65,15 +72,15 @@ export type RunCheckpointRecoveryOptions = {
     executeStep: RecoveryStepExecutor;
     /** Pre-bound legacy content steps (ordinary runner pipeline); otherwise bound internally. */
     boundContent?: StepUnion[];
-    /** Optional DSL debug port forwarded to a body.dsl run (retained Agent path). */
-    debugPort?: DslDebugPort;
+    /** Runtime-specific DSL body adapter. Checkpoint recovery itself does not depend on the DSL runtime. */
+    executeBody?: RecoveryBodyExecutor;
 };
 
 export type RunCheckpointRecoveryOutcome = {
     active: boolean;
     stopReason?: CheckpointStopReason;
     runResult?: StepResult;
-    nextStatus?: RunStatus;
+    nextStatus?: 'suspended';
     meta?: Record<string, unknown>;
 };
 
@@ -94,11 +101,11 @@ export type RecoveryExecutionOptions = {
     runtime?: CheckpointRuntimeSnapshot;
     failure: RecoveryFailureContext;
     executeStep: RecoveryStepExecutor;
-    debugPort?: DslDebugPort;
+    executeBody?: RecoveryBodyExecutor;
 };
 
 export type RecoveryExecutionResult = {
     finalResult: StepResult;
-    nextStatus?: RunStatus;
+    nextStatus?: 'suspended';
     meta: Record<string, unknown>;
 };

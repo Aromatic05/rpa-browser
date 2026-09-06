@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeDsl, parseDsl, runDsl, runDslSource} from '@rpa/executor/language';
-import {runCheckpointDslBody} from '@rpa/executor/checkpoint';
+import {runCheckpointDslBody} from '@rpa/executor/language';
 import { DslRuntimeError, DslValidationError } from '@rpa/script/syntax';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {RunStepsDeps} from '@rpa/executor/runner';

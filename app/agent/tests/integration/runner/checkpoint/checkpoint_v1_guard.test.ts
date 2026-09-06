@@ -92,7 +92,7 @@ test('query naming guard', async () => {
 });
 
 test('checkpoint matching consumes V2 PageSession entities', async () => {
-    const source = await readAgentFile('../../packages/executor/src/checkpoint/match.ts');
+    const source = await readAgentFile('../../packages/executor/src/runner/recovery/match.ts');
     for (const forbidden of ['executors/snapshot/core', 'executors/snapshot/pipeline', 'finalEntityView']) {
         assert.equal(source.includes(forbidden), false, `checkpoint match must not use ${forbidden}`);
     }

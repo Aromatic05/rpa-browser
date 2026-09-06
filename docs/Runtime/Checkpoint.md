@@ -158,7 +158,18 @@ DSL run 开始时会物化其引用的 checkpoint graph、body、resolve 和 ent
 ## 代码 ownership
 
 - `packages/script/src/checkpoint/`：Checkpoint/Action/MatchRule/Provider 与 persistence validation。
-- `packages/executor/src/checkpoint/`：runtime snapshot、selection、recovery、procedure execution 与 control adapter。
+- `packages/executor/src/checkpoint/`：runtime snapshot、selection/recovery service、procedure execution 与 control adapter。
+- `packages/executor/src/runner/recovery/`：`FailedCtx` / PageSession world 到 recovery service 的 Runner adapter。
+- `packages/executor/src/dsl/runtime/checkpoint_body.ts`：`body.dsl` 的 DSL runtime adapter。
 - `packages/executor/src/workflow/checkpoint.ts`：filesystem codec。
 
 Workflow persistence 不依赖 Runner/Checkpoint runtime/DSL runtime；它只消费 `@rpa/script/checkpoint` contract。
+
+## Recovery runtime 边界
+
+Recovery service 不读取 Runner state，也不直接执行 DSL。它只消费两个窄能力：
+
+- `RecoveryWorldProbe`：`currentUrl` / `textVisible` / `entityExists`；
+- `RecoveryBodyExecutor`：执行冻结的 `body.dsl`。
+
+普通 Runner 在 `runner/recovery` 适配 PageSession/`FailedCtx`；retained Agent 路径从冻结 WorldView 构造 probe，并由 DSL runtime 的 `createRecoveryBodyExecutor` 执行 body。因此 Checkpoint recovery semantics 可被两条执行路径共享，而不形成 `checkpoint -> runner` 反向依赖。

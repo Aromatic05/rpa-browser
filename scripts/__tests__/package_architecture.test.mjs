@@ -257,3 +257,37 @@ test('Checkpoint program contract is owned by script rather than executor runtim
     assert.doesNotMatch(executorCheckpoint, /\bisAutomaticRecoveryCheckpoint\b|\bCheckpointProvider\b/u, 'executor checkpoint facade must expose runtime behavior only');
     assert.doesNotMatch(executorLanguage, /\bCheckpointProvider\b/u, 'executor language facade must not own Checkpoint provider contract');
 });
+
+test('Checkpoint runtime never depends on Runner internals', () => {
+    const checkpointRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint');
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    for (const filePath of walkSourceFiles(checkpointRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, runnerRoot),
+                false,
+                `Checkpoint runtime must consume ports rather than Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Checkpoint recovery service never depends on DSL runtime', () => {
+    const recoveryRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint', 'recovery');
+    const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    for (const filePath of walkSourceFiles(recoveryRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, dslRoot),
+                false,
+                `Checkpoint recovery must receive a body-execution port instead of importing DSL runtime: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});

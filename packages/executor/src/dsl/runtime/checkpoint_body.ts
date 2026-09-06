@@ -1,10 +1,10 @@
-import { runDslSource } from '../dsl/runtime';
+import {runDslSource} from './run_dsl_source';
 import { DslRuntimeError } from '@rpa/script/syntax';
-import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';
+import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
 import type { StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
-import type { RunStepsDeps } from '../runner/run_steps_types';
-import type {DslDebugPort, DslExecutionFrameSnapshot} from '../dsl/debug/contracts';
+import type { RunStepsDeps } from '../../runner/run_steps_types';
+import type {DslDebugPort, DslExecutionFrameSnapshot} from '../debug/contracts';
 
 export const MAX_CHECKPOINT_DSL_DEPTH = 16;
 

@@ -1,6 +1,6 @@
 import { getLogger } from '@rpa/shared/logging';
 import type { CheckpointCtx } from './types';
-import { foldRecoveryResult, retryOriginalStep } from './recovery';
+import { foldRecoveryResult, retryOriginalStep } from '../../checkpoint/recovery';
 
 const log = getLogger('step');
 

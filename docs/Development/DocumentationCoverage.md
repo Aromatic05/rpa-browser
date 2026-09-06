@@ -39,7 +39,8 @@
 | Source | Owner docs | Audit LOC | What the docs must explain |
 | --- | --- | ---: | --- |
 | `app/extension/src/product` | `docs/Architecture/WorkbenchFrontend.md`, `docs/Contract/WorkbenchProtocol.md` | 14671 | Document FSM、persistent renderer、Composer、CodeMirror/Tree-sitter、Run/Chat/Resource UI |
-| `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 14386 | Step queue/result/signal、Task runner、recovery、trace/executor |
+| `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 12350 | Step queue/result/signal、Task runner、failure adapter、trace/executor |
+| `packages/executor/src/runner/recovery` | `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 484 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
 | `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
 | `packages/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
 | `packages/executor/src/recording` | `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | 7191 | Recorder pipeline、enhancement、replay/tab effect mapping |
@@ -49,12 +50,12 @@
 | `packages/harness/src/debug` | `docs/Runtime/Debugger.md` | 5790 | retained debugger、transaction、rollback、rewind、patch/recovery |
 | `packages/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |
 | `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/WorkspaceAndTab.md` | 4040 | Executor context、execution/MCP services |
-| `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3542 | link/emit/runtime/debug/credential integration |
+| `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3652 | link/emit/runtime/debug/checkpoint-body/credential integration |
 | `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/EntityRules.md`, `docs/Runtime/Annotator.md` | 3391 | PageSession/projection/Entity Rules runtime adapter |
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
 | `packages/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |
 | `packages/executor/src/workflow` | `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | 2218 | artifact persistence、CAS、transaction、copy/rename |
-| `packages/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 2216 | runtime snapshot、selection/recovery、procedure execution、artifact control/provider adapter |
+| `packages/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 1695 | runtime snapshot、selection/recovery service、procedure execution、artifact control/provider adapter |
 | `packages/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
 | `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
 | `packages/executor/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Executor.md` | 1582 | MCP schema/tool catalog/HTTP transport |

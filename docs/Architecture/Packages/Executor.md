@@ -17,7 +17,7 @@ script   snapshot   shared
 ## 一级子系统
 
 ```text
-runner/      Step 执行器、run state、trace、checkpoint recovery
+runner/      Step 执行器、run state、trace、failure/recovery adapter
 recording/   录制、增强、回放
 runtime/     execution context/service、MCP workspace service、runtime ports
 mcp/         MCP schema/tool catalog/HTTP server
@@ -25,9 +25,11 @@ context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge
 snapshot/    PageSession、projection、Entity Rules runtime adapter
 workflow/    artifact persistence/transaction
-checkpoint/  checkpoint control / runtime snapshot / recovery execution
+checkpoint/  checkpoint control / runtime snapshot / recovery service / procedure runtime
 
 Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / serialization validation）属于 `@rpa/script/checkpoint`；Executor 只拥有运行时执行与 Workflow adapter。
+
+`checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`runner/recovery` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
 public/      package facade
 ```
 

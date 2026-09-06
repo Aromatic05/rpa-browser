@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { runCheckpointProcedure } from '../../checkpoint';
-import { runCheckpointDslBody } from '../../checkpoint/dsl_body';
+import {runCheckpointDslBody} from '../runtime/checkpoint_body';
 import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../link';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';

@@ -1,10 +1,10 @@
 import { getLogger } from '@rpa/shared/logging';
-import {requireRunStepsWorkspace} from '../runner/workspace';
-import { ensureFreshPageSession } from '../runner/session/capture';
-import { buildPageSessionEntityView, filterPageSessionEntities } from '../runner/session/entity_view';
+import {requireRunStepsWorkspace} from '../workspace';
+import { ensureFreshPageSession } from '../session/capture';
+import { buildPageSessionEntityView, filterPageSessionEntities } from '../session/entity_view';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
-import {visibleTextEvaluation} from '../runner/page/visible_text';
-import type { FailedCtx } from '../runner/failed_ctx';
+import {visibleTextEvaluation} from '../page/visible_text';
+import type { FailedCtx } from '../failed_ctx';
 import type {MatchRule} from '@rpa/script/checkpoint';
 import type {CheckpointCtx} from './types';
 import {
@@ -12,8 +12,8 @@ import {
     evalRecoveryMatchRule,
     getEffectiveRecoveryMaxAttempts,
     selectRecovery,
-} from './recovery';
-import type { RecoveryFailureContext, RecoveryWorldProbe } from './recovery/types';
+} from '../../checkpoint/recovery';
+import type { RecoveryFailureContext, RecoveryWorldProbe } from '../../checkpoint/recovery/types';
 
 const log = getLogger('step');
 

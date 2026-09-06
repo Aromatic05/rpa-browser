@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {maybeEnterCheckpoint, maybePickCheckpoint} from '@rpa/executor/checkpoint';
-import {maybeBindCheckpoint} from '@rpa/executor/checkpoint';
-import {maybeRunCheckpoint} from '@rpa/executor/checkpoint';
-import {foldCheckpointResult} from '@rpa/executor/checkpoint';
-import type {CheckpointCtx} from '@rpa/executor/checkpoint';
+import {maybeEnterCheckpoint, maybePickCheckpoint} from '@rpa/executor/runner';
+import {maybeBindCheckpoint} from '@rpa/executor/runner';
+import {maybeRunCheckpoint} from '@rpa/executor/runner';
+import {foldCheckpointResult} from '@rpa/executor/runner';
+import type {CheckpointCtx} from '@rpa/executor/runner';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {FailedCtx} from '@rpa/executor/runner';
 import type {StepResult} from '@rpa/script/steps';

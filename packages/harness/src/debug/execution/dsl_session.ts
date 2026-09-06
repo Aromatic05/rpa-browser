@@ -1,7 +1,8 @@
 import {createDslDebugController, type CreateDslDebugControllerOptions} from '@rpa/executor/debug';
 import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
 import {DslDebugAbortError} from '@rpa/executor/debug';
-import {runCheckpointRecovery, selectRecovery, enterRecovery, entityExistsInPageSessionEntities, textVisibleInPageSession} from '@rpa/executor/checkpoint';
+import {runCheckpointRecovery, selectRecovery, enterRecovery} from '@rpa/executor/checkpoint';
+import {entityExistsInPageSessionEntities, textVisibleInPageSession} from '@rpa/executor/runner';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
 import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';
@@ -10,7 +11,7 @@ import {injectStepResolve} from '@rpa/executor/runner';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
 import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
-import {compileDslSource, runDslSource, type RunDslContext, type RunDslSourceResult, type StepExecutionPort} from '@rpa/executor/language';
+import {compileDslSource, createRecoveryBodyExecutor, runDslSource, type RunDslContext, type RunDslSourceResult, type StepExecutionPort} from '@rpa/executor/language';
 import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
@@ -1845,9 +1846,12 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
                     runtime: recovery.runtime,
                     failure: failureContext,
                     executeStep,
-                    debugPort: recoveryDebugPort,
-                    workspaceName: options.context.workspaceName,
-                    deps: options.context.deps,
+                    executeBody: createRecoveryBodyExecutor({
+                        workspaceName: options.context.workspaceName,
+                        deps: options.context.deps,
+                        runtime: recovery.runtime,
+                        debugPort: recoveryDebugPort,
+                    }),
                     attempt: selection.attempt,
                     checkpointMaxAttempts: recovery.checkpointMaxAttempts ?? Number.MAX_SAFE_INTEGER,
                 });

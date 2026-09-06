@@ -47,3 +47,20 @@ export {
 export {
     injectStepResolve,
 } from '../runner/step_resolve';
+
+export {
+    createCheckpointCtx,
+    evalMatchRule,
+    failureContextOf,
+    foldCheckpointResult,
+    getEffectiveCheckpointMaxAttempts,
+    maybeBindCheckpoint,
+    maybeEnterCheckpoint,
+    maybePickCheckpoint,
+    maybeRetryOriginalStep,
+    maybeRunCheckpoint,
+    runCheckpoint,
+    worldProbeOf,
+} from '../runner/recovery';
+export type {CheckpointCtx, CheckpointMainOutput} from '../runner/recovery';
+export {entityExistsInPageSessionEntities, textVisibleInPageSession} from '../runner/recovery/world';

@@ -1,10 +1,4 @@
-export { createCheckpointCtx, runCheckpoint } from './main';
-export { evalMatchRule, maybeEnterCheckpoint, maybePickCheckpoint, getEffectiveCheckpointMaxAttempts, failureContextOf, worldProbeOf } from './match';
-export { maybeBindCheckpoint } from './bind';
-export { maybeRunCheckpoint } from './run';
-export { foldCheckpointResult, maybeRetryOriginalStep } from './fold';
 export { createCheckpointScope, resolveCheckpointValue, runCheckpointProcedure } from './runtime';
-export type {CheckpointCtx, CheckpointMainOutput} from './types';
 export type { CheckpointRuntimeSnapshot } from './runtime_snapshot';
 export { materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot } from './runtime_snapshot';
 export {
@@ -17,7 +11,6 @@ export {
     retryOriginalStep,
     foldRecoveryResult,
     executeRecovery,
-    entityExistsInPageSessionEntities,
 } from './recovery';
 export type {
     RecoveryExecutionOptions,

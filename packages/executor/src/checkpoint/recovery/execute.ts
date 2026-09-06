@@ -1,16 +1,14 @@
 import { getLogger } from '@rpa/shared/logging';
-import type { RunStatus } from '../../runner/run_steps_types';
-import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { StepResult, StepUnion } from '@rpa/script/steps';
 import type { SerializedStepUnion } from '@rpa/script/steps';
 import { runCheckpointProcedure } from '../runtime';
-import { runCheckpointDslBody } from '../dsl_body';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {CheckpointStopReason} from '../types';
 import { getEffectiveRecoveryMaxAttempts } from './select';
 import type {
     RecoveryExecutionOptions,
     RecoveryExecutionResult,
+    RecoveryBodyExecutor,
     RecoveryFailureContext,
     RecoveryStepExecutor,
     RetryOriginalStepOptions,
@@ -165,8 +163,7 @@ const checkpointFailureScope = (
 });
 
 export const runCheckpointRecovery = async (options: RunCheckpointRecoveryOptions & {
-    workspaceName: string;
-    deps: RunStepsDeps;
+    executeBody?: RecoveryBodyExecutor;
     attempt: number;
     checkpointMaxAttempts: number;
 }): Promise<RunCheckpointRecoveryOutcome> => {
@@ -185,18 +182,18 @@ export const runCheckpointRecovery = async (options: RunCheckpointRecoveryOption
             return checkpointBodyFailure(checkpoint, failure, { code: 'ERR_CHECKPOINT_BODY_MISSING', message: `checkpoint body unavailable: ${checkpoint.id}` });
         }
         try {
-            const output = await runCheckpointDslBody({
+            if (!options.executeBody) {
+                return checkpointBodyFailure(checkpoint, failure, {
+                    code: 'ERR_CHECKPOINT_BODY_RUNTIME_MISSING',
+                    message: `checkpoint body executor unavailable: ${checkpoint.id}`,
+                });
+            }
+            const output = await options.executeBody({
                 checkpoint,
                 source: body,
+                failure: checkpointFailureScope(checkpoint, failure, options.attempt, options.checkpointMaxAttempts),
                 stepResolves: checkpointStepResolves || {},
                 executeStep: executeCheckpointStep,
-                workspaceName: options.workspaceName,
-                deps: options.deps,
-                entityRulesResolver: options.runtime?.entityRulesResolver,
-                resolveResolver: options.runtime?.resolveResolver,
-                checkpointProvider: options.runtime?.provider,
-                failure: checkpointFailureScope(checkpoint, failure, options.attempt, options.checkpointMaxAttempts),
-                ...(options.debugPort ? { debugPort: options.debugPort } : {}),
             });
             return {
                 active: true,
@@ -337,7 +334,7 @@ export const foldRecoveryResult = (input: {
     retryResult?: StepResult;
     rawResult: StepResult;
     meta?: Record<string, unknown>;
-    nextStatus?: RunStatus;
+    nextStatus?: 'suspended';
 }): RecoveryExecutionResult => {
     if (input.nextStatus === 'suspended') {
         const finalResult =
@@ -387,8 +384,7 @@ export const foldRecoveryResult = (input: {
 
 export const executeRecovery = async (options: RecoveryExecutionOptions & {
     rawResult: StepResult;
-    workspaceName: string;
-    deps: RunStepsDeps;
+    executeBody?: RecoveryBodyExecutor;
     attempt: number;
     checkpointMaxAttempts: number;
 }): Promise<RecoveryExecutionResult> => {
@@ -397,9 +393,7 @@ export const executeRecovery = async (options: RecoveryExecutionOptions & {
         runtime: options.runtime,
         failure: options.failure,
         executeStep: options.executeStep,
-        debugPort: options.debugPort,
-        workspaceName: options.workspaceName,
-        deps: options.deps,
+        executeBody: options.executeBody,
         attempt: options.attempt,
         checkpointMaxAttempts: options.checkpointMaxAttempts,
     });
