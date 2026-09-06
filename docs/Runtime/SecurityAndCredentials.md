@@ -5,7 +5,7 @@
 安全相关能力分三处：
 
 ```text
-@rpa/platform/security
+@rpa/shared/security
   -> 通用 auth/capability/credential/redaction/secret primitives
 
 @rpa/harness service/security

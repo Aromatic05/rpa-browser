@@ -1,5 +1,5 @@
 import type {Page} from 'playwright';
-import {getLogger} from '@rpa/platform/logging';
+import {getLogger} from '@rpa/shared/logging';
 import {resolveSemanticRole, type ObservationNodeId, type RuntimeStateRecord} from '@rpa/snapshot/model';
 import type {ResolveHint} from '../../runner/steps/types';
 import {normalizeResolveHint} from '../../runner/steps/resolve_utils';

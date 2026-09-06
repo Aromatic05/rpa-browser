@@ -5,19 +5,19 @@ import {createGovernancePolicy, type GovernancePolicy} from '@rpa/harness/govern
 import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
 import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
-import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
-import type {CredentialResolver, SecretValue} from '@rpa/platform/security';
-import type {Principal} from '@rpa/platform/security';
-import type {RunnerConfig} from '@rpa/platform/config';
-import {runnerConfigSourcePath} from '@rpa/platform/config';
-import {parseSecretRef} from '@rpa/platform/config';
+import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/shared/security';
+import type {CredentialResolver, SecretValue} from '@rpa/shared/security';
+import type {Principal} from '@rpa/shared/security';
+import type {RunnerConfig} from '@rpa/shared/config';
+import {runnerConfigSourcePath} from '@rpa/shared/config';
+import {parseSecretRef} from '@rpa/shared/config';
 import {
     createSecretRefResolver,
     credentialResolverFromSecretRefResolver,
     envOf,
     nodeFileSystem,
-} from '@rpa/platform/security';
-import type {SecretFileSystem} from '@rpa/platform/security';
+} from '@rpa/shared/security';
+import type {SecretFileSystem} from '@rpa/shared/security';
 
 const AGENT_PRINCIPAL: Principal = Object.freeze({
     id: 'rpa-agent',

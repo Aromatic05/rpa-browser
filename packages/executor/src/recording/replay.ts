@@ -16,7 +16,7 @@ import type { RecordingEnhancementMap } from './types';
 import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '../runtime/context';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import { isValidStepResolve } from '../runner/steps/resolve_utils';
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 
 export type ReplayOptions = {
     clickDelayMs: number;

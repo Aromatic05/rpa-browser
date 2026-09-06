@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {createAgentModelSettings} from '@rpa/harness/model';
-import {createSecretRefResolver, envOf, nodeFileSystem} from '@rpa/platform/security';
+import {createSecretRefResolver, envOf, nodeFileSystem} from '@rpa/shared/security';
 
 const emptyModel = {
     provider: '',

@@ -1,5 +1,5 @@
 import type { StepUnion } from './steps/types';
-import { createRedactionPolicy, type RedactionPolicy } from '@rpa/platform/security';
+import { createRedactionPolicy, type RedactionPolicy } from '@rpa/shared/security';
 
 const REDACTED = '[REDACTED]';
 

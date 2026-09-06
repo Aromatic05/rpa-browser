@@ -9,7 +9,7 @@ import {SessionCancelledError, ActivityConflictError, type SessionManager} from 
 import {ProductCommandError, type ProductController} from '../product';
 import type {AgentServiceEndpoint, AgentServiceSecurity} from './security/contracts';
 import {authorizeAgentRequest} from './security/guard';
-import type {Principal} from '@rpa/platform/security';
+import type {Principal} from '@rpa/shared/security';
 
 const writeJson = (res: http.ServerResponse, status: number, payload: unknown): void => {
     res.statusCode = status;

@@ -1,4 +1,4 @@
-import type { EntityRuleConfig } from '@rpa/platform/config';
+import type { EntityRuleConfig } from '@rpa/shared/config';
 import type {
     EntityRuleAnnotationBinding,
     WorkflowEntityRules,

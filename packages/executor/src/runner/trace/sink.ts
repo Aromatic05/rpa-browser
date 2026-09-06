@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TraceEvent, TraceSink } from './types';
-import { getLogger } from '@rpa/platform/logging';
-import { createRedactionPolicy, type RedactionPolicy } from '@rpa/platform/security';
+import { getLogger } from '@rpa/shared/logging';
+import { createRedactionPolicy, type RedactionPolicy } from '@rpa/shared/security';
 import { redactTraceEvent } from './redact';
 
 /**

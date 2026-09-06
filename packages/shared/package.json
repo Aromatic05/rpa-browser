@@ -7,7 +7,11 @@
     "./control": "./src/public/control.ts",
     "./client": "./src/public/client.ts",
     "./server": "./src/public/server.ts",
-    "./route": "./src/public/route.ts"
+    "./route": "./src/public/route.ts",
+    "./config": "./src/public/config.ts",
+    "./logging": "./src/public/logging.ts",
+    "./security": "./src/public/security.ts",
+    "./storage": "./src/public/storage.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

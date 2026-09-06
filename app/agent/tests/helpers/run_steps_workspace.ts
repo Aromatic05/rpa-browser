@@ -5,7 +5,7 @@ import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import type {ExecutionBinding} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/workspace/browser';
 import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
-import { getRunnerConfig } from '@rpa/platform/config';
+import { getRunnerConfig } from '@rpa/shared/config';
 
 export type TestExecutionBinding = Omit<Partial<ExecutionBinding>, 'page' | 'pageRegistry' | 'traceTools' | 'traceCtx'> & {
     workspaceName?: string;

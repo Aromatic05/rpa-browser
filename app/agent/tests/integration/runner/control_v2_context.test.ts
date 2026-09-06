@@ -6,7 +6,7 @@ import type {StepResolve, StepResult, StepUnion} from '@rpa/executor/steps';
 import type {Checkpoint} from '@rpa/executor/checkpoint';
 import type {Action} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import {getRunnerConfig} from '@rpa/platform/config';
+import {getRunnerConfig} from '@rpa/shared/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {executeBrowserCheckpoint} from '@rpa/executor/steps';
 import type {ExecutorFn} from '@rpa/executor/steps';

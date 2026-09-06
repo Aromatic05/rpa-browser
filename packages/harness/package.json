@@ -27,7 +27,6 @@
     "@earendil-works/pi-ai": "0.83.0",
     "@earendil-works/pi-coding-agent": "0.83.0",
     "@rpa/executor": "workspace:*",
-    "@rpa/platform": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/semantics": "workspace:*",
     "@rpa/snapshot": "workspace:*",

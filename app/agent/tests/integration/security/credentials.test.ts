@@ -8,7 +8,7 @@ import {
     credentialRefForEnv,
     parseCredentialRef,
     serializeCredentialRef,
-} from '@rpa/platform/security';
+} from '@rpa/shared/security';
 
 const TOKEN = 'ghp_0123supersecret';
 

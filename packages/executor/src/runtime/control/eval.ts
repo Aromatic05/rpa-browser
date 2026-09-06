@@ -1,5 +1,5 @@
 import type { Action } from '@rpa/shared/action';
-import type { RunnerConfig } from '@rpa/platform/config';
+import type { RunnerConfig } from '@rpa/shared/config';
 import { runDslSource } from '../../dsl/runtime';
 import type { DslCheckpointProvider } from '../../dsl/emit';
 import type { RunStepsDeps } from '../../runner/run_steps';

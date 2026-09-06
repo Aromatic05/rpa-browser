@@ -1,5 +1,5 @@
-import type {CredentialRef, CredentialResolver} from '@rpa/platform/security';
-import {parseCredentialRef, serializeCredentialRef} from '@rpa/platform/security';
+import type {CredentialRef, CredentialResolver} from '@rpa/shared/security';
+import {parseCredentialRef, serializeCredentialRef} from '@rpa/shared/security';
 
 export const isCredentialRefString = (value: unknown): value is string => {
     if (typeof value !== 'string') {return false;}

@@ -7,7 +7,7 @@
  * - ToolError 保持 code/phase 不变，仅脱敏 message/details
  */
 
-import type { RedactionPolicy } from '@rpa/platform/security';
+import type { RedactionPolicy } from '@rpa/shared/security';
 import type { ToolError, TraceEvent, TraceOpName } from './types';
 
 const REDACTED_SECRET_PLACEHOLDER = '[redacted]';

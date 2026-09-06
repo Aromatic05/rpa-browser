@@ -1,5 +1,5 @@
 import type { TraceCache, TraceTags } from '../types';
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 
 const log = getLogger('trace');
 

@@ -8,7 +8,7 @@
  */
 
 import type { TraceContext, TraceOpName, ToolError, ToolResult, TraceEvent } from './types';
-import { createRedactionPolicy } from '@rpa/platform/security';
+import { createRedactionPolicy } from '@rpa/shared/security';
 import { redactToolError, redactTraceEvent } from './redact';
 
 const DEFAULT_REDACTION = createRedactionPolicy();

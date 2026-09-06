@@ -24,7 +24,6 @@
     "./context": "./src/public/context.ts"
   },
   "dependencies": {
-    "@rpa/platform": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/semantics": "workspace:*",
     "@rpa/snapshot": "workspace:*",

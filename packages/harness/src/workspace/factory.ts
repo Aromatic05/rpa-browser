@@ -1,5 +1,5 @@
-import {getLogger} from '@rpa/platform/logging';
-import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa/platform/config';
+import {getLogger} from '@rpa/shared/logging';
+import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa/shared/config';
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
 import type {WorkspaceMcpToolDeps} from '@rpa/executor/mcp';
 import type {RunStepsDeps} from '@rpa/executor/runner';
@@ -11,7 +11,7 @@ import {createAgentExecutionRouter} from '../execution/router';
 import type {AgentModelRuntime} from '../model/runtime';
 import type {AgentModelSettings} from '../model/settings';
 import type {GovernanceController, GovernancePolicy} from '../governance';
-import type {CredentialResolver} from '@rpa/platform/security';
+import type {CredentialResolver} from '@rpa/shared/security';
 import {createAgentControl} from '../service/control';
 import {createWorkspaceAgentService} from '../service/runtime';
 import type {AgentServiceSecurityOptions} from '../service/security/contracts';

@@ -21,7 +21,7 @@ import type {
 } from './types';
 import type { A11yCandidate } from './a11y/find';
 import type {ExecutorPageRegistryPort} from '../../runtime/context';
-import type { RedactionPolicy } from '@rpa/platform/security';
+import type { RedactionPolicy } from '@rpa/shared/security';
 import { traceCall } from './trace_call';
 import { createLoggingHooks } from './hooks';
 import { getA11yTree } from './a11y/getA11yTree';

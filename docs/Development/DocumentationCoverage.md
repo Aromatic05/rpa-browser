@@ -19,8 +19,7 @@
 
 | Source | Owner docs | Responsibility |
 | --- | --- | --- |
-| `packages/shared` | `docs/Architecture/Packages/Shared.md` | 跨端 Action/Control contract |
-| `packages/platform` | `docs/Architecture/Packages/Platform.md` | Config、logging、security、storage 基础设施 |
+| `packages/shared` | `docs/Architecture/Packages/Shared.md` | 跨端 contract + Config、logging、security、storage 基础设施 |
 | `packages/control` | `docs/Architecture/Packages/Control.md` | Workspace 管理面、Action dispatch、Control RPC |
 | `packages/script` | `docs/Architecture/Packages/Script.md` | DSL 纯语言、Query、Compute、Effect semantics |
 | `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
@@ -61,13 +60,13 @@
 | `packages/executor/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Executor.md` | 1582 | MCP schema/tool catalog/HTTP transport |
 | `packages/workspace/src/browser` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Workspace.md` | 1827 | BrowserSession、context/CDP/PageRegistry/reload lifecycle |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
-| `packages/platform/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Platform.md` | 1217 | secret/credential/redaction/auth primitives |
+| `packages/shared/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Shared.md` | 1217 | secret/credential/redaction/auth primitives |
 | `packages/semantics/src/query` | `docs/Architecture/Packages/Semantics.md`, `docs/Runtime/EntityRules.md` | 1194 | QueryPlan compiler/executor |
 | `packages/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |
 | `packages/harness/src/library` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1047 | asset metadata/dependency/health/capabilities |
 | `app/extension/src/entry` | `docs/Architecture/Extension.md`, `docs/Architecture/ExtensionBackground.md` | 859 | content/SW entry composition |
 | `packages/harness/src/workspace` | `docs/Architecture/WorkspaceComposition.md` | 835 | workspace-level Agent/Workbench composition |
-| `packages/platform/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Platform.md` | 792 | schema/default/load/validation |
+| `packages/shared/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Shared.md` | 792 | schema/default/load/validation |
 | `packages/snapshot/src/indexes` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/TargetResolve.md` | 785 | relation/ownership/locator indexes |
 | `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 156 | thin process entrypoints |
 | `app/agent/src/host` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 642 | Agent/MCP shared host composition、workspace factory、page/runtime lifecycle |
@@ -88,7 +87,7 @@
 低于 400 LOC 的目录不要求独立表项，但仍由 package 文档负责。例如：
 
 - executor `checkpoint/` -> `Runtime/Checkpoint.md`；
-- platform `logging/` -> `Runtime/Logging.md`；
+- shared `logging/` -> `Runtime/Logging.md`；
 - harness `governance/` -> `Runtime/Governance.md`；
 - harness `conversation/` -> `Runtime/Conversation.md`；
 - harness `worldview/` -> `Runtime/WorldView.md`；

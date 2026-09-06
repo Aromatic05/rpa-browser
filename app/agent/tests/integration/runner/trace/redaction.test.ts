@@ -8,7 +8,7 @@ import {MemorySink, FileSink} from '@rpa/executor/trace';
 import {redactTraceEvent} from '@rpa/executor/trace';
 import type {TraceContext, TraceEvent, TraceHooks, ToolError} from '@rpa/executor/trace';
 import {createNoopHooks} from '@rpa/executor/trace';
-import { createRedactionPolicy } from '@rpa/platform/security';
+import { createRedactionPolicy } from '@rpa/shared/security';
 
 const SECRET = 'c0rrect-h0rse-batt3ry';
 

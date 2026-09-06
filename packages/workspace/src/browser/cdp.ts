@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 
 export type CdpLaunchOptions = {
     port: number;

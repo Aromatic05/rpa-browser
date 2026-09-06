@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
 import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
 import type {AgentProgramExecutor} from '@rpa/harness/execution';
-import {createCredentialRef, serializeCredentialRef} from '@rpa/platform/security';
+import {createCredentialRef, serializeCredentialRef} from '@rpa/shared/security';
 import type {AgentProgramSaveRequest} from '@rpa/harness/execution';
 import {isCredentialRefString} from '@rpa/executor/language';
 

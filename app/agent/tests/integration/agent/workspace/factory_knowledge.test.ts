@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
-import {defaultRunnerConfig} from '@rpa/platform/config';
+import {defaultRunnerConfig} from '@rpa/shared/config';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createWorkflowOnFs} from '@rpa/executor/workflow';

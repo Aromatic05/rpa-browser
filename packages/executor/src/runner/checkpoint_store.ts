@@ -6,7 +6,7 @@ import {
     observeStaleDirectoryLock,
     readDirectoryLockOwner,
     reclaimObservedDirectoryLock,
-} from '@rpa/platform/storage';
+} from '@rpa/shared/storage';
 
 export type TaskRunCheckpoint = Checkpoint & {
     workspaceName: string;

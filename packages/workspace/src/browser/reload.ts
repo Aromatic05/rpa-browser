@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import chokidar, {type FSWatcher} from 'chokidar';
 import type {BrowserContext, CDPSession, Page, Worker} from 'playwright';
-import {getLogger} from '@rpa/platform/logging';
+import {getLogger} from '@rpa/shared/logging';
 
 export type ExtensionBuildInfo = {
     buildId: string;

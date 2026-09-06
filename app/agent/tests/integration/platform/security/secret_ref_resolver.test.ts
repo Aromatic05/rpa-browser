@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseSecretRef } from '@rpa/platform/config';
-import type { SecretFileStat, SecretFileSystem } from '@rpa/platform/security';
-import { SecretResolutionError } from '@rpa/platform/security';
+import { parseSecretRef } from '@rpa/shared/config';
+import type { SecretFileStat, SecretFileSystem } from '@rpa/shared/security';
+import { SecretResolutionError } from '@rpa/shared/security';
 import {
     createSecretRefResolver,
     credentialResolverFromSecretRefResolver,
     envOf,
     nodeFileSystem,
-} from '@rpa/platform/security';
-import { credentialRefForEnv, createCredentialRef } from '@rpa/platform/security';
-import { sha256Hex } from '@rpa/platform/security';
-import { SecurityError } from '@rpa/platform/security';
+} from '@rpa/shared/security';
+import { credentialRefForEnv, createCredentialRef } from '@rpa/shared/security';
+import { sha256Hex } from '@rpa/shared/security';
+import { SecurityError } from '@rpa/shared/security';
 
 const withSecretsDir = async <T>(run: (baseDir: string, dir: string) => Promise<T> | T): Promise<T> => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'secret-resolver-'));

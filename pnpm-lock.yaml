@@ -65,9 +65,6 @@ importers:
       '@rpa/harness':
         specifier: workspace:*
         version: link:../../packages/harness
-      '@rpa/platform':
-        specifier: workspace:*
-        version: link:../../packages/platform
       '@rpa/script':
         specifier: workspace:*
         version: link:../../packages/script
@@ -227,9 +224,6 @@ importers:
 
   packages/control:
     dependencies:
-      '@rpa/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@rpa/shared':
         specifier: workspace:*
         version: link:../shared
@@ -245,9 +239,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
         version: 1.0.0
-      '@rpa/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@rpa/script':
         specifier: workspace:*
         version: link:../script
@@ -297,9 +288,6 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
-      '@rpa/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@rpa/script':
         specifier: workspace:*
         version: link:../script
@@ -325,8 +313,6 @@ importers:
       '@types/node':
         specifier: ^22.19.19
         version: 22.19.19
-
-  packages/platform: {}
 
   packages/script:
     dependencies:
@@ -361,9 +347,6 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
-      '@rpa/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@rpa/shared':
         specifier: workspace:*
         version: link:../shared

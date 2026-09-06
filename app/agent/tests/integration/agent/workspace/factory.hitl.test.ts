@@ -13,7 +13,7 @@ import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
-import {defaultRunnerConfig} from '@rpa/platform/config';
+import {defaultRunnerConfig} from '@rpa/shared/config';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/executor/workflow';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';

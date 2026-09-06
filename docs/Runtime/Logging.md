@@ -2,7 +2,7 @@
 
 ## 概述
 
-统一 logger 归 `@rpa/platform/logging`，实现位于 `packages/platform/src/logging/logger.ts`。它负责日志类别、console/file policy 与 JSONL 输出；业务 package 只通过 `getLogger(type)` 使用，不各自实现日志后端。
+统一 logger 归 `@rpa/shared/logging`，实现位于 `packages/shared/src/logging/logger.ts`。它负责日志类别、console/file policy 与 JSONL 输出；业务 package 只通过 `getLogger(type)` 使用，不各自实现日志后端。
 
 ## LogType
 
@@ -135,8 +135,8 @@ Agent/Harness 的 redaction 与 logger 是两层边界：调用 logger 前仍应
 
 ## 相关实现
 
-- `packages/platform/src/logging/logger.ts`
-- `packages/platform/src/config/defaults.ts`
+- `packages/shared/src/logging/logger.ts`
+- `packages/shared/src/config/defaults.ts`
 - `packages/executor/src/runner/trace/`
 - `packages/executor/src/runner/run_steps.ts`
 - `packages/executor/src/recording/`

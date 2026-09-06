@@ -2,7 +2,7 @@ import { type z } from 'zod';
 import crypto from 'crypto';
 import type { Page } from 'playwright';
 import type {WorkspaceTabsPort as WorkspaceTabs} from '../context';
-import type { RunnerConfig } from '@rpa/platform/config';
+import type { RunnerConfig } from '@rpa/shared/config';
 import { runStepList } from '../../runner/run_steps';
 import type { RunStepsDeps } from '../../runner/run_steps_types';
 import type { StepUnion } from '../../runner/steps/types';

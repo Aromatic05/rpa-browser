@@ -8,10 +8,10 @@ import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
 import type {WorkspaceAgentService} from '@rpa/harness/service';
 import type {GovernedAgentRunResult} from '@rpa/harness/execution';
 import {createGovernancePolicy, type GovernanceController} from '@rpa/harness/governance';
-import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/platform/security';
-import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '@rpa/platform/security';
+import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/shared/security';
+import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '@rpa/shared/security';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {defaultRunnerConfig} from '@rpa/platform/config';
+import {defaultRunnerConfig} from '@rpa/shared/config';
 import {
     buildAgentFactoryDeps,
     createFactoryRunStepsDeps,

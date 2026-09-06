@@ -7,7 +7,7 @@ import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {PageSnapshotSessionPort} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
-import { getRunnerConfig } from '@rpa/platform/config';
+import { getRunnerConfig } from '@rpa/shared/config';
 import type {Action} from '@rpa/shared/action';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import {createExecutionBindings} from '@rpa/executor/execution';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type {StepUnion} from '@rpa/executor/steps';
 import {replayRecording} from '@rpa/executor/recording';
 import {createWorkspaceTabs} from '@rpa/workspace/tabs';
-import { getRunnerConfig } from '@rpa/platform/config';
+import { getRunnerConfig } from '@rpa/shared/config';
 
 type FakePage = {
     url: () => string;

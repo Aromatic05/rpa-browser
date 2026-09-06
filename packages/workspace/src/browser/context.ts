@@ -14,7 +14,7 @@ import { chromium, type BrowserContext, type Page } from 'playwright';
 import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 import { launchLocalChromeForCdp, readBrowserProfileOwner, resolveChromeExecutable } from './cdp';
 
 const __filename = fileURLToPath(import.meta.url);

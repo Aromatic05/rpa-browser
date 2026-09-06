@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {ActionError, ERROR_CODES, replyAction, type Action} from '@rpa/shared/action';
-import {getLogger} from '@rpa/platform/logging';
+import {getLogger} from '@rpa/shared/logging';
 import {
     requireWorkspaceState,
     stopWorkspace,

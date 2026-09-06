@@ -5,7 +5,7 @@ import {
     isWorkspaceRecordingEnabled,
 } from '@rpa/executor/recording';
 import {ensureWorkflowOnFs} from '@rpa/executor/workflow';
-import {getLogger} from '@rpa/platform/logging';
+import {getLogger} from '@rpa/shared/logging';
 import {createMcpPageLifecycle} from '../host/lifecycle';
 import {createRuntimeHost} from '../host/runtime';
 

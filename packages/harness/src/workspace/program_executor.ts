@@ -5,7 +5,7 @@ import type {Checkpoint} from '@rpa/executor/checkpoint';
 import {compileDslSource, type StepExecutionPort} from '@rpa/executor/language';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {createCredentialResolvingStepExecutor} from '@rpa/executor/language';
-import {createDenyAllCredentialResolver, type CredentialResolver} from '@rpa/platform/security';
+import {createDenyAllCredentialResolver, type CredentialResolver} from '@rpa/shared/security';
 import {
     DslParseError,
     DslValidationError,

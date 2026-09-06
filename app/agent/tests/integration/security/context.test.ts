@@ -6,7 +6,7 @@ import {
     capabilityForBrowserTool,
     capabilityForTool,
     parseCapabilities,
-} from '@rpa/platform/security';
+} from '@rpa/shared/security';
 import {
     authorizeBrowserTool,
     can,
@@ -15,11 +15,11 @@ import {
     createSecurityContext,
     isPrincipal,
     requireCapability,
-} from '@rpa/platform/security';
-import {createDenyAllCredentialResolver} from '@rpa/platform/security';
-import {SecurityError} from '@rpa/platform/security';
-import type {Principal} from '@rpa/platform/security';
-import type {Capability} from '@rpa/platform/security';
+} from '@rpa/shared/security';
+import {createDenyAllCredentialResolver} from '@rpa/shared/security';
+import {SecurityError} from '@rpa/shared/security';
+import type {Principal} from '@rpa/shared/security';
+import type {Capability} from '@rpa/shared/security';
 
 const PRINCIPAL: Principal = {id: 'user-1', kind: 'human', displayName: 'tester'};
 const RESOLVER = createDenyAllCredentialResolver();

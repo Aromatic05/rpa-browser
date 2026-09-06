@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@rpa/executor": "workspace:*",
-    "@rpa/platform": "workspace:*",
     "@rpa/shared": "workspace:*",
     "chokidar": "^3.6.0",
     "playwright": "^1.57.0"

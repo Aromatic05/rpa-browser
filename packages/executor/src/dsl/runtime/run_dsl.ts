@@ -3,7 +3,7 @@ import type { RunStepsDeps, StepResult as TaskStepResult } from '../../runner/ru
 import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '../../runner/steps/types';
 import {evaluateComputeExpression} from '@rpa/script/compute';
 import { runDslCheckpointCall, type DslCheckpointProvider } from '../emit/checkpoint_call';
-import { getLogger, type Logger } from '@rpa/platform/logging';
+import { getLogger, type Logger } from '@rpa/shared/logging';
 import { buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep } from '../emit/step_builder';
 import { DslRuntimeError } from '@rpa/script/syntax';
 import type { DslExpr, DslProgram, DslStmt } from '@rpa/script/syntax';

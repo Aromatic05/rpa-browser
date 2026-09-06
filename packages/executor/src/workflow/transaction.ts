@@ -8,7 +8,7 @@ import {
     observeStaleDirectoryLockSync,
     readDirectoryLockOwnerSync,
     reclaimObservedDirectoryLockSync,
-} from '@rpa/platform/storage';
+} from '@rpa/shared/storage';
 
 export type WorkflowArtifactSnapshot = {
     root: string;

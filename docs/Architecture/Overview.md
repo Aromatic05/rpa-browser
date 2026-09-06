@@ -56,8 +56,8 @@ packages/script
 packages/control
     └─ WorkspaceRegistry、global lifecycle、Action dispatch、Control RPC
 
-packages/platform
-    └─ config、logging、security、storage
+packages/shared
+    └─ Action/Control contract、route/transport、config、logging、security、storage primitives
 ```
 
 `app/*` 可以组合多个 package；任何 `packages/*` 不得依赖 `app/*`。

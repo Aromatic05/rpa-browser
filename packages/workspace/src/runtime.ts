@@ -1,6 +1,6 @@
 import type {Action} from '@rpa/shared/action';
-import {getLogger} from '@rpa/platform/logging';
-import type {RunnerConfig} from '@rpa/platform/config';
+import {getLogger} from '@rpa/shared/logging';
+import type {RunnerConfig} from '@rpa/shared/config';
 import {createRecordControl, type RecordControl, type RecordingState, type ReplayOptions} from '@rpa/executor/recording';
 import {createDslControl, type DslControl} from '@rpa/executor/language';
 import {createCheckpointControl, type CheckpointControl} from '@rpa/executor/checkpoint';

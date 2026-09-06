@@ -42,8 +42,8 @@ import {
 } from './checkpoint_recording';
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
-import type { Logger } from '@rpa/platform/logging';
-import { getLogger } from '@rpa/platform/logging';
+import type { Logger } from '@rpa/shared/logging';
+import { getLogger } from '@rpa/shared/logging';
 
 const RECORDING_DUMMY: WorkflowDummy = { kind: 'recording' };
 

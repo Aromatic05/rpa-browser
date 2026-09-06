@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { BrowserContext, Page, Worker } from 'playwright';
-import {getLogger} from '@rpa/platform/logging';
+import {getLogger} from '@rpa/shared/logging';
 import { createContextManager } from './context';
 import { createPageRegistry, type PageRegistry } from './registry';
 import {startActionServer, type ActionServer, type ActionServerHttpHandler, type ActionTransportTap} from '@rpa/shared/server';

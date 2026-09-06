@@ -63,7 +63,7 @@
 
 - `Architecture/Overview.md`：总体系统视图。
 - `Architecture/Packages.md`：package DAG、facade 与拆包约束。
-- `Architecture/Packages/Platform.md`
+- `Architecture/Packages/Shared.md`
 - `Architecture/Packages/Control.md`
 - `Architecture/Packages/Script.md`
 - `Architecture/Packages/Snapshot.md`

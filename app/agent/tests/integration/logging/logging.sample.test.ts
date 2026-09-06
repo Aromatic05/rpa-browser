@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { defaultRunnerConfig } from '@rpa/platform/config';
-import { getLogger, initLogger, resolveLogPath } from '@rpa/platform/logging';
+import { defaultRunnerConfig } from '@rpa/shared/config';
+import { getLogger, initLogger, resolveLogPath } from '@rpa/shared/logging';
 
 // 样例目标：验证 infra.error 会落盘为 JSONL（同步写入分支）。
 test('infra error logger writes JSONL file to configured path', () => {

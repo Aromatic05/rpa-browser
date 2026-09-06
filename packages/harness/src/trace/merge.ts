@@ -1,5 +1,5 @@
 import type {AgentTraceSnapshot, AgentTraceContextMetrics, AgentTraceModelUsage} from './collector';
-import {createRedactionPolicy, type RedactionPolicy} from '@rpa/platform/security';
+import {createRedactionPolicy, type RedactionPolicy} from '@rpa/shared/security';
 import {mergeAgentContextAccounts} from '../tools/context/budget';
 
 export const mergeAgentTraceSnapshots = (

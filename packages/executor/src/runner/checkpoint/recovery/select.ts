@@ -1,5 +1,5 @@
 import { buildPageSessionEntityView, filterPageSessionEntities } from '../../session/entity_view';
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 import type {PageSnapshotSessionEntry} from '../../../snapshot';
 import type {StepEntityRulesControl} from '@rpa/semantics/control';
 import { isAutomaticRecoveryCheckpoint, getCheckpointMatchRules, type Checkpoint, type MatchRule } from '../types';

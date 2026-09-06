@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBearerAuthenticator} from '@rpa/platform/security';
-import {createSecurityContext, can} from '@rpa/platform/security';
-import {createMemoryCredentialResolver, credentialRefForEnv} from '@rpa/platform/security';
-import {createRedactionPolicy} from '@rpa/platform/security';
-import {createApprovalService, approvalAuditLine} from '@rpa/platform/security';
-import {authorizeBrowserTool} from '@rpa/platform/security';
-import {capabilityForTool} from '@rpa/platform/security';
+import {createBearerAuthenticator} from '@rpa/shared/security';
+import {createSecurityContext, can} from '@rpa/shared/security';
+import {createMemoryCredentialResolver, credentialRefForEnv} from '@rpa/shared/security';
+import {createRedactionPolicy} from '@rpa/shared/security';
+import {createApprovalService, approvalAuditLine} from '@rpa/shared/security';
+import {authorizeBrowserTool} from '@rpa/shared/security';
+import {capabilityForTool} from '@rpa/shared/security';
 
 test('auth -> context -> credential resolution -> redaction composes end-to-end', async () => {
     const rawSecret = 'live-secret-42';

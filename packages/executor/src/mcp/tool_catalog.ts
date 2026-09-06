@@ -1,6 +1,6 @@
 import { toolInputJsonSchemas } from './schemas';
-import type { RunnerConfig, McpToolGroup } from '@rpa/platform/config';
-import { defaultRunnerConfig } from '@rpa/platform/config';
+import type { RunnerConfig, McpToolGroup } from '@rpa/shared/config';
+import { defaultRunnerConfig } from '@rpa/shared/config';
 
 export type ToolSpec = {
     name: string;

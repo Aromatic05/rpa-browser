@@ -1,5 +1,5 @@
-import type {BearerAuthenticator, Capability, RedactionPolicy} from '@rpa/platform/security';
-import type {Principal} from '@rpa/platform/security';
+import type {BearerAuthenticator, Capability, RedactionPolicy} from '@rpa/shared/security';
+import type {Principal} from '@rpa/shared/security';
 
 export type AgentServiceEndpoint =
     | 'run'

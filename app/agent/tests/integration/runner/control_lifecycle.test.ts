@@ -8,7 +8,7 @@ import {setRunStepsDeps} from '@rpa/executor/runner';
 import type {StepResult, StepUnion} from '@rpa/executor/steps';
 import type {Action} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import {getRunnerConfig} from '@rpa/platform/config';
+import {getRunnerConfig} from '@rpa/shared/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import type {TaskCheckpointStore} from '@rpa/executor/runner';
 

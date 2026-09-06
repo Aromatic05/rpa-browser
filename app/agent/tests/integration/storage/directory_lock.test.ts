@@ -9,7 +9,7 @@ import {
     observeStaleDirectoryLockSync,
     reclaimObservedDirectoryLock,
     reclaimObservedDirectoryLockSync,
-} from '@rpa/platform/storage';
+} from '@rpa/shared/storage';
 
 const deadPid = 2_147_483_647;
 

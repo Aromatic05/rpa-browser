@@ -4,9 +4,9 @@ import {
     approvalAuditLine,
     createApprovalService,
     hashParameters,
-} from '@rpa/platform/security';
-import {createCredentialRef} from '@rpa/platform/security';
-import type {ApprovalRequest} from '@rpa/platform/security';
+} from '@rpa/shared/security';
+import {createCredentialRef} from '@rpa/shared/security';
+import type {ApprovalRequest} from '@rpa/shared/security';
 
 const SECRET = 'tok_hush-99';
 

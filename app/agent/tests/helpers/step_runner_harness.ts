@@ -8,7 +8,7 @@ import {createWorkflowOnFs} from '@rpa/executor/workflow';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {createNoopHooks} from '@rpa/executor/trace';
 import {runStepList} from '@rpa/executor/runner';
-import { getRunnerConfig } from '@rpa/platform/config';
+import { getRunnerConfig } from '@rpa/shared/config';
 import type {StepArgsMap, StepName, StepUnion} from '@rpa/executor/steps';
 import {RunnerPluginHost} from '@rpa/executor/plugin';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';

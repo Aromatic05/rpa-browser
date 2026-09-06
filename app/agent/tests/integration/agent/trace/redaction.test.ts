@@ -5,7 +5,7 @@ import {createAgentTraceCollector} from '@rpa/harness/trace';
 import {mergeAgentTraceSnapshots} from '@rpa/harness/trace';
 import {buildAgentRunReport} from '@rpa/harness/report';
 import type {AgentRunResult} from '@rpa/harness/execution';
-import {createRedactionPolicy} from '@rpa/platform/security';
+import {createRedactionPolicy} from '@rpa/shared/security';
 
 const SECRET = 's3cr3t-combo';
 

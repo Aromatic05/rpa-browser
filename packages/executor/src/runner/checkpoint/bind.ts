@@ -1,4 +1,4 @@
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 import type { CheckpointCtx } from './types';
 import { bindRecoveryContent } from './recovery';
 

@@ -21,7 +21,6 @@ app/
 
 packages/
 ├── shared/
-├── platform/
 ├── script/
 ├── snapshot/
 ├── semantics/
@@ -37,15 +36,14 @@ packages/
 
 | Package | 当前 owner | 直接依赖 |
 | --- | --- | --- |
-| `@rpa/shared` | Action / Control wire contract | 无 |
-| `@rpa/platform` | config、logging、security、storage | 无 |
+| `@rpa/shared` | cross-runtime contract + config、logging、security、storage primitives | 无 |
 | `@rpa/script` | Automation syntax/AST、query、compute、effect semantics | 无 |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
 | `@rpa/semantics` | semantic binding、Entity Rules query/control | `snapshot` |
-| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `platform`, `script`, `semantics`, `shared`, `snapshot` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `platform`, `shared` |
-| `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `platform`, `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `platform`, `script`, `semantics`, `shared`, `snapshot`, `workspace` |
+| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `script`, `semantics`, `shared`, `snapshot` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `shared` |
+| `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `script`, `semantics`, `shared`, `snapshot`, `workspace` |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 直接消费 `@rpa/shared/action` 与必要的跨端 semantic contract。
 
@@ -54,7 +52,6 @@ packages/
 本文件只定义跨 package ownership/DAG。各 package 内部结构由下列文档负责：
 
 - `docs/Architecture/Packages/Shared.md`
-- `docs/Architecture/Packages/Platform.md`
 - `docs/Architecture/Packages/Control.md`
 - `docs/Architecture/Packages/Script.md`
 - `docs/Architecture/Packages/Snapshot.md`
@@ -79,10 +76,10 @@ shared
 
 snapshot -> semantics
 
-executor -> platform/script/semantics/snapshot/shared
-workspace -> executor/platform/shared
-control -> workspace/platform/shared
-harness -> workspace/executor/platform/script/semantics/snapshot/shared
+executor -> script/semantics/snapshot/shared
+workspace -> executor/shared
+control -> workspace/shared
+harness -> workspace/executor/script/semantics/snapshot/shared
 
 packages/* -> app/*      禁止
 app/* -> packages/*      允许（composition root）

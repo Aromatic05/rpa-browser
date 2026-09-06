@@ -1,4 +1,4 @@
-import { getLogger } from '@rpa/platform/logging';
+import { getLogger } from '@rpa/shared/logging';
 import type { RunStatus } from '../../run_steps_types';
 import type { RunStepsDeps } from '../../run_steps_types';
 import type { StepResult, StepUnion } from '../../steps/types';

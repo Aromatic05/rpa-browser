@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { defaultRunnerConfig } from '@rpa/platform/config';
-import {loadRunnerConfig} from '@rpa/platform/config';
-import {parseSecretRef, secretRefToRefString} from '@rpa/platform/config';
+import { defaultRunnerConfig } from '@rpa/shared/config';
+import {loadRunnerConfig} from '@rpa/shared/config';
+import {parseSecretRef, secretRefToRefString} from '@rpa/shared/config';
 
 const withRunnerFile = (json: unknown, run: (configPath: string) => void): void => {
     const directory = mkdtempSync(path.join(os.tmpdir(), 'agent-config-'));

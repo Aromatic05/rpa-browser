@@ -7,7 +7,6 @@
     "./workspace": "./src/public/workspace.ts"
   },
   "dependencies": {
-    "@rpa/platform": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/workspace": "workspace:*"
   },

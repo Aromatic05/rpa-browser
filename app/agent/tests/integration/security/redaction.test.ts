@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRedactionPolicy} from '@rpa/platform/security';
+import {createRedactionPolicy} from '@rpa/shared/security';
 
 const SECRET_A = 's3cr3t-42';
 const SECRET_B = 'tok_hush';

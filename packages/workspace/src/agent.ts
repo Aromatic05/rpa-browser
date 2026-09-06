@@ -1,4 +1,4 @@
-import type {RunnerConfig} from '@rpa/platform/config';
+import type {RunnerConfig} from '@rpa/shared/config';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {PortAllocator, WorkspaceService} from '@rpa/executor/runtime';
