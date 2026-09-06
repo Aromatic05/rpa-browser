@@ -72,7 +72,7 @@ mcp/
   tool_catalog.ts
   server.ts
 
-runtime/mcp/
+mcp/
   runtime.ts
   service.ts
   control.ts

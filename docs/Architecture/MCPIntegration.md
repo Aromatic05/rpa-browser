@@ -16,7 +16,7 @@ app/agent/src/entrypoints/mcp.ts
 @rpa/executor/mcp
     schema / tool catalog / HTTP server contract
 
-packages/executor/src/runtime/mcp/
+packages/executor/src/mcp/
     workspace service / control / tool handlers / Step binding
 ```
 

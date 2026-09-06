@@ -36,6 +36,6 @@ Paused retained execution continues to hold ownership; Pause is not a release op
 
 ## MCP
 
-`runtime/mcp/` contains execution-side MCP service/control adapters. Global Workspace discovery and lifecycle remain in `@rpa/control`; concrete browser/session ownership remains in `@rpa/workspace`.
+`mcp/` contains execution-side MCP service/control adapters. Global Workspace discovery and lifecycle remain in `@rpa/control`; concrete browser/session ownership remains in `@rpa/workspace`.
 
 See `docs/Runtime/Runner.md`, `docs/Runtime/WorkspaceAndTab.md`, and `docs/Runtime/BrowserSession.md`.

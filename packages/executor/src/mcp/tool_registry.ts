@@ -1,5 +1,5 @@
-import type {McpToolHandler, McpToolResult} from '../../mcp/index';
-import {resolveEnabledToolNames} from '../../mcp/index';
+import type {McpToolHandler, McpToolResult} from './index';
+import {resolveEnabledToolNames} from './index';
 import {createWorkspaceToolHandlers, type WorkspaceMcpToolDeps} from './tool_handlers';
 
 export const getToolHandlers = (

@@ -1,12 +1,12 @@
-import type { WorkspaceServiceStatus } from '../service/types';
-import type { PortAllocator } from '../service/ports';
-import type {WorkspaceTabsPort as WorkspaceTabs} from '../context';
-import type { RunStepsDeps } from '../../runner/run_steps_types';
+import type { WorkspaceServiceStatus } from '../runtime/service/types';
+import type { PortAllocator } from '../runtime/service/ports';
+import type {WorkspaceTabsPort as WorkspaceTabs} from '../runtime/context';
+import type { RunStepsDeps } from '../runner/run_steps_types';
 import type { RunnerConfig } from '@rpa/shared/config';
 import { createWorkspaceToolHandlers } from './tool_handlers';
-import { resolveEnabledToolNames, getToolSpecs } from '../../mcp/index';
-import { createMcpHttpServer } from '../../mcp/index';
-import type { McpToolHandler } from '../../mcp/index';
+import { resolveEnabledToolNames, getToolSpecs } from './index';
+import { createMcpHttpServer } from './index';
+import type { McpToolHandler } from './index';
 
 export type WorkspaceMcpRuntime = {
     start: () => Promise<{ port: number; status: WorkspaceServiceStatus }>;

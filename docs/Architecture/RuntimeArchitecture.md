@@ -130,7 +130,7 @@ MCP schema/tool catalog/HTTP server 与 runtime binding 都属于 executor：
 
 ```text
 packages/executor/src/mcp/
-packages/executor/src/runtime/mcp/
+packages/executor/src/mcp/
 ```
 
 调用链：

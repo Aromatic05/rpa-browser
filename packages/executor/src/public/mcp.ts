@@ -61,10 +61,10 @@ export {
 export {createMcpHttpServer} from '../mcp/server';
 export {getToolSpecs, resolveEnabledToolNames} from '../mcp/tool_catalog';
 export type {ToolSpec} from '../mcp/tool_catalog';
-export {createMcpControl} from '../runtime/mcp/control';
-export type {McpControl} from '../runtime/mcp/control';
-export {createWorkspaceMcpService} from '../runtime/mcp/service';
-export type {WorkspaceMcpServiceDeps} from '../runtime/mcp/service';
-export {createWorkspaceToolHandlers} from '../runtime/mcp/tool_handlers';
-export type {WorkspaceMcpToolDeps} from '../runtime/mcp/tool_handlers';
-export {getToolHandlers} from '../runtime/mcp/tool_registry';
+export {createMcpControl} from '../mcp/control';
+export type {McpControl} from '../mcp/control';
+export {createWorkspaceMcpService} from '../mcp/service';
+export type {WorkspaceMcpServiceDeps} from '../mcp/service';
+export {createWorkspaceToolHandlers} from '../mcp/tool_handlers';
+export type {WorkspaceMcpToolDeps} from '../mcp/tool_handlers';
+export {getToolHandlers} from '../mcp/tool_registry';
