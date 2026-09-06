@@ -3,7 +3,7 @@ import {replyAction, ActionError, ERROR_CODES, type Action} from '@rpa/shared/ac
 import type {ExecutorActionResult} from '@rpa/executor/context';
 import {isWorkspaceRecordingEnabled, type RecordingState} from '@rpa/executor/recording';
 import {recordTabActivated, recordTabClosed, recordTabCreated} from '@rpa/executor/recording';
-import type {Workspace} from './runtime';
+import type {Workspace} from './contracts';
 
 const now = () => Date.now();
 

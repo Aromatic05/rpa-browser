@@ -1,5 +1,7 @@
 # `@rpa/workspace` 单 Workspace 聚合
 
+内部依赖按 aggregate contract -> executor context adapter -> tab/router controls -> runtime composition 单向组织：`contracts.ts` 定义 `Workspace`/`WorkspaceExecutor`，`context.ts` 负责 `toExecutorWorkspaceContext`，`runtime.ts` 只做 composition。Workspace 仍是一个 package，不把每个内部 capability 拆成独立 package。
+
 ## 定位
 
 `@rpa/workspace` 是**一个 Workspace 的 runtime aggregate owner**。它位于 executor 之上，把多个执行能力组合成一个 Workspace，但不知道全局 WorkspaceRegistry 或其他 Workspace。

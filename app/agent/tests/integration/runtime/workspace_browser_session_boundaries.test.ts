@@ -9,13 +9,13 @@ const readAgent = (relativePath: string) => fs.readFileSync(path.join(agentRoot,
 const readRepository = (relativePath: string) => fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
 
 test('workspace aggregate owns executor and app host composes the browser session', () => {
-    const workspaceSrc = readRepository('packages/workspace/src/runtime.ts');
+    const workspaceContractSrc = readRepository('packages/workspace/src/contracts.ts');
     const registrySrc = readRepository('packages/control/src/workspace/registry.ts');
     const factorySrc = readAgent('src/host/workspace_factory.ts');
     const indexSrc = readAgent('src/entrypoints/agent.ts');
 
-    assert.match(workspaceSrc, /executor:\s*WorkspaceExecutor/);
-    assert.match(workspaceSrc, /browser:\s*WorkspaceBrowserSession/);
+    assert.match(workspaceContractSrc, /executor:\s*WorkspaceExecutor/);
+    assert.match(workspaceContractSrc, /browser:\s*WorkspaceBrowserSession/);
     assert.match(factorySrc, /createWorkspaceBrowserSession/);
     assert.match(factorySrc, /createWorkspace\(/);
     assert.equal(registrySrc.includes('@rpa/executor'), false, 'control registry must not reach through workspace into executor');

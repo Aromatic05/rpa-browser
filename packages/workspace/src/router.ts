@@ -17,8 +17,8 @@ import type {RunnerControl} from '@rpa/executor/runner';
 import type {McpControl} from '@rpa/executor/mcp';
 import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import type {TabsControl} from './tab_control';
-import type {Workspace} from './runtime';
-import {toExecutorWorkspaceContext} from './runtime';
+import type {Workspace, WorkspaceRouterPort} from './contracts';
+import {toExecutorWorkspaceContext} from './context';
 
 export type WorkspaceRouterDeps = {
     tabs: TabsControl;
@@ -31,9 +31,7 @@ export type WorkspaceRouterDeps = {
     agent: {handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>};
 };
 
-export type WorkspaceRouter = {
-    handle(action: Action, workspace: Workspace): Promise<ExecutorActionResult>;
-};
+export type WorkspaceRouter = WorkspaceRouterPort;
 
 type WorkspaceRouteInput = Readonly<{action: Action; workspace: Workspace}>;
 

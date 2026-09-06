@@ -1,12 +1,12 @@
 import type {Action} from '@rpa/shared/action';
 import {getLogger} from '@rpa/shared/logging';
 import type {RunnerConfig} from '@rpa/shared/config';
-import {createRecordControl, type RecordControl, type RecordingState, type ReplayOptions} from '@rpa/executor/recording';
-import {createDslControl, type DslControl} from '@rpa/executor/language';
-import {createCheckpointControl, type CheckpointControl} from '@rpa/executor/checkpoint';
-import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunnerControl, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
-import {createMcpControl, createWorkspaceMcpService, type McpControl} from '@rpa/executor/mcp';
-import {createEntityRulesRuntime, type EntityRulesRuntime} from '@rpa/executor/rules';
+import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/executor/recording';
+import {createDslControl} from '@rpa/executor/language';
+import {createCheckpointControl} from '@rpa/executor/checkpoint';
+import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
+import {createMcpControl, createWorkspaceMcpService} from '@rpa/executor/mcp';
+import {createEntityRulesRuntime} from '@rpa/executor/rules';
 import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import {
@@ -14,43 +14,18 @@ import {
     requireWorkspaceState as requireExecutorWorkspaceState,
     runWorkspaceExecution,
 } from '@rpa/executor/execution';
-import type {PortAllocator, WorkspaceService} from '@rpa/executor/runtime';
+import type {PortAllocator} from '@rpa/executor/runtime';
 import type {Workflow} from '@rpa/executor/workflow';
-import type {
-    ExecutorWorkspaceContext,
-    WorkspaceExecutionLease,
-    WorkspaceState,
-} from '@rpa/executor/context';
+import type {WorkspaceState} from '@rpa/executor/context';
 import type {WorkspaceBrowserSession} from './browser/session';
 import {createTabsControl} from './tab_control';
 import {createWorkspaceTabs, type WorkspaceTabs} from './tabs';
-import {createWorkspaceRouter, type WorkspaceRouter} from './router';
+import {createWorkspaceRouter} from './router';
 import type {WorkspaceAgentFactory} from './agent';
+import {toExecutorWorkspaceContext} from './context';
+import type {Workspace, WorkspaceExecutor} from './contracts';
+export type {Workspace, WorkspaceExecutor} from './contracts';
 import {createWorkspaceEntityReveal} from './entity';
-
-export type WorkspaceExecutor = {
-    record: RecordControl;
-    dsl: DslControl;
-    checkpoint: CheckpointControl;
-    entityRules: EntityRulesRuntime;
-    runner: RunnerControl;
-    mcp: McpControl;
-};
-
-export type Workspace = {
-    name: string;
-    workflow: Workflow;
-    tabs: WorkspaceTabs;
-    browser: WorkspaceBrowserSession;
-    executor: WorkspaceExecutor;
-    agent: WorkspaceService;
-    router: WorkspaceRouter;
-    state: WorkspaceState;
-    executionOwner: symbol | null;
-    executionLease: WorkspaceExecutionLease | null;
-    createdAt: number;
-    updatedAt: number;
-};
 
 export type CreateWorkspaceDeps = {
     name: string;
@@ -67,24 +42,7 @@ export type CreateWorkspaceDeps = {
     agentFactory: WorkspaceAgentFactory;
 };
 
-export const toExecutorWorkspaceContext = (workspace: Workspace): ExecutorWorkspaceContext => ({
-    name: workspace.name,
-    workflow: workspace.workflow,
-    tabs: workspace.tabs,
-    browserSession: workspace.browser,
-    checkpoint: workspace.executor.checkpoint,
-    entityRules: workspace.executor.entityRules,
-    mcp: workspace.executor.mcp,
-    get state() { return workspace.state; },
-    set state(value) { workspace.state = value; },
-    get executionOwner() { return workspace.executionOwner; },
-    set executionOwner(value) { workspace.executionOwner = value; },
-    get executionLease() { return workspace.executionLease; },
-    set executionLease(value) { workspace.executionLease = value; },
-    get createdAt() { return workspace.createdAt; },
-    get updatedAt() { return workspace.updatedAt; },
-    set updatedAt(value) { workspace.updatedAt = value; },
-});
+export {toExecutorWorkspaceContext} from './context';
 
 export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     const now = Date.now();
