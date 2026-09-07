@@ -1,3 +1,4 @@
+import {chromeLocalStorage} from './chromeStorage.js';
 import {normalizeTabPreferences, type WorkbenchTabPreferences} from './documents.js';
 
 export type WorkbenchTabPreferenceStore = Readonly<{
@@ -24,11 +25,11 @@ export const createChromeWorkbenchTabPreferenceStore = (workspace: string): Work
     const key = `${STORAGE_PREFIX}${encodeURIComponent(workspace)}`;
     return Object.freeze({
         read: async () => {
-            const stored = await chrome.storage.local.get([key]);
+            const stored = await chromeLocalStorage().get([key]);
             return normalizeTabPreferences(stored[key]);
         },
         write: async (preferences) => {
-            await chrome.storage.local.set({[key]: bounded(preferences)});
+            await chromeLocalStorage().set({[key]: bounded(preferences)});
         },
     });
 };

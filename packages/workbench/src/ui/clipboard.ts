@@ -11,6 +11,7 @@ export const copyText = async (text: string): Promise<void> => {
     fallback.style.opacity = '0';
     document.body.append(fallback);
     fallback.select();
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- fallback when the async Clipboard API is unavailable
     document.execCommand('copy');
     fallback.remove();
 };

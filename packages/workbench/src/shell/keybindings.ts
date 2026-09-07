@@ -1,3 +1,4 @@
+import {chromeLocalStorage} from './chromeStorage.js';
 export type WorkbenchKeybindingCommandId =
     | 'workbench.quickOpen'
     | 'workbench.commandPalette'
@@ -152,12 +153,12 @@ export const keybindingDefinition = (id: WorkbenchKeybindingCommandId): Workbenc
 
 export const createChromeWorkbenchKeybindingStore = (): WorkbenchKeybindingStore => Object.freeze({
     read: async () => {
-        const stored = await chrome.storage.local.get([STORAGE_KEY]);
+        const stored = await chromeLocalStorage().get([STORAGE_KEY]);
         return normalizeKeybindingOverrides(stored[STORAGE_KEY]);
     },
     write: async (overrides) => {
         const normalized = normalizeKeybindingOverrides(overrides);
-        await chrome.storage.local.set({[STORAGE_KEY]: normalized});
+        await chromeLocalStorage().set({[STORAGE_KEY]: normalized});
     },
 });
 
