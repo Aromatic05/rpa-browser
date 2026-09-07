@@ -69,13 +69,14 @@ SessionManager 还拥有：
 
 - pause/resume/cancel；
 - continuation restore；
-- interaction lifecycle；
 - activity reservation；
 - report；
 - persistence/retention；
 - live Pi steer/followUp/abort。
 
 流式 activity 的 text/thinking delta 合并、flush timer 与 listener fan-out 由 `session/activity.ts` 单独持有；SessionManager 只把 runner activity 转发给 relay，并在 run settle 时保持原有的 assistant-output flush 语义。
+
+HITL interaction lifecycle 由 `session/interactions.ts` 持有：approval/clarification/recovery/takeover request、decision、expiry、human-control stage 与 orphan 判定都通过 `InteractionService` 完成。SessionManager 只提供读取 Session、resume/control retained execution、终止 Session、设置 human-control 等窄端口；coordinator 不持有 SessionStore/storage/reservation 实现。
 
 详见 `Runtime/AgentSession.md`。
 

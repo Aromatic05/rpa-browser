@@ -309,6 +309,20 @@ test('Session activity buffering is owned by the activity relay, not SessionMana
     assert.match(activity, /setTimeout\s*\(/u);
 });
 
+test('Session interaction lifecycle is owned by the interaction coordinator', () => {
+    const sessionRoot = path.join(packagesRoot, 'harness', 'src', 'session');
+    const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
+    const coordinator = readFileSync(path.join(sessionRoot, 'interactions.ts'), 'utf8');
+    assert.match(manager, /createSessionInteractionCoordinator/u);
+    assert.doesNotMatch(
+        manager,
+        /interactions\.(request|approve|deny|answer|choose|beginGuidance|returnControl|cancel|expire|listByRun|listBySession|get)\b/u,
+    );
+    assert.match(coordinator, /handlePausedResult/u);
+    assert.match(coordinator, /restoreApprovalInteractions/u);
+    assert.match(coordinator, /sweepOrphans/u);
+});
+
 test('Harness Debug core never depends on Continuation or Agent Execution adapters', () => {
     const harnessRoot = path.join(packagesRoot, 'harness', 'src');
     const debugRoot = path.join(harnessRoot, 'debug');

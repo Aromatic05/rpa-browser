@@ -4,10 +4,10 @@ export {
     createSessionManager,
 } from '../session/manager';
 export type {
-    InteractionDecisionResult,
     SessionManager,
     SessionManagerOptions,
 } from '../session/manager';
+export type {InteractionDecisionResult} from '../session/interactions';
 export type {
     SessionActivityEvent,
     SessionActivityListener,

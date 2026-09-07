@@ -29,5 +29,5 @@ export {
     ActivityConflictError,
     type SessionManager,
     type SessionManagerOptions,
-    type InteractionDecisionResult,
 } from './manager';
+export type {InteractionDecisionResult} from './interactions';
