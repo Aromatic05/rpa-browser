@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createPausedDslDebugAgentRunner} from '@rpa/harness/debug';
+import {createPausedDslDebugAgentRunner} from '@rpa/harness/execution';
 import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';

@@ -15,19 +15,19 @@ executor   script   snapshot   shared   workspace
 `app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。
 
 
-Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协议放在具体实现之下：`worldview/contracts.ts` 拥有 observed World revision；`trace/contracts.ts` 拥有 Agent trace model 与 tool lifecycle activity；`execution/activity_contracts.ts` 在其上组合 assistant/browser activity，Trace 不反向 import Execution/Report。`debug/execution/state.ts` 只拥有 pause/savepoint state，`continuation/contracts.ts` 只拥有 durable image contract，完整 live debug session 与 rehydrate orchestration 位于更高层。
+Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协议放在具体实现之下：`worldview/contracts.ts` 拥有 observed World revision；`trace/contracts.ts` 拥有 Agent trace model 与 tool lifecycle activity；`execution/activity_contracts.ts` 在其上组合 assistant/browser activity，Trace 不反向 import Execution/Report。Retained Debug execution 自己拥有 pause/savepoint 与 JSON-safe execution image（`debug/execution/state.ts`、`image_contracts.ts`、`image.ts`）；`continuation/` 只做跨进程 rehydrate/workspace envelope，`execution/debug_agent_runner.ts` 则是用通用 Agent runner 驱动 Debug 的上层 adapter。因此 Debug core 不反向依赖 Continuation 或 Agent Execution。
 
 ## 一级子系统
 
 ```text
-execution/      Program-first / ReAct runner、knowledge、evaluation
+execution/      Program-first / ReAct runner、Debug Agent adapter、knowledge、evaluation
 session/        durable Agent run/session lifecycle、storage、interaction binding
 service/        Workspace Agent service、HTTP、Session composition
 workbench/      Chat/Program/Resource/Run/Entity/Facade
 product/        legacy/current task product projection、event log
 interaction/    typed HITL event-sourced state machine
-debug/          retained DSL debugger、transaction、recovery、provenance
-continuation/   durable Program execution image
+debug/          retained DSL debugger、transaction、recovery、provenance、durable execution image
+continuation/   durable rehydrate orchestration、Workspace continuation envelope
 conversation/   native model conversation persistence
 model/          model runtime + setup/settings
 loop/           Pi AgentSession adapter

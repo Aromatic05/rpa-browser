@@ -65,8 +65,8 @@ import {
     PROGRAM_EXECUTION_IMAGE_SCHEMA,
     PROGRAM_EXECUTION_IMAGE_VERSION,
     type ProgramExecutionImage,
-} from '../../continuation/contracts';
-import {jsonRoundTripProgramExecutionImage} from '../../continuation/image';
+} from './image_contracts';
+import {jsonRoundTripProgramExecutionImage} from './image';
 
 export type DslDebugExecutionContext = Omit<RunDslContext, 'debugPort'> & {
     workspaceName: string;

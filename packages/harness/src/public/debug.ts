@@ -8,7 +8,7 @@ export {
 } from '../debug/effects/lineage';
 export {
     createPausedDslDebugAgentRunner,
-} from '../debug/execution/agent_runner';
+} from '../execution/debug_agent_runner';
 export {
     compactDebuggerSystemPromptForPause,
     debuggerSystemPromptForPause,

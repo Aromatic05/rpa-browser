@@ -3,7 +3,7 @@ import {
     PROGRAM_EXECUTION_IMAGE_VERSION,
     type ProgramContinuationError,
     type ProgramExecutionImage,
-} from './contracts';
+} from './image_contracts';
 
 const EFFECT_REVERSIBILITIES = new Set(['unknown', 'reversible', 'compensatable', 'irreversible']);
 const STATEMENT_KINDS = new Set([

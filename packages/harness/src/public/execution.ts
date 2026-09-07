@@ -164,6 +164,9 @@ export {
 export {
     createReactAgentRunner,
 } from '../execution/react_runner';
+export {
+    createPausedDslDebugAgentRunner,
+} from '../execution/debug_agent_runner';
 export type {
     GovernedAgentRunResult,
 } from '../execution/react_runner';

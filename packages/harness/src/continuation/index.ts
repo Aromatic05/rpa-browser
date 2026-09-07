@@ -3,8 +3,8 @@ import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/e
 import type {WorldViewSource} from '../worldview/contracts';
 import {describeWorldView} from '../worldview/descriptor';
 import {isSameWorldView} from '../worldview/revision';
-import type {ProgramContinuationError, ProgramExecutionImageExportResult} from './contracts';
-import {parseProgramExecutionImage, jsonRoundTripProgramExecutionImage} from './image';
+import type {ProgramContinuationError, ProgramExecutionImageExportResult} from '../debug/execution/image_contracts';
+import {parseProgramExecutionImage, jsonRoundTripProgramExecutionImage} from '../debug/execution/image';
 
 
 export type ProgramExecutionRehydrateResult =
@@ -15,8 +15,8 @@ export type ProgramExecutionRehydrateResult =
     }>
     | Readonly<{ok: false; error: ProgramContinuationError}>;
 
-export * from './contracts';
-export * from './image';
+export * from '../debug/execution/image_contracts';
+export * from '../debug/execution/image';
 export * from './workspace';
 
 export const exportProgramExecutionImage = (

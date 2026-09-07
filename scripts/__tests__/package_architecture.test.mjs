@@ -298,6 +298,35 @@ test('Harness Session lifecycle has its own facade and Service does not re-expor
     assert.doesNotMatch(serviceFacade, /\bcreateSessionManager\b|\bcreateSessionStore\b|\bSessionSnapshot\b|\bSessionManagerOptions\b/u);
 });
 
+test('Harness Debug core never depends on Continuation or Agent Execution adapters', () => {
+    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const debugRoot = path.join(harnessRoot, 'debug');
+    const continuationRoot = path.join(harnessRoot, 'continuation');
+    const executionRoot = path.join(harnessRoot, 'execution');
+    for (const filePath of walkSourceFiles(debugRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, continuationRoot) || isInside(target, executionRoot),
+                false,
+                `Debug core must stay below Continuation/Execution adapters: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
+    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image_contracts.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug_agent_runner.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'continuation', 'contracts.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'continuation', 'image.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'agent_runner.ts')), false);
+});
+
 test('WebSocket transport dependency is owned only by shared', () => {
     for (const [name, entry] of packages) {
         if (name === 'shared') {continue;}

@@ -2,12 +2,12 @@
 
 ## 定位
 
-`packages/harness/src/continuation/` 把 retained DSL debugger 状态编码成版本化、JSON-safe 的 continuation image，并在下一进程/Session resume 时重建同一语义执行。
+Retained DSL debugger 的版本化、JSON-safe execution image 由 `packages/harness/src/debug/execution/` 定义和校验；`packages/harness/src/continuation/` 负责在下一进程/Session resume 时校验 live World、rehydrate 同一语义执行，并封装 Workspace-level continuation image。
 
 它不是简单保存 DSL cursor。
 
 
-Continuation contract 与 live debugger session 分层：`debug/execution/state.ts` 定义 pause / execution-savepoint 的纯状态，`continuation/contracts.ts` 定义 JSON-safe durable image 与 export result；`debug/execution/contracts.ts` 在其上定义 live session API，`continuation/index.ts` 才负责 rehydrate orchestration。Durable image contract 不依赖完整 live session，因此 continuation/debugger 的源码依赖保持单向。
+Debug execution 内部分层：`debug/execution/state.ts` 定义 pause / execution-savepoint 状态，`debug/execution/image_contracts.ts` 定义 JSON-safe durable image 与 export result，`debug/execution/image.ts` 负责 strict parser/round-trip，`debug/execution/contracts.ts` 定义 live session API。`continuation/index.ts` 只在这些 Debug contracts 之上做 rehydrate orchestration，因此源码方向保持 `continuation -> debug`，Debug 不反向认识 Continuation。
 
 ## ProgramExecutionImage
 
