@@ -9,6 +9,7 @@
     "./workflow": "./src/public/workflow.ts"
   },
   "dependencies": {
+    "@rpa/annotator": "workspace:*",
     "@rpa/executor": "workspace:*",
     "@rpa/mcp": "workspace:*",
     "@rpa/recording": "workspace:*",

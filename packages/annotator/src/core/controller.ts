@@ -1,23 +1,22 @@
 import {replyAction} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import type {ExecutorActionResult} from '../../runtime/context';
-import type {ExecutorActionInput} from '../../runtime/context';
-import {
-    buildAnnotatorProjection,
-    resolveAnnotatorPoint,
-    type AnnotatorApplyPayload,
-    type AnnotatorApplyReply,
-    type AnnotatorCheckReply,
-    type AnnotatorDraft,
-    type AnnotatorPickPayload,
-    type AnnotatorPickReply,
-    type AnnotatorProjectionReply,
-    type AnnotatorSaveReply,
-} from '../../snapshot/annotator';
-import type {EntityRulesAnnotatorPort} from '../../runtime/entity_rules';
+import type {ExecutorActionResult} from '@rpa/executor/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
+import {buildAnnotatorProjection, resolveAnnotatorPoint} from '@rpa/executor/annotator';
+import type {
+    AnnotatorApplyPayload,
+    AnnotatorApplyReply,
+    AnnotatorCheckReply,
+    AnnotatorDraft,
+    AnnotatorPickPayload,
+    AnnotatorPickReply,
+    AnnotatorProjectionReply,
+    AnnotatorSaveReply,
+} from '@rpa/shared/annotator';
+import type {EntityRulesAnnotatorPort} from '@rpa/executor/rules';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '@rpa/workflow/artifact';
-import type {RunStepsDeps} from '../run_steps_types';
-import {ensureFreshPageSession} from '../session/capture';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {ensureFreshPageSession} from '@rpa/executor/session';
 import {
     evaluateAnnotatorDraft,
     projectAnnotatorEvaluation,
@@ -26,13 +25,13 @@ import {
 import {materializeAnnotatorTarget} from './materialize';
 import {handleLegacyAnnotatorAction} from './legacy';
 
-export type CreateRunnerAnnotatorControllerInput = {
+export type CreateAnnotatorControllerInput = {
     runStepsDeps: RunStepsDeps;
     runWorkspaceExecution?: <T>(actionType: string, run: () => Promise<T>) => Promise<T>;
 };
 
-export const createRunnerAnnotatorController = (
-    input: CreateRunnerAnnotatorControllerInput,
+export const createAnnotatorController = (
+    input: CreateAnnotatorControllerInput,
 ): EntityRulesAnnotatorPort => ({
     handle: async (routerInput) => {
         const run = async (): Promise<ExecutorActionResult> => {

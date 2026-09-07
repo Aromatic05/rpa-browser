@@ -59,6 +59,7 @@
         "@earendil-works/pi-ai": "0.83.0",
         "@earendil-works/pi-coding-agent": "0.83.0",
         "@modelcontextprotocol/sdk": "1.0.0",
+        "@rpa/annotator": "workspace:*",
         "@rpa/control": "workspace:*",
         "@rpa/executor": "workspace:*",
         "@rpa/mcp": "workspace:*",

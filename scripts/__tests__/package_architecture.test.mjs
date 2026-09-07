@@ -15,9 +15,10 @@ const allowedPackageDependencies = Object.freeze({
     snapshot: [],
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
+    annotator: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
     recording: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'script', 'shared'],
-    workspace: ['executor', 'mcp', 'recording', 'shared', 'workflow'],
+    workspace: ['annotator', 'executor', 'mcp', 'recording', 'shared', 'workflow'],
     harness: ['executor', 'mcp', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
     workbench: [],
 });
@@ -609,6 +610,13 @@ test('RunnerControl delegates checkpoint store mechanics to run_persistence', ()
     assert.match(persistence, /store\.flush/u);
     assert.match(persistence, /toTaskRunCheckpoint/u);
     assert.match(persistence, /const\s+previous\s*=\s*store\.checkpoints\.get/u);
+});
+
+test('Annotator internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packagesRoot, 'annotator', 'src'),
+        'Annotator',
+    );
 });
 
 test('Recording internal source graph is acyclic', () => {

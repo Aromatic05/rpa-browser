@@ -25,6 +25,7 @@ packages/
 ├── snapshot/
 ├── workflow/
 ├── executor/
+├── annotator/
 ├── recording/
 ├── mcp/
 ├── workspace/
@@ -44,9 +45,10 @@ packages/
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
 | `@rpa/workflow` | Automation artifact model/codec、Workflow aggregate、filesystem persistence/CAS/transaction | `script`, `shared` |
 | `@rpa/executor` | Step/Runner、DSL runtime、PageSession、browser effect execution | `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/annotator` | Page Knowledge authoring controller/materialization adapter | `executor`, `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/recording` | Recorder capture/normalization/enrichment、Replay、checkpoint recording | `executor`, `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `script`, `shared` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 executor/recording/mcp | `executor`, `mcp`, `recording`, `shared`, `workflow` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
 | `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `mcp`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
 | `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
@@ -63,6 +65,7 @@ packages/
 - `docs/Architecture/Packages/Snapshot.md`
 - `docs/Architecture/Packages/Workflow.md`
 - `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Annotator.md`
 - `docs/Architecture/Packages/Recording.md`
 - `docs/Architecture/Packages/MCP.md`
 - `docs/Architecture/Packages/Workspace.md`
@@ -79,9 +82,10 @@ packages/
 script -> snapshot
 workflow -> script/shared
 executor -> script/snapshot/shared/workflow
+annotator -> executor/script/snapshot/shared/workflow
 recording -> executor/script/snapshot/shared/workflow
 mcp -> executor/script/shared
-workspace -> executor/mcp/recording/shared/workflow
+workspace -> annotator/executor/mcp/recording/shared/workflow
 control -> workspace/shared
 harness -> workspace/executor/mcp/script/snapshot/shared/workflow
 workbench -> (none)
@@ -111,6 +115,7 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/script/binding    -> packages/script/src/public/binding.ts
 @rpa/workflow/artifact  -> packages/workflow/src/public/artifact.ts
 @rpa/workflow/storage   -> packages/workflow/src/public/storage.ts
+@rpa/annotator/runtime  -> packages/annotator/src/public/runtime.ts
 @rpa/recording/runtime  -> packages/recording/src/public/runtime.ts
 @rpa/mcp/runtime        -> packages/mcp/src/public/runtime.ts
 @rpa/mcp/schema         -> packages/mcp/src/public/schema.ts

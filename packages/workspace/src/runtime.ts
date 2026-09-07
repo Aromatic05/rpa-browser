@@ -7,7 +7,7 @@ import {createCheckpointControl} from '@rpa/executor/checkpoint';
 import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
 import {createMcpControl, createWorkspaceMcpService} from '@rpa/mcp/runtime';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
-import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
+import {createAnnotatorController} from '@rpa/annotator/runtime';
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import {
     assertWorkspaceExecutionReplaceable,
@@ -74,7 +74,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     });
     const checkpoint = createCheckpointControl();
     const entityRules = createEntityRulesRuntime({
-        annotator: createRunnerAnnotatorController({
+        annotator: createAnnotatorController({
             runStepsDeps: runStepsDeps,
             runWorkspaceExecution: runOwnedWorkspaceExecution,
         }),

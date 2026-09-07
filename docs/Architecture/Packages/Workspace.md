@@ -9,7 +9,7 @@
 直接依赖：
 
 ```text
-shared   executor   recording   mcp   workflow
+shared   annotator   executor   recording   mcp   workflow
    \       |          |         |      /
                  workspace
 ```
@@ -29,7 +29,7 @@ Workspace
 │   ├── record  # @rpa/recording RecordControl，保留在组合槽位中
 │   ├── dsl
 │   ├── checkpoint
-│   ├── entityRules
+│   ├── entityRules  # 注入 @rpa/annotator controller
 │   ├── runner
 │   └── mcp     # @rpa/mcp McpControl，保留在组合槽位中
 ├── entity reveal

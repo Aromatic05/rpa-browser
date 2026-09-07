@@ -1,20 +1,15 @@
 import {replyAction} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {EffectDeclaration} from '@rpa/script/effects';
-import type {ExecutorActionResult} from '../../runtime/context';
-import type {ExecutorActionInput} from '../../runtime/context';
-import {
-    buildAnnotatorProjection,
-    resolveAnnotatorPoint,
-    type AnnotatorDraft,
-    type AnnotatorProjection,
-    type AnnotatorTarget,
-} from '../../snapshot/annotator';
+import type {ExecutorActionResult} from '@rpa/executor/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
+import {buildAnnotatorProjection, resolveAnnotatorPoint} from '@rpa/executor/annotator';
+import type {AnnotatorDraft, AnnotatorProjection, AnnotatorTarget} from '@rpa/shared/annotator';
 import type {ObservationNodeId, PageObservation, Rect} from '@rpa/snapshot/model';
-import type {PageSessionSelection, PageSnapshotSessionEntry} from '../../snapshot/session/contracts';
+import type {PageSessionSelection, PageSnapshotSessionEntry} from '@rpa/executor/session';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '@rpa/workflow/artifact';
-import type {RunStepsDeps} from '../run_steps_types';
-import {ensureFreshPageSession} from '../session/capture';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {ensureFreshPageSession} from '@rpa/executor/session';
 import {
     evaluateAnnotatorDraft,
     projectAnnotatorEvaluation,

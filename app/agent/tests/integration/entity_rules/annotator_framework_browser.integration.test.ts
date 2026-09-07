@@ -4,7 +4,7 @@ import {promises as fs} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {chromium, type Page} from 'playwright';
-import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
+import {createAnnotatorController} from '@rpa/annotator/runtime';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
 import type {Action} from '@rpa/shared/action';
 import type {Workflow} from '@rpa/workflow/storage';
@@ -81,7 +81,7 @@ const assertFrameworkProjection = async (
 ): Promise<void> => {
     const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
     const runtime = createEntityRulesRuntime({
-        annotator: createRunnerAnnotatorController({runStepsDeps: deps}),
+        annotator: createAnnotatorController({runStepsDeps: deps}),
     });
     const opened = await invoke(runtime, 'entity_rules.annotator.open');
     const projection = (opened.reply.payload as AnnotatorProjectionReply).projection;

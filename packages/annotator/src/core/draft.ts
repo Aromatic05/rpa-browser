@@ -1,12 +1,8 @@
-import type {
-    AnnotatorDiagnostic,
-    AnnotatorDraft,
-    AnnotatorValidation,
-} from '../../snapshot/annotator';
+import type {AnnotatorDiagnostic, AnnotatorDraft, AnnotatorValidation} from '@rpa/shared/annotator';
 import {buildSemanticLayer, type SemanticBindings, type SemanticLayer, type SemanticSuggestions} from '@rpa/script/binding';
 import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/script/query';
-import type {PageSnapshotSessionEntry} from '../../snapshot';
-import {inferEntityRuleProfileDomain} from '../../rules';
+import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
+import {inferEntityRuleProfileDomain} from '@rpa/executor/rules';
 import {validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 
 export type AnnotatorDraftEvaluation = {

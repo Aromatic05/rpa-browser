@@ -39,6 +39,7 @@ export {
     PageSnapshotSessionStore,
 } from '../snapshot/session/index';
 export type {
+    PageSessionSelection,
     PageSnapshotCapture,
     PageSnapshotSessionEntry,
     PageSnapshotSessionPort,
