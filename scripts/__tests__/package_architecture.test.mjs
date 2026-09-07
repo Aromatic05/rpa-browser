@@ -22,20 +22,38 @@ const allowedPackageDependencies = Object.freeze({
     mcp: ['executor', 'runner', 'script', 'shared'],
     workspace: ['annotator', 'executor', 'mcp', 'recording', 'runner', 'shared', 'workflow'],
     harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
-    workbench: [],
+    'ex-workbench': [],
 });
 
 const packageNamespaces = Object.freeze({
-    core: Object.freeze(['script', 'shared', 'snapshot', 'workflow']),
-    agent: Object.freeze(['annotator', 'control', 'executor', 'harness', 'mcp', 'recording', 'runner', 'service', 'workspace']),
-    extension: Object.freeze(['workbench']),
+    core: Object.freeze([
+        {key: 'script', domain: 'script'},
+        {key: 'shared', domain: 'shared'},
+        {key: 'snapshot', domain: 'snapshot'},
+        {key: 'workflow', domain: 'workflow'},
+    ]),
+    agent: Object.freeze([
+        {key: 'annotator', domain: 'annotator'},
+        {key: 'control', domain: 'control'},
+        {key: 'executor', domain: 'executor'},
+        {key: 'harness', domain: 'harness'},
+        {key: 'mcp', domain: 'mcp'},
+        {key: 'recording', domain: 'recording'},
+        {key: 'runner', domain: 'runner'},
+        {key: 'service', domain: 'service'},
+        {key: 'workspace', domain: 'workspace'},
+    ]),
+    extension: Object.freeze([
+        {key: 'ex-workbench', domain: 'workbench'},
+    ]),
 });
 
 const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
-const packageEntries = Object.entries(packageNamespaces).flatMap(([namespace, names]) => names.map((name) => {
-    const directory = path.join(packagesRoot, namespace, name);
-    return [name, {
-        name,
+const packageEntries = Object.entries(packageNamespaces).flatMap(([namespace, specs]) => specs.map(({key, domain}) => {
+    const directory = path.join(packagesRoot, namespace, domain);
+    return [key, {
+        name: key,
+        domain,
         namespace,
         directory,
         manifest: readJson(path.join(directory, 'package.json')),
@@ -148,18 +166,22 @@ test('package namespaces and package identities follow the physical ownership mo
         Object.keys(packageNamespaces).sort(),
     );
     assert.deepEqual(packageDirectories, Object.keys(allowedPackageDependencies).sort());
-    for (const [namespace, expectedNames] of Object.entries(packageNamespaces)) {
+    for (const [namespace, specs] of Object.entries(packageNamespaces)) {
         const namespaceRoot = path.join(packagesRoot, namespace);
-        const actualNames = readdirSync(namespaceRoot, {withFileTypes: true})
+        const actualDomains = readdirSync(namespaceRoot, {withFileTypes: true})
             .filter((entry) => entry.isDirectory() && existsSync(path.join(namespaceRoot, entry.name, 'package.json')))
             .map((entry) => entry.name)
             .sort();
-        assert.deepEqual(actualNames, [...expectedNames].sort(), `${namespace} package set must match the declared namespace`);
+        assert.deepEqual(actualDomains, specs.map(({domain}) => domain).sort(), `${namespace} package set must match the declared namespace`);
     }
     for (const [name, pkg] of packages) {
-        assert.match(name, /^[a-z][a-z0-9]*$/u, `package directory must be one lowercase word: ${name}`);
-        const expectedName = pkg.namespace === 'extension' ? `@rpa/ex-${name}` : `@rpa/${name}`;
-        assert.equal(pkg.manifest.name, expectedName, `${pkg.namespace}/${name} package identity must follow namespace naming`);
+        assert.match(pkg.domain, /^[a-z][a-z0-9]*$/u, `physical package domain must be one lowercase word: ${pkg.domain}`);
+        if (pkg.namespace === 'extension') {
+            assert.equal(name, `ex-${pkg.domain}`, `extension/${pkg.domain} key must use the ex- prefix`);
+        } else {
+            assert.equal(name, pkg.domain, `${pkg.namespace}/${pkg.domain} key must equal the canonical domain`);
+        }
+        assert.equal(pkg.manifest.name, `@rpa/${name}`, `${pkg.namespace}/${pkg.domain} package identity must follow namespace naming`);
     }
 });
 
@@ -285,13 +307,13 @@ test('production sources use only declared package facades and never deep-import
 
 test('Workbench internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packageDirectory('workbench'), 'src'),
+        path.join(packageDirectory('ex-workbench'), 'src'),
         'Workbench',
     );
 });
 
 test('Workbench production subdomains follow the declared internal DAG', () => {
-    const workbenchRoot = path.join(packageDirectory('workbench'), 'src');
+    const workbenchRoot = path.join(packageDirectory('ex-workbench'), 'src');
     const allowed = Object.freeze({
         contracts: [],
         ui: ['contracts'],
