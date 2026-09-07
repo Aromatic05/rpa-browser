@@ -44,11 +44,11 @@ contracts
   ui
    ↓
  shell
-  ↓  ↘
-editor pages
-   ↘  ↑
-   test-only composition
+  ├──> editor
+  └──> pages
 ```
+
+Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> contracts/ui/shell`、`pages -> contracts/ui/shell`；`public/` 只做五个 facade 的向内汇总。测试 harness 可以组合 editor/pages，但不形成 production 依赖。整个 `packages/workbench/src` 文件图也必须保持无环。
 
 上述是 package 内部 source DAG，不通过额外 workspace package 来表达。包内模块使用相对 import；只有 `app/extension` 通过 public facade 消费它。
 

@@ -229,6 +229,45 @@ test('production sources use only declared package facades and never deep-import
     }
 });
 
+test('Workbench internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packagesRoot, 'workbench', 'src'),
+        'Workbench',
+    );
+});
+
+test('Workbench production subdomains follow the declared internal DAG', () => {
+    const workbenchRoot = path.join(packagesRoot, 'workbench', 'src');
+    const allowed = Object.freeze({
+        contracts: [],
+        ui: ['contracts'],
+        shell: ['contracts', 'ui'],
+        editor: ['contracts', 'shell', 'ui'],
+        pages: ['contracts', 'shell', 'ui'],
+        public: ['contracts', 'editor', 'pages', 'shell', 'ui'],
+    });
+    const domainOf = (filePath) => path.relative(workbenchRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(workbenchRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(workbenchRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Workbench source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, workbenchRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Workbench domain dependency must follow the internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('harness orchestration never owns Playwright runtime objects', () => {
     const harnessManifest = readJson(path.join(packagesRoot, 'harness', 'package.json'));
     assert.equal(harnessManifest.dependencies?.playwright, undefined, 'harness must not depend directly on playwright');
