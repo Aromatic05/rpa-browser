@@ -8,10 +8,10 @@ import { createProductMessageClient } from '../shared/product_transport.js';
 import { createProductController } from '../content/product_controller.js';
 import { createWorkbenchProgramDocuments } from '../content/workbench_program_documents.js';
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
-import { mountProductUI } from '../product/shell/mount.js';
-import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
-import {createChromeWorkbenchTabPreferenceStore} from '../product/tabPreferences.js';
-import {createChromeWorkbenchKeybindingStore} from '../product/keybindings.js';
+import { mountProductUI } from '../shell/mount.js';
+import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
+import {createChromeWorkbenchTabPreferenceStore} from '../shell/tabPreferences.js';
+import {createChromeWorkbenchKeybindingStore} from '../shell/keybindings.js';
 
 type SessionConfig = {workspaceName: string; wsPort: number};
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;

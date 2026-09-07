@@ -22,15 +22,15 @@ import type {
     TeachKind,
     TeachView,
     WorkspaceProductView,
-} from '../product/model/contracts.js';
+} from '../contracts/product.js';
 import {
     isTerminalStatus,
     sanitizeActivityEvent,
     sanitizeReservationTeachKind,
     sanitizeReservationValue,
     sanitizeWorkspaceView,
-} from '../product/model/projection.js';
-import {sanitizeTaskView} from '../product/model/sanitize.js';
+} from '../shell/projection.js';
+import {sanitizeTaskView} from '../shell/sanitize.js';
 import {
     ProductTransportError,
     type BackendEvent,

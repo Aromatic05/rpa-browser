@@ -242,7 +242,7 @@ export default tseslint.config(
   },
 
   {
-    files: ["app/extension/src/product/language/*.test.ts"],
+    files: ["app/extension/src/script/*.test.ts"],
     extends: [tseslint.configs.disableTypeChecked]
   },
 

@@ -17,7 +17,11 @@
         "skipLibCheck": true
     },
     "include": [
-        "src/product/**/*.ts",
-        "src/product/**/*.d.ts"
+        "src/contracts/**/*.ts",
+        "src/ui/**/*.ts",
+        "src/shell/**/*.ts",
+        "src/script/**/*.ts",
+        "src/pages/**/*.ts",
+        "src/product_ui.ts"
     ]
 }

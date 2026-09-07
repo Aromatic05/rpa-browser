@@ -12,13 +12,13 @@
  */
 import { MSG } from '../shared/protocol.js';
 import type { Action } from '@rpa/shared/action';
-import { button, el, muted, sectionTitle } from '../product/components/common.js';
-import { mountProductUI, type ProductUIHandle } from '../product/shell/mount.js';
-import {getBrowserRpaLanguageService} from '../product/language/browserLanguageService.js';
-import {createChromeWorkbenchTabPreferenceStore} from '../product/tabPreferences.js';
-import {createChromeWorkbenchKeybindingStore} from '../product/keybindings.js';
-import type {RpaLanguageService} from '../product/language/contracts.js';
-import type { BusinessArea } from '../product/model/contracts.js';
+import { button, el, muted, sectionTitle } from '../ui/common.js';
+import { mountProductUI, type ProductUIHandle } from '../shell/mount.js';
+import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
+import {createChromeWorkbenchTabPreferenceStore} from '../shell/tabPreferences.js';
+import {createChromeWorkbenchKeybindingStore} from '../shell/keybindings.js';
+import type {RpaLanguageService} from '../contracts/language.js';
+import type { BusinessArea } from '../contracts/product.js';
 import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
 import {createWorkbenchProgramDocuments} from './workbench_program_documents.js';
 import {createWorkbenchDocuments} from './workbench_documents.js';

@@ -4,7 +4,7 @@ import {
     type ProgramDiagnostic,
     type ProgramDocumentService,
     type ProgramDocumentState,
-} from '../product/model/programDocument.js';
+} from '../shell/programDocument.js';
 
 const diagnosticsFrom = (
     diagnostics: readonly Readonly<{code: string; message: string; path?: string}>[],
