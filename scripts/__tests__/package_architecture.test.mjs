@@ -585,6 +585,27 @@ test('RecordingControl delegates browser capture lifecycle to capture/lifecycle'
     assert.match(lifecycle, /ensureRecorder/u);
 });
 
+test('RecordingControl delegates checkpoint.record workflow to checkpoint/control', () => {
+    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
+    const checkpointControl = readFileSync(path.join(recordingRoot, 'checkpoint', 'control.ts'), 'utf8');
+    assert.match(control, /\.\/checkpoint\/control/u);
+    assert.match(control, /createCheckpointRecordControl/u);
+    assert.doesNotMatch(
+        control,
+        /checkpoint\.record\.|buildRecordedCheckpoint|checkpointEntityRuleOptions|checkpointStepSummary|requireCheckpointEntityRuleOption|getCheckpointRecordingSession|startCheckpointRecording|finishCheckpointRecording|clearCheckpointRecording/u,
+    );
+    for (const actionType of [
+        'checkpoint.record.start',
+        'checkpoint.record.stop',
+        'checkpoint.record.get',
+        'checkpoint.record.cancel',
+        'checkpoint.record.save',
+    ]) {
+        assert.match(checkpointControl, new RegExp(actionType.replaceAll('.', '\\.'), 'u'));
+    }
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
