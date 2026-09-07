@@ -1,5 +1,5 @@
 import type {AgentRunReport} from '../report/contracts';
-import type {SessionSnapshot} from '../service/session/types';
+import type {SessionSnapshot} from '../session/types';
 import type {ProductTaskDiagnostics} from './types';
 
 const executionMode = (snapshot: SessionSnapshot, report: AgentRunReport | null): ProductTaskDiagnostics['run']['executionMode'] => {

@@ -280,12 +280,22 @@ test('Workspace activity reservation is owned by Harness Governance', () => {
     const harnessRoot = path.join(packagesRoot, 'harness', 'src');
     const governanceReservation = path.join(harnessRoot, 'governance', 'reservation.ts');
     const productReservation = path.join(harnessRoot, 'product', 'reservation.ts');
-    const sessionTypes = readFileSync(path.join(harnessRoot, 'service', 'session', 'types.ts'), 'utf8');
-    const sessionManager = readFileSync(path.join(harnessRoot, 'service', 'session', 'manager.ts'), 'utf8');
+    const sessionTypes = readFileSync(path.join(harnessRoot, 'session', 'types.ts'), 'utf8');
+    const sessionManager = readFileSync(path.join(harnessRoot, 'session', 'manager.ts'), 'utf8');
     assert.equal(existsSync(governanceReservation), true, 'Governance must own workspace activity reservation');
     assert.equal(existsSync(productReservation), false, 'Product must not own workspace activity reservation');
     assert.doesNotMatch(sessionTypes, /\bActivityReservationPort\b|\bActivityOwnerKind\b/u);
-    assert.match(sessionManager, /\.\.\/\.\.\/governance\/reservation/u);
+    assert.match(sessionManager, /\.\.\/governance\/reservation/u);
+});
+
+test('Harness Session lifecycle has its own facade and Service does not re-export it', () => {
+    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const serviceFacade = readFileSync(path.join(harnessRoot, 'public', 'service.ts'), 'utf8');
+    const sessionFacade = readFileSync(path.join(harnessRoot, 'public', 'session.ts'), 'utf8');
+    assert.match(sessionFacade, /\bcreateSessionManager\b/u);
+    assert.match(sessionFacade, /\bcreateSessionStore\b/u);
+    assert.match(sessionFacade, /\bSessionSnapshot\b/u);
+    assert.doesNotMatch(serviceFacade, /\bcreateSessionManager\b|\bcreateSessionStore\b|\bSessionSnapshot\b|\bSessionManagerOptions\b/u);
 });
 
 test('WebSocket transport dependency is owned only by shared', () => {

@@ -1,7 +1,7 @@
 import type {
     InteractionRecord,
 } from '../interaction/contracts';
-import type {SessionSnapshot} from '../service/session/types';
+import type {SessionSnapshot} from '../session/types';
 import {encodeInteractionToken} from './token';
 import type {
     AgentTaskStatus,

@@ -5,7 +5,7 @@ import {
     InteractionStateError,
     InteractionValidationError,
 } from '../interaction';
-import {SessionCancelledError, ActivityConflictError, type SessionManager} from './session/manager';
+import {SessionCancelledError, ActivityConflictError, type SessionManager} from '../session/manager';
 import {ProductCommandError, type ProductController} from '../product';
 import type {AgentServiceEndpoint, AgentServiceSecurity} from './security/contracts';
 import {authorizeAgentRequest} from './security/guard';

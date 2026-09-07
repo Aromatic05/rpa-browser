@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import type {SessionManager} from '../../service/session/manager';
+import type {SessionManager} from '../../session/manager';
 import type {AgentExecutionMode} from '../../execution/types';
 import type {AgentModelSettings} from '../../model/settings';
 import type {AgentModelRuntime} from '../../model/runtime';

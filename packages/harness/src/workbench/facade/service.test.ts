@@ -22,8 +22,8 @@ import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createSavedAutomationRunService} from '../run/runtime';
 import type {AgentRunRequest} from '../../execution/types';
 import type {AgentConversationForkInput, AgentConversationStore} from '../../conversation';
-import type {SessionManager, SessionActivityEvent, SessionActivityListener} from '../../service/session/manager';
-import type {SessionSnapshot, SessionState} from '../../service/session/types';
+import type {SessionManager, SessionActivityEvent, SessionActivityListener} from '../../session/manager';
+import type {SessionSnapshot, SessionState} from '../../session/types';
 
 const createFakeManager = () => {
     const sessions = new Map<string, SessionSnapshot>();

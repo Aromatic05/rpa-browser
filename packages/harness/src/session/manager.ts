@@ -6,9 +6,9 @@ import type {
     AgentRunRequest,
     AgentRunResult,
     AgentRunner,
-} from '../../execution/types';
-import {buildAgentRunReport} from '../../report/builder';
-import type {AgentRunReport} from '../../report/contracts';
+} from '../execution/types';
+import {buildAgentRunReport} from '../report/builder';
+import type {AgentRunReport} from '../report/contracts';
 import {
     createInteractionRepository,
     createInteractionService,
@@ -16,7 +16,7 @@ import {
     type InteractionRecord,
     type InteractionService,
     type RunId,
-} from '../../interaction';
+} from '../interaction';
 import {createSessionStore} from './store';
 import type {
     SessionId,
@@ -34,7 +34,7 @@ import {
     type WorkspaceActivityAcquire,
     type WorkspaceActivityOwner,
     type WorkspaceActivityReservation,
-} from '../../governance/reservation';
+} from '../governance/reservation';
 
 export class SessionCancelledError extends Error {
     readonly code = 'ERR_SESSION_CANCELLED';

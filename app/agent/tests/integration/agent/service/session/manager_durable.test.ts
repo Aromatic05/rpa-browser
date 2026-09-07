@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildAgentRunReport} from '@rpa/harness/report';
-import {createSessionManager} from '@rpa/harness/service';
-import {createFileSystemSessionStorage, createInMemorySessionStorage} from '@rpa/harness/service';
-import type {StoredSessionMetadata} from '@rpa/harness/service';
+import {createSessionManager} from '@rpa/harness/session';
+import {createFileSystemSessionStorage, createInMemorySessionStorage} from '@rpa/harness/session';
+import type {StoredSessionMetadata} from '@rpa/harness/session';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {deferred, flush, makeRequest, makeResult, makeResultWithSecret} from './helpers';
 

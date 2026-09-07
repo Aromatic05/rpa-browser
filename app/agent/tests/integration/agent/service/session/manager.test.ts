@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSessionManager, SessionCancelledError, ActivityConflictError} from '@rpa/harness/service';
+import {createSessionManager, SessionCancelledError, ActivityConflictError} from '@rpa/harness/session';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {deferred, flush, makeRequest, makeResult} from './helpers';
 

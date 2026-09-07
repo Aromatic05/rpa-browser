@@ -21,7 +21,8 @@ Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协�
 
 ```text
 execution/      Program-first / ReAct runner、knowledge、evaluation
-service/        Workspace Agent service、HTTP、SessionManager composition
+session/        durable Agent run/session lifecycle、storage、interaction binding
+service/        Workspace Agent service、HTTP、Session composition
 workbench/      Chat/Program/Resource/Run/Entity/Facade
 product/        legacy/current task product projection、event log
 interaction/    typed HITL event-sourced state machine
@@ -54,7 +55,7 @@ react-baseline   对照/评估路线
 
 ## Session service
 
-`service/session` 把一次 Agent execution 变成持久 Session：
+`session/` 把一次 Agent execution 变成持久 Session；`service/` 只负责把它组合到 Workspace service/HTTP transport：
 
 ```text
 running
@@ -138,7 +139,7 @@ executor tool deps
 ```text
 harness/src/workbench
 harness/src/debug
-harness/src/service/session
+harness/src/session
 ```
 
 当前先保持 harness 作为单一 package，是因为这些模块仍共享 session/execution/conversation contract。拆分前必须先证明依赖能成为 DAG。

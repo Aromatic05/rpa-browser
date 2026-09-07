@@ -9,8 +9,8 @@ import {
     InteractionValidationError,
 } from '../interaction';
 import type {AgentRunRequest, AgentRunResult} from '../execution/types';
-import {ActivityConflictError, SessionCancelledError} from './session/manager';
-import type {SessionRetentionPolicy} from './session/store';
+import {ActivityConflictError, SessionCancelledError} from '../session/manager';
+import type {SessionRetentionPolicy} from '../session/store';
 import type {WorkspaceAgentService} from './runtime';
 import {
     dispatchProductCommand,

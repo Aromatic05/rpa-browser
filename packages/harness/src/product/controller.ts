@@ -3,7 +3,7 @@ import type {AgentProgramSaver} from '../execution/program/persistence';
 import type {AgentModelSettings} from '../model/settings';
 import type {GuidanceMode, InteractionRecord} from '../interaction/contracts';
 import type {LibraryAssetSummary} from '../library/contracts';
-import type {SessionManager} from '../service/session/manager';
+import type {SessionManager} from '../session/manager';
 import {promptSummaryFrom, projectAgentTaskView} from './projection';
 import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog, type ProductEventSink} from './events';
