@@ -242,6 +242,40 @@ test('harness orchestration never owns Playwright runtime objects', () => {
     }
 });
 
+test('Harness Trace substrate never depends on Execution or Report, and Tools never depend on Trace', () => {
+    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const traceRoot = path.join(harnessRoot, 'trace');
+    const toolsRoot = path.join(harnessRoot, 'tools');
+    const forbiddenFromTrace = [
+        path.join(harnessRoot, 'execution'),
+        path.join(harnessRoot, 'report'),
+    ];
+    for (const filePath of walkSourceFiles(traceRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                forbiddenFromTrace.some((domain) => isInside(target, domain)),
+                false,
+                `Trace must stay below Execution/Report: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+    for (const filePath of walkSourceFiles(toolsRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, traceRoot),
+                false,
+                `Tools must expose observation contracts without depending on Trace: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('WebSocket transport dependency is owned only by shared', () => {
     for (const [name, entry] of packages) {
         if (name === 'shared') {continue;}

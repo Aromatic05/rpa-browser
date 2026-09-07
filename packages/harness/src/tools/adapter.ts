@@ -4,7 +4,7 @@ import {getToolSpecs, type ToolSpec} from '@rpa/executor/mcp';
 import type {McpToolHandler} from '@rpa/executor/mcp';
 import type {WorkspaceMcpToolDeps} from '@rpa/executor/mcp';
 import {getToolHandlers} from '@rpa/executor/mcp';
-import type {AgentWorldRevision} from '../trace/contracts';
+import type {ObservedWorldRevision} from '../worldview/contracts';
 import {
     resolveAgentBrowserPlanningControlToolNames,
     resolveAgentBrowserReadToolNames,
@@ -128,7 +128,7 @@ export const createWorkspaceAgentPlanningControlTools = (
         : tool);
 };
 
-export const readWorkspaceWorldRevision = (deps: WorkspaceMcpToolDeps): AgentWorldRevision | null => {
+export const readWorkspaceWorldRevision = (deps: WorkspaceMcpToolDeps): ObservedWorldRevision | null => {
     const page = deps.workspace.tabs.getActiveTab()?.page;
     if (!page || !deps.runStepsDeps) {return null;}
     const entry = deps.runStepsDeps.pageSession.read(page);

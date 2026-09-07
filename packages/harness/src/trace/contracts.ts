@@ -1,11 +1,32 @@
 import type {AgentToolClassification} from '../tools/policy';
 import type {AgentContextAccount} from '../tools/context/budget';
+import type {ObservedWorldRevision} from '../worldview/contracts';
 
-export type AgentWorldRevision = {
-    pageEpoch: string;
-    captureRevision: number;
-    freshness: 'missing' | 'dirty' | 'navigation' | 'fresh';
-};
+export type AgentWorldRevision = ObservedWorldRevision;
+
+export type AgentToolActivityEvent =
+    | Readonly<{
+        kind: 'tool_started';
+        toolCallId: string;
+        toolName: string;
+        classification: AgentToolClassification;
+        args: unknown;
+        startedAt: number;
+    }>
+    | Readonly<{
+        kind: 'tool_finished';
+        toolCallId: string;
+        toolName: string;
+        classification: AgentToolClassification;
+        isError: boolean;
+        durationMs: number;
+    }>
+    | Readonly<{
+        kind: 'tool_output_update';
+        toolCallId: string;
+        toolName: string;
+        classification: AgentToolClassification;
+    }>;
 
 export type AgentToolTrace = {
     toolCallId: string;

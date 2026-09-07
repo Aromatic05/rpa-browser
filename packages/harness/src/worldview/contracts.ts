@@ -5,6 +5,10 @@ export type WorldRevision = Readonly<{
     captureRevision: number;
 }>;
 
+export type ObservedWorldRevision = Readonly<WorldRevision & {
+    freshness: 'missing' | 'dirty' | 'navigation' | 'fresh';
+}>;
+
 export type WorldView = Readonly<{
     workspaceName: string;
     tabName: string;

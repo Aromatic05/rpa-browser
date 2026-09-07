@@ -1,10 +1,9 @@
 import type {AgentEvent} from '@earendil-works/pi-agent-core';
 import type {Usage} from '@earendil-works/pi-ai';
 import type {AgentToolClassification} from '../tools/policy';
-import {REDACTED_SECRET_PLACEHOLDER} from '../report/privacy';
-import {createRedactionPolicy, type RedactionPolicy} from '@rpa/shared/security';
-import type {AgentRunActivityEvent} from '../execution/activity_contracts';
+import {createRedactionPolicy, REDACTED_SECRET_PLACEHOLDER, type RedactionPolicy} from '@rpa/shared/security';
 import type {
+    AgentToolActivityEvent,
     AgentToolTrace,
     AgentTraceContextMetrics,
     AgentTraceModelUsage,
@@ -22,7 +21,7 @@ export type AgentTraceCollectorOptions = {
     readWorldRevision?: () => AgentWorldRevision | null | Promise<AgentWorldRevision | null>;
     redact?: RedactionPolicy;
     context?: () => AgentTraceContextMetrics | undefined;
-    onActivity?: (event: AgentRunActivityEvent) => void;
+    onActivity?: (event: AgentToolActivityEvent) => void;
 };
 
 const SENSITIVE_ARG_KEYS_BY_TOOL: Record<string, readonly string[] | undefined> = {
@@ -74,7 +73,7 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
     const tools: AgentToolTrace[] = [];
     const active = new Map<string, AgentToolTrace>();
     const readRevision = async () => options.readWorldRevision ? await options.readWorldRevision() : null;
-    const emitActivity = (event: AgentRunActivityEvent): void => {
+    const emitActivity = (event: AgentToolActivityEvent): void => {
         try { options.onActivity?.(structuredClone(event)); } catch { /* tracing must not affect execution */ }
     };
 
