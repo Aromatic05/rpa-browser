@@ -36,25 +36,17 @@ import {
     readStepResolves,
     readSteps,
 } from './control_input';
-import {acquireWorkspaceExecution, type WorkspaceExecutionRelease} from '../runtime/execution/workspace';
-
-type TaskRunState = {
-    runId: string;
-    workspaceName: string;
-    status: RunStatus;
-    queue: StepsQueue;
-    pipe: ResultPipe;
-    signals: SignalChannel;
-    checkpoint: Checkpoint;
-    stepResolves: Record<string, StepResolve>;
-    checkpoints: RunnerCheckpoint[];
-    checkpointStepResolves: Record<string, Record<string, StepResolve>>;
-    checkpointBodies: Record<string, string>;
-    completion: Promise<void>;
-    executionSettled: () => boolean;
-    settleExecution: () => void;
-    transition: Promise<void>;
-};
+import {acquireWorkspaceExecution} from '../runtime/execution/workspace';
+import {
+    assertRunAcceptsPush,
+    assertRunActive,
+    assertRunStatus,
+    createTaskRunState,
+    haltedCheckpoint,
+    isRunActive,
+    serializeRunTransition,
+    type TaskRunState,
+} from './run_state';
 
 export type RunnerControlDeps = {
     runStepsDeps: RunStepsDeps;
@@ -66,36 +58,6 @@ export type RunnerControl = {
     handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
     stop: () => Promise<void>;
 };
-
-
-
-const assertRunAcceptsPush = (run: TaskRunState): void => {
-    if (run.queue.closed || (run.status !== 'running' && run.status !== 'suspended')) {
-        throw new ActionError(ERROR_CODES.ERR_BAD_STATE, `run is not accepting steps: ${run.runId}`);
-    }
-};
-
-const isRunActive = (run: TaskRunState): boolean =>
-    run.status === 'running' || run.status === 'suspended';
-
-const assertRunActive = (run: TaskRunState, actionType: string): void => {
-    if (!isRunActive(run)) {
-        throw new ActionError(
-            ERROR_CODES.ERR_BAD_STATE,
-            `${actionType} requires an active run: ${run.runId} (${run.status})`,
-        );
-    }
-};
-
-const assertRunStatus = (run: TaskRunState, expected: RunStatus, actionType: string): void => {
-    if (run.status !== expected) {
-        throw new ActionError(
-            ERROR_CODES.ERR_BAD_STATE,
-            `${actionType} requires run status=${expected}: ${run.runId} (${run.status})`,
-        );
-    }
-};
-
 export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
     const runnerConfig = deps.runnerConfig || getRunnerConfig();
     const runtime = {
@@ -150,39 +112,6 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
 
     const getRun = (runId: string) => runtime.runs.get(runId) || null;
 
-    const serializeRunTransition = async <T>(
-        run: TaskRunState,
-        transition: () => Promise<T>,
-    ): Promise<T> => {
-        const previous = run.transition;
-        let release!: () => void;
-        run.transition = new Promise<void>((resolve) => {release = resolve;});
-        await previous;
-        try {
-            return await transition();
-        } finally {
-            release();
-        }
-    };
-
-    const createRunExecutionLifecycle = (
-        releaseExecution: WorkspaceExecutionRelease,
-    ): Pick<TaskRunState, 'completion' | 'executionSettled' | 'settleExecution'> => {
-        let resolveCompletion!: () => void;
-        let settled = false;
-        const completion = new Promise<void>((resolve) => {resolveCompletion = resolve;});
-        return {
-            completion,
-            executionSettled: () => settled,
-            settleExecution: () => {
-                if (settled) {return;}
-                settled = true;
-                releaseExecution();
-                resolveCompletion();
-            },
-        };
-    };
-
     const requireRunId = (payload: {runId?: unknown}): string => {
         if (typeof payload.runId !== 'string') {
             throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'missing runId');
@@ -204,14 +133,6 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
         }
         return run;
     };
-
-    const haltedCheckpoint = (run: TaskRunState): Checkpoint => ({
-        runId: run.runId,
-        workspaceName: run.workspaceName,
-        status: 'halted',
-        cursor: run.queue.cursor,
-        updatedAt: Date.now(),
-    });
 
     const observeCheckpoint = async (run: TaskRunState, checkpoint: Checkpoint): Promise<void> => {
         await serializeRunTransition(run, async () => {
@@ -311,25 +232,23 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 const checkpointStepResolves = readCheckpointStepResolves(payload.checkpointStepResolves);
                 const checkpointBodies = readCheckpointBodies(payload.checkpointBodies);
                 const releaseExecution = acquireWorkspaceExecution(workspace, action.type);
-                const executionLifecycle = createRunExecutionLifecycle(releaseExecution);
                 const queue = createStepsQueue();
                 const pipe = createResultPipe();
                 const signals = createSignalChannel();
-                const state: TaskRunState = {
+                const state = createTaskRunState({
                     runId,
                     workspaceName,
                     status: 'running',
                     queue,
                     pipe,
                     signals,
-                    checkpoint: { runId, workspaceName, status: 'running', cursor: 0, updatedAt: Date.now() },
+                    checkpoint: {runId, workspaceName, status: 'running', cursor: 0, updatedAt: Date.now()},
                     stepResolves,
                     checkpoints,
                     checkpointStepResolves,
                     checkpointBodies,
-                    ...executionLifecycle,
-                    transition: Promise.resolve(),
-                };
+                    releaseExecution,
+                });
                 runtime.runs.set(runId, state);
                 try {
                     await persistCheckpoint(toTaskRunCheckpoint(runId, workspaceName, 'running', 0));
@@ -539,13 +458,12 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 const checkpointStepResolves = readCheckpointStepResolves(payload.checkpointStepResolves);
                 const checkpointBodies = readCheckpointBodies(payload.checkpointBodies);
                 const releaseExecution = acquireWorkspaceExecution(workspace, action.type);
-                const executionLifecycle = createRunExecutionLifecycle(releaseExecution);
 
-                const queue = createStepsQueue(steps, { closed: payload.close === true });
+                const queue = createStepsQueue(steps, {closed: payload.close === true});
                 queue.cursor = checkpoint.cursor;
                 const pipe = createResultPipe();
                 const signals = createSignalChannel();
-                const state: TaskRunState = {
+                const state = createTaskRunState({
                     runId: checkpoint.runId,
                     workspaceName: checkpoint.workspaceName,
                     status: 'running',
@@ -557,9 +475,8 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                     checkpoints,
                     checkpointStepResolves,
                     checkpointBodies,
-                    ...executionLifecycle,
-                    transition: Promise.resolve(),
-                };
+                    releaseExecution,
+                });
                 runtime.runs.set(checkpoint.runId, state);
                 try {
                     await persistCheckpoint(toTaskRunCheckpoint(checkpoint.runId, checkpoint.workspaceName, 'running', checkpoint.cursor));

@@ -523,6 +523,23 @@ test('Runner execution closure owns Workflow and DSL asset freezing outside run_
     assert.doesNotMatch(closure, /\bstepResolves:\s*snapshot|\bbodies:\s*snapshot/u);
 });
 
+test('RunnerControl delegates in-memory TaskRun state semantics to run_state', () => {
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
+    const state = readFileSync(path.join(runnerRoot, 'run_state.ts'), 'utf8');
+    assert.match(control, /\.\/run_state/u);
+    assert.match(control, /createTaskRunState/u);
+    assert.doesNotMatch(
+        control,
+        /type\s+TaskRunState\s*=|const\s+assertRunActive\s*=|const\s+assertRunStatus\s*=|const\s+serializeRunTransition\s*=|createRunExecutionLifecycle/u,
+    );
+    assert.match(state, /type\s+TaskRunState\s*=/u);
+    assert.match(state, /createTaskRunState/u);
+    assert.match(state, /serializeRunTransition/u);
+    assert.match(state, /settleExecution/u);
+    assert.match(state, /haltedCheckpoint/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
