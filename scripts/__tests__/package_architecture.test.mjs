@@ -973,6 +973,15 @@ test('Authoring production subdomains follow the human-participation DAG', () =>
     }
 });
 
+test('Legacy Annotator actions enter through a dedicated control module', () => {
+    const annotatorRoot = path.join(packageDirectory('authoring'), 'src', 'annotator');
+    const legacyRoot = path.join(annotatorRoot, 'legacy');
+    const controller = readFileSync(path.join(annotatorRoot, 'controller.ts'), 'utf8');
+    assert.equal(existsSync(path.join(annotatorRoot, 'legacy.ts')), false);
+    assert.match(controller, /\.\/legacy\/control/u);
+    assertRelativeTypeScriptGraphIsAcyclic(legacyRoot, 'Authoring Legacy Annotator');
+});
+
 test('Recording subdomain source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('authoring'), 'src', 'recording'),

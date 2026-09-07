@@ -23,7 +23,7 @@ import {
     workflowProfileToAnnotatorDraft,
 } from './draft';
 import {materializeAnnotatorTarget} from './materialize';
-import {handleLegacyAnnotatorAction} from './legacy';
+import {handleLegacyAnnotatorAction} from './legacy/control';
 
 export type CreateAnnotatorControllerInput = {
     runStepsDeps: RunStepsDeps;
