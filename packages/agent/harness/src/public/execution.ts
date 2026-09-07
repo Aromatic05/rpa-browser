@@ -215,3 +215,6 @@ export type {
 export type {
     KnowledgeEntityRulesPort,
 } from '../execution/knowledge';
+export {
+    PROGRAM_DSL_AUTHORING_GUIDE,
+} from '../execution/program/authoring';
