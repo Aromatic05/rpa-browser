@@ -18,7 +18,7 @@ import {createExecutionBindings} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/workspace/browser';
 import type {WorkspaceBrowserSession} from '@rpa/workspace/browser';
 import type {AgentModelRuntime} from '@rpa/harness/model';
-import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '@rpa/harness/workspace';
+import {createWorkspaceAgentFactory, type WorkspaceAgentFactoryOptions} from '@rpa/service/workspace';
 
 export type WorkspaceHarnessOptions = {
     recordingState?: RecordingState;

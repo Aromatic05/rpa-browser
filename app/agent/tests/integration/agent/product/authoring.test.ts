@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
-import {createProductController, ProductCommandError} from '@rpa/harness/product';
-import {librarySummaryFrom} from '@rpa/harness/product';
-import {encodeInteractionToken} from '@rpa/harness/product';
+import {createProductController, ProductCommandError} from '@rpa/service/product';
+import {librarySummaryFrom} from '@rpa/service/product';
+import {encodeInteractionToken} from '@rpa/service/product';
 import type {LibraryAssetSummary} from '@rpa/harness/library';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {makeResult} from '../service/session/helpers';

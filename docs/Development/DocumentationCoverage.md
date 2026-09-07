@@ -31,6 +31,7 @@
 | `packages/agent/mcp` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | MCP schema/catalog/server/workspace tool runtime |
 | `packages/agent/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/agent/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
+| `packages/agent/service` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md`, `docs/Contract/AgentServiceProtocol.md` | Product、Agent service transport 与 Workspace composition |
 | `packages/extension/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
 | `app/agent` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Architecture/WorkspaceComposition.md` | Agent/MCP composition root 与进程入口 |
 | `app/extension` | `docs/Architecture/Extension.md`, `docs/Architecture/WorkbenchFrontend.md`, `docs/Architecture/ContentRuntime.md` | Browser Extension surfaces/runtime |
@@ -72,8 +73,8 @@
 | `packages/agent/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/Annotator.md` | 2607 | PageSession、projection、annotator projection、performance adapter |
 | `packages/agent/executor/src/rules` | `docs/Runtime/EntityRules.md`, `docs/Architecture/AutomationModel.md` | 784 | Entity Rules provider、matching、page capture、presentation、step selection semantics |
 | `packages/agent/harness/src/session` | `docs/Runtime/AgentSession.md`, `docs/Architecture/Packages/Harness.md` | 1722 | durable Agent Session lifecycle、activity relay、HITL coordinator、continuation restore |
-| `packages/agent/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
-| `packages/agent/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |
+| `packages/agent/service/src/service` | `docs/Architecture/Packages/Service.md`, `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 1161 | Agent HTTP/control/security transport 与 Session composition |
+| `packages/agent/service/src/product` | `docs/Architecture/Packages/Service.md`, `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2207 | Task compatibility projection、Product command/event/token |
 | `packages/agent/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 1695 | runtime snapshot、selection/recovery service、procedure execution、artifact control/provider adapter |
 | `packages/core/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
 | `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
@@ -84,7 +85,7 @@
 | `packages/agent/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |
 | `packages/agent/harness/src/library` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1047 | asset metadata/dependency/health/capabilities |
 | `app/extension/src/entry` | `docs/Architecture/Extension.md`, `docs/Architecture/ExtensionBackground.md` | 859 | content/SW entry composition |
-| `packages/agent/harness/src/workspace` | `docs/Architecture/WorkspaceComposition.md` | 835 | workspace-level Agent/Workbench composition |
+| `packages/agent/service/src/workspace` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md` | 842 | workspace-level Agent/Workbench composition |
 | `packages/core/shared/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Shared.md` | 792 | schema/default/load/validation |
 | `packages/core/snapshot/src/indexes` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/TargetResolve.md` | 785 | relation/ownership/locator indexes |
 | `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 156 | thin process entrypoints |

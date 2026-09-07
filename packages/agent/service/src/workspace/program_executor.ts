@@ -15,29 +15,29 @@ import {
     DslValidationError,
     UnsupportedError,
 } from '@rpa/script/syntax';
-import {createDslDebugExecutionSession} from '../debug/execution/dsl_session';
+import {createDslDebugExecutionSession} from '@rpa/harness/debug';
 import type {DslDebugPort} from '@rpa/executor/debug';
 import type {
     DslDebugExecutionSession,
     DslDebugTerminalFailure,
-} from '../debug/execution/contracts';
-import {createWorkspaceWorldViewSource} from '../worldview/workspace';
-import type {WorldViewSource} from '../worldview/contracts';
-import {tryRetainedRecovery} from '../debug/recovery/retained_recovery';
-import type {RetainedRecoverySummary} from '../debug/recovery/types';
+} from '@rpa/harness/debug';
+import {createWorkspaceWorldViewSource} from '@rpa/harness/observation';
+import type {WorldViewSource} from '@rpa/harness/observation';
+import {tryRetainedRecovery} from '@rpa/harness/debug';
+import type {RetainedRecoverySummary} from '@rpa/harness/debug';
 import type {
     AgentProgram,
     AgentProgramExecutionStart,
     AgentProgramExecutor,
-} from '../execution/program/contracts';
-import type {AgentProgramEffectSummary, AgentProgramExecutionSummary} from '../execution/types';
-import {exportProgramExecutionImage, rehydrateProgramExecutionImage} from '../continuation';
+} from '@rpa/harness/execution';
+import type {AgentProgramEffectSummary, AgentProgramExecutionSummary} from '@rpa/harness/execution';
+import {exportProgramExecutionImage, rehydrateProgramExecutionImage} from '@rpa/harness/continuation';
 import {
     jsonRoundTripWorkspaceContinuationImage,
     parseWorkspaceContinuationImage,
     WORKSPACE_CONTINUATION_IMAGE_SCHEMA,
     WORKSPACE_CONTINUATION_IMAGE_VERSION,
-} from '../continuation/workspace';
+} from '@rpa/harness/continuation';
 
 const runtimeImages = new WeakMap<DslDebugExecutionSession, CheckpointRuntimeSnapshotImage>();
 

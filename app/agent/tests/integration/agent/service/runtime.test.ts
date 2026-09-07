@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentService} from '@rpa/harness/service';
+import {createWorkspaceAgentService} from '@rpa/service/runtime';
 import {createFileSystemSessionStorage} from '@rpa/harness/session';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {deferred, flush, makeResult, makeResultWithSecret, makeRequest} from './session/helpers';

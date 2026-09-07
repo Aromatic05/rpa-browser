@@ -2,7 +2,7 @@
 
 ## 定位
 
-`packages/agent/harness/src/workspace/factory.ts` 是 Harness 的 workspace-level Agent composition point；最终由 `app/agent` 的 composition root 把它作为 `WorkspaceAgentFactory` 注入 `@rpa/workspace`，而多 Workspace registry 由 `@rpa/control` 持有。
+`packages/agent/service/src/workspace/factory.ts` 是 `@rpa/service` 的 workspace-level Agent composition point；最终由 `app/agent` 的 composition root 把它作为 `WorkspaceAgentFactory` 注入 `@rpa/workspace`，而多 Workspace registry 由 `@rpa/control` 持有。
 
 它的职责是 wiring，不是实现业务逻辑。
 
@@ -72,7 +72,7 @@ CredentialResolver 只注入 Program executor 的最终执行边界。
 
 Runner 依赖拆成两层：`RunStepsHostDeps` 只包含 execution、PageSession、config、plugin、dispatch 等进程级能力；Workspace aggregate 构造时再绑定当前 `ExecutorWorkspaceContext` 与 Entity Rules provider，生成该 Workspace 独占的 `RunStepsDeps`。
 
-因此 Harness/Executor 只能访问已绑定的当前 Workspace，不能按名字查询 Registry；跨 Workspace 选择只存在于 Control/app composition root。
+因此 Service/Harness/Executor 只能访问已绑定的当前 Workspace，不能按名字查询 Registry；跨 Workspace 选择只存在于 Control/app composition root。
 
 ## Agent runners
 
@@ -112,7 +112,7 @@ DSL effect
 
 而不是 Extension 再读 DOM 猜动作含义。
 
-EntityRef 的物理 reveal 也不在 Harness 内实现。Factory 接收 Workspace 注入的 `revealEntity` capability；Harness 只保存 opaque handle 与 semantic key mapping。Workspace 决定 tab，Executor 决定 PageSession/entity root/canonical locator 与 highlight。
+EntityRef 的物理 reveal 也不在 Service/Harness 内实现。Factory 接收 Workspace 注入的 `revealEntity` capability；backend Workbench 只保存 opaque handle 与 semantic key mapping。Workspace 决定 tab，Executor 决定 PageSession/entity root/canonical locator 与 highlight。
 
 ## Agent service
 
@@ -124,7 +124,7 @@ EntityRef 的物理 reveal 也不在 Harness 内实现。Factory 接收 Workspac
 - HTTP service；
 - AgentControl Action adapter。
 
-Workspace aggregate 持有这个 Agent service；Harness 不反向持有 Workspace aggregate 或全局 WorkspaceRegistry。
+Workspace aggregate 持有这个 Agent service；`@rpa/service`/Harness 都不反向持有 Workspace aggregate 或全局 WorkspaceRegistry。
 
 ## SOLID 边界
 
@@ -143,4 +143,4 @@ Factory 可以知道很多接口，因为它是 composition root；但必须遵�
 4. credential resolver 只在执行边界进入。
 5. knowledge provider 不在 factory 时机伪造未注册 workspace。
 6. factory 不承担 domain business logic。
-7. factory 不把 Page/Locator 传进 Harness；Entity reveal 只接收 Workspace capability。
+7. factory 不把 Page/Locator 传进 Service/Harness；Entity reveal 只接收 Workspace capability。

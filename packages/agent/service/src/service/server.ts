@@ -1,11 +1,11 @@
 import http from 'node:http';
-import {AgentRequestError, parseAgentRunRequest} from '../execution/request';
+import {AgentRequestError, parseAgentRunRequest} from '@rpa/harness/execution';
 import {
     InteractionConcurrencyError,
     InteractionStateError,
     InteractionValidationError,
-} from '../interaction';
-import {SessionCancelledError, ActivityConflictError, type SessionManager} from '../session/manager';
+} from '@rpa/harness/interaction';
+import {SessionCancelledError, ActivityConflictError, type SessionManager} from '@rpa/harness/session';
 import {ProductCommandError, type ProductController} from '../product';
 import type {AgentServiceEndpoint, AgentServiceSecurity} from './security/contracts';
 import {authorizeAgentRequest} from './security/guard';

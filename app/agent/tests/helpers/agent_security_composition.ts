@@ -9,10 +9,10 @@ import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
-import type {WorkspaceAgentService} from '@rpa/harness/service';
-import {createAgentServiceSecurity} from '@rpa/harness/service';
-import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
+import {createWorkspaceAgentFactory} from '@rpa/service/workspace';
+import type {WorkspaceAgentService} from '@rpa/service/runtime';
+import {createAgentServiceSecurity} from '@rpa/service/security';
+import type {AgentServiceSecurityOptions} from '@rpa/service/security';
 import {
     CAPABILITIES,
     createBearerAuthenticator,

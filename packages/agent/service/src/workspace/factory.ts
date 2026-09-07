@@ -3,37 +3,37 @@ import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
 import type {WorkspaceMcpToolDeps} from '@rpa/mcp/runtime';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
-import type {KnowledgeEntityRulesPort} from '../execution/knowledge';
-import type {AgentExecutionMode} from '../execution/types';
-import {createReactAgentRunner} from '../execution/react_runner';
-import {createProgramFirstAgentRunner} from '../execution/program/runner';
-import {createAgentExecutionRouter} from '../execution/router';
-import type {AgentModelRuntime} from '../model/runtime';
-import type {AgentModelSettings} from '../model/settings';
-import type {GovernanceController, GovernancePolicy} from '../governance';
+import type {KnowledgeEntityRulesPort} from '@rpa/harness/execution';
+import type {AgentExecutionMode} from '@rpa/harness/execution';
+import {createReactAgentRunner} from '@rpa/harness/execution';
+import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
+import {createAgentExecutionRouter} from '@rpa/harness/execution';
+import type {AgentModelRuntime} from '@rpa/harness/model';
+import type {AgentModelSettings} from '@rpa/harness/model';
+import type {GovernanceController, GovernancePolicy} from '@rpa/harness/governance';
 import type {CredentialResolver} from '@rpa/shared/security';
 import {createAgentControl} from '../service/control';
 import {createWorkspaceAgentService} from '../service/runtime';
 import type {AgentServiceSecurityOptions} from '../service/security/contracts';
-import {createWorkspaceLibrary} from '../library';
+import {createWorkspaceLibrary} from '@rpa/harness/library';
 import {
     createWorkspaceAgentPlanningControlTools,
     createWorkspaceAgentReadTools,
     createWorkspaceAgentTools,
     readWorkspaceWorldRevision,
-} from '../tools/adapter';
+} from '@rpa/harness/tools';
 import {createWorkspaceProgramExecutor} from './program_executor';
 import {createWorkspaceProgramSaver} from './program_persistence';
 import {createWorkspaceProgramLibrary} from './program_library';
 import {createDslEntityRulesResolver, createDslResolveResolver} from '@rpa/executor/language';
 import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
-import {createWorkbenchFacade} from '../workbench/facade';
-import {createSavedAutomationRunService} from '../workbench/run/runtime';
-import {createWorkbenchEntityService} from '../workbench/entity';
-import {createWorkbenchResourceService} from '../workbench/resource';
-import {projectBrowserEffectPresentation} from '../execution/program/browser_action_activity';
-import {createAgentConversationStore} from '../conversation';
+import {createWorkbenchFacade} from '@rpa/harness/workbench';
+import {createSavedAutomationRunService} from '@rpa/harness/workbench';
+import {createWorkbenchEntityService} from '@rpa/harness/workbench';
+import {createWorkbenchResourceService} from '@rpa/harness/workbench';
+import {projectBrowserEffectPresentation} from '@rpa/harness/execution';
+import {createAgentConversationStore} from '@rpa/harness/conversation';
 
 export type WorkspaceAgentFactoryOptions = {
     modelRuntime?: AgentModelRuntime;

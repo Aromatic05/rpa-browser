@@ -1,20 +1,20 @@
 import path from 'node:path';
 import type {PortAllocator} from '@rpa/executor/runtime';
 import type {WorkspaceService, WorkspaceServiceStartResult, WorkspaceServiceStatus, WorkspaceServiceStatusResult, WorkspaceServiceStopResult} from '@rpa/executor/runtime';
-import type {AgentExecutionMode, AgentRunRequest, AgentRunResult, AgentRunner} from '../execution/types';
-import type {AgentProgramSaver} from '../execution/program/persistence';
-import type {AgentModelSettings} from '../model/settings';
-import type {LibraryAssetSummary} from '../library/contracts';
+import type {AgentExecutionMode, AgentRunRequest, AgentRunResult, AgentRunner} from '@rpa/harness/execution';
+import type {AgentProgramSaver} from '@rpa/harness/execution';
+import type {AgentModelSettings} from '@rpa/harness/model';
+import type {LibraryAssetSummary} from '@rpa/harness/library';
 import {createProductController, type ProductController} from '../product';
 import {createAgentHttpServer} from './server';
-import {createSessionManager, type SessionManager} from '../session/manager';
-import type {ContinuationRestorer} from '../session/continuation';
-import {createFileSystemSessionStorage} from '../session/storage';
-import type {SessionInteractionPolicy} from '../session/types';
-import type {SessionRetentionPolicy} from '../session/store';
+import {createSessionManager, type SessionManager} from '@rpa/harness/session';
+import type {ContinuationRestorer} from '@rpa/harness/session';
+import {createFileSystemSessionStorage} from '@rpa/harness/session';
+import type {SessionInteractionPolicy} from '@rpa/harness/session';
+import type {SessionRetentionPolicy} from '@rpa/harness/session';
 import {createAgentServiceSecurity} from './security';
 import type {AgentServiceSecurityOptions} from './security/contracts';
-import type {WorkbenchFacade} from '../workbench/facade';
+import type {WorkbenchFacade} from '@rpa/harness/workbench';
 
 export type WorkspaceAgentService = WorkspaceService & {
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;

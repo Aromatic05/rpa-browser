@@ -3,12 +3,12 @@ import type {
     InteractionKind,
     ProductRecoveryOption,
     TeachKind,
-} from '../interaction/contracts';
+} from '@rpa/harness/interaction';
 import type {
     ActivityHumanControl,
     ActivityOwnerKind,
-} from '../governance/reservation';
-import type {AgentModelSetupInput, AgentModelSetupStatus} from '../model/settings';
+} from '@rpa/harness/governance';
+import type {AgentModelSetupInput, AgentModelSetupStatus} from '@rpa/harness/model';
 
 export type AgentTaskStatus =
     | 'draft'

@@ -86,6 +86,9 @@ importers:
       '@rpa/script':
         specifier: workspace:*
         version: link:../../packages/core/script
+      '@rpa/service':
+        specifier: workspace:*
+        version: link:../../packages/agent/service
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/core/shared
@@ -425,6 +428,40 @@ importers:
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+
+  packages/agent/service:
+    dependencies:
+      '@earendil-works/pi-agent-core':
+        specifier: 0.83.0
+        version: 0.83.0(@modelcontextprotocol/sdk@1.0.0)(ws@8.19.0)(zod@3.23.8)
+      '@rpa/executor':
+        specifier: workspace:*
+        version: link:../executor
+      '@rpa/harness':
+        specifier: workspace:*
+        version: link:../harness
+      '@rpa/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@rpa/script':
+        specifier: workspace:*
+        version: link:../../core/script
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../../core/shared
+      '@rpa/workflow':
+        specifier: workspace:*
+        version: link:../../core/workflow
+      '@rpa/workspace':
+        specifier: workspace:*
+        version: link:../workspace
     devDependencies:
       '@types/node':
         specifier: ^22.19.19

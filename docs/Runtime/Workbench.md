@@ -351,7 +351,7 @@ Facade 是协调层，不应该重新实现 DSL/runner/browser 逻辑。
 
 ## Workbench 与 legacy Product Task
 
-仓库仍保留 `packages/agent/harness/src/product/` 的 Task projection 兼容层。两者不是同一个 domain：
+仓库仍保留 `packages/agent/service/src/product/` 的 Task projection 兼容层。两者不是同一个 domain：
 
 ```text
 Product Task projection   兼容 task-centric API

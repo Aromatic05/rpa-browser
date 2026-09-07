@@ -1,9 +1,9 @@
-import type {AgentExecutionMode, AgentRunRequest} from '../execution/types';
-import type {AgentProgramSaver} from '../execution/program/persistence';
-import type {AgentModelSettings} from '../model/settings';
-import type {GuidanceMode, InteractionRecord} from '../interaction/contracts';
-import type {LibraryAssetSummary} from '../library/contracts';
-import type {SessionManager} from '../session/manager';
+import type {AgentExecutionMode, AgentRunRequest} from '@rpa/harness/execution';
+import type {AgentProgramSaver} from '@rpa/harness/execution';
+import type {AgentModelSettings} from '@rpa/harness/model';
+import type {GuidanceMode, InteractionRecord} from '@rpa/harness/interaction';
+import type {LibraryAssetSummary} from '@rpa/harness/library';
+import type {SessionManager} from '@rpa/harness/session';
 import {promptSummaryFrom, projectAgentTaskView} from './projection';
 import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog, type ProductEventSink} from './events';

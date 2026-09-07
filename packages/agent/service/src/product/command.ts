@@ -6,11 +6,11 @@
  * `dispatchProductCommand` against ONE ProductController, so event/read
  * cursors stay coherent regardless of which transport issued the command.
  */
-import type {GuidanceMode, TeachKind} from '../interaction/contracts';
+import type {GuidanceMode, TeachKind} from '@rpa/harness/interaction';
 import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {ProductCommandError, type ProductController} from './controller';
-import type {WorkbenchFacade} from '../workbench/facade';
-import {normalizeChatAttachments, type ChatAttachmentPayload} from '../workbench/chat';
+import type {WorkbenchFacade} from '@rpa/harness/workbench';
+import {normalizeChatAttachments, type ChatAttachmentPayload} from '@rpa/harness/workbench';
 import type {DslBreakpoint} from '@rpa/executor/debug';
 import {compileDslBreakpoint} from '@rpa/executor/debug';
 

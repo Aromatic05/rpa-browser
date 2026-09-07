@@ -7,7 +7,7 @@ import type {
     AgentProgramSaveRequest,
     AgentProgramSaveResult,
     AgentProgramSaver,
-} from '../execution/program/persistence';
+} from '@rpa/harness/execution';
 
 export type CreateWorkspaceProgramSaverOptions = Readonly<{
     workspaceName: string;

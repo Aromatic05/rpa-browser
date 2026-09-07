@@ -2,7 +2,7 @@
 
 ## 定位
 
-`@rpa/harness` 是 Agent/model/debug/product/workbench 的高层编排包。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器。
+`@rpa/harness` 是 Agent/model/session/debug/backend Workbench 的运行时编排 substrate。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器；Product、HTTP/control 与 Workspace-level composition 已上移到 `@rpa/service`。
 
 主要直接依赖：
 
@@ -22,9 +22,7 @@ Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协�
 ```text
 execution/      Program-first / ReAct runner、Debug Agent adapter、knowledge、evaluation
 session/        durable Agent run/session lifecycle、storage、interaction binding
-service/        Workspace Agent service、HTTP、Session composition
 workbench/      Chat/Program/Resource/Run/Entity/Facade
-product/        legacy/current task product projection、event log
 interaction/    typed HITL event-sourced state machine
 debug/          retained DSL debugger、transaction、recovery、provenance、durable execution image
 continuation/   durable rehydrate orchestration、Workspace continuation envelope
@@ -32,7 +30,6 @@ conversation/   native model conversation persistence
 model/          model runtime + setup/settings
 loop/           Pi AgentSession adapter
 tools/          Agent browser tools + context accounting
-workspace/      workspace-specific composition adapters
 library/        user-facing Automation resource summaries
 worldview/      WorldView pin/describe/diff abstraction
 governance/     tool/effect budgets、approval policy、workspace activity reservation
@@ -57,7 +54,7 @@ Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/
 
 ## Session service
 
-`session/` 把一次 Agent execution 变成持久 Session；`service/` 只负责把它组合到 Workspace service/HTTP transport：
+`session/` 把一次 Agent execution 变成持久 Session；Workspace service/HTTP transport 的组合已经属于 `@rpa/service`：
 
 ```text
 running
@@ -113,39 +110,24 @@ Durable continuation 由 `session/continuation.ts` 持有：settle 时替换/导
 
 ## Product projection
 
-`product/` 和 `workbench/presentation` 坚持一个原则：**产品 UI 不直接消费 raw Agent/runtime 对象**。
+`@rpa/service/product` 和 `workbench/presentation` 坚持一个原则：**产品 UI 不直接消费 raw Agent/runtime 对象**。
 
 内部 id、selector、tool args、credential、raw JSON result 必须在进入产品 projection 前被裁剪/脱敏。
 
-## Workspace factory
+## Workspace composition boundary
 
-`workspace/factory.ts` 是 harness 内部的主要 composition point。它把当前 workspace 的：
+Workspace-level composition 已移动到 `@rpa/service/workspace`。Harness 只提供 execution/model/session/library/conversation/debug/Workbench 等可组合 runtime facade，不再持有 `WorkspaceAgentFactory`。
 
-```text
-executor tool deps
-+ model runtime
-+ conversation store
-+ program executor/library/saver
-+ Agent runners
-+ Session service
-+ Workbench facade
-+ Run service
-+ Entity service
-+ Resource service
-```
-
-组装成 `WorkspaceAgentFactory`，实现 `@rpa/workspace` 定义的 Agent composition port，再由 Workspace aggregate 在构造时注入当前 workspace 的能力。
-
-这里允许认识多个高层 subsystem，但它不应该把具体业务逻辑重新塞进 factory。
+这保证依赖方向保持 `service -> harness`，并为 backend Workbench 下一步独立成 `@rpa/workbench` 消除反向 package 边。
 
 ## 未来拆包
 
 最明显候选：
 
 ```text
-harness/src/workbench
-harness/src/debug
-harness/src/session
+packages/agent/harness/src/workbench
+packages/agent/harness/src/debug
+packages/agent/harness/src/session
 ```
 
 当前先保持 harness 作为单一 package，是因为这些模块仍共享 session/execution/conversation contract。拆分前必须先证明依赖能成为 DAG。
@@ -158,7 +140,7 @@ harness/src/session
 4. HITL 用 typed interaction，不用自由文本 prompt 模拟协议。
 5. debug/rollback 必须验证 World lineage，不能逻辑上“假装回滚”。
 6. secrets/raw tool payload 在产品 projection 前裁剪。
-7. workspace factory 负责 wiring，不负责新增 domain state machine。
+7. `@rpa/service/workspace` factory 负责 wiring，Harness 不反向持有 composition root。
 8. Workbench Entity service 只保存 opaque reveal handle 与内部 semantic key mapping，tab/Page/locator 解析分别属于 Workspace/Executor。
 
 ## 相关文档

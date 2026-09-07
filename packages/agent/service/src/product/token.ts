@@ -1,4 +1,4 @@
-import type {InteractionId} from '../interaction/contracts';
+import type {InteractionId} from '@rpa/harness/interaction';
 
 /** Opaque transport token for a pending interaction. It never exposes the raw
  *  interaction id or revision to the product surface; the controller decodes it

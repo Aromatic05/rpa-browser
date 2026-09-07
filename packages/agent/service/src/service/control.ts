@@ -2,15 +2,15 @@ import {replyAction} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES, type ErrorCode} from '@rpa/shared/action';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
 import type {WorkspaceServiceStartResult, WorkspaceServiceStatusResult, WorkspaceServiceStopResult} from '@rpa/executor/runtime';
-import {AgentRequestError, parseAgentRunRequest} from '../execution/request';
+import {AgentRequestError, parseAgentRunRequest} from '@rpa/harness/execution';
 import {
     InteractionConcurrencyError,
     InteractionStateError,
     InteractionValidationError,
-} from '../interaction';
-import type {AgentRunRequest, AgentRunResult} from '../execution/types';
-import {ActivityConflictError, SessionCancelledError} from '../session/manager';
-import type {SessionRetentionPolicy} from '../session/store';
+} from '@rpa/harness/interaction';
+import type {AgentRunRequest, AgentRunResult} from '@rpa/harness/execution';
+import {ActivityConflictError, SessionCancelledError} from '@rpa/harness/session';
+import type {SessionRetentionPolicy} from '@rpa/harness/session';
 import type {WorkspaceAgentService} from './runtime';
 import {
     dispatchProductCommand,

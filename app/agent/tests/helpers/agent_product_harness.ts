@@ -15,8 +15,8 @@ import {
 } from '@rpa/runner/runtime';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
-import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
-import type {WorkspaceAgentService} from '@rpa/harness/service';
+import type {AgentServiceSecurityOptions} from '@rpa/service/security';
+import type {WorkspaceAgentService} from '@rpa/service/runtime';
 import type {WorkspaceRegistry} from '@rpa/control/workspace';
 import type {Workspace} from '@rpa/workspace/runtime';
 import {

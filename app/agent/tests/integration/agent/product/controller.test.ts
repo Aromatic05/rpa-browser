@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
-import {createProductController, ProductCommandError} from '@rpa/harness/product';
-import {createProductEventLog} from '@rpa/harness/product';
-import {encodeInteractionToken} from '@rpa/harness/product';
+import {createProductController, ProductCommandError} from '@rpa/service/product';
+import {createProductEventLog} from '@rpa/service/product';
+import {encodeInteractionToken} from '@rpa/service/product';
 import {createWorkspaceActivityReservation} from '@rpa/harness/governance';
-import type {ProductInteractionCard} from '@rpa/harness/product';
+import type {ProductInteractionCard} from '@rpa/service/product';
 import type {ModelRequestedInteraction} from '@rpa/harness/interaction';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {flush, makeRequest, makeResult} from '../service/session/helpers';

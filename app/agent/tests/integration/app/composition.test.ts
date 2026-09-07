@@ -8,7 +8,7 @@ import {loadRunnerConfig} from '@rpa/shared/config';
 import {defaultAgentConfig} from '@rpa/shared/config';
 import {createCredentialRef} from '@rpa/shared/security';
 import {composeWorkspaceAgentDependencies} from '../../../src/host/agent';
-import type {WorkspaceAgentService} from '@rpa/harness/service';
+import type {WorkspaceAgentService} from '@rpa/service/runtime';
 import {buildAgentFactoryDeps, createFactoryRunStepsDeps} from '../../helpers/agent_factory_harness';
 
 const withRunnerFile = async (json: unknown, run: (configPath: string) => Promise<void>): Promise<void> => {

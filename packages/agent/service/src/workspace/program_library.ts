@@ -4,7 +4,7 @@ import type {
     AgentProgramCatalogItem,
     AgentProgramLibrary,
     AgentProgramLoadResult,
-} from '../execution/program/library';
+} from '@rpa/harness/execution';
 
 export type CreateWorkspaceProgramLibraryOptions = Readonly<{
     workspaceName: string;

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {dispatchProductCommand, parseProductCommand} from './command';
-import {createWorkbenchFacade, type WorkbenchFacade} from '../workbench/facade';
+import {createWorkbenchFacade, type WorkbenchFacade} from '@rpa/harness/workbench';
 
 const manager = {subscribeActivity: () => () => undefined} as never;
 

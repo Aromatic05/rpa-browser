@@ -16,6 +16,7 @@ const allowedPackageDependencies = Object.freeze({
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
     runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
+    service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workflow', 'workspace'],
     annotator: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     recording: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'runner', 'script', 'shared'],
@@ -26,7 +27,7 @@ const allowedPackageDependencies = Object.freeze({
 
 const packageNamespaces = Object.freeze({
     core: Object.freeze(['script', 'shared', 'snapshot', 'workflow']),
-    agent: Object.freeze(['annotator', 'control', 'executor', 'harness', 'mcp', 'recording', 'runner', 'workspace']),
+    agent: Object.freeze(['annotator', 'control', 'executor', 'harness', 'mcp', 'recording', 'runner', 'service', 'workspace']),
     extension: Object.freeze(['workbench']),
 });
 
@@ -321,6 +322,43 @@ test('Workbench production subdomains follow the declared internal DAG', () => {
     }
 });
 
+test('Service internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packageDirectory('service'), 'src'),
+        'Service',
+    );
+});
+
+test('Service production subdomains follow the composition DAG', () => {
+    const serviceRoot = path.join(packageDirectory('service'), 'src');
+    const allowed = Object.freeze({
+        product: [],
+        service: ['product'],
+        workspace: ['service'],
+        public: ['product', 'service', 'workspace'],
+    });
+    const domainOf = (filePath) => path.relative(serviceRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(serviceRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(serviceRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Service source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, serviceRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Service domain dependency must follow the composition DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('harness orchestration never owns Playwright runtime objects', () => {
     const harnessManifest = readJson(path.join(packageDirectory('harness'), 'package.json'));
     assert.equal(harnessManifest.dependencies?.playwright, undefined, 'harness must not depend directly on playwright');
@@ -372,7 +410,7 @@ test('Harness Trace substrate never depends on Execution or Report, and Tools ne
 test('Workspace activity reservation is owned by Harness Governance', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const governanceReservation = path.join(harnessRoot, 'governance', 'reservation.ts');
-    const productReservation = path.join(harnessRoot, 'product', 'reservation.ts');
+    const productReservation = path.join(packageDirectory('service'), 'src', 'product', 'reservation.ts');
     const sessionTypes = readFileSync(path.join(harnessRoot, 'session', 'types.ts'), 'utf8');
     const sessionManager = readFileSync(path.join(harnessRoot, 'session', 'manager.ts'), 'utf8');
     assert.equal(existsSync(governanceReservation), true, 'Governance must own workspace activity reservation');
@@ -381,14 +419,22 @@ test('Workspace activity reservation is owned by Harness Governance', () => {
     assert.match(sessionManager, /\.\.\/governance\/reservation/u);
 });
 
-test('Harness Session lifecycle has its own facade and Service does not re-export it', () => {
+test('Harness owns Session lifecycle and Service only composes it', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    const serviceFacade = readFileSync(path.join(harnessRoot, 'public', 'service.ts'), 'utf8');
+    const servicePublicRoot = path.join(packageDirectory('service'), 'src', 'public');
     const sessionFacade = readFileSync(path.join(harnessRoot, 'public', 'session.ts'), 'utf8');
     assert.match(sessionFacade, /\bcreateSessionManager\b/u);
     assert.match(sessionFacade, /\bcreateSessionStore\b/u);
     assert.match(sessionFacade, /\bSessionSnapshot\b/u);
-    assert.doesNotMatch(serviceFacade, /\bcreateSessionManager\b|\bcreateSessionStore\b|\bSessionSnapshot\b|\bSessionManagerOptions\b/u);
+    for (const filePath of walkSourceFiles(servicePublicRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const source = readFileSync(filePath, 'utf8');
+        assert.doesNotMatch(
+            source,
+            /\bcreateSessionManager\b|\bcreateSessionStore\b|\bSessionSnapshot\b|\bSessionManagerOptions\b/u,
+            `${path.relative(root, filePath)} must not re-export Harness Session lifecycle`,
+        );
+    }
 });
 
 test('Session activity buffering is owned by the activity relay, not SessionManager', () => {

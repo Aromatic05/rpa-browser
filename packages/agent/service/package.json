@@ -1,0 +1,30 @@
+{
+  "name": "@rpa/service",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./control": "./src/public/control.ts",
+    "./product": "./src/public/product.ts",
+    "./runtime": "./src/public/runtime.ts",
+    "./security": "./src/public/security.ts",
+    "./server": "./src/public/server.ts",
+    "./workspace": "./src/public/workspace.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "0.83.0",
+    "@rpa/executor": "workspace:*",
+    "@rpa/harness": "workspace:*",
+    "@rpa/mcp": "workspace:*",
+    "@rpa/runner": "workspace:*",
+    "@rpa/script": "workspace:*",
+    "@rpa/shared": "workspace:*",
+    "@rpa/workflow": "workspace:*",
+    "@rpa/workspace": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

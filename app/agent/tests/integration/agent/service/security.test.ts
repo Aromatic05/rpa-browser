@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentService} from '@rpa/harness/service';
+import {createWorkspaceAgentService} from '@rpa/service/runtime';
 import type {AgentRunRequest, AgentRunResult, AgentRunner} from '@rpa/harness/execution';
 import {createBearerAuthenticator, type BearerAuthenticator} from '@rpa/shared/security';
 import {createRedactionPolicy} from '@rpa/shared/security';

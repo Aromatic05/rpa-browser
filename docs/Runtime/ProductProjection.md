@@ -5,7 +5,7 @@
 Product projection 分布在：
 
 ```text
-packages/agent/harness/src/product/
+packages/agent/service/src/product/
 packages/agent/harness/src/workbench/presentation/
 packages/agent/harness/src/workbench/chat/tool_presentation.ts
 packages/extension/workbench/src/shell/sanitize.ts
@@ -18,7 +18,7 @@ packages/extension/workbench/src/shell/sanitizeWorkspace.ts
 
 当前仓库有：
 
-1. `packages/agent/harness/src/product/`：legacy Task-centric projection；
+1. `packages/agent/service/src/product/`：legacy Task-centric projection；
 2. `packages/agent/harness/src/workbench/`：document-centric Workbench projection。
 
 Task compatibility layer 仍提供旧入口/历史 task projection；Chat/Script/Run/Resource 新能力属于 Workbench。

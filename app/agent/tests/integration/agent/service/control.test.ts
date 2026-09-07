@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {ActionError} from '@rpa/shared/action';
-import {createAgentControl} from '@rpa/harness/service';
-import type {WorkspaceAgentService} from '@rpa/harness/service';
+import {createAgentControl} from '@rpa/service/control';
+import type {WorkspaceAgentService} from '@rpa/service/runtime';
 import {createSessionManager} from '@rpa/harness/session';
 import type {SessionManagerOptions} from '@rpa/harness/session';
-import {createProductController} from '@rpa/harness/product';
+import {createProductController} from '@rpa/service/product';
 import type {AgentRunner, AgentRunResult} from '@rpa/harness/execution';
 
 const runResult: AgentRunResult = {

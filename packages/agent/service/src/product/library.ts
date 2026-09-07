@@ -4,7 +4,7 @@
  * renders. Only user-facing names, descriptions and the real dependency-health
  * evidence pass through; bodies, steps, selectors and revisions never do.
  */
-import type {LibraryAssetSummary} from '../library/contracts';
+import type {LibraryAssetSummary} from '@rpa/harness/library';
 import type {WorkspaceLibraryHealth, WorkspaceLibrarySummary} from './types';
 
 const HEALTH_VALUES: ReadonlyArray<WorkspaceLibraryHealth> = [
