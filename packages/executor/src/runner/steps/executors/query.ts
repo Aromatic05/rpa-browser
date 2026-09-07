@@ -1,4 +1,4 @@
-import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps_types';
 import {ensureFreshPageSession, queryPageSessionEntry} from '../../session';
 import type {Step, StepResult} from '@rpa/script/steps';
 

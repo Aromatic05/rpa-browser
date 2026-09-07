@@ -11,7 +11,9 @@ import { getLogger } from '@rpa/shared/logging';
 import {shouldMarkPageSessionDirtyByStep} from './session';
 import type {
     Checkpoint,
+    ExecuteStepRuntimeOptions,
     ResultPipe,
+    RunLocalStepResults,
     RunSignal,
     RunStatus,
     RunStepsDeps,
@@ -40,7 +42,9 @@ import {
 
 export type {
     Checkpoint,
+    ExecuteStepRuntimeOptions,
     ResultPipe,
+    RunLocalStepResults,
     RunSignal,
     RunStatus,
     RunStepsDeps,
@@ -94,24 +98,6 @@ const writeStepEvent = async (sinks: StepSink[] | undefined, event: StepEvent) =
             // Observability failures must never alter execution.
         }
     }
-};
-
-export type RunLocalStepResults = Record<
-    string,
-    {
-        ok: boolean;
-        data?: unknown;
-        error?: unknown;
-    }
->;
-
-export type ExecuteStepRuntimeOptions = {
-    runLocalStepResults?: RunLocalStepResults;
-    entityRulesProvider?: WorkspaceEntityRulesProvider;
-    stepResolves?: Record<string, StepResolve>;
-    checkpointProvider?: CheckpointProvider;
-    entityRulesResolver?: DslEntityRulesResolver;
-    resolveResolver?: DslResolveResolver;
 };
 
 export const executeStepWithRuntimeContracts = async (

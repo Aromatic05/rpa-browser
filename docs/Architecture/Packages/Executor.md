@@ -22,7 +22,7 @@ recording/   录制、增强、回放
 runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
 mcp/         MCP schema/tool catalog/HTTP server
 
-Runner 内部继续分层：`runner/run_steps_types.ts` 只拥有 run/queue/result/signal contracts；`runner/run_channels.ts` 持有 StepsQueue、ResultPipe、SignalChannel 的 waiter、priority 与 wake-up 行为；`runner/run_steps.ts` 只消费这些 primitives，负责 Step execution、checkpoint/recovery 与 run orchestration。`runner/control.ts` 和 `runner/dsl/task_runner.ts` 直接依赖 channel owner，不再通过 `run_steps.ts` 借道获取运行通道实现。
+Runner 内部继续分层：`runner/run_steps_types.ts` 只拥有 run/queue/result/signal/execution contracts；`runner/run_channels.ts` 持有 StepsQueue、ResultPipe、SignalChannel 的 waiter、priority 与 wake-up 行为；`runner/run_steps.ts` 只消费这些 primitives，负责 Step execution、checkpoint/recovery 与 run orchestration。`runner/control.ts` 和 `runner/dsl/task_runner.ts` 直接依赖 channel owner，不再通过 `run_steps.ts` 借道获取运行通道实现。普通 Step executor 也只依赖 `run_steps_types.ts`；只有 checkpoint executor 因 nested procedure execution 需要真实调用 `executeStepWithRuntimeContracts`，保留对 `run_steps.ts` 的 runtime 边。
 
 `runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
 

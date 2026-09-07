@@ -1,6 +1,6 @@
 import type { Step, StepResult } from '@rpa/script/steps';
 import {requireRunStepsWorkspace} from '../../workspace';
-import type { RunStepsDeps } from '../../run_steps';
+import type { RunStepsDeps } from '../../run_steps_types';
 import { mapTraceError } from '../helpers/target';
 import { ensureWorkspaceActiveTab } from '../helpers/runtime_binding';
 

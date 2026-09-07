@@ -487,6 +487,26 @@ test('Runner channel infrastructure is owned below run_steps orchestration', () 
     assert.match(taskRunner, /\.\.\/run_channels/u);
 });
 
+test('Runner step executors depend on run contracts instead of using run_steps as a type barrel', () => {
+    const executorsRoot = path.join(packagesRoot, 'executor', 'src', 'runner', 'steps', 'executors');
+    for (const filePath of walkSourceFiles(executorsRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const source = readFileSync(filePath, 'utf8');
+        const relative = path.relative(executorsRoot, filePath);
+        const runStepsImports = moduleSpecifiers(source).filter((specifier) => /run_steps$/u.test(specifier));
+        if (relative === 'checkpoint.ts') {
+            assert.deepEqual(runStepsImports, ['../../run_steps']);
+            assert.match(source, /executeStepWithRuntimeContracts/u);
+            continue;
+        }
+        assert.deepEqual(
+            runStepsImports,
+            [],
+            `step executor must import Runner contracts from run_steps_types.ts: ${path.relative(root, filePath)}`,
+        );
+    }
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');

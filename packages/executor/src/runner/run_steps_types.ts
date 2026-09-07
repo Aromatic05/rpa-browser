@@ -106,6 +106,24 @@ export type RunStepsExecutionContext = {
     resolveResolver?: DslResolveResolver;
 };
 
+export type RunLocalStepResults = Record<
+    string,
+    {
+        ok: boolean;
+        data?: unknown;
+        error?: unknown;
+    }
+>;
+
+export type ExecuteStepRuntimeOptions = {
+    runLocalStepResults?: RunLocalStepResults;
+    entityRulesProvider?: WorkspaceEntityRulesProvider;
+    stepResolves?: Record<string, StepResolve>;
+    checkpointProvider?: CheckpointProvider;
+    entityRulesResolver?: DslEntityRulesResolver;
+    resolveResolver?: DslResolveResolver;
+};
+
 export type RunStepsRequest = {
     runId: string;
     workspaceName: string;

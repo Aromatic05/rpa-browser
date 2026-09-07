@@ -1,10 +1,10 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import {
-    executeStepWithRuntimeContracts,
-    type RunLocalStepResults,
-    type RunStepsDeps,
-    type RunStepsExecutionContext,
-} from '../../run_steps';
+import {executeStepWithRuntimeContracts} from '../../run_steps';
+import type {
+    RunLocalStepResults,
+    RunStepsDeps,
+    RunStepsExecutionContext,
+} from '../../run_steps_types';
 import { runCheckpointProcedure } from '../../../checkpoint/runtime';
 import {runCheckpointDslBody} from '../../../dsl/runtime/run_dsl_source';
 import type {StepResolve, StepUnion} from '@rpa/script/steps';

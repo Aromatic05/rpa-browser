@@ -1,5 +1,5 @@
 import {evaluateComputeExpression, type ComputeEvalScope} from '@rpa/script/compute';
-import type {RunLocalStepResults, RunStepsDeps} from '../../run_steps';
+import type {RunLocalStepResults, RunStepsDeps} from '../../run_steps_types';
 import {awaitPageBoundBinding} from '../helpers/runtime_binding';
 import type {Step, StepResult} from '@rpa/script/steps';
 
