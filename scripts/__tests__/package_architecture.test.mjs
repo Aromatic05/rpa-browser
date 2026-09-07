@@ -507,6 +507,22 @@ test('Runner step executors depend on run contracts instead of using run_steps a
     }
 });
 
+test('Runner execution closure owns Workflow and DSL asset freezing outside run_steps', () => {
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
+    const closure = readFileSync(path.join(runnerRoot, 'run_closure.ts'), 'utf8');
+    assert.match(runSteps, /resolveRunExecutionClosure/u);
+    assert.doesNotMatch(
+        runSteps,
+        /materializeReferencedCheckpointRuntimeSnapshot|validateCheckpointFileForSerialization|isAutomaticRecoveryCheckpoint|\bWorkflow\b/u,
+    );
+    assert.match(closure, /materializeReferencedCheckpointRuntimeSnapshot/u);
+    assert.match(closure, /validateCheckpointFileForSerialization/u);
+    assert.match(closure, /checkpointStepResolves/u);
+    assert.match(closure, /checkpointBodies/u);
+    assert.doesNotMatch(closure, /\bstepResolves:\s*snapshot|\bbodies:\s*snapshot/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');

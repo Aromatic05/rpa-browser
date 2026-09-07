@@ -1,11 +1,9 @@
 import crypto from 'node:crypto';
 import {requireRunStepsWorkspace} from './workspace';
 import type { StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
-import { validateCheckpointFileForSerialization } from '@rpa/script/checkpoint';
 import { resolveStepArgsRefs } from './step_refs';
-import {materializeReferencedCheckpointRuntimeSnapshot} from '../dsl/runtime/closure';
 import {runCheckpoint} from './recovery';
-import {isAutomaticRecoveryCheckpoint, type Checkpoint as RunnerCheckpoint, type CheckpointProvider} from '@rpa/script/checkpoint';
+import type {Checkpoint as RunnerCheckpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import { getFailedCtx } from './failed_ctx';
 import { getLogger } from '@rpa/shared/logging';
 import {shouldMarkPageSessionDirtyByStep} from './session';
@@ -27,7 +25,6 @@ import type {
 import type { StepResolve } from '@rpa/script/steps';
 import {injectStepResolve} from '@rpa/script/steps';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';
-import type { Workflow } from '../workflow';
 import { resolveStepEntityRulesExecution, type WorkspaceEntityRulesProvider } from '../rules';
 import { summarizeStepArgs } from './step_event_summary';
 import {
@@ -39,6 +36,7 @@ import {
     pushResultPipe,
     waitForRunInput,
 } from './run_channels';
+import {resolveRunExecutionClosure, type RunExecutionClosure} from './run_closure';
 
 export type {
     Checkpoint,
@@ -281,76 +279,6 @@ const checkpointOf = (runId: string, workspaceName: string, status: RunStatus, c
     updatedAt: Date.now(),
 });
 
-const resolveRunCheckpoints = (
-    req: RunStepsRequest,
-    deps: RunStepsDeps,
-): {checkpoints: RunnerCheckpoint[]; stepResolves: Record<string, Record<string, StepResolve>>; bodies: Record<string, string>; provider: CheckpointProvider; entityRulesProvider?: WorkspaceEntityRulesProvider; entityRulesResolver?: DslEntityRulesResolver; resolveResolver?: DslResolveResolver} => {
-    if (req.checkpoints !== undefined) {
-        validateCheckpointFileForSerialization({version: 1, checkpoints: req.checkpoints});
-    }
-    const workspace = requireRunStepsWorkspace(deps, req.workspaceName);
-    const checkpointProviderHost = workspace as unknown as {checkpoint?: {getProvider: (workflow: Workflow) => CheckpointProvider}; workflow?: Workflow};
-    const sourceProvider = req.checkpoints === undefined && checkpointProviderHost.checkpoint && checkpointProviderHost.workflow
-        ? checkpointProviderHost.checkpoint.getProvider(checkpointProviderHost.workflow)
-        : undefined;
-    const allCheckpoints = req.checkpoints ?? sourceProvider?.listCheckpoints?.() ?? [];
-    const stepResolves = req.checkpoints === undefined
-        ? Object.fromEntries(allCheckpoints.map((checkpoint) => [
-            checkpoint.id,
-            sourceProvider?.getCheckpointResolves?.(checkpoint.id) ?? {},
-        ]))
-        : req.checkpointStepResolves ?? {};
-    const bodies = req.checkpoints === undefined
-        ? Object.fromEntries(allCheckpoints
-            .flatMap((checkpoint) => {
-            const body = sourceProvider?.getCheckpointBody?.(checkpoint.id);
-            return body ? [[checkpoint.id, body.source] as const] : [];
-        }))
-        : req.checkpointBodies ?? {};
-    const recoverySources = allCheckpoints
-        .filter(isAutomaticRecoveryCheckpoint)
-        .flatMap((checkpoint) => (bodies as Record<string, string | undefined>)[checkpoint.id] === undefined ? [] : [bodies[checkpoint.id]]);
-    const queuedProcedureSources = req.stepsQueue.items
-        .slice(req.stepsQueue.cursor)
-        .flatMap((step) => {
-            if (step.name !== 'browser.checkpoint') {return [];}
-            const checkpointId = (step.args as {checkpointId?: unknown}).checkpointId;
-            return typeof checkpointId === 'string' && (bodies as Record<string, string | undefined>)[checkpointId] !== undefined
-                ? [bodies[checkpointId]]
-                : [];
-        });
-    const queuedEntityRuleProfiles = req.stepsQueue.items
-        .slice(req.stepsQueue.cursor)
-        .flatMap((step) => step.entityRules?.selection === 'explicit'
-            ? step.entityRules.profiles ?? []
-            : []);
-    const snapshot = materializeReferencedCheckpointRuntimeSnapshot({
-        sources: [...recoverySources, ...queuedProcedureSources], checkpointProvider: sourceProvider || {
-            getCheckpoint: (id) => allCheckpoints.find((checkpoint) => checkpoint.id === id) || null,
-            getCheckpointResolves: (id) => (stepResolves as Record<string, Record<string, StepResolve> | undefined>)[id] || null,
-            getCheckpointBody: (id) => (bodies as Record<string, string | undefined>)[id] === undefined ? null : {source: bodies[id], stepResolves: (stepResolves as Record<string, Record<string, StepResolve> | undefined>)[id] || {}},
-        },
-        checkpoints: allCheckpoints, checkpointStepResolves: stepResolves, checkpointBodies: bodies,
-        workflow: isWorkflow(workspace.workflow) ? workspace.workflow : undefined,
-        entityRulesProvider: deps.entityRulesProvider?.(),
-        entityRuleProfiles: [...(req.entityRuleProfiles ?? []), ...queuedEntityRuleProfiles],
-    });
-    const checkpoints = snapshot.provider.listCheckpoints!()
-        .filter(isAutomaticRecoveryCheckpoint);
-    return {
-        checkpoints,
-        stepResolves: snapshot.checkpointStepResolves,
-        bodies: snapshot.checkpointBodies,
-        provider: snapshot.provider,
-        entityRulesProvider: snapshot.entityRulesProvider,
-        entityRulesResolver: snapshot.entityRulesResolver,
-        resolveResolver: snapshot.resolveResolver,
-    };
-};
-
-const isWorkflow = (value: unknown): value is Workflow =>
-    Boolean(value && typeof value === 'object' && 'list' in value && 'get' in value);
-
 const requireCheckpointMaxAttempts = (value: number | undefined): number => {
     if (value === undefined) {return Number.MAX_SAFE_INTEGER;}
     const resolved = value;
@@ -369,7 +297,7 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
     let activeStep: StepUnion | undefined;
     let activeCursor = req.stepsQueue.cursor;
     let activeResultPublished = false;
-    let checkpointRuntime: ReturnType<typeof resolveRunCheckpoints> | undefined;
+    let checkpointRuntime: RunExecutionClosure | undefined;
 
     const finish = async (finalStatus: RunStatus): Promise<Checkpoint> => {
         const checkpoint = checkpointOf(req.runId, req.workspaceName, finalStatus, req.stepsQueue.cursor);
@@ -405,7 +333,7 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
 
     try {
         const checkpointMaxAttempts = requireCheckpointMaxAttempts(req.checkpointMaxAttempts);
-        checkpointRuntime = resolveRunCheckpoints(req, resolvedDeps);
+        checkpointRuntime = resolveRunExecutionClosure(req, resolvedDeps);
         while (true) {
         while (req.signalChannel.cursor < req.signalChannel.items.length) {
             const event = req.signalChannel.items[req.signalChannel.cursor++];
@@ -516,13 +444,9 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
                             checkpointRuntime!.resolveResolver,
                         ),
                         checkpoints: checkpointRuntime.checkpoints,
-                        checkpointStepResolves: checkpointRuntime.stepResolves,
-                        checkpointBodies: checkpointRuntime.bodies,
-                        checkpointRuntime: {
-                            ...checkpointRuntime,
-                            checkpointStepResolves: checkpointRuntime.stepResolves,
-                            checkpointBodies: checkpointRuntime.bodies,
-                        },
+                        checkpointStepResolves: checkpointRuntime.checkpointStepResolves,
+                        checkpointBodies: checkpointRuntime.checkpointBodies,
+                        checkpointRuntime,
                     });
                     const checkpointOutput = await runCheckpoint(failedCtx);
                     finalResult = checkpointOutput.finalResult;
