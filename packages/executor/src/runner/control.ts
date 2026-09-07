@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import path from 'node:path';
 import { replyAction } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
@@ -25,7 +24,7 @@ import type {
 } from './run_steps_types';
 import type { StepResolve, StepUnion } from '@rpa/script/steps';
 import type {Checkpoint as RunnerCheckpoint} from '@rpa/script/checkpoint';
-import { createTaskCheckpointStore, type TaskCheckpointStore, type TaskRunCheckpoint } from './checkpoint_store';
+import type {TaskCheckpointStore} from './checkpoint_store';
 import { getRunnerConfig, type RunnerConfig } from '@rpa/shared/config';
 import {
     readCheckpointBodies,
@@ -47,6 +46,7 @@ import {
     serializeRunTransition,
     type TaskRunState,
 } from './run_state';
+import {createRunCheckpointPersistence} from './run_persistence';
 
 export type RunnerControlDeps = {
     runStepsDeps: RunStepsDeps;
@@ -62,53 +62,16 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
     const runnerConfig = deps.runnerConfig || getRunnerConfig();
     const runtime = {
         runs: new Map<string, TaskRunState>(),
-        checkpointStore: deps.checkpointStore ?? createTaskCheckpointStore(
-            path.resolve(process.cwd(), runnerConfig.checkpointPolicy.filePath),
-            { flushIntervalMs: runnerConfig.checkpointPolicy.flushIntervalMs },
-        ),
-        checkpointEnabled: runnerConfig.checkpointPolicy.enabled,
-        checkpointLoaded: false,
     };
+    const persistence = createRunCheckpointPersistence({
+        enabled: runnerConfig.checkpointPolicy.enabled,
+        filePath: runnerConfig.checkpointPolicy.filePath,
+        flushIntervalMs: runnerConfig.checkpointPolicy.flushIntervalMs,
+        ...(deps.checkpointStore ? {store: deps.checkpointStore} : {}),
+    });
     let stopped = false;
     let stopping = false;
     let stopPromise: Promise<void> | null = null;
-
-    const ensureCheckpointLoaded = async () => {
-        if (runtime.checkpointLoaded || !runtime.checkpointEnabled) {return;}
-        await runtime.checkpointStore.load();
-        runtime.checkpointLoaded = true;
-    };
-
-    const toTaskRunCheckpoint = (
-        runId: string,
-        workspaceName: string,
-        status: RunStatus,
-        cursor: number,
-    ): TaskRunCheckpoint => ({
-        runId,
-        workspaceName,
-        status,
-        cursor,
-        nextSeq: cursor,
-        lastAckSeq: Math.max(-1, cursor - 1),
-        updatedAt: Date.now(),
-    });
-
-    const persistCheckpoint = async (checkpoint: TaskRunCheckpoint) => {
-        if (!runtime.checkpointEnabled) {return;}
-        const previous = runtime.checkpointStore.checkpoints.get(checkpoint.runId);
-        runtime.checkpointStore.checkpoints.set(checkpoint.runId, checkpoint);
-        try {
-            await runtime.checkpointStore.flush();
-        } catch (error) {
-            if (previous) {
-                runtime.checkpointStore.checkpoints.set(checkpoint.runId, previous);
-            } else {
-                runtime.checkpointStore.checkpoints.delete(checkpoint.runId);
-            }
-            throw error;
-        }
-    };
 
     const getRun = (runId: string) => runtime.runs.get(runId) || null;
 
@@ -149,12 +112,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
             }
             run.checkpoint = checkpoint;
             run.status = checkpoint.status;
-            await persistCheckpoint(toTaskRunCheckpoint(
-                run.runId,
-                run.workspaceName,
-                checkpoint.status,
-                checkpoint.cursor,
-            ));
+            await persistence.persist(checkpoint);
         });
     };
 
@@ -169,12 +127,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
             const runs = [...runtime.runs.values()];
             const activeRuns = runs.filter(isRunActive);
             await Promise.all(activeRuns.map(async (run) => {
-                await persistCheckpoint(toTaskRunCheckpoint(
-                    run.runId,
-                    run.workspaceName,
-                    'halted',
-                    run.queue.cursor,
-                ));
+                await persistence.persist(haltedCheckpoint(run));
             }));
             for (const run of activeRuns) {
                 const checkpoint = haltedCheckpoint(run);
@@ -187,7 +140,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 await run.completion;
             }));
             runtime.runs.clear();
-            runtime.checkpointStore.stop();
+            persistence.stop();
             stopped = true;
         })();
         try {
@@ -208,7 +161,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
             if (stopping || stopped) {
                 throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'runner control is stopped');
             }
-            await ensureCheckpointLoaded();
+            await persistence.ensureLoaded();
 
             if (!action.type.startsWith('task.run.')) {
                 throw new ActionError(ERROR_CODES.ERR_UNSUPPORTED, `unsupported action: ${action.type}`);
@@ -224,7 +177,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 };
                 const workspaceName = workspace.name;
                 const runId = payload.runId === undefined ? crypto.randomUUID() : requireRunId(payload);
-                if (getRun(runId) || runtime.checkpointStore.checkpoints.has(runId)) {
+                if (getRun(runId) || persistence.has(runId)) {
                     throw new ActionError(ERROR_CODES.ERR_CONFLICT, `run identity already exists: ${runId}`);
                 }
                 const stepResolves = readStepResolves(payload.stepResolves);
@@ -251,7 +204,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 });
                 runtime.runs.set(runId, state);
                 try {
-                    await persistCheckpoint(toTaskRunCheckpoint(runId, workspaceName, 'running', 0));
+                    await persistence.persist(state.checkpoint);
                 } catch (error) {
                     runtime.runs.delete(runId);
                     state.settleExecution();
@@ -263,14 +216,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                     deps: deps.runStepsDeps,
                     stopping: () => stopping || stopped,
                     observeCheckpoint: async (checkpoint) => {await observeCheckpoint(state, checkpoint);},
-                    persistFailedCheckpoint: async (checkpoint) => {
-                        await persistCheckpoint(toTaskRunCheckpoint(
-                            checkpoint.runId,
-                            checkpoint.workspaceName,
-                            checkpoint.status,
-                            checkpoint.cursor,
-                        ));
-                    },
+                    persistFailedCheckpoint: persistence.persist,
                 });
 
                 return { reply: replyAction(action, { runId }), events: [] };
@@ -323,7 +269,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 const run = requireOwnedRun(payload, workspace.name);
                 sendSignal(run.signals, 'checkpoint');
                 run.checkpoint = { runId: run.runId, workspaceName: run.workspaceName, status: run.status, cursor: run.queue.cursor, updatedAt: Date.now() };
-                await persistCheckpoint(toTaskRunCheckpoint(run.runId, run.workspaceName, run.status, run.queue.cursor));
+                await persistence.persist(run.checkpoint);
                 return { reply: replyAction(action, { checkpoint: run.checkpoint }), events: [] };
             }
 
@@ -348,7 +294,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                         cursor: run.queue.cursor,
                         updatedAt: Date.now(),
                     };
-                    await persistCheckpoint(toTaskRunCheckpoint(run.runId, run.workspaceName, 'halted', run.queue.cursor));
+                    await persistence.persist(halted);
                     sendSignal(run.signals, 'halt');
                     run.status = 'halted';
                     run.checkpoint = halted;
@@ -409,7 +355,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 if (getRun(runId)) {
                     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'run already active');
                 }
-                const checkpoint = runtime.checkpointStore.checkpoints.get(runId);
+                const checkpoint = persistence.get(runId);
                 if (!checkpoint) {
                     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'checkpoint not found');
                 }
@@ -455,7 +401,13 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 });
                 runtime.runs.set(checkpoint.runId, state);
                 try {
-                    await persistCheckpoint(toTaskRunCheckpoint(checkpoint.runId, checkpoint.workspaceName, 'running', checkpoint.cursor));
+                    await persistence.persist({
+                        runId: checkpoint.runId,
+                        workspaceName: checkpoint.workspaceName,
+                        status: 'running',
+                        cursor: checkpoint.cursor,
+                        updatedAt: Date.now(),
+                    });
                 } catch (error) {
                     runtime.runs.delete(checkpoint.runId);
                     state.settleExecution();
@@ -467,14 +419,7 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                     deps: deps.runStepsDeps,
                     stopping: () => stopping || stopped,
                     observeCheckpoint: async (next) => {await observeCheckpoint(state, next);},
-                    persistFailedCheckpoint: async (failed) => {
-                        await persistCheckpoint(toTaskRunCheckpoint(
-                            failed.runId,
-                            failed.workspaceName,
-                            failed.status,
-                            failed.cursor,
-                        ));
-                    },
+                    persistFailedCheckpoint: persistence.persist,
                 });
 
                 return {

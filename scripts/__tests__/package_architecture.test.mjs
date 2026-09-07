@@ -552,6 +552,23 @@ test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
     assert.match(launch, /settleExecution/u);
 });
 
+test('RunnerControl delegates checkpoint store mechanics to run_persistence', () => {
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
+    const persistence = readFileSync(path.join(runnerRoot, 'run_persistence.ts'), 'utf8');
+    assert.match(control, /\.\/run_persistence/u);
+    assert.match(control, /createRunCheckpointPersistence/u);
+    assert.doesNotMatch(
+        control,
+        /createTaskCheckpointStore|runtime\.checkpointStore|\.checkpoints\.(get|set|has|delete)\b|\.load\s*\(|\.flush\s*\(|toTaskRunCheckpoint|checkpointLoaded|checkpointEnabled/u,
+    );
+    assert.match(persistence, /createTaskCheckpointStore/u);
+    assert.match(persistence, /store\.load/u);
+    assert.match(persistence, /store\.flush/u);
+    assert.match(persistence, /toTaskRunCheckpoint/u);
+    assert.match(persistence, /const\s+previous\s*=\s*store\.checkpoints\.get/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
