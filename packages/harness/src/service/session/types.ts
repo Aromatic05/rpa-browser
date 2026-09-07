@@ -66,27 +66,3 @@ export type SessionReport = Readonly<{
     sessionId: SessionId;
     report: AgentRunReport | null;
 }>;
-
-export type ActivityOwnerKind = 'none' | 'task' | 'standalone_teach' | 'standalone_annotate' | 'playback';
-
-export type ActivityHumanControl = 'none' | 'manual' | 'teach' | 'annotate';
-
-export type ActivityReservationSnapshot = Readonly<{
-    owner: ActivityOwnerKind;
-    ownerTaskId?: string;
-    humanControl: ActivityHumanControl;
-    /** Coarse Teach kind while a standalone Teach owns the reservation; lets a
-     *  reloaded product surface adopt the activity truthfully. */
-    teachKind?: 'procedure' | 'recovery' | 'demonstration';
-}>;
-
-/** Workspace-level product activity reservation port consumed by the session
- *  manager. A Task start acquires the reservation and holds it across running
- *  and waiting_for_user; terminal settle releases it. Conflicts reject, never
- *  queue. Implemented by the product reservation domain. */
-export type ActivityReservationPort = Readonly<{
-    acquireTask: (taskId: string) => boolean;
-    releaseTask: (taskId: string) => boolean;
-    setHumanControl: (taskId: string, control: ActivityHumanControl) => boolean;
-    snapshot: () => ActivityReservationSnapshot;
-}>;

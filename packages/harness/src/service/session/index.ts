@@ -7,10 +7,6 @@ export type {
     SessionReport,
     SessionInteractionView,
     SessionInteractionPolicy,
-    ActivityOwnerKind,
-    ActivityHumanControl,
-    ActivityReservationSnapshot,
-    ActivityReservationPort,
 } from './types';
 export {createSessionStore, type SessionStore, type SessionSettle, type SessionRetentionPolicy} from './store';
 export {

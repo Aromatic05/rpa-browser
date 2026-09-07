@@ -17,9 +17,6 @@ export {
     librarySummaryFrom,
 } from '../product/library';
 export {
-    createWorkspaceActivityReservation,
-} from '../product/reservation';
-export {
     encodeInteractionToken,
 } from '../product/token';
 export type {

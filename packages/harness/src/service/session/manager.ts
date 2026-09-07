@@ -19,7 +19,6 @@ import {
 } from '../../interaction';
 import {createSessionStore} from './store';
 import type {
-    ActivityReservationSnapshot,
     SessionId,
     SessionInteractionPolicy,
     SessionInteractionView,
@@ -29,7 +28,13 @@ import type {
 } from './types';
 import type {SessionStorage} from './storage';
 import type {SessionRetentionPolicy} from './store';
-import {createWorkspaceActivityReservation, type WorkspaceActivityAcquire} from '../../product/reservation';
+import {
+    createWorkspaceActivityReservation,
+    type ActivityReservationSnapshot,
+    type WorkspaceActivityAcquire,
+    type WorkspaceActivityOwner,
+    type WorkspaceActivityReservation,
+} from '../../governance/reservation';
 
 export class SessionCancelledError extends Error {
     readonly code = 'ERR_SESSION_CANCELLED';
@@ -247,8 +252,8 @@ export type SessionManager = {
     expireStale: (sessionId?: SessionId) => number;
     sweepOrphans: () => number;
     activityReservation: () => ActivityReservationSnapshot;
-    activityAcquire: (owner: Parameters<ReturnType<typeof createWorkspaceActivityReservation>['acquire']>[0]) => WorkspaceActivityAcquire;
-    activityRelease: (owner: Parameters<ReturnType<typeof createWorkspaceActivityReservation>['acquire']>[0]) => boolean;
+    activityAcquire: (owner: WorkspaceActivityOwner) => WorkspaceActivityAcquire;
+    activityRelease: (owner: WorkspaceActivityOwner) => boolean;
 };
 
 export type SessionManagerOptions = {
@@ -259,7 +264,7 @@ export type SessionManagerOptions = {
     interactionPolicy?: SessionInteractionPolicy;
     interactionTtlMs?: number;
     now?: () => number;
-    reservation?: ReturnType<typeof createWorkspaceActivityReservation>;
+    reservation?: WorkspaceActivityReservation;
     continuationRestorer?: ContinuationRestorer;
 };
 

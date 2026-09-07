@@ -7,7 +7,7 @@ import type {
 import type {
     ActivityHumanControl,
     ActivityOwnerKind,
-} from '../service/session/types';
+} from '../governance/reservation';
 import type {AgentModelSetupInput, AgentModelSetupStatus} from '../model/settings';
 
 export type AgentTaskStatus =

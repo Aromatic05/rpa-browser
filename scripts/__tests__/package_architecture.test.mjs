@@ -276,6 +276,18 @@ test('Harness Trace substrate never depends on Execution or Report, and Tools ne
     }
 });
 
+test('Workspace activity reservation is owned by Harness Governance', () => {
+    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const governanceReservation = path.join(harnessRoot, 'governance', 'reservation.ts');
+    const productReservation = path.join(harnessRoot, 'product', 'reservation.ts');
+    const sessionTypes = readFileSync(path.join(harnessRoot, 'service', 'session', 'types.ts'), 'utf8');
+    const sessionManager = readFileSync(path.join(harnessRoot, 'service', 'session', 'manager.ts'), 'utf8');
+    assert.equal(existsSync(governanceReservation), true, 'Governance must own workspace activity reservation');
+    assert.equal(existsSync(productReservation), false, 'Product must not own workspace activity reservation');
+    assert.doesNotMatch(sessionTypes, /\bActivityReservationPort\b|\bActivityOwnerKind\b/u);
+    assert.match(sessionManager, /\.\.\/\.\.\/governance\/reservation/u);
+});
+
 test('WebSocket transport dependency is owned only by shared', () => {
     for (const [name, entry] of packages) {
         if (name === 'shared') {continue;}

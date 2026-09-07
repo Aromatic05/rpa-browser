@@ -4,7 +4,7 @@ import {createSessionManager, ActivityConflictError} from '@rpa/harness/service'
 import {createProductController, ProductCommandError} from '@rpa/harness/product';
 import {createProductEventLog} from '@rpa/harness/product';
 import {encodeInteractionToken} from '@rpa/harness/product';
-import {createWorkspaceActivityReservation} from '@rpa/harness/product';
+import {createWorkspaceActivityReservation} from '@rpa/harness/governance';
 import type {ProductInteractionCard} from '@rpa/harness/product';
 import type {ModelRequestedInteraction} from '@rpa/harness/interaction';
 import type {AgentRunResult} from '@rpa/harness/execution';

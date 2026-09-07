@@ -19,3 +19,14 @@ export {
 } from './accounting';
 export {evaluateGovernance} from './decisions';
 export {createGovernanceController, type GovernanceController} from './adapter';
+export {createWorkspaceActivityReservation} from './reservation';
+export type {
+    ActivityHumanControl,
+    ActivityOwnerKind,
+    ActivityReservationSnapshot,
+    WorkspaceActivityAcquire,
+    WorkspaceActivityOwner,
+    WorkspaceActivityReservation,
+    WorkspaceActivitySetControl,
+    WorkspaceHumanControl,
+} from './reservation';

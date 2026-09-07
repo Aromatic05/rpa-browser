@@ -1,9 +1,13 @@
-import type {
-    ActivityHumanControl,
-    ActivityOwnerKind,
-    ActivityReservationPort,
-    ActivityReservationSnapshot,
-} from '../service/session/types';
+export type ActivityOwnerKind = 'none' | 'task' | 'standalone_teach' | 'standalone_annotate' | 'playback';
+
+export type ActivityHumanControl = 'none' | 'manual' | 'teach' | 'annotate';
+
+export type ActivityReservationSnapshot = Readonly<{
+    owner: ActivityOwnerKind;
+    ownerTaskId?: string;
+    humanControl: ActivityHumanControl;
+    teachKind?: 'procedure' | 'recovery' | 'demonstration';
+}>;
 
 export type WorkspaceActivityOwner =
     | Readonly<{kind: 'none'}>
@@ -23,7 +27,7 @@ export type WorkspaceActivitySetControl =
     | Readonly<{ok: false; reason: 'not-task-owner'}>;
 
 /**
- * WorkspaceActivityReservation — the product-level workspace activity ownership.
+ * WorkspaceActivityReservation — workspace-level activity ownership governance.
  *
  * Higher than any single execution lease: it spans a Task's `running` plus
  * `waiting_for_user`, the generic recording review window, and standalone
@@ -37,7 +41,6 @@ export type WorkspaceActivityReservation = Readonly<{
     release: (owner: WorkspaceActivityOwner) => boolean;
     setHumanControl: (taskId: string, control: WorkspaceHumanControl) => WorkspaceActivitySetControl;
     read: () => ActivityReservationSnapshot;
-    toPort: () => ActivityReservationPort;
 }>;
 
 const ownerKindOf = (owner: WorkspaceActivityOwner): ActivityOwnerKind => owner.kind;
@@ -103,12 +106,6 @@ export const createWorkspaceActivityReservation = (): WorkspaceActivityReservati
             return {ok: true};
         },
         read,
-        toPort: () => ({
-            acquireTask: (taskId) => reservation.acquire({kind: 'task', taskId}).ok,
-            releaseTask: (taskId) => reservation.release({kind: 'task', taskId}),
-            setHumanControl: (taskId, control) => reservation.setHumanControl(taskId, control).ok,
-            snapshot: () => reservation.read(),
-        }),
     };
 
     return reservation;

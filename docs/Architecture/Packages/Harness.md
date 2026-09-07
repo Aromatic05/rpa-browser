@@ -21,9 +21,9 @@ Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协�
 
 ```text
 execution/      Program-first / ReAct runner、knowledge、evaluation
-service/        Workspace Agent service、HTTP、SessionManager
+service/        Workspace Agent service、HTTP、SessionManager composition
 workbench/      Chat/Program/Resource/Run/Entity/Facade
-product/        legacy/current task product projection、event log、reservation
+product/        legacy/current task product projection、event log
 interaction/    typed HITL event-sourced state machine
 debug/          retained DSL debugger、transaction、recovery、provenance
 continuation/   durable Program execution image
@@ -34,7 +34,7 @@ tools/          Agent browser tools + context accounting
 workspace/      workspace-specific composition adapters
 library/        user-facing Automation resource summaries
 worldview/      WorldView pin/describe/diff abstraction
-governance/     tool/effect budgets and approval policy
+governance/     tool/effect budgets、approval policy、workspace activity reservation
 report/trace/   durable sanitized observability
 guidance/       guidance catalog
 ```

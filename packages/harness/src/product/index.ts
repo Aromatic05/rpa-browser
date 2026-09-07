@@ -1,11 +1,3 @@
-export {createWorkspaceActivityReservation} from './reservation';
-export type {
-    WorkspaceActivityReservation,
-    WorkspaceActivityOwner,
-    WorkspaceHumanControl,
-    WorkspaceActivityAcquire,
-    WorkspaceActivitySetControl,
-} from './reservation';
 export {encodeInteractionToken, decodeInteractionToken} from './token';
 export {createProductEventLog} from './events';
 export type {ProductEventSink} from './events';
