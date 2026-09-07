@@ -35,7 +35,9 @@ browser    BrowserContext/CDP/PageRegistry primitive
 snapshot   canonical observation + structural model
 semantics  Entity Rules / semantic binding contract
 executor   DSL runtime / runner / workflow / recording / checkpoint / workspace runtime
-harness    Agent loop/session/continuation/workbench/model
+harness    Agent loop/continuation/debug/model/interaction
+session    durable Agent Session lifecycle/storage
+workbench  backend Chat/Program/Resource/Run documents
 ```
 
 不要从 `app/agent` 新增可复用业务 runtime；不要从某 package 用 relative path 穿入另一 package。详见 `docs/Architecture/Packages.md`。

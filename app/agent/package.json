@@ -67,6 +67,7 @@
         "@rpa/recording": "workspace:*",
         "@rpa/runner": "workspace:*",
         "@rpa/service": "workspace:*",
+        "@rpa/session": "workspace:*",
         "@rpa/script": "workspace:*",
         "@rpa/shared": "workspace:*",
         "@rpa/snapshot": "workspace:*",

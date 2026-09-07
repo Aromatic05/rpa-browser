@@ -1,13 +1,13 @@
-# `@rpa/harness` Agent 与 Workbench 编排层
+# `@rpa/harness` Agent runtime substrate
 
 ## 定位
 
-`@rpa/harness` 是 Agent/model/session/debug/conversation 的运行时编排 substrate。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器；Product、HTTP/control 与 Workspace-level composition 已上移到 `@rpa/service`。
+`@rpa/harness` 是 Agent/model/debug/conversation/interaction 的运行时编排 substrate。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器；Product、HTTP/control 与 Workspace-level composition 已上移到 `@rpa/service`。
 
 主要直接依赖：
 
 ```text
-executor   mcp   runner   script   snapshot   shared   workflow   workspace
+executor   mcp   runner   script   snapshot   shared   workflow
     \       |      |        |         |         |        /
                          harness
 ```
@@ -21,7 +21,6 @@ Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协�
 
 ```text
 execution/      Program-first / ReAct runner、Debug Agent adapter、knowledge、evaluation
-session/        durable Agent run/session lifecycle、storage、interaction binding
 interaction/    typed HITL event-sourced state machine
 debug/          retained DSL debugger、transaction、recovery、provenance、durable execution image
 continuation/   durable rehydrate orchestration、Workspace continuation envelope
@@ -51,35 +50,20 @@ Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/
 
 详见 `Runtime/AgentExecution.md`。
 
-## Session service
+## Session boundary
 
-`session/` 把一次 Agent execution 变成持久 Session；Workspace service/HTTP transport 的组合已经属于 `@rpa/service`：
+Durable Agent Session lifecycle 已独立到 `@rpa/session`。Harness 只提供 Session 所消费的 execution/governance/interaction/report contracts，不反向 import Session。
 
 ```text
-running
- -> paused
- -> completed | failed | cancelled | interrupted
+@rpa/session/runtime  -> lifecycle/activity/HITL/continuation contracts
+@rpa/session/storage  -> persistence/retention/store
 ```
 
-SessionManager 还拥有：
-
-- pause/resume/cancel；
-- activity reservation；
-- report；
-- Session metadata/report persistence/retention；
-- live Pi steer/followUp/abort。
-
-流式 activity 的 text/thinking delta 合并、flush timer 与 listener fan-out 由 `session/activity.ts` 单独持有；SessionManager 只把 runner activity 转发给 relay，并在 run settle 时保持原有的 assistant-output flush 语义。
-
-HITL interaction lifecycle 由 `session/interactions.ts` 持有：approval/clarification/recovery/takeover request、decision、expiry、human-control stage 与 orphan 判定都通过 `InteractionService` 完成。SessionManager 只提供读取 Session、resume/control retained execution、终止 Session、设置 human-control 等窄端口；coordinator 不持有 SessionStore/storage/reservation 实现。
-
-Durable continuation 由 `session/continuation.ts` 持有：settle 时替换/导出 continuation image，restart 时 load/restore/validate、重新获取 task reservation，并在 `ready()` 完成后开放 orphan 判定。SessionManager 不直接调用 continuation storage API，只提供 attach paused result、register run、interrupt/release 等生命周期端口。
-
-详见 `Runtime/AgentSession.md`。
+详见 `docs/Architecture/Packages/Session.md` 与 `Runtime/AgentSession.md`。
 
 ## Backend Workbench boundary
 
-Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation/execution/model/session/debug 等向下 runtime contracts；它不反向 import Workbench。
+Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation/execution/model/debug/interaction 等向下 runtime contracts；它不反向 import Workbench。
 
 ## Retained debugger
 
@@ -106,20 +90,13 @@ Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation
 
 ## Workspace composition boundary
 
-Workspace-level composition 已移动到 `@rpa/service/workspace`。Harness 只提供 execution/model/session/library/conversation/debug/Workbench 等可组合 runtime facade，不再持有 `WorkspaceAgentFactory`。
+Workspace-level composition 已移动到 `@rpa/service/workspace`。Harness 只提供 execution/model/library/conversation/debug/interaction 等低层 runtime facade，不再持有 `WorkspaceAgentFactory`。
 
 这保证依赖方向保持 `service -> harness`，并为 backend Workbench 下一步独立成 `@rpa/workbench` 消除反向 package 边。
 
 ## 未来拆包
 
-最明显候选：
-
-```text
-packages/agent/harness/src/debug
-packages/agent/harness/src/session
-```
-
-当前先保持 harness 作为单一 package，是因为这些模块仍共享 session/execution/conversation contract。拆分前必须先证明依赖能成为 DAG。
+Session 已独立。Harness 剩余拆分不再按目录名称预设 package；下一步只审查 `execution/` 与 `debug/` 的职责聚合和真实依赖方向，证明单向 DAG 后再拆。
 
 ## 关键不变量
 

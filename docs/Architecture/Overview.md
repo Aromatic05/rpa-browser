@@ -84,7 +84,7 @@ Workflow、Recording、Checkpoint 与 workspace runtime 当前也位于此包；
 
 ### Harness
 
-`@rpa/harness` 建立在 executor 之上，负责 Agent loop、conversation/session、continuation、debug/recovery 与 Workbench backend。它不负责浏览器 primitive 的实现。
+`@rpa/harness` 建立在 executor 之上，负责 Agent loop、conversation、continuation、debug/recovery 与 interaction runtime；durable Session lifecycle 由 `@rpa/session` 持有，Workbench backend 由 `@rpa/workbench` 持有。它不负责浏览器 primitive 的实现。
 
 ## 产品交互
 

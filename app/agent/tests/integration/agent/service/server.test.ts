@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import {createAgentHttpServer} from '@rpa/service/server';
-import {createSessionManager} from '@rpa/harness/session';
+import {createSessionManager} from '@rpa/session/runtime';
 import {createProductController} from '@rpa/service/product';
 import type {AgentRunResult} from '@rpa/harness/execution';
 

@@ -89,6 +89,9 @@ importers:
       '@rpa/service':
         specifier: workspace:*
         version: link:../../packages/agent/service
+      '@rpa/session':
+        specifier: workspace:*
+        version: link:../../packages/agent/session
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/core/shared
@@ -453,6 +456,9 @@ importers:
       '@rpa/script':
         specifier: workspace:*
         version: link:../../core/script
+      '@rpa/session':
+        specifier: workspace:*
+        version: link:../session
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../core/shared
@@ -465,6 +471,16 @@ importers:
       '@rpa/workspace':
         specifier: workspace:*
         version: link:../workspace
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+
+  packages/agent/session:
+    dependencies:
+      '@rpa/harness':
+        specifier: workspace:*
+        version: link:../harness
     devDependencies:
       '@types/node':
         specifier: ^22.19.19
@@ -493,6 +509,9 @@ importers:
       '@rpa/script':
         specifier: workspace:*
         version: link:../../core/script
+      '@rpa/session':
+        specifier: workspace:*
+        version: link:../session
       '@rpa/workflow':
         specifier: workspace:*
         version: link:../../core/workflow

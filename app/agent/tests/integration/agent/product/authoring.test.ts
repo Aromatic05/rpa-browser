@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
+import {createSessionManager, ActivityConflictError} from '@rpa/session/runtime';
 import {createProductController, ProductCommandError} from '@rpa/service/product';
 import {librarySummaryFrom} from '@rpa/service/product';
 import {encodeInteractionToken} from '@rpa/service/product';

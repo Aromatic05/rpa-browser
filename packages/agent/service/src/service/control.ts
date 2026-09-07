@@ -9,8 +9,8 @@ import {
     InteractionValidationError,
 } from '@rpa/harness/interaction';
 import type {AgentRunRequest, AgentRunResult} from '@rpa/harness/execution';
-import {ActivityConflictError, SessionCancelledError} from '@rpa/harness/session';
-import type {SessionRetentionPolicy} from '@rpa/harness/session';
+import {ActivityConflictError, SessionCancelledError} from '@rpa/session/runtime';
+import type {SessionRetentionPolicy} from '@rpa/session/storage';
 import type {WorkspaceAgentService} from './runtime';
 import {
     dispatchProductCommand,

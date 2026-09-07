@@ -66,9 +66,10 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 | `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `runner`, `script`, `shared` |
 | `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/runner/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `runner`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/conversation runtime substrate | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/workbench` | backend Chat/Program/Resource/Run/Entity/Facade document runtime | `executor`, `harness`, `runner`, `script`, `workflow`, `workspace` |
-| `@rpa/service` | Product projection、Agent HTTP/control、安全与 Workspace-level composition | `executor`, `harness`, `mcp`, `runner`, `script`, `shared`, `workbench`, `workflow`, `workspace` |
+| `@rpa/harness` | Agent loop/model/debug/conversation/interaction runtime substrate | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/session` | durable Agent Session lifecycle、activity/HITL/continuation coordination 与 storage | `harness` |
+| `@rpa/workbench` | backend Chat/Program/Resource/Run/Entity/Facade document runtime | `executor`, `harness`, `runner`, `script`, `session`, `workflow`, `workspace` |
+| `@rpa/service` | Product projection、Agent HTTP/control、安全与 Workspace-level composition | `executor`, `harness`, `mcp`, `runner`, `script`, `session`, `shared`, `workbench`, `workflow`, `workspace` |
 | `@rpa/ex-workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/ex-workbench` 与浏览器 content/background transport。`@rpa/ex-workbench` 不依赖后端 runtime package。
@@ -89,6 +90,7 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 - `docs/Architecture/Packages/MCP.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
+- `docs/Architecture/Packages/Session.md`
 - `docs/Architecture/Packages/Workbench.md`
 - `docs/Architecture/Packages/Service.md`
 - `docs/Architecture/Packages/ExWorkbench.md`
@@ -110,8 +112,9 @@ mcp -> executor/runner/script/shared
 workspace -> annotator/executor/mcp/recording/runner/shared/workflow
 control -> workspace/shared
 harness -> executor/mcp/runner/script/snapshot/shared/workflow
-workbench -> harness/executor/runner/script/workflow/workspace
-service -> workbench/harness/workspace/executor/mcp/runner/script/shared/workflow
+session -> harness
+workbench -> session/harness/executor/runner/script/workflow/workspace
+service -> workbench/session/harness/workspace/executor/mcp/runner/script/shared/workflow
 ex-workbench -> (none)
 
 core -> core
@@ -214,11 +217,7 @@ Workbench 实现已经抽到 `packages/extension/workbench/`。`content` 只负�
 
 `harness` 仍是最大的过渡性 ownership island；`executor` 已收缩为 Runner 下层 execution substrate。
 
-优先候选：
-
-```text
-packages/agent/harness/src/session -> 后续仅在依赖图继续稳定时考虑独立 Session package
-```
+下一阶段不再按目录大小机械拆包。Harness 剩余候选以真实 owner/依赖图为准，优先审查 `execution/` 与 `debug/` 的职责聚合；只有形成单向 package DAG 时才升级为 package。
 
 一个目录升级成 package 前必须满足：
 

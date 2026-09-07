@@ -218,3 +218,6 @@ export type {
 export {
     PROGRAM_DSL_AUTHORING_GUIDE,
 } from '../execution/program/authoring';
+export type {
+    AgentRunAttachment,
+} from '../execution/types';

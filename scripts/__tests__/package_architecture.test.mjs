@@ -16,13 +16,14 @@ const allowedPackageDependencies = Object.freeze({
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
     runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
-    service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workbench', 'workflow', 'workspace'],
-    workbench: ['executor', 'harness', 'runner', 'script', 'workflow', 'workspace'],
+    service: ['executor', 'harness', 'mcp', 'runner', 'script', 'session', 'shared', 'workbench', 'workflow', 'workspace'],
+    workbench: ['executor', 'harness', 'runner', 'script', 'session', 'workflow', 'workspace'],
     annotator: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     recording: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'runner', 'script', 'shared'],
     workspace: ['annotator', 'executor', 'mcp', 'recording', 'runner', 'shared', 'workflow'],
     harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
+    session: ['harness'],
     'ex-workbench': [],
 });
 
@@ -38,6 +39,7 @@ const packageNamespaces = Object.freeze({
         {key: 'control', domain: 'control'},
         {key: 'executor', domain: 'executor'},
         {key: 'harness', domain: 'harness'},
+        {key: 'session', domain: 'session'},
         {key: 'mcp', domain: 'mcp'},
         {key: 'recording', domain: 'recording'},
         {key: 'runner', domain: 'runner'},
@@ -478,34 +480,37 @@ test('Workspace activity reservation is owned by Harness Governance', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const governanceReservation = path.join(harnessRoot, 'governance', 'reservation.ts');
     const productReservation = path.join(packageDirectory('service'), 'src', 'product', 'reservation.ts');
-    const sessionTypes = readFileSync(path.join(harnessRoot, 'session', 'types.ts'), 'utf8');
-    const sessionManager = readFileSync(path.join(harnessRoot, 'session', 'manager.ts'), 'utf8');
+    const sessionRoot = path.join(packageDirectory('session'), 'src');
+    const sessionTypes = readFileSync(path.join(sessionRoot, 'types.ts'), 'utf8');
+    const sessionManager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     assert.equal(existsSync(governanceReservation), true, 'Governance must own workspace activity reservation');
     assert.equal(existsSync(productReservation), false, 'Product must not own workspace activity reservation');
     assert.doesNotMatch(sessionTypes, /\bActivityReservationPort\b|\bActivityOwnerKind\b/u);
-    assert.match(sessionManager, /\.\.\/governance\/reservation/u);
+    assert.match(sessionManager, /@rpa\/harness\/governance/u);
 });
 
-test('Harness owns Session lifecycle and Service only composes it', () => {
-    const harnessRoot = path.join(packageDirectory('harness'), 'src');
+test('Session package owns lifecycle and Service only composes it', () => {
+    const sessionRoot = path.join(packageDirectory('session'), 'src');
+    const runtimeFacade = readFileSync(path.join(sessionRoot, 'public', 'runtime.ts'), 'utf8');
+    const storageFacade = readFileSync(path.join(sessionRoot, 'public', 'storage.ts'), 'utf8');
+    const harnessManifest = readJson(path.join(packageDirectory('harness'), 'package.json'));
     const servicePublicRoot = path.join(packageDirectory('service'), 'src', 'public');
-    const sessionFacade = readFileSync(path.join(harnessRoot, 'public', 'session.ts'), 'utf8');
-    assert.match(sessionFacade, /\bcreateSessionManager\b/u);
-    assert.match(sessionFacade, /\bcreateSessionStore\b/u);
-    assert.match(sessionFacade, /\bSessionSnapshot\b/u);
+    assert.match(runtimeFacade, /\bcreateSessionManager\b/u);
+    assert.match(runtimeFacade, /\bSessionSnapshot\b/u);
+    assert.match(storageFacade, /\bcreateSessionStore\b/u);
+    assert.equal(harnessManifest.exports?.['./session'], undefined, 'Harness must not re-export Session lifecycle');
     for (const filePath of walkSourceFiles(servicePublicRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
         assert.doesNotMatch(
             source,
             /\bcreateSessionManager\b|\bcreateSessionStore\b|\bSessionSnapshot\b|\bSessionManagerOptions\b/u,
-            `${path.relative(root, filePath)} must not re-export Harness Session lifecycle`,
+            `${path.relative(root, filePath)} must not re-export Session lifecycle`,
         );
     }
 });
-
 test('Session activity buffering is owned by the activity relay, not SessionManager', () => {
-    const sessionRoot = path.join(packageDirectory('harness'), 'src', 'session');
+    const sessionRoot = path.join(packageDirectory('session'), 'src');
     const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const activity = readFileSync(path.join(sessionRoot, 'activity.ts'), 'utf8');
     assert.match(manager, /createSessionActivityRelay/u);
@@ -516,7 +521,7 @@ test('Session activity buffering is owned by the activity relay, not SessionMana
 });
 
 test('Session interaction lifecycle is owned by the interaction coordinator', () => {
-    const sessionRoot = path.join(packageDirectory('harness'), 'src', 'session');
+    const sessionRoot = path.join(packageDirectory('session'), 'src');
     const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const coordinator = readFileSync(path.join(sessionRoot, 'interactions.ts'), 'utf8');
     assert.match(manager, /createSessionInteractionCoordinator/u);
@@ -530,7 +535,7 @@ test('Session interaction lifecycle is owned by the interaction coordinator', ()
 });
 
 test('Session continuation persistence and restart restore are owned by the continuation coordinator', () => {
-    const sessionRoot = path.join(packageDirectory('harness'), 'src', 'session');
+    const sessionRoot = path.join(packageDirectory('session'), 'src');
     const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const continuation = readFileSync(path.join(sessionRoot, 'continuation.ts'), 'utf8');
     assert.match(manager, /createSessionContinuationCoordinator/u);

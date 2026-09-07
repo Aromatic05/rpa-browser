@@ -5,9 +5,9 @@ import type {
     AgentRunRequest,
     AgentRunResult,
     AgentRunner,
-} from '../execution/types';
-import {buildAgentRunReport} from '../report/builder';
-import type {AgentRunReport} from '../report/contracts';
+} from '@rpa/harness/execution';
+import {buildAgentRunReport} from '@rpa/harness/report';
+import type {AgentRunReport} from '@rpa/harness/report';
 import {
     createInteractionRepository,
     createInteractionService,
@@ -15,7 +15,7 @@ import {
     type InteractionRecord,
     type InteractionService,
     type RunId,
-} from '../interaction';
+} from '@rpa/harness/interaction';
 import {createSessionStore} from './store';
 import type {
     SessionId,
@@ -44,7 +44,7 @@ import {
     type WorkspaceActivityAcquire,
     type WorkspaceActivityOwner,
     type WorkspaceActivityReservation,
-} from '../governance/reservation';
+} from '@rpa/harness/governance';
 
 export class SessionCancelledError extends Error {
     readonly code = 'ERR_SESSION_CANCELLED';

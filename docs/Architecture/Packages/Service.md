@@ -50,14 +50,14 @@ public/     exact package facades
 - Action control adapter；
 - service security options/guard。
 
-SessionManager 本身仍属于 `@rpa/harness/session`；Service 只组合它。
+SessionManager 属于 `@rpa/session/runtime`，持久化/retention 属于 `@rpa/session/storage`；Service 只组合它们。
 
 ## Workspace composition
 
 `workspace/factory.ts` 是单 Workspace 的 Agent composition point。它组合：
 
 - Workspace/MCP/Runner capabilities；
-- Harness Agent execution/model/session/library/conversation；
+- Harness Agent execution/model/library/conversation + `@rpa/session` lifecycle；
 - Program executor/library/saver；
 - backend Workbench facade/run/entity/resource services；
 - Product controller 与 Agent service。

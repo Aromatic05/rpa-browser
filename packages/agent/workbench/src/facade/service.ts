@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import type {SessionManager} from '@rpa/harness/session';
+import type {SessionManager} from '@rpa/session/runtime';
 import type {AgentExecutionMode} from '@rpa/harness/execution';
 import type {AgentModelSettings} from '@rpa/harness/model';
 import type {AgentModelRuntime} from '@rpa/harness/model';

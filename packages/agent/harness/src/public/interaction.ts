@@ -32,3 +32,10 @@ export type {
     ProductRecoveryOption,
     TeachKind,
 } from '../interaction/contracts';
+export type {
+    RunId,
+    InteractionStatus,
+} from '../interaction/contracts';
+export type {
+    InteractionService,
+} from '../interaction/service';

@@ -1,4 +1,4 @@
-import type {AgentRunActivityEvent} from '../execution/types';
+import type {AgentRunActivityEvent} from '@rpa/harness/execution';
 import type {SessionId} from './types';
 
 export type SessionActivityEvent =

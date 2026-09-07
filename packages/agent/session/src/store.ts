@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import type {AgentRunRequest, AgentRunResult} from '../execution/types';
-import type {AgentRunReport} from '../report/contracts';
+import type {AgentRunRequest, AgentRunResult} from '@rpa/harness/execution';
+import type {AgentRunReport} from '@rpa/harness/report';
 import type {SessionId, SessionRequestSummary, SessionSnapshot, SessionState} from './types';
 import type {SessionStorage, StoredSessionMetadata} from './storage';
 

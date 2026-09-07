@@ -22,9 +22,9 @@ import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createSavedAutomationRunService} from '../run/runtime';
 import type {AgentRunRequest} from '@rpa/harness/execution';
 import type {AgentConversationForkInput, AgentConversationStore} from '@rpa/harness/conversation';
-import type {SessionManager} from '@rpa/harness/session';
-import type {SessionActivityEvent, SessionActivityListener} from '@rpa/harness/session';
-import type {SessionSnapshot, SessionState} from '@rpa/harness/session';
+import type {SessionManager} from '@rpa/session/runtime';
+import type {SessionActivityEvent, SessionActivityListener} from '@rpa/session/runtime';
+import type {SessionSnapshot, SessionState} from '@rpa/session/runtime';
 
 const createFakeManager = () => {
     const sessions = new Map<string, SessionSnapshot>();

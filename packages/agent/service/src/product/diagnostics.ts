@@ -1,5 +1,5 @@
 import type {AgentRunReport} from '@rpa/harness/report';
-import type {SessionSnapshot} from '@rpa/harness/session';
+import type {SessionSnapshot} from '@rpa/session/runtime';
 import type {ProductTaskDiagnostics} from './types';
 
 const executionMode = (snapshot: SessionSnapshot, report: AgentRunReport | null): ProductTaskDiagnostics['run']['executionMode'] => {

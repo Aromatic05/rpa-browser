@@ -1,10 +1,10 @@
-import type {AgentControlInput, AgentRunResult} from '../execution/types';
+import type {AgentControlInput, AgentRunResult} from '@rpa/harness/execution';
 import type {
     InteractionId,
     InteractionRecord,
     InteractionService,
     RunId,
-} from '../interaction';
+} from '@rpa/harness/interaction';
 import type {
     SessionId,
     SessionInteractionPolicy,
