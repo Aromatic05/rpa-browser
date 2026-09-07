@@ -192,7 +192,8 @@ const relativeImports = (source: string): string[] => [...source.matchAll(
 )].map((match) => match[2]);
 
 const resolveImport = (sourceFile: string, specifier: string): string | null => {
-    const base = path.resolve(path.dirname(sourceFile), specifier);
+    const sourcePath = specifier.split(/[?#]/u, 1)[0] ?? specifier;
+    const base = path.resolve(path.dirname(sourceFile), sourcePath);
     const extensionless = /\.(?:js|mjs|cjs)$/u.test(base)
         ? base.replace(/\.(?:js|mjs|cjs)$/u, '')
         : base;
