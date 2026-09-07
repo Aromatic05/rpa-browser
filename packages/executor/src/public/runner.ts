@@ -20,24 +20,26 @@ export type {
 } from '../runner/run_steps_types';
 export {bindRunStepsWorkspace, requireRunStepsWorkspace} from '../runner/workspace';
 export {
-    MemoryStepSink,
     closeStepsQueue,
-    createConsoleStepSink,
     createResultPipe,
     createSignalChannel,
     createStepsQueue,
-    executeStepWithRuntimeContracts,
     pushResultPipe,
     readResultPipe,
-    runStepList,
-    runSteps,
     sendSignal,
     waitForResultPipe,
+} from '../runner/run_channels';
+export {
+    MemoryStepSink,
+    createConsoleStepSink,
+    executeStepWithRuntimeContracts,
+    runStepList,
+    runSteps,
 } from '../runner/run_steps';
 export type {
     Checkpoint,
     RunStepsExecutionContext,
-} from '../runner/run_steps';
+} from '../runner/run_steps_types';
 export {
     createRunnerScopeRegistry,
 } from '../runner/runner_scope';

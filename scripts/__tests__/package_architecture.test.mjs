@@ -468,6 +468,25 @@ test('Entity Rules core never depends on higher Executor runtime domains', () =>
     }
 });
 
+test('Runner channel infrastructure is owned below run_steps orchestration', () => {
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
+    const channels = readFileSync(path.join(runnerRoot, 'run_channels.ts'), 'utf8');
+    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
+    const taskRunner = readFileSync(path.join(runnerRoot, 'dsl', 'task_runner.ts'), 'utf8');
+    assert.match(runSteps, /\.\/run_channels/u);
+    assert.doesNotMatch(
+        runSteps,
+        /queueWaiters|signalWaiters|createResultPipe\s*=|createSignalChannel\s*=|sendSignal\s*=/u,
+    );
+    assert.match(channels, /createStepsQueue/u);
+    assert.match(channels, /createResultPipe/u);
+    assert.match(channels, /createSignalChannel/u);
+    assert.match(channels, /sendSignal/u);
+    assert.match(control, /\.\/run_channels/u);
+    assert.match(taskRunner, /\.\.\/run_channels/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');

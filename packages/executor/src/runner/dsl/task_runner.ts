@@ -6,13 +6,15 @@ import {
     createStepsQueue,
     enqueueSteps,
     readResultPipe,
-    runSteps,
     sendSignal,
     waitForResultPipe,
-    type Checkpoint,
-    type RunStepsDeps,
-    type StepResult,
-} from '../run_steps';
+} from '../run_channels';
+import {runSteps} from '../run_steps';
+import type {
+    Checkpoint,
+    RunStepsDeps,
+    StepResult,
+} from '../run_steps_types';
 import type {StepResolve, StepResult as ExecutorStepResult, StepUnion} from '@rpa/script/steps';
 import type {StepExecutionPort} from '../../dsl/runtime/run_dsl';
 
