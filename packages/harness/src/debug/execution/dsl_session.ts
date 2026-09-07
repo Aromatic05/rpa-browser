@@ -61,12 +61,8 @@ import type {
 import {aggregateEffectRisk, classifyFailure, executedEffectsSince} from '../recovery/semantics';
 import {normalizeStepEntityRulesControl} from '@rpa/script/entity';
 import {rebindLogicalEffectTarget} from './rebind_effect';
-import {
-    PROGRAM_EXECUTION_IMAGE_SCHEMA,
-    PROGRAM_EXECUTION_IMAGE_VERSION,
-    type ProgramExecutionImage,
-} from './image_contracts';
-import {jsonRoundTripProgramExecutionImage} from './image';
+import type {ProgramExecutionImage} from './image_contracts';
+import {buildDurableProgramExecutionImage} from './image_builder';
 
 export type DslDebugExecutionContext = Omit<RunDslContext, 'debugPort'> & {
     workspaceName: string;
@@ -1950,109 +1946,28 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
             );
         },
         auditEffects: () => journal.list(),
-        exportProgramExecutionImage: () => {
-            const current = active;
-            if (current?.pause.reason !== 'barrier' || pendingRecovery) {
-                return Object.freeze({ok: false as const, error: Object.freeze({
-                    code: 'ERR_CONTINUATION_UNSUPPORTED' as const,
-                    message: 'only an ordinary retained Program barrier can be exported',
-                })});
-            }
-            if (current.pause.location.programId !== 'main'
-                || current.pause.location.callStack.length > 0) {
-                return Object.freeze({ok: false as const, error: Object.freeze({
-                    code: 'ERR_CONTINUATION_UNSUPPORTED' as const,
-                    message: 'v1 durable continuation supports only a main Program barrier',
-                })});
-            }
-            const nonMainPatches = programPatches.list().filter((patch) => patch.programId !== 'main');
-            if (nonMainPatches.length > 0) {
-                return Object.freeze({ok: false as const, error: Object.freeze({
-                    code: 'ERR_CONTINUATION_UNSUPPORTED' as const,
-                    message: 'v1 durable continuation cannot preserve non-main Program patches',
-                })});
-            }
-            const event = currentStatementEvent;
-            if (!event || !isSameProgramPoint(event.location, current.pause.location)) {
-                return Object.freeze({ok: false as const, error: Object.freeze({
-                    code: 'ERR_CONTINUATION_UNSUPPORTED' as const,
-                    message: 'barrier statement frames are unavailable',
-                })});
-            }
-            let mainSource: string;
-            try {
-                const mainProgram = programs.get('main');
-                if (!mainProgram) {throw new Error('main DSL debug program is unavailable');}
-                mainSource = materializeDebugProgramSource(mainProgram, programPatches.list('main'));
-            } catch (error) {
-                return Object.freeze({ok: false as const, error: Object.freeze({
-                    code: 'ERR_CONTINUATION_UNSUPPORTED' as const,
-                    message: error instanceof Error ? error.message : String(error),
-                })});
-            }
-            let durablePrograms: DebugProgramView[];
-            try {
-                const compiledMain = compileDslSource(
-                    mainSource,
-                    options.context.entityRulesResolver,
-                    options.context.resolveResolver,
-                    {allowFailureRoot: options.context.failure !== undefined},
-                );
-                const mainView = buildDebugProgramView(Object.freeze({
-                    programId: 'main',
-                    source: mainSource,
-                    program: structuredClone(compiledMain.program),
-                    sourceMap: structuredClone(compiledMain.sourceMap),
-                }));
-                durablePrograms = [
-                    mainView,
-                    ...[...programs.values()]
-                        .filter((program) => program.programId !== 'main')
-                        .map((program) => structuredClone(program)),
-                ];
-            } catch (error) {
-                return Object.freeze({ok: false as const, error: Object.freeze({
-                    code: 'ERR_CONTINUATION_UNSUPPORTED' as const,
-                    message: `materialized Program cannot be compiled for durable continuation: ${error instanceof Error ? error.message : String(error)}`,
-                })});
-            }
-            const image = {
-                schema: PROGRAM_EXECUTION_IMAGE_SCHEMA,
-                version: PROGRAM_EXECUTION_IMAGE_VERSION,
-                mainSource,
-                debug: structuredClone(options.debug ?? {}),
-                active: {
-                    continuationId: current.pause.continuationId,
-                    location: structuredClone(current.pause.location),
-                    scope: structuredClone(current.pause.scope),
-                    frames: structuredClone(event.frames),
-                    statementEvent: structuredClone(event),
-                    effect: structuredClone(current.pause.effect),
-                    view: structuredClone(current.view),
-                    ...(current.effectResolvedAt ? {effectResolvedAt: structuredClone(current.effectResolvedAt)} : {}),
-                    ...(current.automaticSavepointId ? {automaticSavepointId: current.automaticSavepointId} : {}),
-                    ...(current.rollbackSavepointId ? {rollbackSavepointId: current.rollbackSavepointId} : {}),
-                },
-                journal: journal.exportState(),
-                transaction: requireTransaction().exportState(),
-                transactionEffectStartSequence,
-                recoveryAttempts: Object.freeze(Object.fromEntries(
-                    [...recoveryAttemptsByPoint.entries()].map(([failurePoint, attempts]) => [
-                        failurePoint,
-                        Object.freeze(structuredClone(attempts)),
-                    ]),
-                )),
-                ...(latestEffectRollbackSavepointId ? {latestEffectRollbackSavepointId} : {}),
-                executionSavepoints: [...executionSavepoints.values()].map((value) => structuredClone(value)),
-                provenance: provenance.snapshot(),
-                statementHistory: statementHistory.exportState(),
-                programs: durablePrograms,
-            } as ProgramExecutionImage;
-            const roundTrip = jsonRoundTripProgramExecutionImage(image);
-            return roundTrip.ok
-                ? Object.freeze({ok: true as const, image: roundTrip.image})
-                : Object.freeze({ok: false as const, error: roundTrip.error});
-        },
+        exportProgramExecutionImage: () => buildDurableProgramExecutionImage({
+            active,
+            pendingRecovery: pendingRecovery !== null,
+            statementEvent: currentStatementEvent,
+            programs: [...programs.values()],
+            patches: programPatches.list(),
+            context: options.context,
+            debug: options.debug,
+            journal: journal.exportState(),
+            transaction: requireTransaction().exportState(),
+            transactionEffectStartSequence,
+            recoveryAttempts: Object.freeze(Object.fromEntries(
+                [...recoveryAttemptsByPoint.entries()].map(([failurePoint, attempts]) => [
+                    failurePoint,
+                    Object.freeze(structuredClone(attempts)),
+                ]),
+            )),
+            ...(latestEffectRollbackSavepointId ? {latestEffectRollbackSavepointId} : {}),
+            executionSavepoints: [...executionSavepoints.values()].map((value) => structuredClone(value)),
+            provenance: provenance.snapshot(),
+            statementHistory: statementHistory.exportState(),
+        }),
         effects: (continuationId: string) => {
             requireActive(continuationId);
             return journal.list();
