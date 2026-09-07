@@ -4,7 +4,7 @@
 
 Replay 执行 Recording 保存的 canonical Step 序列，并重建 **recorded tabName -> runtime tabName** 映射。所有单步仍通过 `runStepList`，不维护另一套 browser executor。
 
-实现：`packages/agent/recording/src/replay/runtime.ts`。
+实现：`packages/agent/authoring/src/recording/replay/runtime.ts`。
 
 ## 输入
 

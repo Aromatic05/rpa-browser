@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {buildRecordedCheckpoint, checkpointEntityRuleOptions} from '@rpa/recording/checkpoint';
+import {buildRecordedCheckpoint, checkpointEntityRuleOptions} from '@rpa/authoring/checkpoint';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {runDslSource} from '@rpa/executor/language';
 import {runCheckpointDslBody} from '@rpa/executor/language';

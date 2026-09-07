@@ -70,8 +70,7 @@
 - `Architecture/Packages/Workflow.md`
 - `Architecture/Packages/Executor.md`
 - `Architecture/Packages/Runner.md`
-- `Architecture/Packages/Annotator.md`
-- `Architecture/Packages/Recording.md`
+- `Architecture/Packages/Authoring.md`
 - `Architecture/Packages/MCP.md`
 - `Architecture/Packages/Workspace.md`
 - `Architecture/Packages/Harness.md`

@@ -1,7 +1,7 @@
 import type {Action} from '@rpa/shared/action';
 import {getLogger} from '@rpa/shared/logging';
 import type {RunnerConfig} from '@rpa/shared/config';
-import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/recording/runtime';
+import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/authoring/recording';
 import {createDslControl} from '@rpa/executor/language';
 import {createCheckpointControl} from '@rpa/executor/checkpoint';
 import {
@@ -13,7 +13,8 @@ import {
 import {createRunnerDslStepExecutionPort} from '@rpa/runner/dsl';
 import {createMcpControl, createWorkspaceMcpService} from '@rpa/mcp/runtime';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
-import {createAnnotatorController} from '@rpa/annotator/runtime';
+import {createAnnotatorController} from '@rpa/authoring/annotator';
+import {createEntityAuthoringControl} from '@rpa/authoring/entity';
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import {
     assertWorkspaceExecutionReplaceable,
@@ -29,8 +30,8 @@ import {createWorkspaceTabs, type WorkspaceTabs} from './tabs';
 import {createWorkspaceRouter} from './router';
 import type {WorkspaceAgentFactory} from './agent';
 import {toExecutorWorkspaceContext} from './context';
-import type {Workspace, WorkspaceExecutor} from './contracts';
-export type {Workspace, WorkspaceExecutor} from './contracts';
+import type {Workspace, WorkspaceAuthoring, WorkspaceExecutor} from './contracts';
+export type {Workspace, WorkspaceAuthoring, WorkspaceExecutor} from './contracts';
 import {createWorkspaceEntityReveal} from './entity';
 
 export type CreateWorkspaceDeps = {
@@ -79,7 +80,8 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         createStepExecutionPort: () => createRunnerDslStepExecutionPort({workspaceName: deps.name, deps: runStepsDeps}),
     });
     const checkpoint = createCheckpointControl();
-    const entityRules = createEntityRulesRuntime({
+    const entityRules = createEntityRulesRuntime();
+    const entity = createEntityAuthoringControl({
         annotator: createAnnotatorController({
             runStepsDeps: runStepsDeps,
             runWorkspaceExecution: runOwnedWorkspaceExecution,
@@ -112,7 +114,6 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         navDedupeWindowMs: deps.navDedupeWindowMs,
     });
     const executor: WorkspaceExecutor = {
-        record,
         dsl,
         checkpoint,
         entityRules,
@@ -120,12 +121,17 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         mcp,
     };
 
+    const authoring: WorkspaceAuthoring = {
+        recording: record,
+        entity,
+    };
+
     const router = createWorkspaceRouter({
         tabs: tabsControl,
-        record,
+        recording: authoring.recording,
         dsl,
         checkpoint,
-        entityRules,
+        entity: authoring.entity,
         runner,
         mcp,
         agent: agentBinding.control,
@@ -136,6 +142,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         tabs,
         browser: deps.browserSession,
         executor,
+        authoring,
         agent: agentBinding.service,
         router,
         state: 'idle',

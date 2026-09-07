@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {attachTabToRecordingManifest, cleanupRecording, ensureRecorder, isWorkspaceRecordingEnabled} from '@rpa/recording/runtime';
-import {installRecorderEventSink, setRecorderRuntimeEnabled} from '@rpa/recording/capture';
+import {attachTabToRecordingManifest, cleanupRecording, ensureRecorder, isWorkspaceRecordingEnabled} from '@rpa/authoring/recording';
+import {installRecorderEventSink, setRecorderRuntimeEnabled} from '@rpa/authoring/capture';
 import {ensureWorkflowOnFs} from '@rpa/workflow/storage';
 import {getLogger} from '@rpa/shared/logging';
 import {createRuntimeLifecycle} from '../host/lifecycle';

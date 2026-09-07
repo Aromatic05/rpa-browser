@@ -1,6 +1,6 @@
 # Recording 模块架构
 
-`packages/agent/recording/src/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
+`packages/agent/authoring/src/recording/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
 
 完整运行时说明见：
 
@@ -275,7 +275,7 @@ cleanupRecording
 checkpoint-recording helpers
 ```
 
-外部 package 不应 deep-import pipeline 子目录；跨 package API 经 `@rpa/recording/runtime`、`@rpa/recording/capture`、`@rpa/recording/checkpoint` 三条 facade。
+外部 package 不应 deep-import pipeline 子目录；跨 package API 经 `@rpa/authoring/recording`、`@rpa/authoring/capture`、`@rpa/authoring/checkpoint` 三条 facade。
 
 ## 9. Control
 

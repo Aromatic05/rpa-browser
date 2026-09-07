@@ -48,7 +48,7 @@ Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / seria
 
 Checkpoint core 不依赖 DSL implementation。`checkpoint.save` 的 Action adapter 位于 `runtime/checkpoint.ts`，因为它需要调用 DSL validation；`rpa.dsl-runtime-closure` 的物化、解析与 resolver hydration 位于 `dsl/runtime/closure.ts`。Checkpoint recovery 只消费 `CheckpointRecoveryRuntime` 中冻结的 body/resolve maps 与 `RecoveryBodyExecutor` port。
 
-`rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `@rpa/workflow/artifact` / `storage` 读取持久 Entity Rules artifact；`runtime/entity_rules.ts` 才负责把该能力适配成 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
+`rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `@rpa/workflow/artifact` / `storage` 读取持久 Entity Rules artifact；`rules/runtime.ts` 只聚合 provider/matcher/execute/executePage。人工 `entity_rules.list/get/save/delete` 与 Annotator Action routing 属于 `@rpa/authoring/entity`，Executor 不再拥有这层 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
 
 `checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`packages/agent/runner/src/recovery/` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
 ## ExecutorWorkspaceContext

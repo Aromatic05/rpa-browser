@@ -13,7 +13,7 @@ import type {
     AnnotatorProjectionReply,
     AnnotatorSaveReply,
 } from '@rpa/shared/annotator';
-import type {EntityRulesAnnotatorPort} from '@rpa/executor/rules';
+import type {EntityAnnotatorPort} from '../entity/contracts';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {ensureFreshPageSession} from '@rpa/runner/session';
@@ -32,7 +32,7 @@ export type CreateAnnotatorControllerInput = {
 
 export const createAnnotatorController = (
     input: CreateAnnotatorControllerInput,
-): EntityRulesAnnotatorPort => ({
+): EntityAnnotatorPort => ({
     handle: async (routerInput) => {
         const run = async (): Promise<ExecutorActionResult> => {
             const {action, workspace} = routerInput;

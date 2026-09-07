@@ -1,36 +1,21 @@
-import { replyAction } from '@rpa/shared/action';
-import { ActionError, ERROR_CODES } from '@rpa/shared/action';
-import type {ExecutorActionResult, ExecutorActionInput} from './context';
-import {entityRulesArtifactRevision, validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
-import {type Workflow} from '@rpa/workflow/storage';
+import {ActionError, ERROR_CODES, replyAction} from '@rpa/shared/action';
+import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
 import {compileEntityRuleQueryPlan} from '@rpa/script/query';
-import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
-import { createWorkspaceEntityRulesProvider } from '../rules/provider';
 import {
-    executeEntityRules,
     inferEntityRuleProfileDomain,
-} from '../rules/matcher';
-import type {ExecuteEntityRulesInput, EntityRulesExecutionResult} from '../rules/contracts';
-import { executeEntityRulesOnPage } from '../rules/capture';
-import {
     projectEntityRuleProfileSummary,
     projectEntityRuleProfileView,
-} from '../rules/presentation';
+} from '@rpa/executor/rules';
+import {
+    entityRulesArtifactRevision,
+    validateWorkflowEntityRules,
+    type WorkflowEntityRules,
+} from '@rpa/workflow/artifact';
+import type {EntityAnnotatorPort, EntityAuthoringControl} from './contracts';
 
-export type EntityRulesAnnotatorPort = {
-    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
-};
-
-export type CreateEntityRulesRuntimeOptions = {
-    annotator?: EntityRulesAnnotatorPort;
-};
-
-export type EntityRulesRuntime = {
-    handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;
-    getProvider: (workflow: Workflow) => WorkspaceEntityRulesProvider;
-    execute: (input: ExecuteEntityRulesInput) => EntityRulesExecutionResult;
-    executePage: typeof executeEntityRulesOnPage;
-};
+export type CreateEntityAuthoringControlOptions = Readonly<{
+    annotator?: EntityAnnotatorPort;
+}>;
 
 const requireExecutableProfile = (value: unknown): WorkflowEntityRules => {
     const profile = validateWorkflowEntityRules(value);
@@ -49,41 +34,36 @@ const requireExecutableProfile = (value: unknown): WorkflowEntityRules => {
     return profile;
 };
 
-export const createEntityRulesRuntime = (
-    options: CreateEntityRulesRuntimeOptions = {},
-): EntityRulesRuntime => ({
-    getProvider: (workflow) => createWorkspaceEntityRulesProvider(workflow),
-    execute: executeEntityRules,
-    executePage: executeEntityRulesOnPage,
-    handle: async (routerInput) => {
-        const {action, workspace} = routerInput;
+export const createEntityAuthoringControl = (
+    options: CreateEntityAuthoringControlOptions = {},
+): EntityAuthoringControl => ({
+    handle: async ({action, workspace}: ExecutorActionInput): Promise<ExecutorActionResult> => {
         const payload = (action.payload ?? {}) as Record<string, unknown>;
         switch (action.type) {
-            case 'entity_rules.list':
-                {
-                    const profiles = workspace.workflow.list({ kind: 'entity_rules' });
+            case 'entity_rules.list': {
+                const profiles = workspace.workflow.list({kind: 'entity_rules'});
                 return {
                     reply: replyAction(action, {
-                            profiles,
-                            rules: profiles.map((item) => {
-                                const profile = workspace.workflow.get(item.name, {kind: 'entity_rules'});
-                                return profile?.kind === 'entity_rules'
-                                    ? projectEntityRuleProfileSummary(profile)
-                                    : {
-                                        profileName: item.name,
-                                        label: item.title || item.name,
-                                        entityCount: 0,
-                                        status: 'invalid' as const,
-                                        error: '规则文件无效或迁移失败',
-                                    };
-                            }),
+                        profiles,
+                        rules: profiles.map((item) => {
+                            const profile = workspace.workflow.get(item.name, {kind: 'entity_rules'});
+                            return profile?.kind === 'entity_rules'
+                                ? projectEntityRuleProfileSummary(profile)
+                                : {
+                                    profileName: item.name,
+                                    label: item.title || item.name,
+                                    entityCount: 0,
+                                    status: 'invalid' as const,
+                                    error: '规则文件无效或迁移失败',
+                                };
+                        }),
                     }),
                     events: [],
                 };
-                }
+            }
             case 'entity_rules.get': {
                 const profileName = requireProfileName(payload);
-                const profile = workspace.workflow.get(profileName, { kind: 'entity_rules' });
+                const profile = workspace.workflow.get(profileName, {kind: 'entity_rules'});
                 if (profile?.kind !== 'entity_rules') {
                     throw new ActionError(ERROR_CODES.ERR_NOT_FOUND, `entity_rules profile not found: ${profileName}`);
                 }
@@ -97,7 +77,6 @@ export const createEntityRulesRuntime = (
             }
             case 'entity_rules.save': {
                 const profileName = requireProfileName(payload);
-                const expectedRevision = readExpectedRevision(payload.expectedRevision);
                 const profile = requireExecutableProfile({
                     kind: 'entity_rules',
                     name: profileName,
@@ -105,7 +84,9 @@ export const createEntityRulesRuntime = (
                     match: payload.match,
                     annotation: payload.annotation,
                 });
-                const saved = workspace.workflow.save(profile, {expectedRevision});
+                const saved = workspace.workflow.save(profile, {
+                    expectedRevision: readExpectedRevision(payload.expectedRevision),
+                });
                 if (saved.kind !== 'entity_rules') {
                     throw new ActionError(ERROR_CODES.ERR_INTERNAL, 'workflow returned a non-entity_rules artifact');
                 }
@@ -120,19 +101,16 @@ export const createEntityRulesRuntime = (
             }
             case 'entity_rules.delete': {
                 const profileName = requireProfileName(payload);
-                const exists = workspace.workflow.get(profileName, { kind: 'entity_rules' });
+                const exists = workspace.workflow.get(profileName, {kind: 'entity_rules'});
                 if (!exists) {
                     throw new ActionError(ERROR_CODES.ERR_NOT_FOUND, `entity_rules profile not found: ${profileName}`);
                 }
                 const deleted = workspace.workflow.delete(
                     profileName,
-                    { kind: 'entity_rules' },
+                    {kind: 'entity_rules'},
                     {expectedRevision: readExpectedRevision(payload.expectedRevision)},
                 );
-                return {
-                    reply: replyAction(action, { profileName, deleted }),
-                    events: [],
-                };
+                return {reply: replyAction(action, {profileName, deleted}), events: []};
             }
             default:
                 if (action.type.startsWith('entity_rules.annotator.')) {
@@ -143,7 +121,7 @@ export const createEntityRulesRuntime = (
                             {actionType: action.type},
                         );
                     }
-                    return await options.annotator.handle(routerInput);
+                    return await options.annotator.handle({action, workspace});
                 }
                 throw new ActionError(ERROR_CODES.ERR_UNSUPPORTED, `unsupported action: ${action.type}`);
         }

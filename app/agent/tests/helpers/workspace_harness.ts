@@ -1,8 +1,8 @@
 import type { Page } from 'playwright';
 import {createWorkspaceRegistry, type WorkspaceRegistry} from '@rpa/control/workspace';
 import {createWorkspace, toExecutorWorkspaceContext, type Workspace} from '@rpa/workspace/runtime';
-import {createRecordingState, type RecordingState} from '@rpa/recording/runtime';
-import {createRecordingSnapshotPort} from '@rpa/recording/capture';
+import {createRecordingState, type RecordingState} from '@rpa/authoring/recording';
+import {createRecordingSnapshotPort} from '@rpa/authoring/capture';
 import {SnapshotProjectionBaselineStore} from '@rpa/runner/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {PageSnapshotSessionPort} from '@rpa/executor/session';

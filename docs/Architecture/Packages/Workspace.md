@@ -9,7 +9,7 @@
 直接依赖：
 
 ```text
-shared   annotator   executor   runner   recording   mcp   workflow
+shared   authoring   executor   runner   mcp   workflow
    \       |          |         |      /
                  workspace
 ```
@@ -26,12 +26,14 @@ Workspace
 │   ├── PageRegistry
 │   └── Extension reload
 ├── executor
-│   ├── record  # @rpa/recording RecordControl，保留在组合槽位中
 │   ├── dsl
 │   ├── checkpoint
-│   ├── entityRules  # 注入 @rpa/annotator controller
-│   ├── runner   # @rpa/runner RunnerControl，保留在组合槽位中
-│   └── mcp     # @rpa/mcp McpControl，保留在组合槽位中
+│   ├── entityRules  # runtime provider/matcher/execute
+│   ├── runner
+│   └── mcp
+├── authoring
+│   ├── recording   # record/play/checkpoint-record
+│   └── entity      # list/get/save/delete + annotator routing
 ├── entity reveal
 ├── agent
 ├── router
@@ -39,7 +41,7 @@ Workspace
 └── execution lease
 ```
 
-这意味着 executor、runner 与 recording 都是 Workspace 组合的执行能力，而不是 Workspace 的 owner。`WorkspaceExecutor.record` 的字段位置是兼容性的 composition bucket，不改变 `@rpa/recording` 的 package ownership。
+Workspace 明确区分 execution 与 human authoring：`Workspace.executor` 只组合运行时执行语义，`Workspace.authoring` 组合人工 Recording/Entity control。两者都不拥有全局 WorkspaceRegistry。
 
 ## Public facade
 
@@ -91,10 +93,10 @@ Harness 不接收 Page/Locator，Executor 不决定 active tab。
 
 ```text
 tab.*          -> TabsControl
-record/play.*  -> RecordControl
+record/play.*  -> Authoring Recording control
 dsl.*          -> DslControl
 checkpoint.*   -> CheckpointControl
-entity_rules.* -> EntityRulesRuntime
+entity_rules.* -> Authoring Entity control
 task.run.*     -> RunnerControl
 mcp.*          -> McpControl
 agent.*        -> Agent control adapter

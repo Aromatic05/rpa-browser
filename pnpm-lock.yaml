@@ -62,9 +62,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
         version: 1.0.0
-      '@rpa/annotator':
+      '@rpa/authoring':
         specifier: workspace:*
-        version: link:../../packages/agent/annotator
+        version: link:../../packages/agent/authoring
       '@rpa/control':
         specifier: workspace:*
         version: link:../../packages/agent/control
@@ -77,9 +77,6 @@ importers:
       '@rpa/mcp':
         specifier: workspace:*
         version: link:../../packages/agent/mcp
-      '@rpa/recording':
-        specifier: workspace:*
-        version: link:../../packages/agent/recording
       '@rpa/runner':
         specifier: workspace:*
         version: link:../../packages/agent/runner
@@ -249,7 +246,7 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
-  packages/agent/annotator:
+  packages/agent/authoring:
     dependencies:
       '@rpa/executor':
         specifier: workspace:*
@@ -269,6 +266,16 @@ importers:
       '@rpa/workflow':
         specifier: workspace:*
         version: link:../../core/workflow
+      playwright:
+        specifier: ^1.57.0
+        version: 1.58.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
 
   packages/agent/control:
     dependencies:
@@ -370,37 +377,6 @@ importers:
       '@types/node':
         specifier: ^22.19.19
         version: 22.19.19
-
-  packages/agent/recording:
-    dependencies:
-      '@rpa/executor':
-        specifier: workspace:*
-        version: link:../executor
-      '@rpa/runner':
-        specifier: workspace:*
-        version: link:../runner
-      '@rpa/script':
-        specifier: workspace:*
-        version: link:../../core/script
-      '@rpa/shared':
-        specifier: workspace:*
-        version: link:../../core/shared
-      '@rpa/snapshot':
-        specifier: workspace:*
-        version: link:../../core/snapshot
-      '@rpa/workflow':
-        specifier: workspace:*
-        version: link:../../core/workflow
-      playwright:
-        specifier: ^1.57.0
-        version: 1.58.0
-    devDependencies:
-      '@types/node':
-        specifier: ^22.19.19
-        version: 22.19.19
-      esbuild:
-        specifier: ^0.25.0
-        version: 0.25.12
 
   packages/agent/runner:
     dependencies:
@@ -509,18 +485,15 @@ importers:
 
   packages/agent/workspace:
     dependencies:
-      '@rpa/annotator':
+      '@rpa/authoring':
         specifier: workspace:*
-        version: link:../annotator
+        version: link:../authoring
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
       '@rpa/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@rpa/recording':
-        specifier: workspace:*
-        version: link:../recording
       '@rpa/runner':
         specifier: workspace:*
         version: link:../runner

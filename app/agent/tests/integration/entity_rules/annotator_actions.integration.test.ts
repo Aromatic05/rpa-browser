@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {chromium} from 'playwright';
-import {createAnnotatorController} from '@rpa/annotator/runtime';
-import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import {createAnnotatorController} from '@rpa/authoring/annotator';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import {createEntityAuthoringControl} from '@rpa/authoring/entity';
 import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
@@ -36,7 +37,7 @@ const workflow: Workflow = {
 };
 
 const invoke = async (
-    runtime: ReturnType<typeof createEntityRulesRuntime>,
+    runtime: ReturnType<typeof createEntityAuthoringControl>,
     type: string,
     payload?: Record<string, unknown>,
     targetWorkflow: Workflow = workflow,
@@ -47,7 +48,7 @@ const invoke = async (
 
 
 const invokeCanvas = async (
-    runtime: ReturnType<typeof createEntityRulesRuntime>,
+    runtime: ReturnType<typeof createEntityAuthoringControl>,
     type: string,
     payload?: Record<string, unknown>,
     targetWorkflow: Workflow = workflow,
@@ -59,7 +60,7 @@ const invokeCanvas = async (
 
 
 test('annotator protocol routing requires an explicit discriminator', async () => {
-    const runtime = createEntityRulesRuntime({
+    const runtime = createEntityAuthoringControl({
         annotator: createAnnotatorController({runStepsDeps: {} as never}),
     });
     const raw = async (payload: Record<string, unknown>) => await runtime.handle({
@@ -119,7 +120,7 @@ test('annotator open pick recognize and visualize use one PageSession projection
           </main>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
 
@@ -175,7 +176,7 @@ test('annotator pick rejects selector-based extension recovery payloads', async 
         const page = await browser.newPage();
         await page.setContent('<button id="Save">Save</button>');
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
 
@@ -257,7 +258,7 @@ test('annotator check save and reopen share QueryPlan semantics without check-ti
           </form>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const memory = createMemoryWorkflow();
@@ -327,7 +328,7 @@ test('projection annotator uses artifact revisions to reject stale editor saves'
           </form>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const memory = createMemoryWorkflow();
@@ -389,7 +390,7 @@ test('annotator visualize refreshes live geometry and preserves only exact selec
           </form>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
 
@@ -456,7 +457,7 @@ test('annotator visualize preserves canonical selection across real scroll and p
           <div style="height:1800px"></div>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
 
@@ -524,7 +525,7 @@ test('annotator apply materializes canonical targets into a valid editable form 
           </form>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
 
@@ -611,7 +612,7 @@ test('annotator apply materializes table columns primary keys and row actions', 
           </table>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const opened = await invoke(runtime, 'entity_rules.annotator.open');
@@ -672,7 +673,7 @@ test('annotator apply creates a generic entity rule from confirmed canonical sel
           </dialog>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const rect = await page.locator('#ConfirmDialog').boundingBox();
@@ -714,7 +715,7 @@ test('annotator apply rejects unknown or structurally invalid semantic payloads'
         const page = await browser.newPage();
         await page.setContent('<form id="OrderForm"><label for="Buyer">Buyer</label><input id="Buyer"><button id="Save">Save</button></form>');
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({annotator: createAnnotatorController({runStepsDeps: deps})});
+        const runtime = createEntityAuthoringControl({annotator: createAnnotatorController({runStepsDeps: deps})});
         const opened = await invoke(runtime, 'entity_rules.annotator.open');
         const target = (opened.reply.payload as AnnotatorProjectionReply).projection.targets.find((item) =>
             item.kind === 'structural-root' && item.domain === 'form');
@@ -757,7 +758,7 @@ test('legacy canvas annotator protocol is adapted to the V2 PageSession and Quer
           </form>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const memory = createMemoryWorkflow();
@@ -964,7 +965,7 @@ test('table module annotation keeps filter controls in the shared business scope
           </section>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const memory = createMemoryWorkflow();
@@ -1115,7 +1116,7 @@ test('canvas-v1 save persists effect reversibility into V2 bindings export index
           </section>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const memory = createMemoryWorkflow();
@@ -1332,7 +1333,7 @@ test('canvas-v1 save rejects invalid effect reversibility through entity-rules v
           </form>
         `);
         const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-        const runtime = createEntityRulesRuntime({
+        const runtime = createEntityAuthoringControl({
             annotator: createAnnotatorController({runStepsDeps: deps}),
         });
         const memory = createMemoryWorkflow();

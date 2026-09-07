@@ -18,10 +18,9 @@ const allowedPackageDependencies = Object.freeze({
     runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
     service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workbench', 'workflow', 'workspace'],
     workbench: ['executor', 'harness', 'runner', 'script', 'workflow', 'workspace'],
-    annotator: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
-    recording: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
+    authoring: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'runner', 'script', 'shared'],
-    workspace: ['annotator', 'executor', 'mcp', 'recording', 'runner', 'shared', 'workflow'],
+    workspace: ['authoring', 'executor', 'mcp', 'runner', 'shared', 'workflow'],
     harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     'ex-workbench': [],
 });
@@ -34,12 +33,11 @@ const packageNamespaces = Object.freeze({
         {key: 'workflow', domain: 'workflow'},
     ]),
     agent: Object.freeze([
-        {key: 'annotator', domain: 'annotator'},
+        {key: 'authoring', domain: 'authoring'},
         {key: 'control', domain: 'control'},
         {key: 'executor', domain: 'executor'},
         {key: 'harness', domain: 'harness'},
         {key: 'mcp', domain: 'mcp'},
-        {key: 'recording', domain: 'recording'},
         {key: 'runner', domain: 'runner'},
         {key: 'service', domain: 'service'},
         {key: 'workbench', domain: 'workbench'},
@@ -836,22 +834,52 @@ test('RunnerControl delegates checkpoint store mechanics to run_persistence', ()
     assert.match(persistence, /const\s+previous\s*=\s*store\.checkpoints\.get/u);
 });
 
-test('Annotator internal source graph is acyclic', () => {
+test('Authoring internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packageDirectory('annotator'), 'src'),
-        'Annotator',
+        path.join(packageDirectory('authoring'), 'src'),
+        'Authoring',
     );
 });
 
-test('Recording internal source graph is acyclic', () => {
+test('Authoring production subdomains follow the human-participation DAG', () => {
+    const authoringRoot = path.join(packageDirectory('authoring'), 'src');
+    const allowed = Object.freeze({
+        entity: [],
+        annotator: ['entity'],
+        recording: [],
+        public: ['annotator', 'entity', 'recording'],
+    });
+    const domainOf = (filePath) => path.relative(authoringRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(authoringRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(authoringRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Authoring source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, authoringRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Authoring domain dependency must follow the human-participation DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Recording subdomain source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packageDirectory('recording'), 'src'),
-        'Recording',
+        path.join(packageDirectory('authoring'), 'src', 'recording'),
+        'Authoring Recording',
     );
 });
 
 test('RecordingControl delegates browser capture lifecycle to capture/lifecycle', () => {
-    const recordingRoot = path.join(packageDirectory('recording'), 'src');
+    const recordingRoot = path.join(packageDirectory('authoring'), 'src', 'recording');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const lifecycle = readFileSync(path.join(recordingRoot, 'capture', 'lifecycle.ts'), 'utf8');
     assert.match(control, /\.\/capture\/lifecycle/u);
@@ -867,7 +895,7 @@ test('RecordingControl delegates browser capture lifecycle to capture/lifecycle'
 });
 
 test('RecordingControl delegates checkpoint.record workflow to checkpoint/control', () => {
-    const recordingRoot = path.join(packageDirectory('recording'), 'src');
+    const recordingRoot = path.join(packageDirectory('authoring'), 'src', 'recording');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const checkpointControl = readFileSync(path.join(recordingRoot, 'checkpoint', 'control.ts'), 'utf8');
     assert.match(control, /\.\/checkpoint\/control/u);
@@ -888,7 +916,7 @@ test('RecordingControl delegates checkpoint.record workflow to checkpoint/contro
 });
 
 test('RecordingControl delegates play lifecycle to replay/control and Replay core lives under replay/runtime', () => {
-    const recordingRoot = path.join(packageDirectory('recording'), 'src');
+    const recordingRoot = path.join(packageDirectory('authoring'), 'src', 'recording');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const replayControl = readFileSync(path.join(recordingRoot, 'replay', 'control.ts'), 'utf8');
     const replayRuntime = path.join(recordingRoot, 'replay', 'runtime.ts');
@@ -907,7 +935,7 @@ test('RecordingControl delegates play lifecycle to replay/control and Replay cor
 });
 
 test('RecordingControl delegates record.event ingress to capture/control', () => {
-    const recordingRoot = path.join(packageDirectory('recording'), 'src');
+    const recordingRoot = path.join(packageDirectory('authoring'), 'src', 'recording');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const captureControl = readFileSync(path.join(recordingRoot, 'capture', 'control.ts'), 'utf8');
     assert.match(control, /\.\/capture\/control/u);

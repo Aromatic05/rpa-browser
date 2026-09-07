@@ -1,5 +1,6 @@
 import type {Action} from '@rpa/shared/action';
-import type {RecordControl} from '@rpa/recording/runtime';
+import type {RecordControl} from '@rpa/authoring/recording';
+import type {EntityAuthoringControl} from '@rpa/authoring/entity';
 import type {DslControl} from '@rpa/executor/language';
 import type {CheckpointControl} from '@rpa/executor/checkpoint';
 import type {RunnerControl} from '@rpa/runner/runtime';
@@ -12,12 +13,16 @@ import type {WorkspaceBrowserSession} from './browser/session';
 import type {WorkspaceTabs} from './tabs';
 
 export type WorkspaceExecutor = {
-    record: RecordControl;
     dsl: DslControl;
     checkpoint: CheckpointControl;
     entityRules: EntityRulesRuntime;
     runner: RunnerControl;
     mcp: McpControl;
+};
+
+export type WorkspaceAuthoring = {
+    recording: RecordControl;
+    entity: EntityAuthoringControl;
 };
 
 export type WorkspaceRouterPort = {
@@ -30,6 +35,7 @@ export type Workspace = {
     tabs: WorkspaceTabs;
     browser: WorkspaceBrowserSession;
     executor: WorkspaceExecutor;
+    authoring: WorkspaceAuthoring;
     agent: WorkspaceService;
     router: WorkspaceRouterPort;
     state: WorkspaceState;

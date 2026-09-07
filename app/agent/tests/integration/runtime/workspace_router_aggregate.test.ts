@@ -207,11 +207,11 @@ test('Workspace directly holds tabs', () => {
     assert.equal(typeof ws.tabs.listTabs, 'function');
 });
 
-test('Workspace holds record through executor', () => {
+test('Workspace holds recording through authoring', () => {
     const { registry } = createWorkspaceHarness();
     const wfName = `wf-${crypto.randomUUID()}`;
     const ws = registry.createWorkspace(wfName, createWorkflowOnFs(wfName));
-    assert.ok(ws.executor.record);
+    assert.ok(ws.authoring.recording);
 });
 
 test('Workspace holds dsl through executor', () => {

@@ -8,7 +8,7 @@ Annotator 是 Page Knowledge / Entity Rules 的可视化 authoring surface，横
 app/extension/src/annotator/        Vue Canvas / local editor state
 app/extension/src/content/annotator_session_controller.ts
 @rpa/shared/annotator contracts
-@rpa/annotator/runtime controller/materialize
+@rpa/authoring/annotator controller/materialize
 packages/agent/executor/src/snapshot/annotator/ projection/picking substrate
 workflow entity_rules persistence
 ```
@@ -178,7 +178,7 @@ Canvas draft 可编辑：
 
 ## Materialize
 
-`packages/agent/annotator/src/core/materialize.ts` 把 Canvas semantic input 绑定到 canonical projection：
+`packages/agent/authoring/src/annotator/materialize.ts` 把 Canvas semantic input 绑定到 canonical projection：
 
 ```text
 entity target

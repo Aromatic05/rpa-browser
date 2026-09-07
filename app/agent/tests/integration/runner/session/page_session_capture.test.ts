@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {ensureFreshPageSession} from '@rpa/runner/session';
-import {createRecordingSnapshotPort, resolveRecordSnapshotForEvent} from '@rpa/recording/capture';
-import {createRecordingState} from '@rpa/recording/runtime';
+import {createRecordingSnapshotPort, resolveRecordSnapshotForEvent} from '@rpa/authoring/capture';
+import {createRecordingState} from '@rpa/authoring/recording';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 
 test('runner page session captures one V2 component bundle and refreshes it after dirty interaction', async () => {

@@ -10,22 +10,22 @@
 import {ActionError, ERROR_CODES, type Action} from '@rpa/shared/action';
 import {createPrefixRouteSnapshot, dispatchPrefixRoute} from '@rpa/shared/route';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
-import type {RecordControl} from '@rpa/recording/runtime';
+import type {RecordControl} from '@rpa/authoring/recording';
+import type {EntityAuthoringControl} from '@rpa/authoring/entity';
 import type {DslControl} from '@rpa/executor/language';
 import type {CheckpointControl} from '@rpa/executor/checkpoint';
 import type {RunnerControl} from '@rpa/runner/runtime';
 import type {McpControl} from '@rpa/mcp/runtime';
-import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import type {TabsControl} from './tab_control';
 import type {Workspace, WorkspaceRouterPort} from './contracts';
 import {toExecutorWorkspaceContext} from './context';
 
 export type WorkspaceRouterDeps = {
     tabs: TabsControl;
-    record: RecordControl;
+    recording: RecordControl;
     dsl: DslControl;
     checkpoint: CheckpointControl;
-    entityRules: EntityRulesRuntime;
+    entity: EntityAuthoringControl;
     runner: RunnerControl;
     mcp: McpControl;
     agent: {handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>};
@@ -42,13 +42,13 @@ export const createWorkspaceRouter = (deps: WorkspaceRouterDeps): WorkspaceRoute
         await control.handle({action, workspace: toExecutorWorkspaceContext(workspace)});
 
     const snapshot = createPrefixRouteSnapshot<WorkspaceRouteInput, ExecutorActionResult>([
-        {prefix: 'checkpoint.record', handle: executor(deps.record)},
+        {prefix: 'checkpoint.record', handle: executor(deps.recording)},
         {prefix: 'tab', handle: async ({action, workspace}) => await deps.tabs.handle(action, workspace)},
-        {prefix: 'record', handle: executor(deps.record)},
-        {prefix: 'play', handle: executor(deps.record)},
+        {prefix: 'record', handle: executor(deps.recording)},
+        {prefix: 'play', handle: executor(deps.recording)},
         {prefix: 'dsl', handle: executor(deps.dsl)},
         {prefix: 'checkpoint', handle: executor(deps.checkpoint)},
-        {prefix: 'entity_rules', handle: executor(deps.entityRules)},
+        {prefix: 'entity_rules', handle: executor(deps.entity)},
         {prefix: 'task.run', handle: executor(deps.runner)},
         {prefix: 'mcp', handle: executor(deps.mcp)},
         {prefix: 'agent', handle: executor(deps.agent)},

@@ -6,8 +6,8 @@ import {buildPageObservation, type RawCapturedNode, type RawPageCapture} from '@
 import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildEntityRuleComponentSnapshots} from '@rpa/executor/rules';
 import {type PageSnapshotCapture} from '@rpa/executor/session';
-import {readControlOptionByNodeId, readSelectedValuesFromControl, resolveRecordNodeBinding, resolveRecordTargetBinding} from '@rpa/recording/capture';
-import type {RecorderEvent} from '@rpa/recording/capture';
+import {readControlOptionByNodeId, readSelectedValuesFromControl, resolveRecordNodeBinding, resolveRecordTargetBinding} from '@rpa/authoring/capture';
+import type {RecorderEvent} from '@rpa/authoring/capture';
 import {createTestRecordingState} from '../../helpers/recording_state';
 
 const active = () => ({hiddenByStyle: false, inert: false, selfHasBox: true, rendered: true});
@@ -137,7 +137,7 @@ test('record target binding resolves V2 custom-select trigger and option nodes',
 test('record enhancement emits V2 identity and canonical target facts', async () => {
     const {capture, nodeIds} = createCapture();
     const resolveSnapshot = async () => capture;
-        const {enrichRecordedStepWithSnapshot} = await import('@rpa/recording/capture');
+        const {enrichRecordedStepWithSnapshot} = await import('@rpa/authoring/capture');
         const enhancement = await enrichRecordedStepWithSnapshot({
             event: event('#Status'),
             state: createTestRecordingState(),
@@ -174,7 +174,7 @@ test('record enhancement keeps pre-action marker semantics when the target disap
         businessTag: 'auth.expired',
         entityKind: 'form',
     });
-    const {enrichRecordedStepWithSnapshot} = await import('@rpa/recording/capture');
+    const {enrichRecordedStepWithSnapshot} = await import('@rpa/authoring/capture');
     const enhancement = await enrichRecordedStepWithSnapshot({
         event: {
             ...event('#dismiss-session'),

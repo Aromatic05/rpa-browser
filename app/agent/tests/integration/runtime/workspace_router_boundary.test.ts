@@ -96,10 +96,10 @@ const createRouterWithStubs = () => {
     };
     const deps: WorkspaceRouterDeps = {
         tabs: tabs as any,
-        record: recordControl as any,
+        recording: recordControl as any,
         dsl: dslControl as any,
         checkpoint: checkpointControl as any,
-        entityRules: entityRulesRuntime as any,
+        entity: entityRulesRuntime as any,
         runner: runnerControl as any,
         mcp: mcpControl as any,
         agent: agentControl as any,

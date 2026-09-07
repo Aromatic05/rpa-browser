@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider, resolveStepEntityRulesExecution} from '@rpa/executor/rules';
+import {createWorkspaceEntityRulesProvider, resolveStepEntityRulesExecution} from '@rpa/executor/rules';
+import {createEntityAuthoringControl} from '@rpa/authoring/entity';
 import type { EntityRuleConfig } from '@rpa/shared/config';
 import {createWorkflowOnFs, deleteWorkflowFromFs, type Workflow} from '@rpa/workflow/storage';
 import {type WorkflowEntityRules} from '@rpa/workflow/artifact';
@@ -150,9 +151,9 @@ test('workspace entity_rules actions persist and expose profiles through the run
     const workflowName = `step-rules-router-${crypto.randomUUID()}`;
     try {
         const workflow = createWorkflowOnFs(workflowName);
-        const runtime = createEntityRulesRuntime();
+        const control = createEntityAuthoringControl();
         const workspace = { workflow } as any;
-        const invoke = async (type: string, payload?: Record<string, unknown>) => await runtime.handle({
+        const invoke = async (type: string, payload?: Record<string, unknown>) => await control.handle({
             action: action(type, workflowName, payload),
             workspace,
         });
@@ -243,7 +244,7 @@ test('workspace entity_rules actions persist and expose profiles through the run
             expectedRevision: secondRevision,
         });
         assert.equal((deleted.reply.payload as { deleted: boolean }).deleted, true);
-        assert.equal(runtime.getProvider(workflow).getProfile('orders'), null);
+        assert.equal(createWorkspaceEntityRulesProvider(workflow).getProfile('orders'), null);
     } finally {
         deleteWorkflowFromFs(workflowName);
     }
@@ -253,7 +254,7 @@ test('entity_rules.save rejects profiles that cannot compile into an executable 
     const workflowName = `step-rules-invalid-plan-${crypto.randomUUID()}`;
     try {
         const workflow = createWorkflowOnFs(workflowName);
-        const runtime = createEntityRulesRuntime();
+        const control = createEntityAuthoringControl();
         const workspace = {workflow} as any;
         const invalid = {
             ...profile('invalid-orders', 'table'),
@@ -270,7 +271,7 @@ test('entity_rules.save rejects profiles that cannot compile into an executable 
         };
 
         await assert.rejects(
-            () => runtime.handle({
+            () => control.handle({
                 action: action('entity_rules.save', workflowName, {
                     profileName: invalid.name,
                     page: invalid.page,
@@ -293,7 +294,7 @@ test('entity_rules.save rejects profiles that cannot compile into an executable 
 
 
 test('entity_rules.list exposes catalog entries whose artifacts cannot be loaded', async () => {
-    const runtime = createEntityRulesRuntime();
+    const control = createEntityAuthoringControl();
     const invalidWorkflow: Workflow = {
         name: 'invalid-rules',
         save: (artifact) => artifact,
@@ -309,7 +310,7 @@ test('entity_rules.list exposes catalog entries whose artifacts cannot be loaded
         }] : [],
         delete: () => false,
     };
-    const result = await runtime.handle({
+    const result = await control.handle({
         action: action('entity_rules.list', invalidWorkflow.name),
         workspace: {workflow: invalidWorkflow} as any,
     });

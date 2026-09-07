@@ -28,8 +28,7 @@ packages/
 ├── agent/
 │   ├── executor/
 │   ├── runner/
-│   ├── annotator/
-│   ├── recording/
+│   ├── authoring/
 │   ├── mcp/
 │   ├── workspace/
 │   ├── control/
@@ -47,7 +46,7 @@ packages/agent/<domain>     -> @rpa/<domain>
 packages/extension/<domain> -> @rpa/ex-<domain>
 ```
 
-因此 Extension package 无条件使用 `ex-` 前缀，而不是只在与 Agent domain 撞名时临时加前缀。这样未来即使 Agent 与 Extension 同时拥有 `annotator` domain，也会分别使用 `@rpa/annotator` 与 `@rpa/ex-annotator`，无需临时发明新的命名规则。
+因此 Extension package 无条件使用 `ex-` 前缀，而不是只在与 Agent domain 撞名时临时加前缀。因此即使未来 Agent 与 Extension 出现同名 domain，Extension package identity 仍固定使用 `ex-` 前缀，不需要临时发明命名规则。
 
 namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extension -> extension|core`；Agent 与 Extension package 之间禁止直接依赖，跨端通信必须通过 core contract/protocol。
 
@@ -61,10 +60,9 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 | `@rpa/workflow` | Automation artifact model/codec、Workflow aggregate、filesystem persistence/CAS/transaction | `script`, `shared` |
 | `@rpa/executor` | DSL/Checkpoint/Rules/Snapshot-Session substrate、execution ports/trace | `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/runner` | Step execution、TaskRun、PageSession behavior、Recovery/DSL adapter、plugin | `executor`, `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/annotator` | Page Knowledge authoring controller/materialization adapter | `executor`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/recording` | Recorder capture/normalization/enrichment、Replay、checkpoint recording | `executor`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/authoring` | 人工录制/示教、Annotator、Entity/Page Knowledge authoring control | `executor`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `runner`, `script`, `shared` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/runner/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `runner`, `shared`, `workflow` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 authoring/executor/runner/mcp | `authoring`, `executor`, `mcp`, `runner`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
 | `@rpa/harness` | Agent loop/model/debug/conversation/interaction/session runtime substrate | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/workbench` | backend Chat/Program/Resource/Run/Entity/Facade document runtime | `executor`, `harness`, `runner`, `script`, `workflow`, `workspace` |
@@ -84,8 +82,7 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 - `docs/Architecture/Packages/Workflow.md`
 - `docs/Architecture/Packages/Executor.md`
 - `docs/Architecture/Packages/Runner.md`
-- `docs/Architecture/Packages/Annotator.md`
-- `docs/Architecture/Packages/Recording.md`
+- `docs/Architecture/Packages/Authoring.md`
 - `docs/Architecture/Packages/MCP.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
@@ -104,10 +101,9 @@ script -> snapshot
 workflow -> script/shared
 executor -> script/snapshot/shared/workflow
 runner -> executor/script/snapshot/shared/workflow
-annotator -> executor/runner/script/snapshot/shared/workflow
-recording -> executor/runner/script/snapshot/shared/workflow
+authoring -> executor/runner/script/snapshot/shared/workflow
 mcp -> executor/runner/script/shared
-workspace -> annotator/executor/mcp/recording/runner/shared/workflow
+workspace -> authoring/executor/mcp/runner/shared/workflow
 control -> workspace/shared
 harness -> executor/mcp/runner/script/snapshot/shared/workflow
 workbench -> harness/executor/runner/script/workflow/workspace
@@ -145,8 +141,9 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/workflow/storage   -> packages/core/workflow/src/public/storage.ts
 @rpa/runner/runtime     -> packages/agent/runner/src/public/runtime.ts
 @rpa/runner/session     -> packages/agent/runner/src/public/session.ts
-@rpa/annotator/runtime  -> packages/agent/annotator/src/public/runtime.ts
-@rpa/recording/runtime  -> packages/agent/recording/src/public/runtime.ts
+@rpa/authoring/annotator -> packages/agent/authoring/src/public/annotator.ts
+@rpa/authoring/entity    -> packages/agent/authoring/src/public/entity.ts
+@rpa/authoring/recording -> packages/agent/authoring/src/public/recording.ts
 @rpa/mcp/runtime        -> packages/agent/mcp/src/public/runtime.ts
 @rpa/mcp/schema         -> packages/agent/mcp/src/public/schema.ts
 @rpa/workspace/browser -> packages/agent/workspace/src/public/browser.ts

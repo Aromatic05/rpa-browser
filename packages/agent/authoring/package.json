@@ -1,11 +1,13 @@
 {
-  "name": "@rpa/recording",
+  "name": "@rpa/authoring",
   "private": true,
   "type": "module",
   "exports": {
+    "./annotator": "./src/public/annotator.ts",
     "./capture": "./src/public/capture.ts",
     "./checkpoint": "./src/public/checkpoint.ts",
-    "./runtime": "./src/public/runtime.ts"
+    "./entity": "./src/public/entity.ts",
+    "./recording": "./src/public/recording.ts"
   },
   "dependencies": {
     "@rpa/executor": "workspace:*",
@@ -22,6 +24,6 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build:payload": "esbuild src/capture/payload/index.ts --bundle --format=iife --platform=browser --target=es2018 --outfile=src/capture/payload.bundle.js --sourcemap"
+    "build:payload": "esbuild src/recording/capture/payload/index.ts --bundle --format=iife --platform=browser --target=es2018 --outfile=src/recording/capture/payload.bundle.js --sourcemap"
   }
 }

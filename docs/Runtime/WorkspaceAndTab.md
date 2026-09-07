@@ -114,7 +114,7 @@ createdAt / updatedAt
 
 ```text
 tab.*          -> TabsControl
-record/play.*  -> executor.record
+record/play.*  -> authoring.recording
 dsl.*          -> executor.dsl
 checkpoint.*   -> executor.checkpoint
 entity_rules.* -> executor.entityRules

@@ -7,8 +7,10 @@ const repositoryRoot = path.resolve(agentRoot, '../..');
 const source = path.join(
     repositoryRoot,
     'packages',
-    'recording',
+    'agent',
+    'authoring',
     'src',
+    'recording',
     'capture',
     'payload.bundle.js',
 );

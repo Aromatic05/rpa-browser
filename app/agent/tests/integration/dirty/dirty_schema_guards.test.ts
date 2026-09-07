@@ -8,9 +8,9 @@ import {
     browserSwitchTabInputSchema,
     toolInputJsonSchemas,
 } from '@rpa/mcp/schema';
-import type {RecordingManifest} from '@rpa/recording/runtime';
-import type {RecordingTabManifest} from '@rpa/recording/runtime';
-import type {RecordedStepEnhancement} from '@rpa/recording/capture';
+import type {RecordingManifest} from '@rpa/authoring/recording';
+import type {RecordingTabManifest} from '@rpa/authoring/recording';
+import type {RecordedStepEnhancement} from '@rpa/authoring/capture';
 
 type ExpectTrue<T extends true> = T;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

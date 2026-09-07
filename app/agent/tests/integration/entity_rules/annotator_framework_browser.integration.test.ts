@@ -4,8 +4,8 @@ import {promises as fs} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {chromium, type Page} from 'playwright';
-import {createAnnotatorController} from '@rpa/annotator/runtime';
-import {createEntityRulesRuntime} from '@rpa/executor/rules';
+import {createAnnotatorController} from '@rpa/authoring/annotator';
+import {createEntityAuthoringControl} from '@rpa/authoring/entity';
 import type {Action} from '@rpa/shared/action';
 import type {Workflow} from '@rpa/workflow/storage';
 import type {
@@ -25,7 +25,7 @@ const workflow: Workflow = {
 };
 
 const invoke = async (
-    runtime: ReturnType<typeof createEntityRulesRuntime>,
+    runtime: ReturnType<typeof createEntityAuthoringControl>,
     type: string,
     payload?: Record<string, unknown>,
 ) => await runtime.handle({
@@ -80,7 +80,7 @@ const assertFrameworkProjection = async (
     options: {requiresDialogHost: boolean},
 ): Promise<void> => {
     const deps = completeRunStepsDeps({pluginHost: {} as never}, {workspaceName: 'ws-1', page});
-    const runtime = createEntityRulesRuntime({
+    const runtime = createEntityAuthoringControl({
         annotator: createAnnotatorController({runStepsDeps: deps}),
     });
     const opened = await invoke(runtime, 'entity_rules.annotator.open');

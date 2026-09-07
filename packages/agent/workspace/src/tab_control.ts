@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import {replyAction, ActionError, ERROR_CODES, type Action} from '@rpa/shared/action';
 import type {ExecutorActionResult} from '@rpa/executor/context';
-import {isWorkspaceRecordingEnabled, type RecordingState} from '@rpa/recording/runtime';
-import {recordTabActivated, recordTabClosed, recordTabCreated} from '@rpa/recording/runtime';
+import {isWorkspaceRecordingEnabled, type RecordingState} from '@rpa/authoring/recording';
+import {recordTabActivated, recordTabClosed, recordTabCreated} from '@rpa/authoring/recording';
 import type {Workspace} from './contracts';
 
 const now = () => Date.now();

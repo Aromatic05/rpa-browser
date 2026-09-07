@@ -4,7 +4,7 @@ import type { Action } from '@rpa/shared/action';
 import { ACTION_TYPES } from '@rpa/shared/action';
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import type {WorkspaceRegistry} from '@rpa/control/workspace';
-import type {RecordingState} from '@rpa/recording/runtime';
+import type {RecordingState} from '@rpa/authoring/recording';
 import type {Workflow} from '@rpa/workspace/workflow';
 
 export type RuntimeLifecycleDeps = {

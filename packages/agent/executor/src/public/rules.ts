@@ -11,8 +11,8 @@ export type {
     EntityRulesExecutionResult,
     WorkspaceEntityRulesProvider,
 } from '../rules/index';
-export type {EntityRulesAnnotatorPort, EntityRulesRuntime} from '../runtime/entity_rules';
-export {createEntityRulesRuntime} from '../runtime/entity_rules';
+export type {EntityRulesRuntime} from '../rules/runtime';
+export {createEntityRulesRuntime} from '../rules/runtime';
 export {
     entityRuleProfileApplies,
     projectEntityRuleProfileSummary,

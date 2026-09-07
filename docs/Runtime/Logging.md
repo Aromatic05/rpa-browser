@@ -139,5 +139,5 @@ Agent/Harness 的 redaction 与 logger 是两层边界：调用 logger 前仍应
 - `packages/core/shared/src/config/defaults.ts`
 - `packages/agent/executor/src/runtime/trace/`
 - `packages/agent/runner/src/run_steps.ts`
-- `packages/agent/recording/src/`
+- `packages/agent/authoring/src/recording/`
 - `packages/agent/workspace/src/browser/`

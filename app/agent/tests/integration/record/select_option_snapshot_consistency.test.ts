@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeSelectOption} from '@rpa/recording/capture';
-import type {NormalizeContext} from '@rpa/recording/capture';
+import {normalizeSelectOption} from '@rpa/authoring/capture';
+import type {NormalizeContext} from '@rpa/authoring/capture';
 import {createTestRecordingState} from '../../helpers/recording_state';
-import type {RecorderEvent} from '@rpa/recording/capture';
+import type {RecorderEvent} from '@rpa/authoring/capture';
 
 const triggerEvent: RecorderEvent = {
     tabName: 'tab-1',

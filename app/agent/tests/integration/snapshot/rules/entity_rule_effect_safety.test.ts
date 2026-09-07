@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {buildEntityRuleExportIndex, entityRulesArtifactRevision, importWorkflowEntityRules, validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {type Workflow} from '@rpa/workflow/storage';
-import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import {createEntityAuthoringControl} from '@rpa/authoring/entity';
 import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';
 import type {Action} from '@rpa/shared/action';
@@ -194,8 +195,8 @@ test('entity_rules.save persists member effects and get returns them without los
         })),
         delete: () => false,
     };
-    const runtime = createEntityRulesRuntime();
-    const invoke = async (type: string, payload: Record<string, unknown>) => await runtime.handle({
+    const control = createEntityAuthoringControl();
+    const invoke = async (type: string, payload: Record<string, unknown>) => await control.handle({
         action: action(type, payload),
         workspace: {name: 'ws-1', workflow} as never,
     });

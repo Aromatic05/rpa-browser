@@ -1,10 +1,10 @@
 export {
     buildRecordedCheckpoint,
     checkpointEntityRuleOptions,
-} from '../checkpoint_recording';
+} from '../recording/checkpoint_recording';
 export {
     clearCheckpointRecording,
     finishCheckpointRecording,
     getCheckpointRecordingSession,
     startCheckpointRecording,
-} from '../recording';
+} from '../recording/recording';

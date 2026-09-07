@@ -26,8 +26,7 @@
 | `packages/core/workflow` | `docs/Architecture/Packages/Workflow.md`, `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | Automation artifact/storage/CAS/transaction boundary |
 | `packages/agent/executor` | `docs/Architecture/Packages/Executor.md` | DSL/Checkpoint/Rules/Snapshot-Session/execution substrate |
 | `packages/agent/runner` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | Step execution、TaskRun、PageSession behavior、Recovery/DSL adapter |
-| `packages/agent/annotator` | `docs/Architecture/Packages/Annotator.md`, `docs/Runtime/Annotator.md` | Page Knowledge authoring backend adapter |
-| `packages/agent/recording` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | Recording/Replay/capture/checkpoint-recording runtime |
+| `packages/agent/authoring` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Annotator.md`, `docs/Runtime/Recording.md` | human authoring：Annotator、Entity/Page Knowledge control、Recording/Replay/checkpoint teaching |
 | `packages/agent/mcp` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | MCP schema/catalog/server/workspace tool runtime |
 | `packages/agent/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/agent/harness` | `docs/Architecture/Packages/Harness.md`, `docs/Runtime/AgentSession.md` | Agent execution/debug/conversation/interaction/session runtime substrate |
@@ -54,13 +53,14 @@
 | `packages/agent/runner/src/steps` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 2228 | physical Step executors / helpers |
 | `packages/agent/runner/src/session` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Runtime/Snapshot.md` | 1625 | PageSession refresh/query/entity/reveal/projection baseline |
 | `packages/agent/runner/src/recovery` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 485 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
-| `packages/agent/annotator/src/core` | `docs/Architecture/Packages/Annotator.md`, `docs/Runtime/Annotator.md` | 2661 | Action controller、draft evaluation、canonical materialization、legacy adapter |
-| `packages/agent/recording/src/pipeline` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 1918 | raw event -> Step、pending/order/manifest/snapshot pipeline |
-| `packages/agent/recording/src/capture` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 1208 | page payload、Playwright binding、capture lifecycle、record.event ingress |
-| `packages/agent/recording/src/replay` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Replay.md` | 886 | tab mapping、Replay control/runtime、progress/failure projection |
-| `packages/agent/recording/src/checkpoint` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Checkpoint.md` | 878 | Procedure/Recovery recording、DSL compiler、checkpoint build/save |
-| `packages/agent/recording/src/normalizer` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 807 | raw interaction normalization、choice/select semantic coalescing |
-| `packages/agent/recording/src/enhancement` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/TargetResolve.md` | 792 | canonical snapshot/resolve sidecar enrichment |
+| `packages/agent/authoring/src/annotator` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Annotator.md` | 2667 | Action controller、draft evaluation、canonical materialization、legacy adapter |
+| `packages/agent/authoring/src/recording` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | 7483 | human demonstration recording、Replay、checkpoint teaching 与 capture pipeline |
+| `packages/agent/authoring/src/recording/pipeline` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md` | 1918 | raw event -> Step、pending/order/manifest/snapshot pipeline |
+| `packages/agent/authoring/src/recording/capture` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md` | 1208 | page payload、Playwright binding、capture lifecycle、record.event ingress |
+| `packages/agent/authoring/src/recording/replay` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Replay.md` | 886 | tab mapping、Replay control/runtime、progress/failure projection |
+| `packages/agent/authoring/src/recording/checkpoint` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Checkpoint.md` | 878 | Procedure/Recovery recording、DSL compiler、checkpoint build/save |
+| `packages/agent/authoring/src/recording/normalizer` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md` | 807 | raw interaction normalization、choice/select semantic coalescing |
+| `packages/agent/authoring/src/recording/enhancement` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md`, `docs/Runtime/TargetResolve.md` | 792 | canonical snapshot/resolve sidecar enrichment |
 | `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
 | `packages/agent/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
 | `packages/agent/workbench/src/chat` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 2828 | persistent Chat、event log、branch、storage、tool presentation |

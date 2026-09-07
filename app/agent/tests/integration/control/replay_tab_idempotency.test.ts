@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {StepUnion} from '@rpa/script/steps';
-import {replayRecording} from '@rpa/recording/runtime';
+import {replayRecording} from '@rpa/authoring/recording';
 import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import { getRunnerConfig } from '@rpa/shared/config';
 
