@@ -1,15 +1,15 @@
 export {
     createWorkspaceAgentFactory,
-} from '../workspace/factory';
+} from '../binding/factory';
 export type {
     WorkspaceAgentFactoryOptions,
-} from '../workspace/factory';
+} from '../binding/factory';
 export {
     createWorkspaceProgramExecutor,
-} from '../workspace/program_executor';
+} from '../binding/program_executor';
 export {
     createWorkspaceProgramLibrary,
-} from '../workspace/program_library';
+} from '../binding/program_library';
 export {
     createWorkspaceProgramSaver,
-} from '../workspace/program_persistence';
+} from '../binding/program_persistence';

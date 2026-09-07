@@ -1,8 +1,8 @@
-# `@rpa/service` Agent 产品与 Workspace 组合层
+# `@rpa/service` Agent 产品与 Workspace 绑定层
 
 ## 定位
 
-`@rpa/service` 位于 `packages/agent/service/`，拥有 Agent runtime 之上的产品/传输/Workspace 组合职责。它不实现 Agent loop、Debugger、Session 状态机或 Workbench document runtime；这些仍由 `@rpa/harness` 持有。
+`@rpa/service` 位于 `packages/agent/service/`，拥有 Agent runtime 之上的产品/传输/单 Workspace Agent 绑定职责。它不实现 Agent loop、Debugger、Session 状态机或 Workbench document runtime；这些仍由 `@rpa/harness` 持有。
 
 依赖方向只有：
 
@@ -18,11 +18,11 @@ Harness 不反向依赖 Service。
 ```text
 product/    Task compatibility projection、Product command/event/token
 service/    WorkspaceAgentService、HTTP/control/security transport
-workspace/  workspace-specific Agent/Workbench wiring、Program executor/library/saver
+binding/    WorkspaceAgentFactory adapter、Agent/Workbench wiring、Program executor/library/saver
 public/     exact package facades
 ```
 
-这三个子域属于同一上层 composition island：`workspace -> service -> product`，并共同消费 Harness runtime/Workbench 能力。把它们留在 Harness 会导致 backend Workbench 无法独立升格 package，因此统一上移到 Service。
+这三个子域属于同一上层 composition island：`binding -> service -> product`，并共同消费 Harness runtime/Workbench 能力。把它们留在 Harness 会导致 backend Workbench 无法独立升格 package，因此统一上移到 Service。
 
 ## Public facades
 
@@ -32,7 +32,7 @@ public/     exact package facades
 @rpa/service/control
 @rpa/service/security
 @rpa/service/server
-@rpa/service/workspace
+@rpa/service/binding
 ```
 
 不存在 package 根 barrel，也不保留旧 `@rpa/harness/{product,service,workspace}` 兼容 facade。
@@ -52,9 +52,9 @@ public/     exact package facades
 
 SessionManager 属于 `@rpa/session/runtime`，持久化/retention 属于 `@rpa/session/storage`；Service 只组合它们。
 
-## Workspace composition
+## Workspace binding
 
-`workspace/factory.ts` 是单 Workspace 的 Agent composition point。它组合：
+`binding/factory.ts` 是 Service 实现 `WorkspaceAgentFactory` port 的单 Workspace composition point。它组合：
 
 - Workspace/MCP/Runner capabilities；
 - Harness Agent execution/model/library/conversation + `@rpa/session` lifecycle；
@@ -69,5 +69,5 @@ Factory 只 wiring，不新增 domain state machine。
 1. Service 可以依赖 Harness；Harness 不依赖 Service。
 2. Service 不持有 Playwright Page/Locator，只消费 Workspace/Executor/Runner ports。
 3. Product projection 不泄露 raw tool args、selector、credential 或内部 execution payload。
-4. Workspace factory 是 composition root，不成为新的 shared/common 大桶。
+4. Binding factory 只实现 Workspace 注入的 Agent binding port，不取得 Workspace registry ownership。
 5. backend Workbench 的 document/runtime state 由 `@rpa/workbench` 持有；Service 只组合其公开 facade。

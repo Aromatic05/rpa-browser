@@ -93,7 +93,7 @@
 | `packages/agent/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |
 | `packages/agent/harness/src/library` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1047 | asset metadata/dependency/health/capabilities |
 | `app/extension/src/entry` | `docs/Architecture/Extension.md`, `docs/Architecture/ExtensionBackground.md` | 859 | content/SW entry composition |
-| `packages/agent/service/src/workspace` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md` | 842 | workspace-level Agent/Workbench composition |
+| `packages/agent/service/src/binding` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md` | 842 | per-Workspace Agent/Workbench binding |
 | `packages/core/shared/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Shared.md` | 792 | schema/default/load/validation |
 | `packages/core/snapshot/src/indexes` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/TargetResolve.md` | 785 | relation/ownership/locator indexes |
 | `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 156 | thin process entrypoints |

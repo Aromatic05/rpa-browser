@@ -403,8 +403,8 @@ test('Service production subdomains follow the composition DAG', () => {
     const allowed = Object.freeze({
         product: [],
         service: ['product'],
-        workspace: ['service'],
-        public: ['product', 'service', 'workspace'],
+        binding: ['service'],
+        public: ['product', 'service', 'binding'],
     });
     const domainOf = (filePath) => path.relative(serviceRoot, filePath).split(path.sep)[0];
     for (const filePath of walkSourceFiles(serviceRoot)) {

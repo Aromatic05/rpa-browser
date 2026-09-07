@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {createWorkspaceAgentFactory} from '@rpa/service/workspace';
+import {createWorkspaceAgentFactory} from '@rpa/service/binding';
 import type {WorkspaceAgentService} from '@rpa/service/runtime';
 import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
 import {defaultRunnerConfig} from '@rpa/shared/config';

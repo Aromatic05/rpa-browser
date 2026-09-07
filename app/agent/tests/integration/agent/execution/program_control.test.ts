@@ -6,7 +6,7 @@ import type {WorldView} from '@rpa/harness/observation';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import {createWorkspaceProgramExecutor} from '@rpa/service/workspace';
+import {createWorkspaceProgramExecutor} from '@rpa/service/binding';
 import type {AgentProgramExecutor} from '@rpa/harness/execution';
 import {createProgramFirstAgentRunner, requestInteractionTool, requestInteractionSchema} from '@rpa/harness/execution';
 import {createSessionManager} from '@rpa/session/runtime';

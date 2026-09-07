@@ -8,7 +8,7 @@
     "./runtime": "./src/public/runtime.ts",
     "./security": "./src/public/security.ts",
     "./server": "./src/public/server.ts",
-    "./workspace": "./src/public/workspace.ts"
+    "./binding": "./src/public/binding.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.83.0",

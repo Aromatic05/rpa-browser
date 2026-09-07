@@ -9,7 +9,7 @@ import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceAgentFactory} from '@rpa/service/workspace';
+import {createWorkspaceAgentFactory} from '@rpa/service/binding';
 import type {WorkspaceAgentService} from '@rpa/service/runtime';
 import {createAgentServiceSecurity} from '@rpa/service/security';
 import type {AgentServiceSecurityOptions} from '@rpa/service/security';

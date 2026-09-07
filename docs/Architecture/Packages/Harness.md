@@ -94,7 +94,7 @@ Retained recovery 的 probe/risk/selection adapter 位于 `debug/recovery/retain
 
 ## Workspace composition boundary
 
-Workspace-level composition 已移动到 `@rpa/service/workspace`。Harness 只提供 execution/model/library/conversation/debug/interaction 等低层 runtime facade，不再持有 `WorkspaceAgentFactory`。
+单 Workspace 的 Agent binding/composition 已移动到 `@rpa/service/binding`。Harness 只提供 execution/model/library/conversation/debug/interaction 等低层 runtime facade，不再持有 `WorkspaceAgentFactory`。
 
 这保证依赖方向保持 `service -> harness`，并为 backend Workbench 下一步独立成 `@rpa/workbench` 消除反向 package 边。
 
@@ -110,7 +110,7 @@ Session 已独立。Harness 剩余拆分不再按目录名称预设 package；�
 4. HITL 用 typed interaction，不用自由文本 prompt 模拟协议。
 5. debug/rollback 必须验证 World lineage，不能逻辑上“假装回滚”。
 6. secrets/raw tool payload 在产品 projection 前裁剪。
-7. `@rpa/service/workspace` factory 负责 wiring，Harness 不反向持有 composition root。
+7. `@rpa/service/binding` factory 负责 wiring，Harness 不反向持有 composition root。
 8. backend Workbench Entity service 位于 `@rpa/workbench`；Harness 不保存它的 document/entity state。
 
 ## 相关文档

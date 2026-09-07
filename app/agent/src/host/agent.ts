@@ -2,7 +2,7 @@ import path from 'node:path';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import {createAgentModelSettings, type AgentModelSettings} from '@rpa/harness/model';
 import {createGovernancePolicy, type GovernancePolicy} from '@rpa/harness/governance';
-import {createWorkspaceAgentFactory} from '@rpa/service/workspace';
+import {createWorkspaceAgentFactory} from '@rpa/service/binding';
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
 import type {AgentServiceSecurityOptions} from '@rpa/service/security';
 import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/shared/security';

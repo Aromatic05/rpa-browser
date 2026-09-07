@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkspaceProgramExecutor} from '@rpa/service/workspace';
+import {createWorkspaceProgramExecutor} from '@rpa/service/binding';
 import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';

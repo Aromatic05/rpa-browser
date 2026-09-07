@@ -161,7 +161,7 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/workbench/facade -> packages/agent/workbench/src/public/facade.ts
 @rpa/workbench/run    -> packages/agent/workbench/src/public/run.ts
 @rpa/service/runtime   -> packages/agent/service/src/public/runtime.ts
-@rpa/service/workspace -> packages/agent/service/src/public/workspace.ts
+@rpa/service/binding -> packages/agent/service/src/public/binding.ts
 @rpa/ex-workbench/shell    -> packages/extension/workbench/src/public/shell.ts
 ```
 

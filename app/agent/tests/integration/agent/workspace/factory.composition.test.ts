@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {createWorkspaceAgentFactory} from '@rpa/service/workspace';
+import {createWorkspaceAgentFactory} from '@rpa/service/binding';
 import type {WorkspaceAgentService} from '@rpa/service/runtime';
 import type {GovernedAgentRunResult} from '@rpa/harness/execution';
 import {createGovernancePolicy, type GovernanceController} from '@rpa/harness/governance';
@@ -19,7 +19,7 @@ import {
 } from '../../../helpers/agent_factory_harness';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
-import {createWorkspaceProgramExecutor} from '@rpa/service/workspace';
+import {createWorkspaceProgramExecutor} from '@rpa/service/binding';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';

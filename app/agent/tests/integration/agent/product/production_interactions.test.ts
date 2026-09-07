@@ -7,7 +7,7 @@ import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createPortAllocator} from '@rpa/executor/runtime';
-import {createWorkspaceProgramExecutor} from '@rpa/service/workspace';
+import {createWorkspaceProgramExecutor} from '@rpa/service/binding';
 import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
 import {createWorkspaceAgentService} from '@rpa/service/runtime';
 import {createProductController} from '@rpa/service/product';

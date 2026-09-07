@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
 import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
-import {createWorkspaceProgramExecutor} from '@rpa/service/workspace';
+import {createWorkspaceProgramExecutor} from '@rpa/service/binding';
 import type {AgentProgramExecutor} from '@rpa/harness/execution';
 import type {WorldView} from '@rpa/harness/observation';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
