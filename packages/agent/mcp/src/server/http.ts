@@ -9,8 +9,8 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { ERROR_CODES } from '@rpa/shared/action';
 import { errorResult } from '@rpa/shared/action';
-import type { McpToolHandler } from './contracts';
-import type { ToolSpec } from './tool_catalog';
+import type { McpToolHandler } from '../tools/contracts';
+import type { ToolSpec } from '../tools/catalog';
 
 const isDebugMode = (): boolean => /^(1|true|on)$/i.test((process.env.RPA_MCP_DEBUG ?? '').trim());
 const isRecord = (value: unknown): value is Record<string, unknown> =>

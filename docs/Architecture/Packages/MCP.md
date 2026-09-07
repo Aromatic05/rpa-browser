@@ -43,24 +43,39 @@ MCP 通过 `@rpa/runner/runtime` 复用统一 Step execution，通过 `@rpa/exec
 ## Source structure
 
 ```text
-src/core/
-├── schemas.ts
-├── contracts.ts
-├── tool_catalog.ts
-├── tool_handlers.ts
-├── tool_registry.ts
-├── server.ts
-├── runtime.ts
-├── service.ts
-└── control.ts
-
-src/public/
-├── schema.ts
-├── runtime.ts
-└── server.ts
+src/
+├── schema/
+│   └── schemas.ts        browser tool input contracts / Zod schemas
+├── tools/
+│   ├── contracts.ts      handler/result contracts
+│   ├── catalog.ts        tool specs / visibility policy
+│   ├── handlers.ts       workspace tool implementation
+│   └── registry.ts       enabled handler registry
+├── server/
+│   └── http.ts           MCP SDK HTTP/JSON-RPC transport
+├── runtime/
+│   ├── workspace.ts      workspace MCP runtime composition
+│   ├── service.ts        WorkspaceService adapter
+│   └── control.ts        Action control adapter
+└── public/
+    ├── schema.ts
+    ├── runtime.ts
+    └── server.ts
 ```
 
-源码图必须无环。
+内部依赖固定为：
+
+```text
+schema
+  ↑
+tools
+  ↑
+server
+  ↑
+runtime
+```
+
+准确说 `runtime -> server + tools`、`server -> tools`、`tools -> schema`；整个源码图必须无环。内部不再使用 `core/index.ts` barrel 回流。
 
 ## Workspace composition
 

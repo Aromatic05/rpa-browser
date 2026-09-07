@@ -6,7 +6,7 @@ import type { RunnerConfig } from '@rpa/shared/config';
 import {runStepList} from '@rpa/runner/runtime';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { StepUnion } from '@rpa/script/steps';
-import type {McpToolHandler} from './index';
+import type {McpToolHandler} from './contracts';
 import {
     browserClickInputSchema,
     browserGotoInputSchema,
@@ -62,7 +62,7 @@ import {
     type BrowserQueryInput,
     browserBatchInputSchema,
     type BrowserBatchInput,
-} from './index';
+} from '../schema/schemas';
 
 export type WorkspaceMcpToolDeps = {
     workspace: { name: string; tabs: WorkspaceTabs };

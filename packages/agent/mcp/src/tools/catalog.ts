@@ -1,4 +1,4 @@
-import { toolInputJsonSchemas } from './schemas';
+import { toolInputJsonSchemas } from '../schema/schemas';
 import type { RunnerConfig, McpToolGroup } from '@rpa/shared/config';
 import { defaultRunnerConfig } from '@rpa/shared/config';
 

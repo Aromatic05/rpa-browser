@@ -26,7 +26,7 @@ export type {
     BrowserSwitchTabInput,
     BrowserTakeScreenshotInput,
     BrowserTypeInput,
-} from '../core/schemas';
+} from '../schema/schemas';
 export {
     browserBatchInputSchema,
     browserCaptureResolveInputSchema,
@@ -56,4 +56,4 @@ export {
     browserTakeScreenshotInputSchema,
     browserTypeInputSchema,
     toolInputJsonSchemas,
-} from '../core/schemas';
+} from '../schema/schemas';

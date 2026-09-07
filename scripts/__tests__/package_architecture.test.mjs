@@ -1162,6 +1162,37 @@ test('MCP internal source graph is acyclic', () => {
     );
 });
 
+
+test('MCP production subdomains follow schema-tools-server-runtime ownership', () => {
+    const mcpRoot = path.join(packageDirectory('mcp'), 'src');
+    const allowed = Object.freeze({
+        schema: [],
+        tools: ['schema'],
+        server: ['tools'],
+        runtime: ['server', 'tools'],
+        public: ['runtime', 'schema', 'server', 'tools'],
+    });
+    const domainOf = (filePath) => path.relative(mcpRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(mcpRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(mcpRoot, filePath);
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown MCP source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, mcpRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `MCP domain dependency must follow schema -> tools -> server -> runtime: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('Workspace internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('workspace'), 'src'),

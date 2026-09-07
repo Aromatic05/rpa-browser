@@ -3,10 +3,10 @@ import type { PortAllocator } from '@rpa/executor/runtime';
 import type {WorkspaceTabsPort as WorkspaceTabs} from '@rpa/executor/context';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { RunnerConfig } from '@rpa/shared/config';
-import { createWorkspaceToolHandlers } from './tool_handlers';
-import { resolveEnabledToolNames, getToolSpecs } from './index';
-import { createMcpHttpServer } from './index';
-import type { McpToolHandler } from './index';
+import { createWorkspaceToolHandlers } from '../tools/handlers';
+import {resolveEnabledToolNames, getToolSpecs} from '../tools/catalog';
+import {createMcpHttpServer} from '../server/http';
+import type {McpToolHandler} from '../tools/contracts';
 
 export type WorkspaceMcpRuntime = {
     start: () => Promise<{ port: number; status: WorkspaceServiceStatus }>;

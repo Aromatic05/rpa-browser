@@ -4,7 +4,7 @@ import type {
     WorkspaceServiceStopResult,
     WorkspaceServiceStatusResult,
 } from '@rpa/executor/runtime';
-import { createWorkspaceMcpRuntime, type WorkspaceMcpRuntimeDeps } from './runtime';
+import { createWorkspaceMcpRuntime, type WorkspaceMcpRuntimeDeps } from './workspace';
 
 export type WorkspaceMcpServiceDeps = WorkspaceMcpRuntimeDeps;
 

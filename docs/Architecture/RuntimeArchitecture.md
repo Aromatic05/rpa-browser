@@ -129,7 +129,7 @@ Action WebSocket transport 归 `@rpa/shared/server`；Extension 对端归 `@rpa/
 MCP schema/tool catalog/HTTP server 与 workspace binding 属于独立 `@rpa/mcp` package：
 
 ```text
-packages/agent/mcp/src/core/
+packages/agent/mcp/src/{schema,tools,server,runtime}/
 ```
 
 调用链：

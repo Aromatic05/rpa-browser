@@ -1,1 +1,1 @@
-export {createMcpHttpServer} from '../core/server';
+export {createMcpHttpServer} from '../server/http';
