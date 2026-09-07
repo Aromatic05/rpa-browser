@@ -16,6 +16,7 @@ const allowedPackageDependencies = Object.freeze({
     executor: ['script', 'shared', 'snapshot'],
     workspace: ['executor', 'shared'],
     harness: ['executor', 'script', 'shared', 'snapshot', 'workspace'],
+    workbench: [],
 });
 
 const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));

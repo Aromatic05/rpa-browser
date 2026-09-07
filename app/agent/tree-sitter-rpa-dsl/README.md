@@ -46,7 +46,7 @@ Keeping generated CST artifacts and WASM in the repository makes the Extension b
 
 ## Product integration
 
-`app/extension/src/product/language/` loads the grammar with `web-tree-sitter`.
+`packages/workbench/src/editor/` loads the grammar with `web-tree-sitter`; `@rpa/workbench/editor` exposes the browser language service to Extension composition.
 
 Script, Procedure and Recovery use the same language service for:
 
@@ -59,7 +59,7 @@ Script, Procedure and Recovery use the same language service for:
 - breadcrumbs;
 - completion.
 
-The persistent editor is CodeMirror 6 (`app/extension/src/product/components/sourceEditor.ts`). Runtime/backend validation remains a separate authoritative pass.
+The persistent editor is CodeMirror 6 (`packages/workbench/src/shell/sourceEditor.ts`). Runtime/backend validation remains a separate authoritative pass.
 
 See:
 

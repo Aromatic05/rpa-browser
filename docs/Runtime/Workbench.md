@@ -375,8 +375,8 @@ Workbench                 当前 document-centric 产品模型
 
 ```text
 packages/harness/src/workbench/**/*.test.ts
-app/extension/src/product/__tests__/workbench.test.ts
-app/extension/src/product/__tests__/chat.test.ts
-app/extension/src/product/__tests__/run.test.ts
-app/extension/src/product/__tests__/resource.test.ts
+packages/workbench/src/shell/__tests__/workbench.test.ts
+packages/workbench/src/pages/__tests__/chat.test.ts
+packages/workbench/src/pages/__tests__/run.test.ts
+packages/workbench/src/pages/__tests__/resource.test.ts
 ```

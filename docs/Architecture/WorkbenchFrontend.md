@@ -2,27 +2,23 @@
 
 ## 定位
 
-Workbench 前端位于：
+Workbench 前端由独立 package `@rpa/workbench` 持有：
 
 ```text
-app/extension/src/product/
+packages/workbench/src/
+├── contracts/
+├── ui/
+├── shell/
+├── editor/
+├── pages/
+└── public/
 ```
 
-它不是一组独立“页面”，而是一个长期挂载在 Browser World 右侧的 document workbench。
-
-主要目录：
-
-```text
-components/   通用 UI、Composer、Tab、SourceEditor、Palette、Tool renderer
-model/        纯状态机/投影/文档模型/sanitize
-documents/    Script、Chat、Run、Resource、Authoring document renderer
-language/     Tree-sitter browser language service
-shell/        mount + styles，Workbench 生命周期
-```
+它不是一组独立“页面”，而是一个长期挂载在 Browser World 右侧的 document workbench。`app/extension` 只保留 content/background/start composition 与 `product_ui.ts` / `workbenchPages.ts` 应用级 facade。
 
 ## Shell
 
-`product/shell/mount.ts` 是前端 composition root。
+`packages/workbench/src/shell/mount.ts` 是前端 composition root。
 
 固定结构：
 
@@ -66,7 +62,7 @@ Outer content controller 拥有 refresh cadence；Workbench 自己不为每个 R
 
 ## Document model
 
-纯状态机位于 `product/model/documents.ts`。
+纯状态机位于 `packages/workbench/src/shell/documents.ts`。
 
 Document：
 
@@ -176,7 +172,7 @@ Run
 
 ## Chat turn FSM
 
-`product/model/chatMachine.ts`：
+`packages/workbench/src/shell/chatMachine.ts`：
 
 ```text
 idle
@@ -205,7 +201,7 @@ continue
 
 ## SourceEditor
 
-`components/sourceEditor.ts` 使用 CodeMirror 6，长期实例化。
+`packages/workbench/src/shell/sourceEditor.ts` 使用 CodeMirror 6，长期实例化。
 
 能力：
 
@@ -226,7 +222,7 @@ continue
 
 ### Language service
 
-`product/language/` 使用 `web-tree-sitter` 维护 editor CST/semantic snapshot。
+`packages/workbench/src/editor/` 使用 `web-tree-sitter` 维护 editor CST/semantic snapshot。
 
 `LanguageSnapshot` 提供：
 
@@ -349,6 +345,8 @@ Workbench host/panel/launcher 带 `data-rpa-snapshot-ignore`。Snapshot capture 
 ## 测试入口
 
 ```text
-app/extension/src/product/__tests__/
+packages/workbench/src/shell/__tests__/
+packages/workbench/src/editor/__tests__/
+packages/workbench/src/pages/__tests__/
 app/agent/tests/e2e/product_gui/
 ```

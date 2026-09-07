@@ -44,18 +44,18 @@ packages/harness/src/workbench/
 └── presentation/  # semantic action/value/entity projection
 ```
 
-UI 位于：
+Frontend UI 已独立为：
 
 ```text
-app/extension/src/product/
-├── components/
-├── documents/
-├── language/
-├── model/
-└── shell/
+packages/workbench/src/
+├── contracts/
+├── ui/
+├── shell/
+├── editor/
+└── pages/
 ```
 
-当前 package refactor 暂时把 Workbench backend 保留在 `harness` 内；等其对 harness 内部依赖进一步单向化后，`workbench/` 是明确的下一轮独立 package 候选。
+Backend Workbench 仍位于 `packages/harness/src/workbench/`。Frontend `@rpa/workbench` 与 backend Workbench 是两个 ownership domain，通过产品 contract/transport 协作，不建立 package 互依。
 
 ## 3. WorkbenchFacade
 
@@ -132,7 +132,7 @@ automation
 - Run tab close 只关 view，不停止 runtime；
 - resource rename 时 document identity 与 tab preference 同步迁移。
 
-实现：`app/extension/src/product/model/documents.ts`。
+实现：`packages/workbench/src/shell/documents.ts`。
 
 ## 5. Persistent Chat
 
@@ -187,7 +187,7 @@ close/discard
 
 Script/Procedure/Recovery 共用 persistent CodeMirror SourceEditor：
 
-`app/extension/src/product/components/sourceEditor.ts`
+`packages/workbench/src/shell/sourceEditor.ts`
 
 已具备：
 
@@ -211,7 +211,7 @@ Script/Procedure/Recovery 共用 persistent CodeMirror SourceEditor：
 Tree-sitter language service 已存在：
 
 ```text
-app/extension/src/product/language/
+packages/workbench/src/editor/
 ```
 
 `LanguageSnapshot` 当前公开：
@@ -349,7 +349,7 @@ Chat/Run 共用 EntityRef 思路：
 
 `entityReveal` 支持 hover highlight / explicit reveal；点击 Entity chip 不直接执行业务 action。
 
-Tool renderer registry 位于 `app/extension/src/product/components/toolRenderers.ts`，不同 tool family 使用不同 renderer class，不直接 JSON dump。
+Tool renderer registry 位于 `packages/workbench/src/pages/toolRenderers.ts`，不同 tool family 使用不同 renderer class，不直接 JSON dump。
 
 ## 12. HITL / state machine
 
@@ -397,7 +397,7 @@ interaction 使用 opaque token/revision；stale token 只触发 authoritative r
 - streaming 不抢 editor/composer focus；
 - Annotate 时自动 collapse，退出后恢复 document。
 
-Product UI 当前实现仍在 `app/extension` 内，而不是独立 package；这是因为 content/product 仍存在应用级互相协作。后续拆包应先消除该循环，再整体 `mv`。
+Product UI 实现已经独立为 `@rpa/workbench`。`app/extension` 仅保留浏览器宿主、transport、surface composition；新增 document/editor/rendering 逻辑不得重新回流到 app。
 
 ## 14. 当前明确缺口
 
@@ -405,9 +405,9 @@ Product UI 当前实现仍在 `app/extension` 内，而不是独立 package；�
 
 Backend `harness/src/workbench` 已形成清晰子域，但仍与 harness 同包。后续应在内部 dependency 单向后直接抽成单独 package，不能先建立 harness <-> workbench 循环。
 
-### 14.2 Extension product package 抽取
+### 14.2 Content / Workbench composition 边界
 
-`app/extension/src/product` 与 content bridge 尚未完全单向化。先在 app 内整理 contract/adapter，再抽 package。
+Frontend package 抽取已经完成。剩余工作是继续收窄 `app/extension` content bridge，只让它承担网页宿主、transport、mount/unmount 与浏览器生命周期，不重新拥有 Workbench document/UI 状态。
 
 ### 14.3 Durable Run history
 
@@ -428,7 +428,9 @@ Workflow Recovery 已经在 ordinary `runSteps` 与 retained Program-first debug
 当前 Workbench 主要由以下测试锁定：
 
 ```text
-app/extension/src/product/__tests__/
+packages/workbench/src/shell/__tests__/
+packages/workbench/src/editor/__tests__/
+packages/workbench/src/pages/__tests__/
 app/extension/src/content/__tests__/
 packages/harness/src/workbench/**/**/*.test.ts
 app/agent/tests/e2e/product_gui/product_interaction.spec.ts

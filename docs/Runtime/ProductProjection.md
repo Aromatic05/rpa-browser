@@ -8,7 +8,8 @@ Product projection 分布在：
 packages/harness/src/product/
 packages/harness/src/workbench/presentation/
 packages/harness/src/workbench/chat/tool_presentation.ts
-app/extension/src/product/model/sanitize*.ts
+packages/workbench/src/shell/sanitize.ts
+packages/workbench/src/shell/sanitizeWorkspace.ts
 ```
 
 目标不是“把 runtime JSON 渲染漂亮”，而是建立一条明确的信任边界：**运行时事实先转换成有限产品 contract，UI 只消费该 contract。**

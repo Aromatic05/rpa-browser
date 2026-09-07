@@ -8,11 +8,11 @@ import { createProductMessageClient } from '../shared/product_transport.js';
 import { createProductController } from '../content/product_controller.js';
 import { createWorkbenchProgramDocuments } from '../content/workbench_program_documents.js';
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
-import { mountProductUI } from "@rpa/workbench-shell/mount";
+import { mountProductUI } from "@rpa/workbench/shell";
 import { workbenchPages } from '../workbenchPages.js';
-import {getBrowserRpaLanguageService} from '@rpa/workbench-script/browserLanguageService';
-import {createChromeWorkbenchTabPreferenceStore} from "@rpa/workbench-shell/tabPreferences";
-import {createChromeWorkbenchKeybindingStore} from "@rpa/workbench-shell/keybindings";
+import {getBrowserRpaLanguageService} from '@rpa/workbench/editor';
+import {createChromeWorkbenchTabPreferenceStore} from "@rpa/workbench/shell";
+import {createChromeWorkbenchKeybindingStore} from "@rpa/workbench/shell";
 
 type SessionConfig = {workspaceName: string; wsPort: number};
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;

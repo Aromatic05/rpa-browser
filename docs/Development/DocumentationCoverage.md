@@ -26,6 +26,7 @@
 | `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
 | `packages/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
+| `packages/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
 | `app/agent` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Architecture/WorkspaceComposition.md` | Agent/MCP composition root 与进程入口 |
 | `app/extension` | `docs/Architecture/Extension.md`, `docs/Architecture/WorkbenchFrontend.md`, `docs/Architecture/ContentRuntime.md` | Browser Extension surfaces/runtime |
 | `app/launcher` | `docs/Architecture/Launcher.md`, `docs/Development/Running.md` | dev/product process supervisor 与 launcher process primitives |
@@ -38,7 +39,11 @@
 
 | Source | Owner docs | Audit LOC | What the docs must explain |
 | --- | --- | ---: | --- |
-| `app/extension/src/product` | `docs/Architecture/WorkbenchFrontend.md`, `docs/Contract/WorkbenchProtocol.md` | 14671 | Document FSM、persistent renderer、Composer、CodeMirror/Tree-sitter、Run/Chat/Resource UI |
+| `packages/workbench/src/shell` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 7760 | Document FSM、Composer、tabs、mount、projection/sanitize、persistent editor substrate |
+| `packages/workbench/src/ui` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 3376 | DOM/UI primitives、styles、locale、menu、clipboard |
+| `packages/workbench/src/pages` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 2855 | Chat/Run/Resource/Authoring/HITL renderers 与 tool presentation |
+| `packages/workbench/src/editor` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 744 | Tree-sitter language service、browser loader、Script document view |
+| `packages/workbench/src/contracts` | `docs/Architecture/Packages/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 414 | Frontend Product/Language stable contracts |
 | `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 9701 | Step queue/result/signal、Task runner、DSL adapter、failure adapter、Step executors |
 | `packages/executor/src/runner/recovery` | `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 484 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
 | `packages/executor/src/runner/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Runner.md` | 205 | Runner-backed DSL StepExecutionPort / task-stream adapter |
@@ -55,6 +60,7 @@
 | `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3471 | link/emit/runtime/debug/checkpoint-body/credential integration；仅消费 StepExecutionPort |
 | `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/Annotator.md` | 2607 | PageSession、projection、annotator projection、performance adapter |
 | `packages/executor/src/rules` | `docs/Runtime/EntityRules.md`, `docs/Architecture/AutomationModel.md` | 784 | Entity Rules provider、matching、page capture、presentation、step selection semantics |
+| `packages/harness/src/session` | `docs/Runtime/AgentSession.md`, `docs/Architecture/Packages/Harness.md` | 1722 | durable Agent Session lifecycle、activity relay、HITL coordinator、continuation restore |
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
 | `packages/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |
 | `packages/executor/src/workflow` | `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | 2218 | artifact persistence、CAS、transaction、copy/rename |

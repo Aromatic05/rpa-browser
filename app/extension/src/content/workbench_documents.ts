@@ -19,7 +19,7 @@ import type {
     WorkbenchDocumentService,
     WorkbenchResourceDocument,
     WorkbenchSnapshot,
-} from "@rpa/workbench-shell/workbenchDocuments";
+} from "@rpa/workbench/shell";
 
 const boundedText = (value: string, max = 240): string =>
     value.length <= max ? value : `${value.slice(0, max - 1)}…`;

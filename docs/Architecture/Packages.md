@@ -26,7 +26,8 @@ packages/
 ├── executor/
 ├── workspace/
 ├── control/
-└── harness/
+├── harness/
+└── workbench/
 ```
 
 所有 package 目录名与 `@rpa/<name>` 均为单个小写单词。
@@ -41,9 +42,10 @@ packages/
 | `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `script`, `shared`, `snapshot` |
 | `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `shared` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workspace` |
+| `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
-`app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 直接消费 `@rpa/shared/action` 与必要的跨端 semantic contract。
+`app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/workbench` 与浏览器 content/background transport。`@rpa/workbench` 不依赖后端 runtime package。
 
 ## Package 详细文档
 
@@ -56,6 +58,7 @@ packages/
 - `docs/Architecture/Packages/Executor.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
+- `docs/Architecture/Packages/Workbench.md`
 
 生产源码覆盖不是靠人工记忆维护：`docs/Development/DocumentationCoverage.md` 把 package/一级 subsystem 映射到文档 owner，repo-contract 会动态检查新增的大模块是否仍未文档化。
 
@@ -69,6 +72,7 @@ executor -> script/snapshot/shared
 workspace -> executor/shared
 control -> workspace/shared
 harness -> workspace/executor/script/snapshot/shared
+workbench -> (none)
 
 packages/* -> app/*      禁止
 app/* -> packages/*      允许（composition root）
@@ -98,6 +102,7 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/control/src/public/workspace.ts
 @rpa/harness/workbench -> packages/harness/src/public/workbench.ts
+@rpa/workbench/shell    -> packages/workbench/src/public/shell.ts
 ```
 
 硬约束：
@@ -135,7 +140,7 @@ app/agent/
 
 ### `app/extension`
 
-当前仍作为一个应用闭包保留：
+`app/extension` 只保留浏览器应用级 composition：
 
 ```text
 app/extension/src/
@@ -143,12 +148,13 @@ app/extension/src/
 ├── background/
 ├── content/
 ├── annotator/
-├── product/
 ├── shared/
-└── start/
+├── start/
+├── product_ui.ts
+└── workbenchPages.ts
 ```
 
-`content` 与 `product` 仍存在应用内双向协作，因此第一阶段不强行拆成 workspace package。后续先在 app 内消除循环，再把稳定目录整体 `mv` 为独立 package。
+Workbench 实现已经抽到 `packages/workbench/`。`content` 只负责网页宿主、transport 与 mount bridge；前端 document/UI/editor 逻辑不能重新回流到 app。
 
 ## 后续拆包规则
 
@@ -160,7 +166,7 @@ app/extension/src/
 executor/src/workflow   -> future workflow package
 executor/src/recording  -> future recording package
 executor/src/runner     -> future runner/operations package
-harness/src/workbench   -> future workbench package
+harness/src/workbench   -> 继续内部单向化；若未来抽包必须使用独立后端 domain 名称，不能与前端 `workbench` 混同
 harness/src/service/session -> future session package（依实际依赖图决定）
 ```
 

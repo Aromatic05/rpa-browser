@@ -172,24 +172,12 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.10
-      '@rpa/extension-contracts':
-        specifier: workspace:*
-        version: link:../../packages/extension-contracts
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@rpa/workbench-pages':
+      '@rpa/workbench':
         specifier: workspace:*
-        version: link:../../packages/workbench-pages
-      '@rpa/workbench-script':
-        specifier: workspace:*
-        version: link:../../packages/workbench-script
-      '@rpa/workbench-shell':
-        specifier: workspace:*
-        version: link:../../packages/workbench-shell
-      '@rpa/workbench-ui':
-        specifier: workspace:*
-        version: link:../../packages/workbench-ui
+        version: link:../../packages/workbench
       marked:
         specifier: 18.0.5
         version: 18.0.5
@@ -282,8 +270,6 @@ importers:
         specifier: 3.23.8
         version: 3.23.8
 
-  packages/extension-contracts: {}
-
   packages/harness:
     dependencies:
       '@earendil-works/pi-agent-core':
@@ -343,57 +329,7 @@ importers:
         specifier: ^1.57.0
         version: 1.58.0
 
-  packages/workbench-pages:
-    dependencies:
-      '@rpa/extension-contracts':
-        specifier: workspace:*
-        version: link:../extension-contracts
-      '@rpa/workbench-shell':
-        specifier: workspace:*
-        version: link:../workbench-shell
-      '@rpa/workbench-ui':
-        specifier: workspace:*
-        version: link:../workbench-ui
-    devDependencies:
-      '@rpa/workbench-script':
-        specifier: workspace:*
-        version: link:../workbench-script
-      '@types/chrome':
-        specifier: ^0.0.279
-        version: 0.0.279
-      '@types/node':
-        specifier: ^22.19.19
-        version: 22.19.19
-      jsdom:
-        specifier: ^25.0.0
-        version: 25.0.1
-      web-tree-sitter:
-        specifier: ^0.27.0
-        version: 0.27.0
-
-  packages/workbench-script:
-    dependencies:
-      '@rpa/extension-contracts':
-        specifier: workspace:*
-        version: link:../extension-contracts
-      '@rpa/workbench-shell':
-        specifier: workspace:*
-        version: link:../workbench-shell
-      '@rpa/workbench-ui':
-        specifier: workspace:*
-        version: link:../workbench-ui
-      web-tree-sitter:
-        specifier: ^0.27.0
-        version: 0.27.0
-    devDependencies:
-      '@types/chrome':
-        specifier: ^0.0.279
-        version: 0.0.279
-      '@types/node':
-        specifier: ^22.19.19
-        version: 22.19.19
-
-  packages/workbench-shell:
+  packages/workbench:
     dependencies:
       '@codemirror/autocomplete':
         specifier: ^6.20.3
@@ -413,12 +349,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.10
-      '@rpa/extension-contracts':
-        specifier: workspace:*
-        version: link:../extension-contracts
-      '@rpa/workbench-ui':
-        specifier: workspace:*
-        version: link:../workbench-ui
+      web-tree-sitter:
+        specifier: ^0.27.0
+        version: 0.27.0
     devDependencies:
       '@types/chrome':
         specifier: ^0.0.279
@@ -429,12 +362,9 @@ importers:
       jsdom:
         specifier: ^25.0.0
         version: 25.0.1
-
-  packages/workbench-ui:
-    dependencies:
-      '@rpa/extension-contracts':
-        specifier: workspace:*
-        version: link:../extension-contracts
+      tsx:
+        specifier: ^4.20.5
+        version: 4.21.0
 
   packages/workspace:
     dependencies:

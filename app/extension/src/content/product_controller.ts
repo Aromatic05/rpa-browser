@@ -22,15 +22,15 @@ import type {
     TeachKind,
     TeachView,
     WorkspaceProductView,
-} from "@rpa/extension-contracts/product";
+} from "@rpa/workbench/contracts";
 import {
     isTerminalStatus,
     sanitizeActivityEvent,
     sanitizeReservationTeachKind,
     sanitizeReservationValue,
     sanitizeWorkspaceView,
-} from "@rpa/workbench-shell/projection";
-import {sanitizeTaskView} from "@rpa/workbench-shell/sanitize";
+} from "@rpa/workbench/shell";
+import {sanitizeTaskView} from "@rpa/workbench/shell";
 import {
     ProductTransportError,
     type BackendEvent,

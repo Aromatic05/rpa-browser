@@ -26,9 +26,10 @@ test('root typecheck delegates to package typecheck contracts', () => {
     assert.equal(packageJson.scripts['typecheck:launcher'], 'pnpm --filter ./app/launcher typecheck');
     assert.equal(packageJson.scripts['typecheck:agent'], 'pnpm --filter ./app/agent typecheck');
     assert.equal(packageJson.scripts['typecheck:extension'], 'pnpm --filter ./app/extension typecheck');
+    assert.equal(packageJson.scripts['typecheck:workbench'], 'pnpm --filter @rpa/workbench typecheck');
     assert.equal(
         packageJson.scripts.typecheck,
-        'pnpm typecheck:launcher && pnpm typecheck:agent && pnpm typecheck:extension',
+        'pnpm typecheck:launcher && pnpm typecheck:agent && pnpm typecheck:extension && pnpm typecheck:workbench',
     );
 });
 

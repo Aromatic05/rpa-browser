@@ -30,7 +30,7 @@ const entries = [
         outDir: 'dist/product',
     },
     {
-        entry: '../../packages/workbench-script/src/browserLanguageService.ts',
+        entry: '../../packages/workbench/src/editor/browserLanguageService.ts',
         fileName: 'browserLanguageService.js',
         outDir: 'dist/product/language',
     },

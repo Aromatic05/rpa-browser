@@ -1,0 +1,639 @@
+/**
+ * Chat document (AgentProductUI §10): the shared Agent/Build transcript.
+ * Renders semantic blocks only — user messages, provider-visible Thinking,
+ * one growing assistant message, typed ToolCall/ToolOutput blocks, semantic
+ * browser actions, interactions, artifacts and notices. Tool identity is used
+ * only to dispatch a typed renderer; raw args/results, call indices and
+ * durations never render here.
+ *
+ * The Chat view keeps one stable root; streaming re-renders rebuild block
+ * content in place while preserving ToolCall disclosure, and the shell keeps
+ * the scroll container untouched so the user is never yanked to the top.
+ */
+import { uiText } from "../ui/ui_locale";
+import { button, el, emptyState, productIcon, statusLine, stopButton, taskControlTransition } from "../ui/common";
+import type { ProductIconName } from "../ui/common";
+import {copyText} from "../ui/clipboard";
+import {readableAttachmentSize} from "../shell/attachments";
+import { renderInteractionCard } from './interactions.js';
+import {workbenchToolRenderers} from './toolRenderers.js';
+import type {InteractionRequest} from "../contracts/product";
+import type { ChatBlock } from './chatProjection.js';
+import { projectChatTranscript } from './chatProjection.js';
+import type { WorkbenchChatAttachment, WorkbenchChatBlock } from "../shell/workbenchDocuments";
+import type { DocumentContext, DocumentView } from "../shell/context";
+
+const messageActions = (
+    actions: readonly Readonly<{label: string; icon: ProductIconName; action: string; run: () => void}>[],
+    visible = false,
+): HTMLElement => {
+    const row = el('div', `rpa-chat-message-actions${visible ? ' rpa-chat-message-actions--visible' : ''}`);
+    for (const action of actions) {
+        const actionButton = button('', action.run, 'ghost', {
+            dataAction: action.action,
+            className: 'rpa-chat-message-action',
+            ariaLabel: action.label,
+        });
+        actionButton.title = uiText(action.label);
+        actionButton.append(productIcon(action.icon));
+        row.append(actionButton);
+    }
+    return row;
+};
+
+const renderMessageAttachments = (attachments: readonly WorkbenchChatAttachment[] | undefined): HTMLElement | null => {
+    if (!attachments || attachments.length === 0) {return null;}
+    const host = el('div', 'rpa-chat-attachments');
+    for (const attachment of attachments) {
+        const item = el('div', 'rpa-chat-attachment');
+        item.append(
+            productIcon(attachment.kind === 'image' ? 'page' : 'attachment'),
+            el('span', 'rpa-chat-attachment-name', [attachment.name]),
+            el('span', 'rpa-chat-attachment-size', [readableAttachmentSize(attachment.size)]),
+        );
+        host.append(item);
+    }
+    return host;
+};
+
+const beginUserMessageEdit = (
+    node: HTMLElement,
+    block: Extract<WorkbenchChatBlock, {kind: 'user_message'}>,
+    ctx: DocumentContext,
+    turnId: string,
+): void => {
+    const input = window.document.createElement('textarea');
+    input.className = 'rpa-chat-message-editor';
+    input.value = block.text;
+    input.rows = Math.max(2, Math.min(10, block.text.split('\n').length + 1));
+    input.setAttribute('aria-label', 'Edit message');
+    const save = (): void => {
+        const text = input.value.trim();
+        if (!text) {return;}
+        if (text === block.text.trim()) {
+            ctx.rerender();
+            return;
+        }
+        ctx.actions.editChatTurn(turnId, text);
+    };
+    const controls = messageActions([
+        {label: 'Cancel', icon: 'close', action: `cancel-edit-user:${block.blockId}`, run: () => {ctx.rerender();}},
+        {label: 'Send', icon: 'send', action: `save-edit-user:${block.blockId}`, run: save},
+    ], true);
+    input.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            ctx.rerender();
+        } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            save();
+        }
+    });
+    node.replaceChildren(input, controls);
+    input.focus({preventScroll: true});
+    input.setSelectionRange(input.value.length, input.value.length);
+};
+
+const renderBlock = (block: ChatBlock): HTMLElement => {
+    switch (block.kind) {
+        case 'user_message': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--user');
+            node.append(el('div', 'rpa-chat-text', [block.text]));
+            return node;
+        }
+        case 'assistant_message': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--assistant');
+            const text = el('div', 'rpa-chat-text', [block.text]);
+            if (block.streaming) {
+                text.append(el('span', 'rpa-chat-caret'));
+            }
+            node.append(text);
+            return node;
+        }
+        case 'browser_action': {
+            const node = el('details', `rpa-chat-tool${block.status === 'failed' ? ' rpa-chat-tool--failed' : ''}`);
+            node.dataset.rpaProductBrowserAction = 'true';
+            const summary = el('summary', 'rpa-chat-tool-summary');
+            summary.append(
+                productIcon('chevron-right'),
+                el('span', 'rpa-chat-tool-kind', ['browser']),
+                el('span', 'rpa-chat-tool-title', [block.summary]),
+                productIcon(block.status === 'failed' ? 'error' : 'check'),
+            );
+            node.append(summary, el('div', 'rpa-chat-tool-detail', [block.summary]));
+            return node;
+        }
+        case 'interaction_note': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--interaction');
+            node.append(
+                productIcon(block.resolved ? 'check' : 'chat'),
+                el('span', 'rpa-chat-text', [
+                    block.resolved ? uiText(`Resolved: ${block.summary}`) : block.summary,
+                ]),
+            );
+            return node;
+        }
+        case 'artifact': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--artifact');
+            node.append(productIcon('page'), el('span', 'rpa-chat-text', [uiText(block.label)]));
+            return node;
+        }
+        case 'system_notice': {
+            const node = el('div', `rpa-chat-block rpa-chat-block--notice rpa-chat-block--${block.tone}`);
+            node.append(el('span', 'rpa-chat-text', [block.text]));
+            return node;
+        }
+    }
+};
+
+/** Rebuild the transcript while restoring which Tool Call rows were open. */
+const preserveDetails = (root: HTMLElement, build: () => void): void => {
+    const open = Array.from(root.querySelectorAll<HTMLDetailsElement>('details')).map((node) => node.open);
+    build();
+    Array.from(root.querySelectorAll<HTMLDetailsElement>('details')).forEach((node, index) => {
+        if (open[index]) {
+            node.open = true;
+        }
+    });
+};
+
+const interactionRenderKey = (ctx: DocumentContext, interaction: InteractionRequest): string => {
+    const localState = interaction.kind === 'approval'
+        ? {denyOpen: ctx.ui.denyOpen, denyError: ctx.ui.denyError}
+        : interaction.kind === 'clarification'
+            ? {clarificationError: ctx.ui.clarificationError}
+            : {};
+    return JSON.stringify({interaction, localState, connection: ctx.view.connection});
+};
+
+const markInteractionRenderKey = (
+    pending: HTMLElement,
+    ctx: DocumentContext,
+    interaction: InteractionRequest,
+): void => {
+    pending.dataset.rpaInteractionRenderKey = interactionRenderKey(ctx, interaction);
+};
+
+const directInteraction = (root: HTMLElement): HTMLElement | null =>
+    Array.from(root.children).find((child): child is HTMLElement =>
+        child instanceof HTMLElement && child.classList.contains('rpa-chat-interaction')) ?? null;
+
+/** Keep an unchanged HITL card attached while poll/stream updates rebuild the transcript. */
+const replaceChatContent = (root: HTMLElement, staging: HTMLElement): void => {
+    const currentInteraction = directInteraction(root);
+    const nextInteraction = directInteraction(staging);
+    const sameInteraction = currentInteraction !== null
+        && nextInteraction !== null
+        && currentInteraction.dataset.rpaInteractionRenderKey === nextInteraction.dataset.rpaInteractionRenderKey;
+    if (!sameInteraction) {
+        root.replaceChildren(...Array.from(staging.childNodes));
+        return;
+    }
+
+    const stagedChildren = Array.from(staging.childNodes);
+    const interactionIndex = stagedChildren.indexOf(nextInteraction);
+    const before = stagedChildren.slice(0, interactionIndex);
+    const after = stagedChildren.slice(interactionIndex + 1);
+    for (const child of Array.from(root.childNodes)) {
+        if (child !== currentInteraction) {child.remove();}
+    }
+    for (const child of before) {root.insertBefore(child, currentInteraction);}
+    root.append(...after);
+};
+
+const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
+    if (ctx.workbenchChat.status !== 'disabled') {
+        renderWorkbenchChat(root, ctx);
+        return;
+    }
+    const transcript = projectChatTranscript(ctx.view.activeTask);
+    if (transcript.blocks.length === 0 && !transcript.pendingInteraction) {
+        const empty = el('div', 'rpa-chat-empty');
+        empty.append(emptyState('Ask or tell the agent what to do on this page.'));
+        root.append(empty);
+        return;
+    }
+    // The current activity strip keeps Pause/Stop reachable for an agent turn
+    // (which has no Run tab); it reports status only, never fake progress.
+    if (transcript.active && ctx.view.activeTask) {
+        const bar = el('div', 'rpa-activity-bar');
+        bar.dataset.rpaProductBlock = 'activity-bar';
+        const transition = taskControlTransition(ctx);
+        const task = ctx.view.activeTask;
+        if (transition === 'pausing') {
+            bar.append(statusLine('Ⅱ', 'Pausing at the next safe point…', 'info', true));
+        } else if (transition === 'resuming') {
+            bar.append(statusLine('●', 'Resuming…', 'info', true));
+        } else if (transition === 'stopping') {
+            bar.append(statusLine('⊘', 'Stopping…', 'muted', false));
+        } else if (task.status === 'waiting_for_user') {
+            bar.append(statusLine('●', 'Waiting for you', 'waiting', true));
+        } else if (task.status === 'paused') {
+            bar.append(statusLine('Ⅱ', 'Paused', 'info', false));
+        } else {
+            bar.append(statusLine('●', 'Running', 'running', true));
+        }
+        const controls = el('div', 'rpa-row');
+        if (transition === 'pausing') {
+            controls.append(button('Pausing…', () => undefined, 'ghost', { disabled: true, dataAction: 'pausing-task' }));
+        } else if (transition === 'resuming') {
+            controls.append(button('Resuming…', () => undefined, 'primary', { disabled: true, dataAction: 'resuming-task' }));
+        } else if (task.status === 'running') {
+            controls.append(button('Pause', () => { ctx.commands.pauseTask(); }, 'ghost', { dataAction: 'pause-task' }));
+        } else if (task.status === 'paused') {
+            controls.append(button('Resume', () => { ctx.commands.resumeTask(); }, 'primary', { dataAction: 'resume-task' }));
+        }
+        controls.append(stopButton(ctx));
+        bar.append(controls);
+        root.append(bar);
+    }
+    const list = el('div', 'rpa-chat-transcript');
+    list.setAttribute('role', 'log');
+    list.setAttribute('aria-live', 'polite');
+    list.setAttribute('aria-label', uiText('Agent transcript'));
+    for (const block of transcript.blocks) {
+        list.append(renderBlock(block));
+    }
+    root.append(list);
+    if (transcript.pendingInteraction) {
+        const pending = el('div', 'rpa-chat-interaction');
+        markInteractionRenderKey(pending, ctx, transcript.pendingInteraction);
+        renderInteractionCard(pending, ctx, transcript.pendingInteraction);
+        root.append(pending);
+    } else if (transcript.outcome) {
+        root.append(statusLine('●', transcript.outcome, 'muted'));
+    }
+};
+
+export const createChatDocumentView = (): DocumentView => {
+    const root = el('div', 'rpa-document-view');
+    const update = (ctx: DocumentContext): void => {
+        root.dataset.rpaProductDocument = 'chat';
+        preserveDetails(root, () => {
+            const staging = el('div');
+            renderChatContent(staging, ctx);
+            replaceChatContent(root, staging);
+        });
+    };
+    return {kind: 'chat', root, update};
+};
+
+const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, turnId?: string): HTMLElement => {
+    switch (block.kind) {
+        case 'user_message': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--user');
+            const actions = [
+                {label: 'Copy', icon: 'copy' as const, action: `copy-user:${block.blockId}`, run: () => {void copyText(block.text);}},
+                ...(turnId && ctx.activeChatTurn === undefined ? [
+                    {label: 'Edit', icon: 'edit' as const, action: `edit-user:${block.blockId}`, run: () => {beginUserMessageEdit(node, block, ctx, turnId);}},
+                    {label: 'Branch', icon: 'branch' as const, action: `branch-user:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}},
+                ] : []),
+            ];
+            if (block.text) {node.append(el('div', 'rpa-chat-text', [block.text]));}
+            const attachments = renderMessageAttachments(block.attachments);
+            if (attachments) {node.append(attachments);}
+            node.append(messageActions(actions));
+            return node;
+        }
+        case 'user_amendment': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--user rpa-chat-block--amendment');
+            node.dataset.rpaProductChatAmendment = 'true';
+            node.append(
+                el('div', 'rpa-chat-text', [block.text]),
+                messageActions([
+                    {label: 'Copy', icon: 'copy', action: `copy-amendment:${block.blockId}`, run: () => {void copyText(block.text);}},
+                ]),
+            );
+            return node;
+        }
+        case 'assistant_message': {
+            // One streaming assistant block grows in place (spec §10.1). The
+            // transcript itself establishes speaker order; avoid a repeated
+            // "Assistant" heading on every block.
+            const failed = block.status === 'failed';
+            const node = el('div', `rpa-chat-block rpa-chat-block--assistant${failed ? ' rpa-chat-block--failed' : ''}`);
+            const textValue = block.text || (failed ? (block.error?.message ?? 'This Agent turn was interrupted.') : '');
+            const text = el('div', 'rpa-chat-text', [uiText(textValue)]);
+            if (block.status === 'streaming') {
+                text.append(el('span', 'rpa-chat-caret'));
+            }
+            if (failed) {
+                text.setAttribute('role', 'status');
+            }
+            const actions = [
+                {label: 'Copy', icon: 'copy' as const, action: `copy-assistant:${block.blockId}`, run: () => {void copyText(textValue);}},
+                ...(turnId && block.status !== 'streaming' && ctx.activeChatTurn === undefined ? [
+                    {label: 'Regenerate', icon: 'restart' as const, action: `regenerate-assistant:${block.blockId}`, run: () => {ctx.actions.regenerateChatTurn(turnId);}},
+                    {label: 'Branch', icon: 'branch' as const, action: `branch-assistant:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}},
+                ] : []),
+            ];
+            node.append(text, messageActions(actions));
+            return node;
+        }
+        case 'thinking': {
+            const node = el('details', `rpa-chat-thinking${block.status === 'streaming' ? ' rpa-chat-thinking--streaming' : ''}`);
+            node.dataset.rpaProductThinking = block.status;
+            if (block.status === 'streaming') {node.setAttribute('open', '');}
+            const summary = el('summary', 'rpa-chat-thinking-summary');
+            summary.append(
+                productIcon('chevron-right'),
+                el('span', 'rpa-chat-thinking-title', ['Thinking']),
+                block.status === 'streaming' ? el('span', 'rpa-chat-tool-spinner') : productIcon('check'),
+            );
+            const text = el('div', 'rpa-chat-thinking-text', [block.text]);
+            if (block.status === 'streaming') {text.append(el('span', 'rpa-chat-caret'));}
+            node.append(summary, text);
+            return node;
+        }
+        case 'tool_call':
+        case 'tool_output':
+            return workbenchToolRenderers.render(block);
+        case 'browser_action': {
+            const failed = block.action.status === 'failed';
+            const node = el('details', `rpa-chat-tool${failed ? ' rpa-chat-tool--failed' : ''}`);
+            node.dataset.rpaProductBrowserAction = 'true';
+            const summary = el('summary', 'rpa-chat-tool-summary');
+            summary.append(productIcon('chevron-right'), el('span', 'rpa-chat-tool-kind', [block.action.verb]));
+            const actionText = el('span', 'rpa-chat-tool-title');
+            const ref = block.action.entityRef;
+            const revealTarget = ref?.revealTarget;
+            if (revealTarget && ref.resolvable) {
+                const entity = document.createElement('button');
+                entity.type = 'button';
+                entity.className = 'rpa-entity-chip';
+                entity.dataset.rpaProductEntity = 'true';
+                entity.textContent = ref.label;
+                entity.setAttribute('aria-label', uiText(`Reveal ${ref.label} on page`));
+                entity.addEventListener('mouseenter', () => {
+                    ctx.actions.revealEntity(revealTarget, 'hover');
+                });
+                entity.addEventListener('click', () => {
+                    ctx.actions.revealEntity(revealTarget, 'reveal');
+                });
+                actionText.append(entity);
+            } else if (ref) {
+                actionText.append(el('span', 'rpa-entity-label rpa-entity-label--stale', [ref.label]));
+            } else if (block.action.entity) {
+                actionText.append(el('span', 'rpa-entity-label', [block.action.entity]));
+            }
+            if (block.action.valuePresentation) {
+                actionText.append(document.createTextNode(` ${block.action.valuePresentation}`));
+            }
+            summary.append(actionText);
+            if (block.action.state === 'started') {
+                summary.append(el('span', 'rpa-chat-tool-spinner'));
+            } else {
+                summary.append(productIcon(failed ? 'error' : 'check'));
+            }
+            node.append(summary);
+            const detail = el('div', 'rpa-chat-tool-detail');
+            if (ref?.pageOrTab) {
+                detail.append(el('div', 'rpa-chat-tool-field', [
+                    el('span', 'rpa-chat-tool-field-key', ['page']),
+                    el('span', 'rpa-chat-tool-field-value', [ref.pageOrTab]),
+                ]));
+            }
+            if (block.action.valuePresentation) {
+                detail.append(el('div', 'rpa-chat-tool-field', [
+                    el('span', 'rpa-chat-tool-field-key', ['value']),
+                    el('span', 'rpa-chat-tool-field-value', [block.action.valuePresentation]),
+                ]));
+            }
+            detail.append(el('div', 'rpa-chat-tool-field', [
+                el('span', 'rpa-chat-tool-field-key', ['state']),
+                el('span', 'rpa-chat-tool-field-value', [block.action.state === 'started' ? 'running' : failed ? 'failed' : 'completed']),
+            ]));
+            const entityLabel = ref?.label ?? block.action.entity;
+            const summaryText = [block.action.verb, entityLabel, block.action.valuePresentation].filter(Boolean).join(' ');
+            const sanitizedResult = [
+                `Action: ${block.action.verb}`,
+                ...(entityLabel ? [`Entity: ${entityLabel}`] : []),
+                ...(block.action.valuePresentation ? [`Value: ${block.action.valuePresentation}`] : []),
+                `State: ${block.action.state === 'started' ? 'running' : failed ? 'failed' : 'completed'}`,
+            ].join('\n');
+            detail.append(messageActions([
+                {label: 'Copy summary', icon: 'copy', action: `copy-tool-summary:${block.blockId}`, run: () => {void copyText(summaryText);}},
+                {label: 'Copy result', icon: 'copy', action: `copy-tool-result:${block.blockId}`, run: () => {void copyText(sanitizedResult);}},
+            ]));
+            node.append(detail);
+            return node;
+        }
+        case 'program_change': {
+            const node = el('details', 'rpa-chat-tool rpa-chat-tool--artifact');
+            const summary = el('summary', 'rpa-chat-tool-summary');
+            const kind = block.change.assetKind.replace('_', ' ');
+            summary.append(
+                productIcon('chevron-right'),
+                el('span', 'rpa-chat-tool-kind', [kind]),
+                el('span', 'rpa-chat-tool-title', [block.change.assetName ?? 'Program updated']),
+                productIcon('check'),
+            );
+            const detail = el('div', 'rpa-chat-tool-detail');
+            detail.append(el('div', 'rpa-chat-tool-field', [
+                el('span', 'rpa-chat-tool-field-key', ['change']),
+                el('span', 'rpa-chat-tool-field-value', [block.change.summary]),
+            ]));
+            if (block.change.revision) {
+                detail.append(el('div', 'rpa-chat-tool-field', [
+                    el('span', 'rpa-chat-tool-field-key', ['revision']),
+                    el('span', 'rpa-chat-tool-field-value', [block.change.revision]),
+                ]));
+            }
+            node.append(summary, detail);
+            return node;
+        }
+        case 'interaction': {
+            const resolved = block.interaction.status === 'resolved';
+            const node = el('div', 'rpa-chat-block rpa-chat-block--interaction');
+            node.append(
+                productIcon(resolved ? 'check' : 'chat'),
+                el('span', 'rpa-chat-text', [
+                    resolved ? uiText(`Resolved: ${block.interaction.headline}`) : block.interaction.headline,
+                ]),
+            );
+            return node;
+        }
+        case 'system_notice': {
+            const node = el('div', `rpa-chat-block rpa-chat-block--notice rpa-chat-block--${block.level}`);
+            node.append(el('span', 'rpa-chat-text', [block.text]));
+            return node;
+        }
+    }
+};
+
+const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
+    const header = el('div', 'rpa-chat-header');
+    const select = window.document.createElement('select');
+    select.className = 'rpa-chat-select';
+    select.setAttribute('aria-label', 'Conversation');
+    const currentTitle = ctx.workbenchChat.status === 'ready' ? ctx.workbenchChat.chat.title : undefined;
+    ctx.chatIds.forEach((chatId, index) => {
+        const option = window.document.createElement('option');
+        option.value = chatId;
+        option.textContent = chatId === ctx.chatId && currentTitle ? currentTitle : `Chat ${String(index + 1)}`;
+        option.selected = chatId === ctx.chatId;
+        select.append(option);
+    });
+    select.disabled = ctx.chatIds.length === 0;
+    select.addEventListener('change', () => {ctx.actions.switchChat(select.value);});
+
+    const create = button('+', () => {ctx.actions.createChat();}, 'ghost', {
+        ariaLabel: 'New Chat',
+        dataAction: 'new-chat',
+        className: 'rpa-chat-new',
+    });
+    create.title = 'New Chat';
+    const renameInput = window.document.createElement('input');
+    renameInput.className = 'rpa-chat-rename-input';
+    renameInput.setAttribute('aria-label', 'Rename Chat');
+    renameInput.hidden = true;
+    const rename = button('✎', () => {
+        if (currentTitle === undefined) {return;}
+        select.hidden = true;
+        rename.hidden = true;
+        renameInput.hidden = false;
+        renameInput.value = currentTitle;
+        renameInput.focus({preventScroll: true});
+        renameInput.select();
+    }, 'ghost', {
+        ariaLabel: 'Rename Chat',
+        dataAction: 'rename-chat',
+        className: 'rpa-chat-header-action',
+        disabled: currentTitle === undefined,
+    });
+    const closeRename = (): void => {
+        renameInput.hidden = true;
+        rename.hidden = false;
+        select.hidden = false;
+    };
+    renameInput.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            const title = renameInput.value.trim();
+            closeRename();
+            if (title) {ctx.actions.renameChat(title);}
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeRename();
+        }
+    });
+    const archive = button('×', () => {ctx.actions.archiveChat();}, 'ghost', {
+        ariaLabel: 'Archive Chat',
+        dataAction: 'archive-chat',
+        className: 'rpa-chat-header-action',
+        disabled: ctx.chatIds.length <= 1 || ctx.activeChatTurn !== undefined,
+    });
+    archive.title = ctx.activeChatTurn !== undefined
+        ? 'Stop the active turn before archiving this Chat'
+        : ctx.chatIds.length <= 1 ? 'Keep at least one Chat' : 'Archive Chat';
+    header.append(select, renameInput, create, rename, archive);
+    if (ctx.workbenchChat.status === 'ready') {
+        const branches = ctx.workbenchChat.chat.branches ?? [];
+        const activeBranchId = ctx.workbenchChat.chat.activeBranchId;
+        if (branches.length > 1 && activeBranchId) {
+            const foundIndex = branches.findIndex((branch) => branch.branchId === activeBranchId);
+            const activeIndex = foundIndex < 0 ? 0 : foundIndex;
+            const nav = el('div', 'rpa-chat-branch-nav');
+            nav.append(
+                button('‹', () => {
+                    const previous = branches.at((activeIndex - 1 + branches.length) % branches.length);
+                    if (previous) {ctx.actions.selectChatBranch(previous.branchId);}
+                }, 'ghost', {
+                    ariaLabel: 'Previous branch',
+                    dataAction: 'previous-chat-branch',
+                    disabled: ctx.activeChatTurn !== undefined,
+                }),
+                el('span', 'rpa-chat-branch-indicator', [`${String(activeIndex + 1)} / ${String(branches.length)}`]),
+                button('›', () => {
+                    const next = branches.at((activeIndex + 1) % branches.length);
+                    if (next) {ctx.actions.selectChatBranch(next.branchId);}
+                }, 'ghost', {
+                    ariaLabel: 'Next branch',
+                    dataAction: 'next-chat-branch',
+                    disabled: ctx.activeChatTurn !== undefined,
+                }),
+            );
+            header.append(nav);
+        }
+    }
+    const turnMachine = ctx.chatTurnMachine;
+    if (turnMachine.active) {
+        const paused = turnMachine.state === 'paused';
+        const stopping = turnMachine.state === 'stopping';
+        header.append(statusLine(
+            paused ? 'Ⅱ' : stopping ? '⊘' : '●',
+            turnMachine.label,
+            paused ? 'info' : stopping ? 'muted' : 'running',
+            !paused && !stopping,
+        ));
+    }
+    if (turnMachine.canPause) {
+        header.append(button('Ⅱ', () => {ctx.actions.pauseChatTurn();}, 'ghost', {
+            ariaLabel: ctx.chatControlBusy === 'pausing' ? 'Pausing' : 'Pause',
+            dataAction: ctx.chatControlBusy === 'pausing' ? 'pausing-chat-turn' : 'pause-chat-turn',
+            className: 'rpa-chat-turn-control',
+            disabled: ctx.chatControlBusy !== null,
+        }));
+    }
+    return header;
+};
+
+/** Persistent Chat document: renders backend blocks directly (§10). */
+const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
+    const state = ctx.workbenchChat;
+    root.append(renderChatHeader(ctx));
+    if (state.status === 'loading') {
+        root.append(emptyState('Loading the conversation…'));
+        return;
+    }
+    if (state.status === 'error') {
+        root.append(emptyState(state.message));
+        return;
+    }
+    if (state.status !== 'ready') {
+        return;
+    }
+    if (state.chat.blocks.length === 0) {
+        const empty = el('div', 'rpa-chat-empty');
+        empty.append(emptyState('Ask or tell the agent what to do on this page.'));
+        root.append(empty);
+    } else {
+        const list = el('div', 'rpa-chat-transcript');
+        list.setAttribute('role', 'log');
+        list.setAttribute('aria-live', 'polite');
+        list.setAttribute('aria-label', uiText('Agent transcript'));
+        const turnByBlockId = new Map<string, string>();
+        for (const turn of state.chat.turns ?? []) {
+            turnByBlockId.set(turn.userMessageId, turn.turnId);
+            turnByBlockId.set(turn.assistantMessageId, turn.turnId);
+        }
+        for (const block of state.chat.blocks) {
+            list.append(renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId)));
+        }
+        root.append(list);
+    }
+    const activeTask = ctx.view.activeTask;
+    if (
+        activeTask !== undefined
+        && ctx.activeChatTurn?.sessionId === activeTask.taskId
+        && activeTask.status === 'waiting_for_user'
+        && activeTask.interaction
+    ) {
+        const pending = el('div', 'rpa-chat-interaction');
+        markInteractionRenderKey(pending, ctx, activeTask.interaction);
+        renderInteractionCard(pending, ctx, activeTask.interaction);
+        root.append(pending);
+    }
+    if (ctx.entityNotice) {
+        root.append(statusLine('·', ctx.entityNotice, 'muted'));
+    }
+    if (ctx.chatNewActivity) {
+        const row = el('div', 'rpa-chat-new-activity-row');
+        row.append(button('↓ New activity', () => {ctx.actions.followChat();}, 'ghost', {
+            ariaLabel: 'New activity. Jump to latest.',
+            dataAction: 'new-activity',
+            className: 'rpa-chat-new-activity',
+        }));
+        root.append(row);
+    }
+};
