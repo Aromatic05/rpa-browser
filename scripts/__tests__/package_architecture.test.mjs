@@ -579,6 +579,18 @@ test('retained recovery policy is owned by Debug Recovery rather than the execut
     assert.match(policySource, /executedEffectsSince/u);
 });
 
+test('rewind candidate planning is owned outside the live execution session', () => {
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'debug', 'execution');
+    const sessionSource = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');
+    const policySource = readFileSync(path.join(executionRoot, 'rewind_policy.ts'), 'utf8');
+    assert.match(sessionSource, /planDslDebugRewind/u);
+    assert.doesNotMatch(sessionSource, /\btargetMatch\b|\bnestedTarget\b|\breplayStatements\b|\bcheckpointStack\b/u);
+    assert.match(policySource, /buildDebugExecutionHistory/u);
+    assert.match(policySource, /isRewindableStatementLocation/u);
+    assert.match(policySource, /replayStatements/u);
+    assert.match(policySource, /checkpointStack/u);
+});
+
 test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image_contracts.ts')), true);

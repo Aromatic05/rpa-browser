@@ -34,6 +34,12 @@ import {collectAvailableVariablesAtPath} from '@rpa/script/syntax';
 import {createDebugStatementHistoryStore} from '../history/store';
 import {buildDebugExecutionHistory} from '../history/view';
 import {compileStatementPatch} from './patch_statement';
+import {
+    isRewindableStatementLocation,
+    lastCheckpointFrameIndex,
+    nextStatementResumeLocation,
+    planDslDebugRewind,
+} from './rewind_policy';
 import type {DebugCompensationPort} from '../transaction/compensation/contracts';
 import {executePhysicalCompensations} from '../transaction/compensation/executor';
 import {createDebugTransaction} from '../transaction/state';
@@ -164,51 +170,6 @@ export const createDslDebugExecutionSession = (
     const requireTransaction = (): DebugTransaction => {
         if (!transaction) {throw new Error('DSL debug transaction is not initialized');}
         return transaction;
-    };
-    const lastCheckpointFrameIndex = (frames: readonly DslExecutionFrameSnapshot[]): number => {
-        for (let index = frames.length - 1; index >= 0; index -= 1) {
-            if (frames[index].kind === 'checkpoint') {return index;}
-        }
-        return -1;
-    };
-    const isRewindableStatementLocation = (
-        location: DslStatementLocation,
-        frames: Extract<PausedDslExecution, {reason: 'statement'}>['frames'],
-    ): boolean => {
-        const checkpointFrames = frames.filter((frame) => frame.kind === 'checkpoint');
-        if (location.programId === 'main') {
-            if (location.callStack.length > 0 || checkpointFrames.length > 0) {return false;}
-        } else {
-            const activeCheckpoint = checkpointFrames.at(-1);
-            if (!activeCheckpoint
-                || location.programId !== `checkpoint:${activeCheckpoint.checkpointId}`
-                || location.callStack.length !== checkpointFrames.length
-                || checkpointFrames.some((frame, index) => frame.checkpointId !== location.callStack[index])) {
-                return false;
-            }
-        }
-        const lastCheckpointIndex = lastCheckpointFrameIndex(frames);
-        const localFrames = lastCheckpointIndex >= 0 ? frames.slice(lastCheckpointIndex + 1) : frames;
-        const loopFrames = localFrames.filter((frame) => frame.kind === 'for');
-        if (loopFrames.length !== location.loops.length
-            || loopFrames.some((frame, index) => {
-                const loop = location.loops[index];
-                return loop.path !== frame.statementPath || loop.iteration !== frame.iteration;
-            })) {
-            return false;
-        }
-        if (localFrames.length === 0) {return /^body\.\d+$/u.test(location.path);}
-        const currentFrame = localFrames.at(-1);
-        const blockPath = currentFrame?.kind === 'if'
-            ? `${currentFrame.statementPath}.${currentFrame.branch}`
-            : currentFrame
-                ? `${currentFrame.statementPath}.body`
-                : null;
-        return Boolean(
-            blockPath
-            && location.path.startsWith(`${blockPath}.`)
-            && /^\d+$/u.test(location.path.slice(`${blockPath}.`.length)),
-        );
     };
     const captureExecutionSavepoint = (
         current: ActivePause,
@@ -1395,98 +1356,14 @@ export const createDslDebugExecutionSession = (
         const current = requireActive(continuationId);
         const programId = target.programId ?? current.pause.location.programId;
         const path = target.path ?? current.pause.location.path;
-        const program = programs.get(programId);
-        if (!program) {
-            return Object.freeze({
-                status: 'unknown_program' as const,
-                target: Object.freeze({programId, path}),
-            });
-        }
-        if (!program.statements.some((entry) => entry.path === path)) {
-            return Object.freeze({
-                status: 'unknown_path' as const,
-                target: Object.freeze({programId, path}),
-            });
-        }
-        const currentPath = current.pause.reason === 'statement'
-            && current.pause.location.programId === programId
-            ? current.pause.location.path
-            : undefined;
-        const point = buildDebugExecutionHistory(
-            program,
-            statementHistory.list(programId),
-            currentPath,
-        ).points.find((entry) => entry.path === path);
-        const executions = point?.executions ?? 0;
-        const planTarget = Object.freeze({programId, path, executions});
-        const targetMatch = /^body\.(\d+)$/u.exec(path);
-        const nestedTarget = /^body\.\d+(?:\.(?:then|else|body)\.\d+)+$/u.test(path);
-        if ((programId !== 'main' && !programId.startsWith('checkpoint:'))
-            || (!targetMatch && !nestedTarget)) {
-            return Object.freeze({
-                status: 'unsupported_target' as const,
-                reason: 'not_main_top_level' as const,
-                target: planTarget,
-            });
-        }
-        const candidates = [...executionSavepoints.values()]
-            .reverse()
-            .flatMap((entry) => {
-                const saved = entry.state;
-                if (saved.reason !== 'statement'
-                    || saved.location.programId !== programId
-                    || !isRewindableStatementLocation(saved.location, saved.frames)) {
-                    return [];
-                }
-                if (nestedTarget) {
-                    if (saved.location.path !== path) {return [];}
-                    return [Object.freeze({
-                        savepointId: saved.savepoint.id,
-                        origin: entry.origin,
-                        ...(saved.savepoint.name ? {name: saved.savepoint.name} : {}),
-                        location: structuredClone(saved.location),
-                        checkpointStack: Object.freeze(
-                            saved.frames
-                                .filter((frame) => frame.kind === 'checkpoint')
-                                .map((frame) => Object.freeze({
-                                    checkpointId: frame.checkpointId,
-                                    invocationId: frame.invocationId,
-                                })),
-                        ),
-                        effectSequence: saved.savepoint.effectSequence,
-                        world: structuredClone(saved.world),
-                        exact: true,
-                        replayStatements: 0,
-                    })];
-                }
-                const match = /^body\.(\d+)$/u.exec(saved.location.path);
-                if (!match) {return [];}
-                const savedIndex = Number(match[1]);
-                const targetIndex = Number(targetMatch![1]);
-                if (savedIndex > targetIndex) {return [];}
-                return [Object.freeze({
-                    savepointId: saved.savepoint.id,
-                    origin: entry.origin,
-                    ...(saved.savepoint.name ? {name: saved.savepoint.name} : {}),
-                    location: structuredClone(saved.location),
-                    checkpointStack: Object.freeze(
-                        saved.frames
-                            .filter((frame) => frame.kind === 'checkpoint')
-                            .map((frame) => Object.freeze({
-                                checkpointId: frame.checkpointId,
-                                invocationId: frame.invocationId,
-                            })),
-                    ),
-                    effectSequence: saved.savepoint.effectSequence,
-                    world: structuredClone(saved.world),
-                    exact: savedIndex === targetIndex,
-                    replayStatements: targetIndex - savedIndex,
-                })];
-            })
-            .sort((left, right) => left.replayStatements - right.replayStatements);
-        return candidates.length > 0
-            ? Object.freeze({status: 'ready' as const, target: planTarget, candidates: Object.freeze(candidates)})
-            : Object.freeze({status: 'no_savepoint' as const, target: planTarget, candidates: Object.freeze([])});
+        return planDslDebugRewind({
+            programId,
+            path,
+            current: current.pause,
+            program: programs.get(programId),
+            history: statementHistory.list(programId),
+            savepoints: [...executionSavepoints.values()],
+        });
     };
 
     const exposeRecoveryBarrier = async (
@@ -1507,29 +1384,6 @@ export const createDslDebugExecutionSession = (
         });
     };
 
-    const nextRecoveryResumeLocation = (
-        saved: DebugExecutionSavepoint,
-    ): DslStatementLocation | null => {
-        const checkpointIndex = lastCheckpointFrameIndex(saved.frames);
-        const localFrames = checkpointIndex >= 0
-            ? saved.frames.slice(checkpointIndex + 1)
-            : saved.frames;
-        const currentFrame = localFrames.at(-1);
-        const blockPath = currentFrame?.kind === 'if'
-            ? `${currentFrame.statementPath}.${currentFrame.branch}`
-            : currentFrame?.kind === 'for'
-                ? `${currentFrame.statementPath}.body`
-                : 'body';
-        const prefix = `${blockPath}.`;
-        if (!saved.location.path.startsWith(prefix)) {return null;}
-        const indexText = saved.location.path.slice(prefix.length);
-        if (!/^\d+$/u.test(indexText)) {return null;}
-        return Object.freeze({
-            ...saved.location,
-            path: `${blockPath}.${Number(indexText) + 1}`,
-        });
-    };
-
     const replayAfterRecovery = async (
         continuationId: string,
         mode: 'retry' | 'skip',
@@ -1542,7 +1396,7 @@ export const createDslDebugExecutionSession = (
         if (!isRewindableStatementLocation(saved.location, saved.frames)) {return null;}
 
         const resumeLocation = mode === 'skip'
-            ? nextRecoveryResumeLocation(saved)
+            ? nextStatementResumeLocation(saved)
             : saved.location;
         if (!resumeLocation) {return null;}
 
