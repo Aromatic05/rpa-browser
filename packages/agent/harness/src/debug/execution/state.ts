@@ -4,6 +4,7 @@ import type {
     DslFailureDescriptor,
     DslScopeSnapshot,
     DslStatementLocation,
+    DslValueProvenanceEvent,
 } from '@rpa/executor/debug';
 import type {DslStmt} from '@rpa/script/syntax';
 import type {WorldViewDescriptor} from '../../worldview/contracts';
@@ -31,4 +32,10 @@ export type DebugExecutionSavepoint = Readonly<{
     frames: readonly DslExecutionFrameSnapshot[];
     historySequence: number;
     world: WorldViewDescriptor;
+}>;
+
+export type DebugExecutionSavepointRecord = Readonly<{
+    state: DebugExecutionSavepoint;
+    provenance: readonly DslValueProvenanceEvent[];
+    origin: 'automatic' | 'explicit';
 }>;

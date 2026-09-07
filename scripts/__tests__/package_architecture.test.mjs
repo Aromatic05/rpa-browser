@@ -641,6 +641,17 @@ test('Harness Debug core never depends on Continuation or Agent Execution adapte
     }
 });
 
+test('retained execution savepoint storage is owned outside the live DSL session', () => {
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'debug', 'execution');
+    const session = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');
+    const savepoints = readFileSync(path.join(executionRoot, 'savepoints.ts'), 'utf8');
+    assert.match(session, /createDebugExecutionSavepointStore/u);
+    assert.doesNotMatch(session, /const\s+executionSavepoints\s*=\s*new Map|let\s+currentStatementEvent/u);
+    assert.match(savepoints, /createDebugExecutionSavepointStore/u);
+    assert.match(savepoints, /captureCurrentStatementAt/u);
+    assert.match(savepoints, /DebugExecutionSavepointRecord/u);
+});
+
 test('retained recovery policy is owned by Debug Recovery rather than the execution session', () => {
     const debugRoot = path.join(packageDirectory('harness'), 'src', 'debug');
     const sessionSource = readFileSync(path.join(debugRoot, 'execution', 'dsl_session.ts'), 'utf8');

@@ -3,7 +3,7 @@ import type {DebugEffectJournalState} from '../effects/contracts';
 import type {DebugStatementExecutionRecord} from '../history/contracts';
 import type {DebugProgramView} from '../program/view';
 import type {DebugTransactionState} from '../transaction/contracts';
-import type {DebugExecutionSavepoint, PausedDslDebugExecution} from './state';
+import type {DebugExecutionSavepointRecord, PausedDslDebugExecution} from './state';
 import type {WorldView} from '../../worldview/contracts';
 import type {CreateDslDebugControllerOptions} from '@rpa/executor/debug';
 
@@ -32,11 +32,7 @@ export type ProgramExecutionImageV1 = Readonly<{
     transactionEffectStartSequence: number;
     recoveryAttempts: Readonly<Record<string, Readonly<Record<string, number>>>>;
     latestEffectRollbackSavepointId?: string;
-    executionSavepoints: readonly Readonly<{
-        state: DebugExecutionSavepoint;
-        provenance: readonly DslValueProvenanceEvent[];
-        origin: 'automatic' | 'explicit';
-    }>[];
+    executionSavepoints: readonly DebugExecutionSavepointRecord[];
     provenance: readonly DslValueProvenanceEvent[];
     statementHistory: readonly DebugStatementExecutionRecord[];
     programs: readonly DebugProgramView[];

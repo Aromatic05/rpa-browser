@@ -1,5 +1,5 @@
 import {createDslDebugController, type CreateDslDebugControllerOptions} from '@rpa/executor/debug';
-import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
+import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslScopeSnapshot, DslStatementLocation, PausedDslExecution} from '@rpa/executor/debug';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {runCheckpointRecovery, selectRecovery, enterRecovery} from '@rpa/executor/checkpoint';
 import {type RunStepsDeps} from '@rpa/runner/runtime';
@@ -74,6 +74,7 @@ import {
 import {rebindLogicalEffectTarget} from './rebind_effect';
 import type {ProgramExecutionImage} from './image_contracts';
 import {buildDurableProgramExecutionImage} from './image_builder';
+import {createDebugExecutionSavepointStore} from './savepoints';
 
 export type DslDebugExecutionContext = Omit<RunDslContext, 'debugPort'> & {
     workspaceName: string;
@@ -126,12 +127,12 @@ export const createDslDebugExecutionSession = (
     );
     const programPatches = createDebugProgramPatchStore();
     const pendingEffectOverrides = new Map<string, DslEffectDescriptor>();
-    const executionSavepoints = new Map<string, Readonly<{
-        state: DebugExecutionSavepoint;
-        provenance: readonly DslValueProvenanceEvent[];
-        origin: 'automatic' | 'explicit';
-    }>>();
-    let currentStatementEvent: DslBeforeStatementEvent | null = restored?.active.statementEvent ?? null;
+    const savepoints = createDebugExecutionSavepointStore({
+        history: statementHistory,
+        provenance,
+        seed: restored?.executionSavepoints,
+        currentStatementEvent: restored?.active.statementEvent ?? null,
+    });
     let transaction: DebugTransaction | null = null;
     let transactionEffectStartSequence = restored?.transactionEffectStartSequence ?? 0;
     let latestEffectRollbackSavepointId: string | undefined = restored?.latestEffectRollbackSavepointId;
@@ -159,78 +160,12 @@ export const createDslDebugExecutionSession = (
         }
         return transaction;
     };
-    if (restored) {
-        for (const saved of restored.executionSavepoints) {
-            executionSavepoints.set(saved.state.savepoint.id, structuredClone(saved));
-        }
-    }
     const ensureTransaction = async (): Promise<DebugTransaction> => {
         return initializeTransaction(await options.worldViewSource.pin());
     };
     const requireTransaction = (): DebugTransaction => {
         if (!transaction) {throw new Error('DSL debug transaction is not initialized');}
         return transaction;
-    };
-    const captureExecutionSavepoint = (
-        current: ActivePause,
-        savepoint: DebugSavepoint,
-        origin: 'automatic' | 'explicit',
-    ): void => {
-        const history = statementHistory.list();
-        executionSavepoints.set(savepoint.id, Object.freeze({
-            state: Object.freeze({
-                savepoint,
-                reason: current.pause.reason,
-                location: structuredClone(current.pause.location),
-                scope: structuredClone(current.pause.scope),
-                frames: current.pause.reason === 'statement'
-                    ? structuredClone(current.pause.frames)
-                    : Object.freeze([]),
-                historySequence: history.at(-1)?.sequence ?? 0,
-                world: current.debug.world,
-            }),
-            provenance: provenance.snapshot(),
-            origin,
-        }));
-    };
-    const isSameProgramPoint = (
-        left: DslStatementLocation,
-        right: DslStatementLocation,
-    ): boolean => left.programId === right.programId && left.path === right.path;
-    const captureStatementExecutionSavepoint = (
-        event: DslBeforeStatementEvent,
-        view: WorldView,
-        savepoint: DebugSavepoint,
-        origin: 'automatic' | 'explicit',
-    ): void => {
-        if (executionSavepoints.has(savepoint.id)) {return;}
-        const history = statementHistory.list();
-        executionSavepoints.set(savepoint.id, Object.freeze({
-            state: Object.freeze({
-                savepoint,
-                reason: 'statement' as const,
-                location: structuredClone(event.location),
-                scope: structuredClone(event.scope),
-                frames: structuredClone(event.frames),
-                historySequence: history.at(-1)?.sequence ?? 0,
-                world: describeWorldView(view),
-            }),
-            provenance: provenance.snapshot(),
-            origin,
-        }));
-    };
-    const captureCurrentStatementAt = (
-        location: DslStatementLocation,
-        view: WorldView,
-        savepoint: DebugSavepoint,
-    ): void => {
-        const event = currentStatementEvent;
-        if (!event
-            || !isSameProgramPoint(event.location, location)
-            || !isRewindableStatementLocation(event.location, event.frames)) {
-            return;
-        }
-        captureStatementExecutionSavepoint(event, view, savepoint, 'automatic');
     };
     const ensureEffectRollbackAnchor = (
         location: DslStatementLocation,
@@ -245,27 +180,25 @@ export const createDslDebugExecutionSession = (
             ? existing.savepoint
             : requireTransaction().internalSavepoint(view, journal.list().length);
         latestEffectRollbackSavepointId = savepoint.id;
-        captureCurrentStatementAt(location, view, savepoint);
+        savepoints.captureCurrentStatementAt(location, currentWorld, savepoint);
         return savepoint;
     };
     const captureFailureStatementPoint = (
         location: DslStatementLocation,
         view: WorldView,
     ): DebugSavepoint | null => {
-        const event = currentStatementEvent;
-        if (!event
-            || !isSameProgramPoint(event.location, location)
-            || !isRewindableStatementLocation(event.location, event.frames)) {
-            return null;
-        }
+        const event = savepoints.rewindableCurrentStatementAt(location);
+        if (!event) {return null;}
         const rollbackRuntime = latestEffectRollbackSavepointId
-            ? executionSavepoints.get(latestEffectRollbackSavepointId)
+            ? savepoints.get(latestEffectRollbackSavepointId)
             : null;
-        if (rollbackRuntime && isSameProgramPoint(rollbackRuntime.state.location, location)) {
+        if (rollbackRuntime
+            && rollbackRuntime.state.location.programId === location.programId
+            && rollbackRuntime.state.location.path === location.path) {
             return null;
         }
         const savepoint = requireTransaction().internalSavepoint(view, journal.list().length);
-        captureStatementExecutionSavepoint(event, view, savepoint, 'automatic');
+        savepoints.captureStatement(event, describeWorldView(view), savepoint, 'automatic');
         return savepoint;
     };
     const debugPort: DslDebugPort = {
@@ -278,16 +211,16 @@ export const createDslDebugExecutionSession = (
                     statement: structuredClone(patch.statement),
                 })
                 : event;
-            currentStatementEvent = effectiveEvent;
+            savepoints.setCurrentStatementEvent(effectiveEvent);
             const resolution = await controller.port.beforeStatement(effectiveEvent);
             if (resolution?.statement) {
-                currentStatementEvent = Object.freeze({
+                savepoints.setCurrentStatementEvent(Object.freeze({
                     ...effectiveEvent,
                     location: Object.freeze({...effectiveEvent.location, kind: resolution.statement.kind}),
                     statement: structuredClone(resolution.statement),
-                });
+                }));
             }
-            const observedEvent = currentStatementEvent;
+            const observedEvent = savepoints.currentStatementEvent()!;
             const observerBeforeStatement = options.observer?.beforeStatement;
             await observe(observerBeforeStatement
                 ? async () => {await observerBeforeStatement(observedEvent);}
@@ -298,9 +231,7 @@ export const createDslDebugExecutionSession = (
         },
         afterStatement: (event) => {
             statementHistory.record(event);
-            if (currentStatementEvent && isSameProgramPoint(currentStatementEvent.location, event.location)) {
-                currentStatementEvent = null;
-            }
+            savepoints.clearCurrentStatementEventAt(event.location);
             const observerAfterStatement = options.observer?.afterStatement;
             if (observerAfterStatement) {void observe(async () => {await observerAfterStatement(event);});}
         },
@@ -645,7 +576,7 @@ export const createDslDebugExecutionSession = (
         };
         if (pause.reason === 'statement' && isRewindableStatementLocation(pause.location, pause.frames)) {
             const savepoint = requireTransaction().internalSavepoint(view, journal.list().length);
-            captureExecutionSavepoint(active, savepoint, 'automatic');
+            savepoints.capturePause(active.pause, active.debug.world, savepoint, 'automatic');
             active = {...active, automaticSavepointId: savepoint.id};
         } else if (pause.reason === 'effect' || pause.reason === 'barrier') {
             const savepoint = ensureEffectRollbackAnchor(pause.location, view);
@@ -671,7 +602,7 @@ export const createDslDebugExecutionSession = (
         if (refreshedEffectSavepoint
             && previousEffectSavepointId
             && previousEffectSavepointId !== refreshedEffectSavepoint.id) {
-            executionSavepoints.delete(previousEffectSavepointId);
+            savepoints.delete(previousEffectSavepointId);
         }
         active = {
             pause: current.pause,
@@ -1142,7 +1073,7 @@ export const createDslDebugExecutionSession = (
         transaction = createDebugTransaction(actualView);
         transactionEffectStartSequence = journalSequence;
         latestEffectRollbackSavepointId = undefined;
-        executionSavepoints.clear();
+        savepoints.clear();
         active = {
             pause: current.pause,
             view: actualView,
@@ -1152,7 +1083,7 @@ export const createDslDebugExecutionSession = (
         if (current.pause.reason === 'statement'
             && isRewindableStatementLocation(current.pause.location, current.pause.frames)) {
             const savepoint = requireTransaction().internalSavepoint(actualView, journalSequence);
-            captureExecutionSavepoint(active, savepoint, 'automatic');
+            savepoints.capturePause(active.pause, active.debug.world, savepoint, 'automatic');
             active = {...active, automaticSavepointId: savepoint.id};
         }
         return Object.freeze({
@@ -1169,7 +1100,7 @@ export const createDslDebugExecutionSession = (
         rewindOptions: DebugRollbackOptions = {},
     ): Promise<DslDebugRewindResult> => {
         requireActive(continuationId);
-        const savedRuntime = executionSavepoints.get(savepointId);
+        const savedRuntime = savepoints.get(savepointId);
         if (!savedRuntime) {
             return Object.freeze({
                 status: 'not_found' as const,
@@ -1218,8 +1149,9 @@ export const createDslDebugExecutionSession = (
         pendingEffectOverrides.clear();
         requireTransaction().truncateSavepoints(savepointId);
         latestEffectRollbackSavepointId = undefined;
-        for (const id of [...executionSavepoints.keys()]) {
-            if (!requireTransaction().readSavepoint(id)) {executionSavepoints.delete(id);}
+        for (const savedRecord of savepoints.list()) {
+            const id = savedRecord.state.savepoint.id;
+            if (!requireTransaction().readSavepoint(id)) {savepoints.delete(id);}
         }
 
         startExecutionSavepoint(saved);
@@ -1257,7 +1189,7 @@ export const createDslDebugExecutionSession = (
             current: current.pause,
             program: programs.get(programId),
             history: statementHistory.list(programId),
-            savepoints: [...executionSavepoints.values()],
+            savepoints: savepoints.list(),
         });
     };
 
@@ -1285,7 +1217,7 @@ export const createDslDebugExecutionSession = (
     ): Promise<DslDebugAdvanceResult | null> => {
         const savepointId = active?.automaticSavepointId;
         if (!savepointId) {return null;}
-        const savedRuntime = executionSavepoints.get(savepointId);
+        const savedRuntime = savepoints.get(savepointId);
         if (savedRuntime?.state.reason !== 'statement') {return null;}
         const saved = savedRuntime.state;
         if (!isRewindableStatementLocation(saved.location, saved.frames)) {return null;}
@@ -1620,7 +1552,7 @@ export const createDslDebugExecutionSession = (
         exportProgramExecutionImage: () => buildDurableProgramExecutionImage({
             active,
             pendingRecovery: pendingRecovery !== null,
-            statementEvent: currentStatementEvent,
+            statementEvent: savepoints.currentStatementEvent(),
             programs: [...programs.values()],
             patches: programPatches.list(),
             context: options.context,
@@ -1635,7 +1567,7 @@ export const createDslDebugExecutionSession = (
                 ]),
             )),
             ...(latestEffectRollbackSavepointId ? {latestEffectRollbackSavepointId} : {}),
-            executionSavepoints: [...executionSavepoints.values()].map((value) => structuredClone(value)),
+            executionSavepoints: savepoints.exportState(),
             provenance: provenance.snapshot(),
             statementHistory: statementHistory.exportState(),
         }),
@@ -1671,26 +1603,19 @@ export const createDslDebugExecutionSession = (
             let savepoint: DebugSavepoint;
             if (current.automaticSavepointId) {
                 savepoint = requireTransaction().promoteSavepoint(current.automaticSavepointId, name);
-                const captured = executionSavepoints.get(savepoint.id);
-                if (captured) {
-                    executionSavepoints.set(savepoint.id, Object.freeze({
-                        ...captured,
-                        state: Object.freeze({...captured.state, savepoint}),
-                        origin: 'explicit' as const,
-                    }));
-                } else {
-                    captureExecutionSavepoint(current, savepoint, 'explicit');
+                if (!savepoints.promote(savepoint)) {
+                    savepoints.capturePause(current.pause, current.debug.world, savepoint, 'explicit');
                 }
                 active = {...current, automaticSavepointId: undefined};
             } else {
                 savepoint = requireTransaction().savepoint(current.view, journal.list().length, name);
-                captureExecutionSavepoint(current, savepoint, 'explicit');
+                savepoints.capturePause(current.pause, current.debug.world, savepoint, 'explicit');
             }
             return savepoint;
         },
         executionSavepoint: (continuationId: string, savepointId: string) => {
             requireActive(continuationId);
-            const saved = executionSavepoints.get(savepointId);
+            const saved = savepoints.get(savepointId);
             return saved ? structuredClone(saved.state) : null;
         },
         transactionDiff: (continuationId: string) => {

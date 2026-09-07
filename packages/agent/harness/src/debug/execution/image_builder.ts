@@ -12,7 +12,7 @@ import {materializeDebugProgramSource} from '../program/materialize';
 import type {DebugProgramPatch} from '../program/patches';
 import {buildDebugProgramView, type DebugProgramView} from '../program/view';
 import type {DebugTransactionState} from '../transaction/contracts';
-import type {DebugExecutionSavepoint} from './state';
+import type {DebugExecutionSavepointRecord} from './state';
 import {
     PROGRAM_EXECUTION_IMAGE_SCHEMA,
     PROGRAM_EXECUTION_IMAGE_VERSION,
@@ -40,11 +40,7 @@ export type DurableProgramExecutionImageInput = Readonly<{
     transactionEffectStartSequence: number;
     recoveryAttempts: Readonly<Record<string, Readonly<Record<string, number>>>>;
     latestEffectRollbackSavepointId?: string;
-    executionSavepoints: readonly Readonly<{
-        state: DebugExecutionSavepoint;
-        provenance: readonly DslValueProvenanceEvent[];
-        origin: 'automatic' | 'explicit';
-    }>[];
+    executionSavepoints: readonly DebugExecutionSavepointRecord[];
     provenance: readonly DslValueProvenanceEvent[];
     statementHistory: readonly DebugStatementExecutionRecord[];
 }>;
