@@ -9,6 +9,8 @@ packages/agent/harness/src/library/            durable asset metadata/validation
 packages/agent/harness/src/execution/knowledge/ Agent-facing compact discovery seam
 ```
 
+Knowledge seam 的公开入口是 `@rpa/harness/knowledge`；运行时 `@rpa/harness/execution` 不再顺带暴露 catalog/inspect/tool contract。
+
 目标是让 Agent 能发现 Automation/Procedure/Recovery/Page Knowledge/Demonstration，但不在每个模型 turn 中注入整个 workflow。
 
 ## Library asset kinds

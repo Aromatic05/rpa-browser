@@ -1,5 +1,5 @@
-import {agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '@rpa/harness/execution';
-import type {AgentEvalMode} from '@rpa/harness/execution';
+import {agentEvalCorpusExitCode, toAgentEvalCorpusJson} from '@rpa/harness/evaluation';
+import type {AgentEvalMode} from '@rpa/harness/evaluation';
 import {runLiveBenchmark} from './corpus_cli';
 
 const main = async (): Promise<void> => {

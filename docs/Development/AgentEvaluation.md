@@ -8,6 +8,8 @@ Agent eval 位于：
 packages/agent/harness/src/execution/eval/
 ```
 
+公开 API 统一从 `@rpa/harness/evaluation` 进入；`@rpa/harness/execution` 不再 re-export benchmark/corpus/fault/analysis contract。
+
 它用于可重复比较：
 
 ```text

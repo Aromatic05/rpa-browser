@@ -7,8 +7,8 @@ import {buildTableSnapshot} from '@rpa/snapshot/table';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
 import type {WorldView, WorldViewSource} from '@rpa/harness/observation';
-import type {AgentEvalFixtureSpec} from '@rpa/harness/execution';
-import type {AgentFaultWorld} from '@rpa/harness/execution';
+import type {AgentEvalFixtureSpec} from '@rpa/harness/evaluation';
+import type {AgentFaultWorld} from '@rpa/harness/evaluation';
 
 /**
  * Fabricated Snapshot V2 WorldView over the committed fault world port. The

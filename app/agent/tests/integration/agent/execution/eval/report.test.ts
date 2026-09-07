@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runAgentEvalScenario} from '@rpa/harness/execution';
-import {agentEvalReportToJson, allModesPassed, toAgentEvalJsonReport} from '@rpa/harness/execution';
+import {runAgentEvalScenario} from '@rpa/harness/evaluation';
+import {agentEvalReportToJson, allModesPassed, toAgentEvalJsonReport} from '@rpa/harness/evaluation';
 import {
     successScenario,
     successRunner,

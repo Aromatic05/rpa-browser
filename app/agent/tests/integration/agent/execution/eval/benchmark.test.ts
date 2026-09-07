@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/execution';
-import {createAgentEvalBenchmarkScenario} from '@rpa/harness/execution';
-import {deriveTrialSeed} from '@rpa/harness/execution';
+import {runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/evaluation';
+import {createAgentEvalBenchmarkScenario} from '@rpa/harness/evaluation';
+import {deriveTrialSeed} from '@rpa/harness/evaluation';
 import {createFakeAgentEvalWorld} from '../../../../helpers/agent_eval_fake_world';
 import {createAgentEvalBenchmarkCorpus} from '../../../../helpers/agent_eval_entries';
 import {AGENT_EVAL_SIMULATED_MODEL, AGENT_EVAL_SIMULATED_PROVIDER} from '../../../../helpers/agent_eval_sim_runner';

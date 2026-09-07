@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectAgentEvalMetrics} from '@rpa/harness/execution';
+import {collectAgentEvalMetrics} from '@rpa/harness/evaluation';
 import type {AgentRunResult} from '@rpa/harness/execution';
 
 const baseResult = (): AgentRunResult => ({

@@ -5,7 +5,7 @@ import type {AgentExecutionMode} from '@rpa/harness/execution';
 import type {AgentModelSettings} from '@rpa/harness/model';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
+import type {KnowledgeSeamDeps} from '@rpa/harness/knowledge';
 import {
     MAIN_CHAT_BRANCH_ID,
     createChatService,

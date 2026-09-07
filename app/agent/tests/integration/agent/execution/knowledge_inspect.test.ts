@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inspectKnowledgeAsset} from '@rpa/harness/execution';
-import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
+import {inspectKnowledgeAsset} from '@rpa/harness/knowledge';
+import type {KnowledgeSeamDeps} from '@rpa/harness/knowledge';
 import {
     createLibraryHarness,
     NESTED_CHECK_PROCEDURE,

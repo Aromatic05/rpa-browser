@@ -1,8 +1,8 @@
 import type {AgentProgramEffectSummary, AgentRunRequest, AgentRunResult, AgentRunner} from '@rpa/harness/execution';
 import type {AgentToolTrace} from '@rpa/harness/trace';
-import type {AgentEvalWorld} from '@rpa/harness/execution';
-import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '@rpa/harness/execution';
-import type {AgentEvalPlanAction, AgentEvalPlan} from '@rpa/harness/execution';
+import type {AgentEvalWorld} from '@rpa/harness/evaluation';
+import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '@rpa/harness/evaluation';
+import type {AgentEvalPlanAction, AgentEvalPlan} from '@rpa/harness/evaluation';
 
 export const AGENT_EVAL_SIMULATED_PROVIDER = 'agent-eval-fixture';
 export const AGENT_EVAL_SIMULATED_MODEL = 'policy-simulated';

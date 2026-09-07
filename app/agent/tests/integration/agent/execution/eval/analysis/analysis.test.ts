@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeAgentEvalCorpus, classifyRunFailure} from '@rpa/harness/execution';
-import {analysisToCsv, analysisToMarkdown, analysisToStableJson} from '@rpa/harness/execution';
+import {analyzeAgentEvalCorpus, classifyRunFailure} from '@rpa/harness/evaluation';
+import {analysisToCsv, analysisToMarkdown, analysisToStableJson} from '@rpa/harness/evaluation';
 import {
     agent_eval_analysis_makeCorpusReport,
     agent_eval_analysis_makeRun,
     agent_eval_analysis_makeScenarioReport,
     type AgentEvalAnalysisRunSpec,
 } from '../../../../../helpers/agent_eval_analysis_fixtures';
-import type {AgentEvalCorpusReport} from '@rpa/harness/execution';
+import type {AgentEvalCorpusReport} from '@rpa/harness/evaluation';
 
 type RunOverrides = Partial<Omit<AgentEvalAnalysisRunSpec, 'mode' | 'trialIndex'>>;
 

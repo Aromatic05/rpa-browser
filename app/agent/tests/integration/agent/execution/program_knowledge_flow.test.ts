@@ -4,7 +4,7 @@ import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-work
 import {createProgramFirstAgentRunner} from '@rpa/harness/execution';
 import {createWorkspaceProgramExecutor} from '@rpa/service/workspace';
 import {createLibraryHarness, NESTED_CHECK_PROCEDURE, ORDERS_PAGE_PROFILE} from '../../../helpers/library_harness';
-import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
+import type {KnowledgeSeamDeps} from '@rpa/harness/knowledge';
 
 const knowledgeOf = (harness: ReturnType<typeof createLibraryHarness>): KnowledgeSeamDeps => {
     const runtime = harness.runStepsDeps.workspace().entityRules;

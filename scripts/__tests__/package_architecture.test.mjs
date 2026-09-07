@@ -442,6 +442,19 @@ test('harness orchestration never owns Playwright runtime objects', () => {
     }
 });
 
+test('Harness Evaluation and Knowledge have dedicated public facades', () => {
+    const publicRoot = path.join(packageDirectory('harness'), 'src', 'public');
+    const execution = readFileSync(path.join(publicRoot, 'execution.ts'), 'utf8');
+    const evaluation = readFileSync(path.join(publicRoot, 'evaluation.ts'), 'utf8');
+    const knowledge = readFileSync(path.join(publicRoot, 'knowledge.ts'), 'utf8');
+    assert.doesNotMatch(execution, /\.\.\/execution\/eval\//u);
+    assert.doesNotMatch(execution, /\.\.\/execution\/knowledge(?:\/|')/u);
+    assert.match(evaluation, /\.\.\/execution\/eval\//u);
+    assert.doesNotMatch(evaluation, /\.\.\/execution\/knowledge(?:\/|')/u);
+    assert.match(knowledge, /\.\.\/execution\/knowledge(?:\/|')/u);
+    assert.doesNotMatch(knowledge, /\.\.\/execution\/eval\//u);
+});
+
 test('Harness Trace substrate never depends on Execution or Report, and Tools never depend on Trace', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const traceRoot = path.join(harnessRoot, 'trace');

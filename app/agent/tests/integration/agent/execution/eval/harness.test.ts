@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runAgentEvalScenario} from '@rpa/harness/execution';
+import {runAgentEvalScenario} from '@rpa/harness/evaluation';
 import {
     recoveredFailureRunner,
     recoveredFailureScenario,

@@ -155,6 +155,9 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/workspace/browser -> packages/agent/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/agent/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/agent/control/src/public/workspace.ts
+@rpa/harness/execution -> packages/agent/harness/src/public/execution.ts
+@rpa/harness/knowledge -> packages/agent/harness/src/public/knowledge.ts
+@rpa/harness/evaluation -> packages/agent/harness/src/public/evaluation.ts
 @rpa/workbench/facade -> packages/agent/workbench/src/public/facade.ts
 @rpa/workbench/run    -> packages/agent/workbench/src/public/run.ts
 @rpa/service/runtime   -> packages/agent/service/src/public/runtime.ts

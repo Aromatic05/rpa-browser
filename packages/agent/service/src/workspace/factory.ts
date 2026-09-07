@@ -3,7 +3,7 @@ import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
 import type {WorkspaceMcpToolDeps} from '@rpa/mcp/runtime';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
-import type {KnowledgeEntityRulesPort} from '@rpa/harness/execution';
+import type {KnowledgeEntityRulesPort} from '@rpa/harness/knowledge';
 import type {AgentExecutionMode} from '@rpa/harness/execution';
 import {createReactAgentRunner} from '@rpa/harness/execution';
 import {createProgramFirstAgentRunner} from '@rpa/harness/execution';

@@ -20,7 +20,7 @@ Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协�
 ## 一级子系统
 
 ```text
-execution/      Program-first / ReAct runner、Debug Agent adapter、knowledge、evaluation
+execution/      Program-first / ReAct runner、Debug Agent adapter；内部实现含 knowledge/evaluation
 interaction/    typed HITL event-sourced state machine
 debug/          retained DSL debugger、transaction、recovery、provenance、durable execution image
 continuation/   durable rehydrate orchestration、Workspace continuation envelope
@@ -45,6 +45,8 @@ react-baseline   对照/评估路线
 ```
 
 `createAgentExecutionRouter` 根据 `AgentExecutionMode` 选择 runner。两者共享 model runtime、conversation store、tool infrastructure，但执行语义不同。
+
+Public surface 不再把运行时、Knowledge 与 Eval 混成一个 facade：`@rpa/harness/execution` 只暴露运行时/Program/ReAct contract，`@rpa/harness/knowledge` 暴露 Agent asset discovery seam，`@rpa/harness/evaluation` 暴露 benchmark/corpus/fault/analysis API。内部实现目前仍位于 `execution/knowledge` 与 `execution/eval`，但 consumer 不通过 execution facade 偶然获得它们。
 
 Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/Save/Recovery 工具装配与执行路线选择；`program/control_loop.ts` 持有同一 Pi AgentSession 的 retained control loop（trace、governance、context budget、steer/follow-up/control re-entry）；`program/continuation.ts` 把 retained Program pause 映射成 lazy `AgentRunContinuation`（export/resume/conflict）；`program/interaction_tool.ts` 单独拥有模型可见的 typed interaction request schema/tool；共享 prompt 位于 `program/prompts.ts`。Runner composition 不直接持有 Pi AgentSession lifecycle 或 Program continuation semantics。
 

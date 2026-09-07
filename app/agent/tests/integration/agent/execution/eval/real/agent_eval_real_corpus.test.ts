@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/execution';
-import type {AgentEvalRun} from '@rpa/harness/execution';
-import type {AgentEvalScenarioReport} from '@rpa/harness/execution';
-import {analyzeAgentEvalCorpus} from '@rpa/harness/execution';
-import {buildAgentFaultMatrix, type AgentFaultMatrixCell} from '@rpa/harness/execution';
-import {AGENT_FAULT_SCENARIO_ID_PREFIX} from '@rpa/harness/execution';
-import type {AgentFaultKind} from '@rpa/harness/execution';
-import {AGENT_FAULT_KINDS} from '@rpa/harness/execution';
+import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from '@rpa/harness/evaluation';
+import type {AgentEvalRun} from '@rpa/harness/evaluation';
+import type {AgentEvalScenarioReport} from '@rpa/harness/evaluation';
+import {analyzeAgentEvalCorpus} from '@rpa/harness/evaluation';
+import {buildAgentFaultMatrix, type AgentFaultMatrixCell} from '@rpa/harness/evaluation';
+import {AGENT_FAULT_SCENARIO_ID_PREFIX} from '@rpa/harness/evaluation';
+import type {AgentFaultKind} from '@rpa/harness/evaluation';
+import {AGENT_FAULT_KINDS} from '@rpa/harness/evaluation';
 import { createFakeFaultWorld } from '../../../../../helpers/agent_fault_world';
 import { createRealAgentFaultCorpus } from '../../../../../helpers/agent_eval_real_corpus';
 

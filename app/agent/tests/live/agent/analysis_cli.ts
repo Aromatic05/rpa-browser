@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
-import type {AgentEvalCorpusReport} from '@rpa/harness/execution';
-import {analyzeAgentEvalCorpus} from '@rpa/harness/execution';
-import {analysisToCsv, analysisToMarkdown, analysisToStableJson} from '@rpa/harness/execution';
+import type {AgentEvalCorpusReport} from '@rpa/harness/evaluation';
+import {analyzeAgentEvalCorpus} from '@rpa/harness/evaluation';
+import {analysisToCsv, analysisToMarkdown, analysisToStableJson} from '@rpa/harness/evaluation';
 import {runLiveBenchmark} from './corpus_cli';
 import type {LiveBenchmarkRunOptions} from './corpus_cli';
 

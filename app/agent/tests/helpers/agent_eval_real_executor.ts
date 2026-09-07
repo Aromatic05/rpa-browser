@@ -5,11 +5,11 @@ import {createDslDebugExecutionSession} from '@rpa/harness/debug';
 import type {PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {AgentProgram, AgentProgramExecutor} from '@rpa/harness/execution';
 import type {AgentProgramEffectSummary} from '@rpa/harness/execution';
-import type {AgentFaultWorld} from '@rpa/harness/execution';
-import type {AgentEvalFixtureSpec} from '@rpa/harness/execution';
+import type {AgentFaultWorld} from '@rpa/harness/evaluation';
+import type {AgentEvalFixtureSpec} from '@rpa/harness/evaluation';
 import type { AgentEvalRealFixtureTargets } from './agent_eval_real_worldview';
 import { createFixtureWorldViewSource, fixtureNodeTargets } from './agent_eval_real_worldview';
-import {AgentFaultWorldError} from '@rpa/harness/execution';
+import {AgentFaultWorldError} from '@rpa/harness/evaluation';
 
 const faultErrorCode = (error: unknown): string =>
     error instanceof AgentFaultWorldError

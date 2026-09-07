@@ -1,4 +1,4 @@
-import type {AgentEvalScenario, AgentEvalVerification} from '@rpa/harness/execution';
+import type {AgentEvalScenario, AgentEvalVerification} from '@rpa/harness/evaluation';
 import type {AgentExecutionMode, AgentRunResult, AgentRunner} from '@rpa/harness/execution';
 
 export const fixtureProvider = 'fixture';

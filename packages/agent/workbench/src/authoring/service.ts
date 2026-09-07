@@ -2,7 +2,7 @@ import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {createReactAgentRunner} from '@rpa/harness/execution';
 import {PROGRAM_DSL_AUTHORING_GUIDE} from '@rpa/harness/execution';
-import {createKnowledgeTools, type KnowledgeSeamDeps} from '@rpa/harness/execution';
+import {createKnowledgeTools, type KnowledgeSeamDeps} from '@rpa/harness/knowledge';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import type {AgentConversationStore} from '@rpa/harness/conversation';
 
