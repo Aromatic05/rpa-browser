@@ -24,7 +24,7 @@ mcp/         MCP schema/tool catalog/HTTP server
 
 `runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
 
-DSL runtime 与 Runner 也保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runner`；允许 `runner -> dsl`。
+DSL 与 Executor integration runtime / Runner 都保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义；`runtime/dsl.ts` 拥有 `dsl.*` Action adapter，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runtime/runner`；允许 `runtime/runner -> dsl`。
 context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge、frozen execution closure
 snapshot/    PageSession、projection、annotator/performance snapshot adapter

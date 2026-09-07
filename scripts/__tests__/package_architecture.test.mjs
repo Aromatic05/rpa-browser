@@ -419,8 +419,10 @@ test('Step resolve injection and operation classification are Script semantics',
     assert.doesNotMatch(executorSteps, /\bclassifyBrowserOperation\b|\bgetBrowserOperationStaticClassification\b/u);
 });
 
-test('DSL core never depends on Runner internals', () => {
+test('DSL core never depends on Executor integration runtime or Runner internals', () => {
+    const executorRoot = path.join(packagesRoot, 'executor', 'src');
     const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    const runtimeRoot = path.join(executorRoot, 'runtime');
     const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
     for (const filePath of walkSourceFiles(dslRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
@@ -428,9 +430,9 @@ test('DSL core never depends on Runner internals', () => {
             if (!specifier.startsWith('.')) {continue;}
             const target = path.resolve(path.dirname(filePath), specifier);
             assert.equal(
-                isInside(target, runnerRoot),
+                isInside(target, runtimeRoot) || isInside(target, runnerRoot),
                 false,
-                `DSL core must consume StepExecutionPort instead of Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+                `DSL core must expose language ports instead of importing integration runtime/Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
             );
         }
     }

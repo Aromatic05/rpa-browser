@@ -1,18 +1,18 @@
 import { replyAction } from '@rpa/shared/action';
 import { ActionError, ERROR_CODES } from '@rpa/shared/action';
-import type {ExecutorActionInput} from '../runtime/context';
-import type {ExecutorActionResult} from '../runtime/context';
-import {runDslSource, validateDslSource, type StepExecutionPort} from './runtime';
-import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver } from './link';
+import type {ExecutorActionInput} from './context';
+import type {ExecutorActionResult} from './context';
+import {runDslSource, validateDslSource, type StepExecutionPort} from '../dsl/runtime';
+import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver } from '../dsl/link';
 import { DslValidationError } from '@rpa/script/syntax';
-import { runWorkspaceExecution } from '../runtime/execution/workspace';
+import { runWorkspaceExecution } from './execution/workspace';
 import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
 import type { StepResolve } from '@rpa/script/steps';
-import { materializeReferencedCheckpointRuntimeSnapshot } from './runtime/closure';
-import { validateDslCheckpointGraph } from './validate';
+import { materializeReferencedCheckpointRuntimeSnapshot } from '../dsl/runtime/closure';
+import { validateDslCheckpointGraph } from '../dsl/validate';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import {saveWorkflowDsl} from './save';
+import {saveWorkflowDsl} from '../dsl/save';
 
 const DSL_DUMMY: WorkflowDummy = {kind: 'dsl'};
 
