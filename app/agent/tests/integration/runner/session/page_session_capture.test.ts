@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {ensureFreshPageSession} from '@rpa/executor/session';
+import {ensureFreshPageSession} from '@rpa/runner/session';
 import {createRecordingSnapshotPort, resolveRecordSnapshotForEvent} from '@rpa/recording/capture';
 import {createRecordingState} from '@rpa/recording/runtime';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';

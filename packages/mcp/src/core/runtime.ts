@@ -1,7 +1,7 @@
 import type { WorkspaceServiceStatus } from '@rpa/executor/runtime';
 import type { PortAllocator } from '@rpa/executor/runtime';
 import type {WorkspaceTabsPort as WorkspaceTabs} from '@rpa/executor/context';
-import type { RunStepsDeps } from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { RunnerConfig } from '@rpa/shared/config';
 import { createWorkspaceToolHandlers } from './tool_handlers';
 import { resolveEnabledToolNames, getToolSpecs } from './index';

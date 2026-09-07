@@ -1,9 +1,9 @@
-import {runDslWithRunner} from '@rpa/executor/runner';
+import {runDslWithRunner} from '@rpa/runner/dsl';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeDsl, parseDsl} from '@rpa/executor/language';
-import {runStepList} from '@rpa/executor/runner';
-import {stepExecutors} from '@rpa/executor/steps';
+import {runStepList} from '@rpa/runner/runtime';
+import {stepExecutors} from '@rpa/runner/steps';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepUnion} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';

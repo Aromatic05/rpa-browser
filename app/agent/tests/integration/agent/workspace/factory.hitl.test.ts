@@ -17,7 +17,7 @@ import {defaultRunnerConfig} from '@rpa/shared/config';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import type {WorldView} from '@rpa/harness/observation';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';

@@ -1,8 +1,8 @@
 import type {Page} from 'playwright';
 import {getLogger} from '@rpa/shared/logging';
-import type {RunStepsHostDeps} from '@rpa/executor/runner';
+import type {RunStepsHostDeps} from '@rpa/runner/runtime';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import {ensurePageSessionForPage} from '@rpa/executor/session';
+import {ensurePageSessionForPage} from '@rpa/runner/session';
 import type {RecorderEvent} from '../capture/recorder';
 import type {RecordPageSnapshot, RecordingSnapshotPort, RecordingState} from './contracts';
 export type {RecordPageSnapshot, RecordingSnapshotPort} from './contracts';

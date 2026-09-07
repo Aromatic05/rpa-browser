@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps} from '@rpa/executor/runner';
+import {
+    closeStepsQueue,
+    createResultPipe,
+    createSignalChannel,
+    createStepsQueue,
+    readResultPipe,
+    runSteps,
+} from '@rpa/runner/runtime';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {CheckpointAction} from '@rpa/script/checkpoint';
-import {executeBrowserCheckpoint} from '@rpa/executor/steps';
-import {executeBrowserCompute} from '@rpa/executor/steps';
-import {executeBrowserQuery} from '@rpa/executor/steps';
+import {executeBrowserCheckpoint} from '@rpa/runner/steps';
+import {executeBrowserCompute} from '@rpa/runner/steps';
+import {executeBrowserQuery} from '@rpa/runner/steps';
 import type {StepUnion} from '@rpa/script/steps';
 import {buildControlSnapshot} from '@rpa/snapshot/control';
 import {buildFormSnapshot} from '@rpa/snapshot/form';

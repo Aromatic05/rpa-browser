@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
 import {createWorkspaceHarness} from '../../../helpers/workspace_harness';
 import {createWorkflowOnFs} from '@rpa/workflow/storage';
-import {stepExecutors} from '@rpa/executor/steps';
+import {stepExecutors} from '@rpa/runner/steps';
 
 test('workspace defaults agent.run to the program-first read-only planner', async () => {
     const faux = createFauxCore({provider: 'workspace-faux', models: [{id: 'baseline'}]});

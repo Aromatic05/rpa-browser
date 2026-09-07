@@ -1,9 +1,9 @@
-import {runDslWithRunner} from '@rpa/executor/runner';
+import {runDslWithRunner} from '@rpa/runner/dsl';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import { DslRuntimeError } from '@rpa/script/syntax';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 

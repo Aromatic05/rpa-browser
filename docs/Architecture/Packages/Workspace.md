@@ -9,7 +9,7 @@
 直接依赖：
 
 ```text
-shared   annotator   executor   recording   mcp   workflow
+shared   annotator   executor   runner   recording   mcp   workflow
    \       |          |         |      /
                  workspace
 ```
@@ -30,7 +30,7 @@ Workspace
 │   ├── dsl
 │   ├── checkpoint
 │   ├── entityRules  # 注入 @rpa/annotator controller
-│   ├── runner
+│   ├── runner   # @rpa/runner RunnerControl，保留在组合槽位中
 │   └── mcp     # @rpa/mcp McpControl，保留在组合槽位中
 ├── entity reveal
 ├── agent
@@ -39,7 +39,7 @@ Workspace
 └── execution lease
 ```
 
-这意味着 executor 与 recording 都是 Workspace 组合的执行能力，而不是 Workspace 的 owner。`WorkspaceExecutor.record` 的字段位置是兼容性的 composition bucket，不改变 `@rpa/recording` 的 package ownership。
+这意味着 executor、runner 与 recording 都是 Workspace 组合的执行能力，而不是 Workspace 的 owner。`WorkspaceExecutor.record` 的字段位置是兼容性的 composition bucket，不改变 `@rpa/recording` 的 package ownership。
 
 ## Public facade
 
@@ -72,14 +72,14 @@ Workspace
 
 `src/tabs.ts` 是 runtime tab identity/active state owner；`src/tab_control.ts` 处理 workspace-scoped `tab.*` Action。
 
-`src/entity.ts` 是 Workspace-scoped Entity reveal adapter：Hover 只能作用于当前 active tab，绝不为 hover 切换后台 tab；Reveal 可以先激活显式目标 tab，再取得该 tab 的真实 Page。拿到 Page 后，它只调用 `@rpa/executor/session` 的 reveal primitive，不在 Workspace 复制 PageSession/locator 算法。
+`src/entity.ts` 是 Workspace-scoped Entity reveal adapter：Hover 只能作用于当前 active tab，绝不为 hover 切换后台 tab；Reveal 可以先激活显式目标 tab，再取得该 tab 的真实 Page。拿到 Page 后，它只调用 `@rpa/runner/session` 的 reveal primitive，不在 Workspace 复制 PageSession/locator 算法。
 
 因此物理链条是：
 
 ```text
 Harness opaque reveal handle
  -> Workspace tab selection / activation
- -> Executor PageSession + canonical locator
+ -> Runner PageSession behavior + Executor canonical session/locator substrate
  -> Page effect
 ```
 

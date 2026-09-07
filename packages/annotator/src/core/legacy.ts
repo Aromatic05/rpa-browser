@@ -6,10 +6,13 @@ import type {ExecutorActionInput} from '@rpa/executor/context';
 import {buildAnnotatorProjection, resolveAnnotatorPoint} from '@rpa/executor/annotator';
 import type {AnnotatorDraft, AnnotatorProjection, AnnotatorTarget} from '@rpa/shared/annotator';
 import type {ObservationNodeId, PageObservation, Rect} from '@rpa/snapshot/model';
-import type {PageSessionSelection, PageSnapshotSessionEntry} from '@rpa/executor/session';
+import type {
+    PageSessionSelection,
+    PageSnapshotSessionEntry,
+} from '@rpa/executor/session';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '@rpa/workflow/artifact';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-import {ensureFreshPageSession} from '@rpa/executor/session';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
+import {ensureFreshPageSession} from '@rpa/runner/session';
 import {
     evaluateAnnotatorDraft,
     projectAnnotatorEvaluation,

@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDslTaskRunner} from '@rpa/executor/runner';
-import {createResultPipe, createSignalChannel, createStepsQueue, runSteps, type Checkpoint, type RunStepsDeps} from '@rpa/executor/runner';
+import {createDslTaskRunner} from '@rpa/runner/dsl';
+import {
+    createResultPipe,
+    createSignalChannel,
+    createStepsQueue,
+    runSteps,
+    type Checkpoint,
+    type RunStepsDeps,
+} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 

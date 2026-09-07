@@ -1,8 +1,8 @@
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {
     revealPageSessionBusinessEntity,
     type PageSessionEntityRevealResult,
-} from '@rpa/executor/session';
+} from '@rpa/runner/session';
 import type {WorkspaceTabs} from './tabs';
 
 export type WorkspaceEntityRevealMode = 'hover' | 'reveal';

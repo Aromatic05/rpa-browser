@@ -1,8 +1,8 @@
 import type { Page } from 'playwright';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import {SnapshotProjectionBaselineStore} from '@rpa/runner/session';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { RunnerConfig } from '@rpa/shared/config';
 import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import {createPortAllocator} from '@rpa/executor/runtime';

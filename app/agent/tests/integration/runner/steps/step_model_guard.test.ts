@@ -9,11 +9,11 @@ const repoRoot = process.cwd();
 const read = (relativePath: string) => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
 const stepTypesSource = read('../../packages/script/src/steps/types.ts');
-const legacyResolveTargetPath = path.join(repoRoot, '../../packages/executor/src/runner/steps/helpers/resolve_target.ts');
+const legacyResolveTargetPath = path.join(repoRoot, '../../packages/runner/src/steps/helpers/resolve_target.ts');
 const serializationSource = read('../../packages/script/src/steps/serialization.ts');
-const runStepsTypesSource = read('../../packages/executor/src/runner/run_steps_types.ts');
-const runStepsSource = read('../../packages/executor/src/runner/run_steps.ts');
-const captureResolveExecutorSource = read('../../packages/executor/src/runner/steps/executors/capture_resolve.ts');
+const runStepsTypesSource = read('../../packages/runner/src/run_steps_types.ts');
+const runStepsSource = read('../../packages/runner/src/run_steps.ts');
+const captureResolveExecutorSource = read('../../packages/runner/src/steps/executors/capture_resolve.ts');
 const checkpointRuntimeSource = read('../../packages/executor/src/checkpoint/runtime.ts');
 
 const readStepArgsBlock = (stepName: string): string => {

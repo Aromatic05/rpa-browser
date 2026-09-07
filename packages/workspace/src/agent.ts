@@ -1,6 +1,6 @@
 import type {RunnerConfig} from '@rpa/shared/config';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {PortAllocator, WorkspaceService} from '@rpa/executor/runtime';
 import type {WorkspaceTabs} from './tabs';
 import type {WorkspaceEntityReveal} from './entity';

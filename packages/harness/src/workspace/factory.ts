@@ -2,7 +2,7 @@ import {getLogger} from '@rpa/shared/logging';
 import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa/shared/config';
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
 import type {WorkspaceMcpToolDeps} from '@rpa/mcp/runtime';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {KnowledgeEntityRulesPort} from '../execution/knowledge';
 import type {AgentExecutionMode} from '../execution/types';
 import {createReactAgentRunner} from '../execution/react_runner';

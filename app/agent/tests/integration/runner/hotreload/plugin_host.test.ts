@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RunnerPluginHost} from '@rpa/executor/plugin';
+import {RunnerPluginHost} from '@rpa/runner/plugin';
 
 const ENTRY_SOURCE = `
 import { value } from './dep.ts';

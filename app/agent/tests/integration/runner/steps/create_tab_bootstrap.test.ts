@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
-import {executeBrowserCreateTab} from '@rpa/executor/steps';
-import {executeBrowserGoto} from '@rpa/executor/steps';
+import {executeBrowserCreateTab} from '@rpa/runner/steps';
+import {executeBrowserGoto} from '@rpa/runner/steps';
 import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 
 const createPage = (): Page => ({

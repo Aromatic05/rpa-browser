@@ -2,7 +2,7 @@
 
 ## 概述
 
-Step 是 Automation Program 的统一 instruction protocol，服务于 MCP、DSL、record/play、control-rpc。纯数据模型与 Step/Resolve persistence contract 由 `@rpa/script/steps`（`packages/script/src/steps/`）拥有；`@rpa/executor/steps` 只拥有物理 executor/effect classification，`packages/executor/src/runner/run_steps*.ts` 拥有 queue、signal、cursor 与 streaming runtime。
+Step 是 Automation Program 的统一 instruction protocol，服务于 MCP、DSL、record/play、control-rpc。纯数据模型与 Step/Resolve persistence contract 由 `@rpa/script/steps`（`packages/script/src/steps/`）拥有；`@rpa/runner/steps` 只拥有物理 executor/effect classification，`packages/runner/src/run_steps*.ts` 拥有 queue、signal、cursor 与 streaming runtime。
 
 ## 规范
 

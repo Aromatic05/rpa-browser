@@ -2,7 +2,7 @@ import type {Action} from '@rpa/shared/action';
 import type {RecordControl} from '@rpa/recording/runtime';
 import type {DslControl} from '@rpa/executor/language';
 import type {CheckpointControl} from '@rpa/executor/checkpoint';
-import type {RunnerControl} from '@rpa/executor/runner';
+import type {RunnerControl} from '@rpa/runner/runtime';
 import type {McpControl} from '@rpa/mcp/runtime';
 import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import type {ExecutorActionResult, WorkspaceExecutionLease, WorkspaceState} from '@rpa/executor/context';

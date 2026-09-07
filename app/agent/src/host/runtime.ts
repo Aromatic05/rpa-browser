@@ -11,18 +11,19 @@ import {
 import {createExecutionBindings, type ExecutionBindings} from '@rpa/executor/execution';
 import {createRecordingSnapshotPort} from '@rpa/recording/capture';
 import {createRecordingState, type RecordingState} from '@rpa/recording/runtime';
-import {RunnerPluginHost} from '@rpa/executor/plugin';
+import {RunnerPluginHost} from '@rpa/runner/plugin';
 import {
     bindRunStepsWorkspace,
     createConsoleStepSink,
-    runDslSourceWithRunner,
     runStepList,
     type RunStepsHostDeps,
-} from '@rpa/executor/runner';
+} from '@rpa/runner/runtime';
+import {runDslSourceWithRunner} from '@rpa/runner/dsl';
 import {runControlEval} from '@rpa/executor/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import {createPortAllocator, type PortAllocator} from '@rpa/executor/runtime';
-import {PageSnapshotSessionStore, SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import {PageSnapshotSessionStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/runner/session';
 import {FileSink, createLoggingHooks, createNoopHooks} from '@rpa/executor/trace';
 import type {Action} from '@rpa/shared/action';
 import {getRunnerConfig, type RunnerConfig} from '@rpa/shared/config';

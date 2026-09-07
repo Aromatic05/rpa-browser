@@ -3,10 +3,14 @@ import {createWorkspaceRegistry, type WorkspaceRegistry} from '@rpa/control/work
 import {createWorkspace, toExecutorWorkspaceContext, type Workspace} from '@rpa/workspace/runtime';
 import {createRecordingState, type RecordingState} from '@rpa/recording/runtime';
 import {createRecordingSnapshotPort} from '@rpa/recording/capture';
-import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/runner/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {PageSnapshotSessionPort} from '@rpa/executor/session';
-import {bindRunStepsWorkspace, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
+import {
+    bindRunStepsWorkspace,
+    type RunStepsDeps,
+    type RunStepsHostDeps,
+} from '@rpa/runner/runtime';
 import { getRunnerConfig } from '@rpa/shared/config';
 import type {Action} from '@rpa/shared/action';
 import {createPortAllocator} from '@rpa/executor/runtime';

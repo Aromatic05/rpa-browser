@@ -1,4 +1,4 @@
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepExecutionPort} from '@rpa/executor/language';
 import {compileDslSource} from '@rpa/executor/language';
 import {createDslDebugExecutionSession} from '@rpa/harness/debug';

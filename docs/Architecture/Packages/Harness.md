@@ -7,7 +7,7 @@
 主要直接依赖：
 
 ```text
-executor   mcp   script   snapshot   shared   workflow   workspace
+executor   mcp   runner   script   snapshot   shared   workflow   workspace
     \       |      |        |         |         |        /
                          harness
 ```

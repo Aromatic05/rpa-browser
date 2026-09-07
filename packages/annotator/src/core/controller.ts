@@ -15,8 +15,8 @@ import type {
 } from '@rpa/shared/annotator';
 import type {EntityRulesAnnotatorPort} from '@rpa/executor/rules';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '@rpa/workflow/artifact';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-import {ensureFreshPageSession} from '@rpa/executor/session';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
+import {ensureFreshPageSession} from '@rpa/runner/session';
 import {
     evaluateAnnotatorDraft,
     projectAnnotatorEvaluation,

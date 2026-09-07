@@ -1,7 +1,7 @@
 import type { Action } from '@rpa/shared/action';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/runner/session';
 import type {ExecutionBinding} from '@rpa/executor/execution';
 import type { PageRegistry } from '@rpa/workspace/browser';
 import type {ExecutorWorkspaceContext} from '@rpa/executor/context';

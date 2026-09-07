@@ -8,7 +8,7 @@ import {buildRelationIndex} from '@rpa/snapshot/relation';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {type SemanticBusinessBinding, type SemanticBindings} from '@rpa/script/binding';
 import {type PageSnapshotCapture} from '@rpa/executor/session';
-import {executeBrowserCaptureResolve} from '@rpa/executor/steps';
+import {executeBrowserCaptureResolve} from '@rpa/runner/steps';
 import type {Step} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 

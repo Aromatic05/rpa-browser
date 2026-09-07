@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
 import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import {createExecutionBindings} from '@rpa/executor/execution';
-import {awaitPageBoundBinding} from '@rpa/executor/steps';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import {awaitPageBoundBinding} from '@rpa/runner/steps';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { PageRegistry } from '@rpa/workspace/browser';
 import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
 

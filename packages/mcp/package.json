@@ -10,6 +10,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.0.0",
     "@rpa/executor": "workspace:*",
+    "@rpa/runner": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/shared": "workspace:*",
     "playwright": "^1.57.0",

@@ -9,13 +9,10 @@
     "./execution": "./src/public/execution.ts",
     "./language": "./src/public/language.ts",
     "./performance": "./src/public/performance.ts",
-    "./plugin": "./src/public/plugin.ts",
     "./projection": "./src/public/projection.ts",
     "./rules": "./src/public/rules.ts",
-    "./runner": "./src/public/runner.ts",
     "./runtime": "./src/public/runtime.ts",
     "./session": "./src/public/session.ts",
-    "./steps": "./src/public/steps.ts",
     "./trace": "./src/public/trace.ts",
     "./context": "./src/public/context.ts"
   },
@@ -25,8 +22,6 @@
     "@rpa/shared": "workspace:*",
     "@rpa/snapshot": "workspace:*",
     "@rpa/workflow": "workspace:*",
-    "chokidar": "^3.6.0",
-    "esbuild": "^0.25.0",
     "playwright": "^1.57.0",
     "zod": "3.23.8"
   },

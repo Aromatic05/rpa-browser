@@ -7,12 +7,12 @@
 直接依赖：
 
 ```text
-executor   script   shared   snapshot   workflow
+executor   runner   script   shared   snapshot   workflow
     \        |        |         |         /
                        recording
 ```
 
-`@rpa/recording` 位于 Executor 之上：Recording 可以消费 Runner/Session/Execution/Rules/Language facade，但 Executor 不反向依赖 Recording。
+`@rpa/recording` 位于 Runner/Executor 之上：Recording 通过 Runner 执行/刷新 PageSession，并消费 Executor Execution/Rules/Language substrate，但 Executor 不反向依赖 Recording。
 
 ## Public facade
 
@@ -85,7 +85,8 @@ Recording 对 Executor 的依赖只能经过已有 facade：
 @rpa/executor/execution
 @rpa/executor/language
 @rpa/executor/rules
-@rpa/executor/runner
+@rpa/runner/runtime
+@rpa/runner/session
 @rpa/executor/session
 ```
 

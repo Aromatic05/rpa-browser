@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, type Page} from 'playwright';
-import {visibleTextEvaluation} from '@rpa/executor/runner';
+import {visibleTextEvaluation} from '@rpa/runner/recovery';
 
 const evaluateVisibleText = async (page: Page, needle: string): Promise<unknown> =>
     await page.evaluate(

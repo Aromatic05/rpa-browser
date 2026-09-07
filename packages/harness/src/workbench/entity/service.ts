@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {WorkspaceEntityReveal} from '@rpa/workspace/runtime';
 import type {EntityKind, EntityRef} from '../presentation/contracts';
 

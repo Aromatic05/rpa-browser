@@ -4,7 +4,7 @@ import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-work
 import {createPausedDslDebugAgentRunner} from '@rpa/harness/execution';
 import type {WorldView} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 
 const createViews = async (): Promise<[WorldView, WorldView]> => {

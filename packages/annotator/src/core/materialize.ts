@@ -1,7 +1,10 @@
 import type {AnnotatorDraft, AnnotatorSemanticInput, AnnotatorTarget} from '@rpa/shared/annotator';
 import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
 import {buildAnnotatorProjection} from '@rpa/executor/annotator';
-import type {PageSessionSelection, PageSnapshotSessionEntry} from '@rpa/executor/session';
+import type {
+    PageSessionSelection,
+    PageSnapshotSessionEntry,
+} from '@rpa/executor/session';
 
 export type MaterializeAnnotatorTargetInput = {
     entry: PageSnapshotSessionEntry;

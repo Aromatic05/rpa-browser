@@ -2,7 +2,11 @@ import {createDslDebugController, type CreateDslDebugControllerOptions} from '@r
 import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {runCheckpointRecovery, selectRecovery, enterRecovery} from '@rpa/executor/checkpoint';
-import {entityExistsInPageSessionEntities, textVisibleInPageSession, type RunStepsDeps} from '@rpa/executor/runner';
+import {
+    entityExistsInPageSessionEntities,
+    textVisibleInPageSession,
+} from '@rpa/runner/recovery';
+import {type RunStepsDeps} from '@rpa/runner/runtime';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
 import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';

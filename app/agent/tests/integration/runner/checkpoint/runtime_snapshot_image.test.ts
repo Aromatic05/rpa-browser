@@ -109,8 +109,8 @@ test('runtime closure parser rejects unknown version and malformed nested maps',
 
 test('PageSession refresh uses the frozen Entity Rules provider instead of edited live Page Knowledge', async () => {
     const {chromium} = await import('playwright');
-    const {ensureFreshPageSession} = await import('@rpa/executor/session');
-    const {buildPageSessionEntityView} = await import('@rpa/executor/session');
+    const {ensureFreshPageSession} = await import('@rpa/runner/session');
+    const {buildPageSessionEntityView} = await import('@rpa/runner/session');
     const {completeRunStepsDeps} = await import('../../../helpers/run_steps_workspace');
     const {buildEntityRuleExportIndex} = await import('@rpa/workflow/artifact');
 

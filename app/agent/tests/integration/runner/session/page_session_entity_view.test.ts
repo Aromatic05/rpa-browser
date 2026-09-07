@@ -5,7 +5,7 @@ import {
     queryPageSessionBusinessEntity,
     resolvePageSessionBusinessEntityRoot,
     resolvePageSessionBusinessTarget,
-} from '@rpa/executor/session';
+} from '@rpa/runner/session';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';
 

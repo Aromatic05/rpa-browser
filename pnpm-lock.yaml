@@ -80,6 +80,9 @@ importers:
       '@rpa/recording':
         specifier: workspace:*
         version: link:../../packages/recording
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
       '@rpa/script':
         specifier: workspace:*
         version: link:../../packages/script
@@ -245,6 +248,9 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@rpa/script':
         specifier: workspace:*
         version: link:../script
@@ -284,12 +290,6 @@ importers:
       '@rpa/workflow':
         specifier: workspace:*
         version: link:../workflow
-      chokidar:
-        specifier: ^3.6.0
-        version: 3.6.0
-      esbuild:
-        specifier: ^0.25.0
-        version: 0.25.12
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
@@ -314,6 +314,9 @@ importers:
       '@rpa/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@rpa/script':
         specifier: workspace:*
         version: link:../script
@@ -345,6 +348,9 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@rpa/script':
         specifier: workspace:*
         version: link:../script
@@ -367,6 +373,9 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@rpa/script':
         specifier: workspace:*
         version: link:../script
@@ -389,6 +398,37 @@ importers:
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
+
+  packages/runner:
+    dependencies:
+      '@rpa/executor':
+        specifier: workspace:*
+        version: link:../executor
+      '@rpa/script':
+        specifier: workspace:*
+        version: link:../script
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@rpa/snapshot':
+        specifier: workspace:*
+        version: link:../snapshot
+      '@rpa/workflow':
+        specifier: workspace:*
+        version: link:../workflow
+      chokidar:
+        specifier: ^3.6.0
+        version: 3.6.0
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
+      playwright:
+        specifier: ^1.57.0
+        version: 1.58.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
 
   packages/script:
     dependencies:
@@ -482,6 +522,9 @@ importers:
       '@rpa/recording':
         specifier: workspace:*
         version: link:../recording
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@rpa/shared':
         specifier: workspace:*
         version: link:../shared

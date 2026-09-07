@@ -1,0 +1,29 @@
+{
+  "name": "@rpa/runner",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./dsl": "./src/public/dsl.ts",
+    "./plugin": "./src/public/plugin.ts",
+    "./recovery": "./src/public/recovery.ts",
+    "./runtime": "./src/public/runtime.ts",
+    "./session": "./src/public/session.ts",
+    "./steps": "./src/public/steps.ts"
+  },
+  "dependencies": {
+    "@rpa/executor": "workspace:*",
+    "@rpa/script": "workspace:*",
+    "@rpa/shared": "workspace:*",
+    "@rpa/snapshot": "workspace:*",
+    "@rpa/workflow": "workspace:*",
+    "chokidar": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "playwright": "^1.57.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

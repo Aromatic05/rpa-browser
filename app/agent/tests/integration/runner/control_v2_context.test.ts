@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRunnerControl} from '@rpa/executor/runner';
-import {type RunStepsDeps, type RunStepsExecutionContext} from '@rpa/executor/runner';
+import {createRunnerControl} from '@rpa/runner/runtime';
+import {
+    type RunStepsDeps,
+    type RunStepsExecutionContext,
+} from '@rpa/runner/runtime';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
 import type {Checkpoint} from '@rpa/script/checkpoint';
@@ -9,8 +12,8 @@ import type {Action} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {getRunnerConfig} from '@rpa/shared/config';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
-import {executeBrowserCheckpoint} from '@rpa/executor/steps';
-import type {ExecutorFn} from '@rpa/executor/steps';
+import {executeBrowserCheckpoint} from '@rpa/runner/steps';
+import type {ExecutorFn} from '@rpa/runner/steps';
 
 const action = (type: string, payload: Record<string, unknown>): Action => ({
     v: 1,

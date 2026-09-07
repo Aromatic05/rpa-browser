@@ -25,6 +25,7 @@ packages/
 ├── snapshot/
 ├── workflow/
 ├── executor/
+├── runner/
 ├── annotator/
 ├── recording/
 ├── mcp/
@@ -44,13 +45,14 @@ packages/
 | `@rpa/script` | Automation language、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics | `snapshot` |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
 | `@rpa/workflow` | Automation artifact model/codec、Workflow aggregate、filesystem persistence/CAS/transaction | `script`, `shared` |
-| `@rpa/executor` | Step/Runner、DSL runtime、PageSession、browser effect execution | `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/annotator` | Page Knowledge authoring controller/materialization adapter | `executor`, `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/recording` | Recorder capture/normalization/enrichment、Replay、checkpoint recording | `executor`, `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `script`, `shared` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `shared`, `workflow` |
+| `@rpa/executor` | DSL/Checkpoint/Rules/Snapshot-Session substrate、execution ports/trace | `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/runner` | Step execution、TaskRun、PageSession behavior、Recovery/DSL adapter、plugin | `executor`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/annotator` | Page Knowledge authoring controller/materialization adapter | `executor`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/recording` | Recorder capture/normalization/enrichment、Replay、checkpoint recording | `executor`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `runner`, `script`, `shared` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/runner/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `runner`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `mcp`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
 | `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/workbench` 与浏览器 content/background transport。`@rpa/workbench` 不依赖后端 runtime package。
@@ -65,6 +67,7 @@ packages/
 - `docs/Architecture/Packages/Snapshot.md`
 - `docs/Architecture/Packages/Workflow.md`
 - `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Runner.md`
 - `docs/Architecture/Packages/Annotator.md`
 - `docs/Architecture/Packages/Recording.md`
 - `docs/Architecture/Packages/MCP.md`
@@ -82,12 +85,13 @@ packages/
 script -> snapshot
 workflow -> script/shared
 executor -> script/snapshot/shared/workflow
-annotator -> executor/script/snapshot/shared/workflow
-recording -> executor/script/snapshot/shared/workflow
-mcp -> executor/script/shared
-workspace -> annotator/executor/mcp/recording/shared/workflow
+runner -> executor/script/snapshot/shared/workflow
+annotator -> executor/runner/script/snapshot/shared/workflow
+recording -> executor/runner/script/snapshot/shared/workflow
+mcp -> executor/runner/script/shared
+workspace -> annotator/executor/mcp/recording/runner/shared/workflow
 control -> workspace/shared
-harness -> workspace/executor/mcp/script/snapshot/shared/workflow
+harness -> workspace/executor/mcp/runner/script/snapshot/shared/workflow
 workbench -> (none)
 
 packages/* -> app/*      禁止
@@ -115,6 +119,8 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/script/binding    -> packages/script/src/public/binding.ts
 @rpa/workflow/artifact  -> packages/workflow/src/public/artifact.ts
 @rpa/workflow/storage   -> packages/workflow/src/public/storage.ts
+@rpa/runner/runtime     -> packages/runner/src/public/runtime.ts
+@rpa/runner/session     -> packages/runner/src/public/session.ts
 @rpa/annotator/runtime  -> packages/annotator/src/public/runtime.ts
 @rpa/recording/runtime  -> packages/recording/src/public/runtime.ts
 @rpa/mcp/runtime        -> packages/mcp/src/public/runtime.ts
@@ -179,12 +185,11 @@ Workbench 实现已经抽到 `packages/workbench/`。`content` 只负责网页�
 
 ## 后续拆包规则
 
-`executor` 与 `harness` 是当前最大的过渡性 ownership island，不是终点。
+`harness` 仍是最大的过渡性 ownership island；`executor` 已收缩为 Runner 下层 execution substrate。
 
 优先候选：
 
 ```text
-executor/src/runner     -> future runner/operations package
 harness/src/workbench   -> 继续内部单向化；若未来抽包必须使用独立后端 domain 名称，不能与前端 `workbench` 混同
 harness/src/service/session -> future session package（依实际依赖图决定）
 ```

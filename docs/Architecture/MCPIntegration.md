@@ -40,7 +40,7 @@ MCP client
   -> @rpa/mcp/server
   -> schema/tool catalog
   -> Workspace MCP handler
-  -> @rpa/executor/runner
+  -> @rpa/runner/runtime
   -> browser/snapshot execution
 ```
 

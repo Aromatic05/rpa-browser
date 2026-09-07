@@ -4,7 +4,13 @@ import type {RunnerConfig} from '@rpa/shared/config';
 import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/recording/runtime';
 import {createDslControl} from '@rpa/executor/language';
 import {createCheckpointControl} from '@rpa/executor/checkpoint';
-import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
+import {
+    bindRunStepsWorkspace,
+    createRunnerControl,
+    type RunStepsDeps,
+    type RunStepsHostDeps,
+} from '@rpa/runner/runtime';
+import {createRunnerDslStepExecutionPort} from '@rpa/runner/dsl';
 import {createMcpControl, createWorkspaceMcpService} from '@rpa/mcp/runtime';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
 import {createAnnotatorController} from '@rpa/annotator/runtime';

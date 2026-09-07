@@ -5,7 +5,7 @@ import {createPausedDslDebugAgentTools} from '@rpa/harness/debug';
 import type {WorldView} from '@rpa/harness/observation';
 import type {DslEntityRulesResolver} from '@rpa/executor/language';
 import type {StepExecutionPort} from '@rpa/executor/language';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 

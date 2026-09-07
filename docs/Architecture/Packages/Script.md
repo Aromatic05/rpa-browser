@@ -57,8 +57,8 @@ Normalize/Validate 只做语言与静态语义，不读取真实 Page。真正�
 ```text
 @rpa/script/steps          Program instruction / persisted shape
         ↓ consumed by
-@rpa/executor/steps        physical executors / effect classification
-@rpa/executor/runner       queue / signal / checkpoint / streaming result
+@rpa/runner/steps          physical executors / effect classification
+@rpa/runner/runtime        queue / signal / checkpoint / streaming result
 ```
 
 因此 Workflow/Recording 可以持久化 Step，而不需要反向依赖 Runner。

@@ -69,6 +69,7 @@
 - `Architecture/Packages/Snapshot.md`
 - `Architecture/Packages/Workflow.md`
 - `Architecture/Packages/Executor.md`
+- `Architecture/Packages/Runner.md`
 - `Architecture/Packages/Annotator.md`
 - `Architecture/Packages/Recording.md`
 - `Architecture/Packages/MCP.md`

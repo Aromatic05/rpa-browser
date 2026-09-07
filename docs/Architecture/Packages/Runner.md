@@ -1,0 +1,132 @@
+# `@rpa/runner` Step 执行与 TaskRun 包
+
+## 定位
+
+`@rpa/runner` 是 Automation Step execution、TaskRun state machine、PageSession behavior、Workflow Recovery adapter、Runner-backed DSL adapter 与 executor plugin host 的 owner。它复用 `@rpa/executor` 提供的 DSL/Checkpoint/Rules/Snapshot/Execution substrate，但 Executor 不反向依赖 Runner。
+
+直接依赖：
+
+```text
+executor   script   shared   snapshot   workflow
+    \        |        |         |         /
+                         runner
+```
+
+## Public facade
+
+```text
+@rpa/runner/runtime
+@rpa/runner/steps
+@rpa/runner/session
+@rpa/runner/recovery
+@rpa/runner/dsl
+@rpa/runner/plugin
+```
+
+### `runtime`
+
+统一 Step/run ABI：`RunStepsDeps`、queue/result/signal、`runSteps` / `runStepList`、TaskRun control、Task checkpoint store、Runner scope 与 Step event summary。
+
+### `steps`
+
+物理 Step executors 与 executor registry，包括 browser interaction、snapshot/query/entity/checkpoint/compute 等。Step 数据协议本身仍归 `@rpa/script/steps`。
+
+### `session`
+
+PageSession 的行为层：refresh/capture、entity view/query/reveal、projection baseline 与 dirty semantics。低层 `PageSnapshotSessionStore` / Entry / Capture contract 仍归 `@rpa/executor/session`。
+
+### `recovery`
+
+把 `FailedCtx`、PageSession world 与 DSL body adapter 接到 `@rpa/executor/checkpoint` 的通用 Recovery selection/execution service。
+
+### `dsl`
+
+Runner-backed `StepExecutionPort` 与 streamed DSL task adapter。DSL core 仍归 `@rpa/executor/language`，不反向依赖 Runner。
+
+### `plugin`
+
+`RunnerPluginHost` 与 hot-reload seam。Host 只实现 `StepExecutorRegistryPort`，不进入 `RunStepsHostDeps` 的 concrete contract。
+
+## Source structure
+
+```text
+run_steps*.ts        queue/result/signal + Step execution orchestration
+control.ts           task.run.* control
+run_state.ts         in-memory TaskRun state
+run_launch.ts        runSteps promise lifecycle
+run_persistence.ts   durable task checkpoint adapter
+steps/               physical Step executors
+session/             PageSession behavior
+recovery/            Recovery adapter
+Dsl/                  Runner-backed DSL adapter
+hotreload/            plugin host
+plugin_entry.ts       bundled executor registry entry
+public/               six exact facades
+```
+
+Runner production source graph must remain acyclic.
+
+## Dependency boundary
+
+Runner 只通过 Executor public facade 消费下层能力：
+
+```text
+@rpa/executor/context
+@rpa/executor/execution
+@rpa/executor/language
+@rpa/executor/checkpoint
+@rpa/executor/rules
+@rpa/executor/session
+@rpa/executor/projection
+@rpa/executor/trace
+```
+
+禁止 deep-import `packages/executor/src/*`。Executor manifest 不声明 `@rpa/runner`，形成硬单向边。
+
+## PageSession split
+
+PageSession 被明确分成两层：
+
+```text
+@rpa/executor/session
+  PageSnapshotSessionStore / Entry / Capture / Selection
+
+@rpa/runner/session
+  refresh / query / entity view / reveal / dirty / projection baseline
+```
+
+这避免低层 Snapshot Session storage 反向依赖 Step execution，同时允许 Runner 在 Step 完成后维护 World freshness。
+
+## Plugin build ownership
+
+Runner plugin source 位于：
+
+```text
+packages/runner/src/plugin_entry.ts
+```
+
+`app/agent` 仍拥有 `.runner-dist/plugin.mjs` / `.runner-hot/` 这类应用 build output，只把 source entry 指向 Runner package。`chokidar` 与 `esbuild` 依赖归 Runner，而不是 Executor。
+
+## Workspace composition
+
+当前 `WorkspaceExecutor` 为兼容仍保留 `runner: RunnerControl` 字段。它是 Workspace 的 control composition bucket，不表示 Runner implementation 属于 Executor package；`@rpa/workspace` 直接依赖 `@rpa/runner`。
+
+## 关键不变量
+
+1. Executor 不依赖 Runner。
+2. Runner 不 deep-import Executor implementation。
+3. 所有真实 Automation Step effect 共享同一 `runSteps` / Step executor boundary。
+4. Step protocol/serialization 属于 Script；Runner 只拥有执行。
+5. DSL core 与 Checkpoint recovery core 不反向依赖 Runner adapter。
+6. PageSession store contract 位于 Executor 下层，PageSession behavior 位于 Runner。
+7. public API 只通过六个精确 facade 暴露。
+
+## 相关文档
+
+- `docs/Runtime/Runner.md`
+- `docs/Contract/StepProtocol.md`
+- `docs/Runtime/Checkpoint.md`
+- `docs/Runtime/Dsl.md`
+- `docs/Runtime/Snapshot.md`
+- `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Workspace.md`

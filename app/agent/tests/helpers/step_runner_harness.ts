@@ -7,13 +7,13 @@ import {toExecutorWorkspaceContext} from '@rpa/workspace/runtime';
 import {createWorkflowOnFs} from '@rpa/workflow/storage';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {createNoopHooks} from '@rpa/executor/trace';
-import {runStepList} from '@rpa/executor/runner';
+import {runStepList} from '@rpa/runner/runtime';
 import { getRunnerConfig } from '@rpa/shared/config';
 import type {StepArgsMap} from '@rpa/script/steps';
 import type {StepName, StepUnion} from '@rpa/script/steps';
-import {RunnerPluginHost} from '@rpa/executor/plugin';
+import {RunnerPluginHost} from '@rpa/runner/plugin';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import {SnapshotProjectionBaselineStore} from '@rpa/executor/session';
+import {SnapshotProjectionBaselineStore} from '@rpa/runner/session';
 
 export const createStep = <TName extends StepName>(name: TName, args: StepArgsMap[TName]): StepUnion => ({
     id: crypto.randomUUID(),
@@ -22,7 +22,7 @@ export const createStep = <TName extends StepName>(name: TName, args: StepArgsMa
 } as StepUnion);
 
 export const createTestPluginHost = async () => {
-    const entryFile = path.resolve(process.cwd(), '../../packages/executor/src/runner/plugin_entry.ts');
+    const entryFile = path.resolve(process.cwd(), '../../packages/runner/src/plugin_entry.ts');
     const host = new RunnerPluginHost(entryFile);
     await host.load();
     return host;

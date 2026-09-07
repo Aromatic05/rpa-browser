@@ -1,4 +1,4 @@
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {workflowArtifactRevision} from '@rpa/workflow/artifact';
 import type {
     AgentProgramCatalogItem,

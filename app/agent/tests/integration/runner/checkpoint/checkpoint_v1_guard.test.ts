@@ -92,7 +92,7 @@ test('query naming guard', async () => {
 });
 
 test('checkpoint matching consumes V2 PageSession entities', async () => {
-    const source = await readAgentFile('../../packages/executor/src/runner/recovery/match.ts');
+    const source = await readAgentFile('../../packages/runner/src/recovery/match.ts');
     for (const forbidden of ['executors/snapshot/core', 'executors/snapshot/pipeline', 'finalEntityView']) {
         assert.equal(source.includes(forbidden), false, `checkpoint match must not use ${forbidden}`);
     }
@@ -102,7 +102,7 @@ test('checkpoint matching consumes V2 PageSession entities', async () => {
 
 test('serialization guard', async () => {
     const stepTypesSource = await readAgentFile('../../packages/script/src/steps/types.ts');
-    const captureResolveSource = await readAgentFile('../../packages/executor/src/runner/steps/executors/capture_resolve.ts');
+    const captureResolveSource = await readAgentFile('../../packages/runner/src/steps/executors/capture_resolve.ts');
     const stepSerializationSource = await readAgentFile('../../packages/script/src/steps/serialization.ts');
     const checkpointSerializationSource = await readAgentFile('../../packages/script/src/checkpoint/serialization.ts');
     const serializationTestSource = await readAgentFile('tests/integration/runner/serialization/serialization_yaml.test.ts');
@@ -135,7 +135,7 @@ test('serialization guard', async () => {
         assert.equal(dragBlock.includes(required), true, `drag_and_drop missing ${required}`);
     }
 
-    await assert.rejects(fs.access(path.join(agentRoot, '../../packages/executor/src/runner/steps/helpers/resolve_target.ts')));
+    await assert.rejects(fs.access(path.join(agentRoot, '../../packages/runner/src/steps/helpers/resolve_target.ts')));
     for (const forbidden of ['ruleEntityOverlay', 'businessEntityOverlay', 'executors/snapshot/core']) {
         assert.equal(captureResolveSource.includes(forbidden), false, `capture_resolve must not use ${forbidden}`);
     }

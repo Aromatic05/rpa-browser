@@ -1,8 +1,8 @@
 import test from 'node:test';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-import {executeBrowserEntity} from '@rpa/executor/steps';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
+import {executeBrowserEntity} from '@rpa/runner/steps';
 import type {Step} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';

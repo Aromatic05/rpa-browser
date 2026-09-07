@@ -139,7 +139,7 @@ Workspace.executor.mcp   # compatibility composition slot
  -> @rpa/mcp runtime/service
  -> createMcpHttpServer
  -> workspace tool handlers
- -> @rpa/executor/runner
+ -> @rpa/runner/runtime
  -> Step / runSteps
 ```
 

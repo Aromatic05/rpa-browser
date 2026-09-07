@@ -12,7 +12,10 @@ import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type { EntityRuleConfig } from '@rpa/shared/config';
 import {importWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {type Workflow} from '@rpa/workflow/storage';
-import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '@rpa/executor/session';
+import {
+    queryPageSessionBusinessEntity,
+    resolvePageSessionBusinessTarget,
+} from '@rpa/runner/session';
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 
 const config: EntityRuleConfig = {

@@ -7,7 +7,7 @@ import type {CheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
 import type {DebugComputeResult, DebugQueryReadResult} from '../query/contracts';
-import type {QueryIRExecutionError} from '@rpa/executor/session';
+import type {QueryIRExecutionError} from '@rpa/runner/session';
 import type {DebugEffectDiffResult, DebugEffectRecord} from '../effects/contracts';
 import type {WorldViewDescriptor} from '../../worldview/contracts';
 import type {WorldCatalog} from '../../worldview/catalog';

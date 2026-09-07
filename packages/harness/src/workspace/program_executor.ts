@@ -1,4 +1,7 @@
-import {executeStepWithRuntimeContracts, type RunStepsDeps} from '@rpa/executor/runner';
+import {
+    executeStepWithRuntimeContracts,
+    type RunStepsDeps,
+} from '@rpa/runner/runtime';
 import {materializeReferencedCheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
 import {checkpointRuntimeSnapshotFromImage, type CheckpointRuntimeSnapshotImage} from '@rpa/executor/language';

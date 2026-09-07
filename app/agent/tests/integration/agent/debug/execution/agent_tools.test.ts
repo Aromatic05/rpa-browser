@@ -6,7 +6,7 @@ import {classifyPausedDslDebugToolCall} from '@rpa/harness/debug';
 import type {WorldView, WorldViewSource} from '@rpa/harness/observation';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 
 const deps = {} as RunStepsDeps;

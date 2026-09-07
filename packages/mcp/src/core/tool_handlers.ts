@@ -3,8 +3,8 @@ import crypto from 'crypto';
 import type { Page } from 'playwright';
 import type {WorkspaceTabsPort as WorkspaceTabs} from '@rpa/executor/context';
 import type { RunnerConfig } from '@rpa/shared/config';
-import { runStepList } from '@rpa/executor/runner';
-import type { RunStepsDeps } from '@rpa/executor/runner';
+import {runStepList} from '@rpa/runner/runtime';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { StepUnion } from '@rpa/script/steps';
 import type {McpToolHandler} from './index';
 import {

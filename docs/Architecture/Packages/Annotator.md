@@ -7,12 +7,12 @@
 直接依赖：
 
 ```text
-executor   script   shared   snapshot   workflow
+executor   runner   script   shared   snapshot   workflow
     \        |        |         |         /
                        annotator
 ```
 
-Annotator 通过 Executor 的 `annotator/context/rules/runner/session` facade 组合现有 runtime；Executor 不反向依赖 Annotator。
+Annotator 通过 `@rpa/runner/runtime|session` 与 Executor 的 `annotator/context/rules/session` substrate 组合现有 runtime；Executor 不反向依赖 Annotator。
 
 ## Public facade
 
@@ -50,9 +50,10 @@ Annotator DTO（`AnnotatorDraft` / `AnnotatorTarget` / reply payload）由 `@rpa
 
 ```text
 @rpa/executor/annotator  canonical projection / point picking
-@rpa/executor/session    PageSession refresh + selection contracts
+@rpa/runner/session        PageSession refresh
+@rpa/executor/session      PageSnapshotSession selection/storage contracts
 @rpa/executor/rules      Entity Rules provider/runtime port/domain inference
-@rpa/executor/runner     RunStepsDeps
+@rpa/runner/runtime       RunStepsDeps
 @rpa/executor/context    workspace-scoped Action context
 ```
 

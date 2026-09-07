@@ -1,11 +1,11 @@
-import {runDslSourceWithRunner} from '@rpa/executor/runner';
+import {runDslSourceWithRunner} from '@rpa/runner/dsl';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDsl } from '@rpa/script/syntax';
 import {createDslEntityRulesResolver, linkDsl, type DslEntityRulesProfile, type DslEntityRulesResolver, type DslResolveResolver} from '@rpa/executor/language';
 import { validateDslSource} from '@rpa/executor/language';
 import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {BrowserQueryResult} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';

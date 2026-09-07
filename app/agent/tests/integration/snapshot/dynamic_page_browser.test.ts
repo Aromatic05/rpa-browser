@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {buildSnapshotProjection, diffSnapshotProjection} from '@rpa/executor/projection';
-import {ensureFreshPageSession} from '@rpa/executor/session';
+import {ensureFreshPageSession} from '@rpa/runner/session';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 
 const fullProjection = (entry: Awaited<ReturnType<typeof ensureFreshPageSession>>['entry']) => {

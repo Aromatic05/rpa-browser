@@ -161,7 +161,7 @@ DSL run 开始时会物化其引用的 checkpoint graph、body、resolve 和 ent
 - `packages/executor/src/checkpoint/`：provider/store、selection/recovery service 与 procedure execution。
 - `packages/executor/src/runtime/checkpoint.ts`：`checkpoint.*` Action adapter 与保存前 DSL validation integration。
 - `packages/executor/src/dsl/runtime/closure.ts`：冻结的 DSL execution closure、image parser/hydration、checkpoint/entity-rules/resolve reference closure。
-- `packages/executor/src/runner/recovery/`：`FailedCtx` / PageSession world 到 recovery service 的 Runner adapter。
+- `packages/runner/src/recovery/`：`FailedCtx` / PageSession world 到 recovery service 的 Runner adapter。
 - `packages/executor/src/dsl/runtime/checkpoint_body.ts`：`body.dsl` 的 DSL runtime adapter。
 - `packages/workflow/src/checkpoint.ts`：filesystem codec。
 

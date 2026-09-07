@@ -24,7 +24,8 @@
 | `packages/script` | `docs/Architecture/Packages/Script.md` | DSL、QueryPlan、SemanticBindings、Entity Rules control、Compute/Effect semantics |
 | `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
 | `packages/workflow` | `docs/Architecture/Packages/Workflow.md`, `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | Automation artifact/storage/CAS/transaction boundary |
-| `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
+| `packages/executor` | `docs/Architecture/Packages/Executor.md` | DSL/Checkpoint/Rules/Snapshot-Session/execution substrate |
+| `packages/runner` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | Step execution、TaskRun、PageSession behavior、Recovery/DSL adapter |
 | `packages/annotator` | `docs/Architecture/Packages/Annotator.md`, `docs/Runtime/Annotator.md` | Page Knowledge authoring backend adapter |
 | `packages/recording` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | Recording/Replay/capture/checkpoint-recording runtime |
 | `packages/mcp` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | MCP schema/catalog/server/workspace tool runtime |
@@ -48,9 +49,9 @@
 | `packages/workbench/src/pages` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 2855 | Chat/Run/Resource/Authoring/HITL renderers 与 tool presentation |
 | `packages/workbench/src/editor` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 744 | Tree-sitter language service、browser loader、Script document view |
 | `packages/workbench/src/contracts` | `docs/Architecture/Packages/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 414 | Frontend Product/Language stable contracts |
-| `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 7125 | Step queue/result/signal、Task runner、DSL adapter、failure adapter、Step executors |
-| `packages/executor/src/runner/recovery` | `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 484 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
-| `packages/executor/src/runner/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Runner.md` | 205 | Runner-backed DSL StepExecutionPort / task-stream adapter |
+| `packages/runner/src/steps` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 2228 | physical Step executors / helpers |
+| `packages/runner/src/session` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Runtime/Snapshot.md` | 1625 | PageSession refresh/query/entity/reveal/projection baseline |
+| `packages/runner/src/recovery` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 485 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
 | `packages/annotator/src/core` | `docs/Architecture/Packages/Annotator.md`, `docs/Runtime/Annotator.md` | 2661 | Action controller、draft evaluation、canonical materialization、legacy adapter |
 | `packages/recording/src/pipeline` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 1918 | raw event -> Step、pending/order/manifest/snapshot pipeline |
 | `packages/recording/src/capture` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 1208 | page payload、Playwright binding、capture lifecycle、record.event ingress |

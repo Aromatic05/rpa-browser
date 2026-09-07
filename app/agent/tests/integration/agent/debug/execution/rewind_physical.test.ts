@@ -7,7 +7,7 @@ import type {WorldView} from '@rpa/harness/observation';
 import type {DslEntityRulesProfile, DslEntityRulesResolver} from '@rpa/executor/language';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RuntimeStateRecord} from '@rpa/snapshot/model';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepExecutionPort} from '@rpa/executor/language';
 import {createV2BusinessPage} from '../../../../helpers/v2_business_page';
 

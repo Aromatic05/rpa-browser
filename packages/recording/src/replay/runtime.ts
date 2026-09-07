@@ -9,8 +9,8 @@
 import type { RunStepsResult } from '@rpa/script/steps';
 import type { StepUnion } from '@rpa/script/steps';
 import type { StepResolve } from '@rpa/script/steps';
-import type {RunStepsDeps} from '@rpa/executor/runner';
-import {runStepList} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
+import {runStepList} from '@rpa/runner/runtime';
 import type {RecordingManifest} from '../recording';
 import type {RecordingEnhancementMap} from '../types';
 import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '@rpa/executor/context';

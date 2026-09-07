@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps, sendSignal} from '@rpa/executor/runner';
+import {
+    closeStepsQueue,
+    createResultPipe,
+    createSignalChannel,
+    createStepsQueue,
+    readResultPipe,
+    runSteps,
+    sendSignal,
+} from '@rpa/runner/runtime';
 import { loadRunnerConfig } from '@rpa/shared/config';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';

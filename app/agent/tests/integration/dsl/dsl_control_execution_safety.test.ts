@@ -1,4 +1,5 @@
-import {createRunnerDslStepExecutionPort, type RunStepsDeps} from '@rpa/executor/runner';
+import {createRunnerDslStepExecutionPort} from '@rpa/runner/dsl';
+import {type RunStepsDeps} from '@rpa/runner/runtime';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDslControl} from '@rpa/executor/language';

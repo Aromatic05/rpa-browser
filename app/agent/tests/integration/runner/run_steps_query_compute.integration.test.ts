@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closeStepsQueue, createResultPipe, createSignalChannel, createStepsQueue, readResultPipe, runSteps} from '@rpa/executor/runner';
-import {executeBrowserCompute} from '@rpa/executor/steps';
-import {executeBrowserQuery} from '@rpa/executor/steps';
+import {
+    closeStepsQueue,
+    createResultPipe,
+    createSignalChannel,
+    createStepsQueue,
+    readResultPipe,
+    runSteps,
+} from '@rpa/runner/runtime';
+import {executeBrowserCompute} from '@rpa/runner/steps';
+import {executeBrowserQuery} from '@rpa/runner/steps';
 import type {StepUnion} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {createV2BusinessPage} from '../../helpers/v2_business_page';

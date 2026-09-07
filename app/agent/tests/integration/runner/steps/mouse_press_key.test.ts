@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {getRunnerConfig} from '@rpa/shared/config';
-import {executeBrowserMouse} from '@rpa/executor/steps';
-import {normalizeBrowserPressKey} from '@rpa/executor/steps';
+import {executeBrowserMouse} from '@rpa/runner/steps';
+import {normalizeBrowserPressKey} from '@rpa/runner/steps';
 import type {Step} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 

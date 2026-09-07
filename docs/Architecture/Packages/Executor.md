@@ -2,7 +2,7 @@
 
 ## 定位
 
-`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、PageSession 与浏览器 effect primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
+`@rpa/executor` 提供 Runner/Workspace 可组合的低层 execution substrate。它拥有 DSL runtime、Checkpoint recovery core、Entity Rules runtime、Snapshot/PageSnapshotSession storage、execution context/lease 与 Trace primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
 
 直接依赖：
 
@@ -17,7 +17,6 @@ script   snapshot   shared   workflow
 ## 一级子系统
 
 ```text
-runner/      Step 执行器、run state、trace、failure/recovery adapter
 runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
 dsl/         link、emit、runtime、debug bridge、frozen execution closure
 snapshot/    PageSession、projection、annotator/performance snapshot adapter
@@ -32,19 +31,18 @@ public/      package facade
 dsl        -> checkpoint/rules
 snapshot   -> rules
 runtime    -> checkpoint/dsl/rules
-runner     -> checkpoint/dsl/rules/runtime/snapshot
 public     -> package 内各实现 domain
 ```
 
-`@rpa/workflow` 已从 Executor 抽为独立低层 package。Executor 内部禁止重新引入 `checkpoint -> dsl`、`runtime -> runner`、`snapshot -> runtime` 等反向边；整个 Executor 文件图与上述一级 domain 图都由 repo-contract 锁定。
+`@rpa/workflow` 已从 Executor 抽为独立低层 package。Executor 内部禁止重新引入 `checkpoint -> dsl`、`snapshot -> runtime` 等反向边；整个 Executor package 也禁止依赖 `@rpa/runner`；整个 Executor 文件图与上述一级 domain 图都由 repo-contract 锁定。
 
-Recording/Replay 已抽到独立 `@rpa/recording` package；Executor 只向它提供 context/execution/language/rules/runner/session facade，不反向依赖 Recording。
+Runner 已抽到独立 `@rpa/runner` package；Executor 只向它提供 context/execution/language/checkpoint/rules/session/projection/trace substrate，不反向依赖 Runner。Recording/Replay 则直接同时消费 Runner 与 Executor substrate。
 
-Runner 内部继续分层：`runner/run_steps_types.ts` 只拥有 run/queue/result/signal/execution contracts；`runner/run_channels.ts` 持有 StepsQueue、ResultPipe、SignalChannel 的 waiter、priority 与 wake-up 行为；`runner/run_closure.ts` 把 Workspace/Workflow 中本次 run 可达的 Recovery/Procedure/Entity Rules/resolve assets 物化成 canonical frozen execution closure；`runner/run_steps.ts` 只消费这些 primitives/closure，负责 Step execution、checkpoint/recovery 与 run orchestration。`runner/run_state.ts` 持有 in-memory TaskRun state、status assertions、transition serialization、workspace execution lease settlement 与 halted checkpoint construction；`runner/run_launch.ts` 持有一次 TaskRun 的 `runSteps()` promise lifecycle、terminal projection、failure callback 与最终 lease settlement；`runner/run_persistence.ts` 包装 `checkpoint_store.ts`，持有 lazy load、Checkpoint→TaskRunCheckpoint 转换、flush rollback 与 persisted identity lookup。`runner/control.ts` 只组合这些语义到 Action routing、run registry 与 shutdown coordination。`runner/control.ts` 和 `runner/dsl/task_runner.ts` 直接依赖 channel owner，不再通过 `run_steps.ts` 借道获取运行通道实现。普通 Step executor 也只依赖 `run_steps_types.ts`；只有 checkpoint executor 因 nested procedure execution 需要真实调用 `executeStepWithRuntimeContracts`，保留对 `run_steps.ts` 的 runtime 边。
+Runner 的内部执行/TaskRun/PageSession/Recovery adapter 结构见 `docs/Architecture/Packages/Runner.md`。
 
-`runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
+`runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。`@rpa/runner` 可以消费 trace，Executor runtime 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
 
-DSL 与 Executor integration runtime / Runner 都保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义；`runtime/dsl.ts` 拥有 `dsl.*` Action adapter，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runtime/runner`；允许 `runtime/runner -> dsl`。
+DSL 与 Executor integration runtime / Runner 都保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义；`runtime/dsl.ts` 拥有 `dsl.*` Action adapter，`@rpa/runner/dsl` 实现 Runner-backed port。禁止 Executor DSL/runtime 反向依赖 Runner；允许 Runner 消费 `@rpa/executor/language`。
 
 Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / serialization validation）属于 `@rpa/script/checkpoint`；Executor 只拥有运行时执行与 Workflow adapter。
 
@@ -52,7 +50,7 @@ Checkpoint core 不依赖 DSL implementation。`checkpoint.save` 的 Action adap
 
 `rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `@rpa/workflow/artifact` / `storage` 读取持久 Entity Rules artifact；`runtime/entity_rules.ts` 才负责把该能力适配成 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
 
-`checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`runner/recovery` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
+`checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`packages/runner/src/recovery/` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
 ## ExecutorWorkspaceContext
 
 `packages/executor/src/runtime/context.ts` 是向上的反转边界。Executor handler 接收：
@@ -74,8 +72,6 @@ Executor 没有 package 根 export。主要 subpath：
 ```text
 @rpa/executor/context
 @rpa/executor/execution
-@rpa/executor/runner
-@rpa/executor/steps
 @rpa/executor/language
 @rpa/executor/session
 @rpa/executor/rules
@@ -83,7 +79,7 @@ Executor 没有 package 根 export。主要 subpath：
 
 不存在 `@rpa/executor/workspace` 或 `@rpa/executor/browser`。Workspace aggregate 与 concrete BrowserSession/PageRegistry 都由 `@rpa/workspace` 持有；executor 只暴露自己声明的执行 ports。
 
-MCP schema/tool/runtime 已抽到独立 `@rpa/mcp` package。Executor 只提供 MCP 需要的 context/runtime/runner facade，不反向 import MCP。
+MCP schema/tool/runtime 已抽到独立 `@rpa/mcp` package。MCP 直接消费 `@rpa/runner/runtime`，Executor 只提供其需要的 context/runtime substrate。
 
 ## Execution ownership
 
@@ -91,7 +87,7 @@ MCP schema/tool/runtime 已抽到独立 `@rpa/mcp` package。Executor 只提供 
 
 ## PageSession Entity reveal
 
-`@rpa/executor/session` 的 `revealPageSessionBusinessEntity` 是物理 reveal primitive。它接收调用方已经选定的 `Page`，然后沿单一 canonical 链执行：
+`@rpa/runner/session` 的 `revealPageSessionBusinessEntity` 是 PageSession behavior primitive。它接收调用方已经选定的 `Page`，然后沿单一 canonical 链执行：
 
 ```text
 Page
@@ -109,7 +105,7 @@ Executor 不决定当前 tab，也不切换 tab；这些 Workspace identity/acti
 
 1. executor 不 import control/workspace/harness。
 2. executor 不做 Workspace lookup。
-3. 所有真实 Automation effect 最终进入统一 Step/execution boundary。
+3. 所有真实 Automation effect 最终进入 `@rpa/runner` 的统一 Step execution boundary。
 4. Snapshot/Script 不反向依赖 executor。
 5. Workflow persistence 不持有 Browser/Page runtime object。
 6. MCP/browser handlers 通过显式 ports 获取当前 Workspace 资源，不扫描全局 registry。

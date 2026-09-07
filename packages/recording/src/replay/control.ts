@@ -8,7 +8,7 @@ import {
 } from '@rpa/shared/action';
 import type {Logger} from '@rpa/shared/logging';
 import type {StepResolve} from '@rpa/script/steps';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import {

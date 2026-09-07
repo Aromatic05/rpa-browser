@@ -28,7 +28,7 @@ Runner adapter                  retained transaction adapter
 createRunnerDslStepExecutionPort     debug/session execution port
 ```
 
-普通 Runner-backed 调用可以使用 `@rpa/executor/runner` 的 `runDslWithRunner` / `runDslSourceWithRunner`。Runner adapter 负责一个 DSL execution 对应一个持续的 Step queue/runId，并在 DSL core 的 `start/close` lifecycle hooks 上打开和关闭该 stream。依赖方向只有 `runner -> dsl`；DSL 不反向 import Runner。
+普通 Runner-backed 调用可以使用 `@rpa/runner/runtime` 的 `runDslWithRunner` / `runDslSourceWithRunner`。Runner adapter 负责一个 DSL execution 对应一个持续的 Step queue/runId，并在 DSL core 的 `start/close` lifecycle hooks 上打开和关闭该 stream。依赖方向只有 `runner -> dsl`；DSL 不反向 import Runner。
 
 ## 文件与入口
 

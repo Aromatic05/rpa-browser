@@ -9,7 +9,10 @@ import {copyWorkflowOnFs, createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflow
 import {createDslCodec} from '@rpa/workflow/artifact';
 import {workflowRootDir, workflowsRootDir} from '@rpa/workflow/storage';
 import {withWorkflowMutationLock, withWorkflowMutationLocksAsync} from '@rpa/workflow/storage';
-import {runStepList, type RunStepsDeps} from '@rpa/executor/runner';
+import {
+    runStepList,
+    type RunStepsDeps,
+} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 

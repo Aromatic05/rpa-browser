@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@rpa/executor": "workspace:*",
+    "@rpa/runner": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/snapshot": "workspace:*",

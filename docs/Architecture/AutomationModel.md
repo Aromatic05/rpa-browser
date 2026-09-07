@@ -31,7 +31,7 @@ A Workflow Checkpoint is **metadata around a DSL body**, not a second language:
 -   **Procedure** — an explicit named, reusable subprogram. Invoked from DSL with `use checkpoint "id" with { ... }`; its output is the `output` scope of `body.dsl`. The artifact adds only the invocation contract (`checkpoint.yaml`, `body.dsl`, optional resolve sidecar/hints).
 -   **Recovery** — a failure-triggered handler. The artifact adds trigger/policy metadata (`trigger.matchRules` all-of: `errorCode`/`stepName`/`urlIncludes`/`textVisible`/`entityExists`; `policy.maxAttempts`/`retryOriginal`) and the `failure.*` body scope. Both ordinary `runSteps` and the retained Program-first debugger use the executor checkpoint recovery service (`selectRecovery` / `runCheckpointRecovery`) for matcher priority, trigger, Entity Rules and max-attempt semantics. The retained path executes the selected Recovery inside the **same retained transaction and journaled StepExecutionPort**, so taught recovery no longer starts a second runner transaction.
 
-Both `body.dsl` sources compile and validate through `parse -> link -> normalize -> validate` (`checkpoint.save` validates body DSL and the nested checkpoint graph; `runCheckpointDslBody` in `packages/executor/src/dsl/runtime/checkpoint_body.ts` executes the body via `runDslSource`), and both execute via steps. Recovery selection/execution remains in `packages/executor/src/checkpoint/recovery`, while `packages/executor/src/runner/recovery` only adapts Runner failure/world state. There is no separate checkpoint language.
+Both `body.dsl` sources compile and validate through `parse -> link -> normalize -> validate` (`checkpoint.save` validates body DSL and the nested checkpoint graph; `runCheckpointDslBody` in `packages/executor/src/dsl/runtime/checkpoint_body.ts` executes the body via `runDslSource`), and both execute via steps. Recovery selection/execution remains in `packages/executor/src/checkpoint/recovery`, while `packages/runner/src/recovery` only adapts Runner failure/world state. There is no separate checkpoint language.
 
 ## 3. Terminology
 
@@ -130,7 +130,7 @@ These are current-source facts, not proposals. Anything the runtime does not emi
 ## 9. Cross-references
 
 -   Runtime authority: Dsl.md, Checkpoint.md, EntityRules.md, Recording.md, Replay.md, Workflow.md.
--   Source pointers: `packages/executor/src/dsl/{runtime,link,emit,validate}`, `packages/executor/src/runner/{run_steps,steps,recovery}`, `packages/executor/src/checkpoint`, `packages/script/src/{binding,entity,query,dsl,effects,steps,checkpoint}`, `packages/executor/src/rules`, `packages/executor/src/runtime/entity_rules.ts`.
+-   Source pointers: `packages/executor/src/dsl/{runtime,link,emit,validate}`, `packages/runner/src/{run_steps,steps,recovery}`, `packages/executor/src/checkpoint`, `packages/script/src/{binding,entity,query,dsl,effects,steps,checkpoint}`, `packages/executor/src/rules`, `packages/executor/src/runtime/entity_rules.ts`.
 -   Consumed by: Overview.md (layering), AgentProductInteraction.md (Workbench interaction, Build source semantics, Run ownership/HITL), AgentProductUI.md (Script/Chat/Run document tabs, resource documents, Entity/Page interaction).
 
 ## 9. Terminology evolution (non-blocking)

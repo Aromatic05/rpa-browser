@@ -15,11 +15,12 @@ const allowedPackageDependencies = Object.freeze({
     snapshot: [],
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
-    annotator: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
-    recording: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
-    mcp: ['executor', 'script', 'shared'],
-    workspace: ['annotator', 'executor', 'mcp', 'recording', 'shared', 'workflow'],
-    harness: ['executor', 'mcp', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
+    runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
+    annotator: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
+    recording: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
+    mcp: ['executor', 'runner', 'script', 'shared'],
+    workspace: ['annotator', 'executor', 'mcp', 'recording', 'runner', 'shared', 'workflow'],
+    harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
     workbench: [],
 });
 
@@ -451,10 +452,10 @@ test('runner and harness do not receive arbitrary Workspace lookup capability', 
 
 test('Step protocol is owned by script rather than executor implementation facade', () => {
     const scriptSteps = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'steps.ts'), 'utf8');
-    const executorSteps = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'steps.ts'), 'utf8');
+    const runnerSteps = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'steps.ts'), 'utf8');
     const executorManifest = readJson(path.join(packagesRoot, 'executor', 'package.json'));
     assert.match(scriptSteps, /\bStepUnion\b/u, 'script steps facade must expose the Step protocol');
-    assert.doesNotMatch(executorSteps, /@rpa\/script\/steps/u, 'executor steps facade must not re-export the Script Step protocol');
+    assert.doesNotMatch(runnerSteps, /@rpa\/script\/steps/u, 'runner steps facade must not re-export the Script Step protocol');
     assert.equal(executorManifest.exports?.['./serialization'], undefined, 'executor must not restore a generic serialization facade');
 });
 
@@ -512,7 +513,7 @@ test('Entity Rules core never depends on higher Executor runtime domains', () =>
 });
 
 test('Runner channel infrastructure is owned below run_steps orchestration', () => {
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
     const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
     const channels = readFileSync(path.join(runnerRoot, 'run_channels.ts'), 'utf8');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
@@ -531,7 +532,7 @@ test('Runner channel infrastructure is owned below run_steps orchestration', () 
 });
 
 test('Runner step executors depend on run contracts instead of using run_steps as a type barrel', () => {
-    const executorsRoot = path.join(packagesRoot, 'executor', 'src', 'runner', 'steps', 'executors');
+    const executorsRoot = path.join(packagesRoot, 'runner', 'src', 'steps', 'executors');
     for (const filePath of walkSourceFiles(executorsRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
@@ -551,7 +552,7 @@ test('Runner step executors depend on run contracts instead of using run_steps a
 });
 
 test('Runner execution closure owns Workflow and DSL asset freezing outside run_steps', () => {
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
     const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
     const closure = readFileSync(path.join(runnerRoot, 'run_closure.ts'), 'utf8');
     assert.match(runSteps, /resolveRunExecutionClosure/u);
@@ -567,7 +568,7 @@ test('Runner execution closure owns Workflow and DSL asset freezing outside run_
 });
 
 test('RunnerControl delegates in-memory TaskRun state semantics to run_state', () => {
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
     const state = readFileSync(path.join(runnerRoot, 'run_state.ts'), 'utf8');
     assert.match(control, /\.\/run_state/u);
@@ -584,7 +585,7 @@ test('RunnerControl delegates in-memory TaskRun state semantics to run_state', (
 });
 
 test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
     const launch = readFileSync(path.join(runnerRoot, 'run_launch.ts'), 'utf8');
     assert.match(control, /\.\/run_launch/u);
@@ -596,7 +597,7 @@ test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
 });
 
 test('RunnerControl delegates checkpoint store mechanics to run_persistence', () => {
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
     const persistence = readFileSync(path.join(runnerRoot, 'run_persistence.ts'), 'utf8');
     assert.match(control, /\.\/run_persistence/u);
@@ -728,18 +729,15 @@ test('Checkpoint core never depends on DSL implementation', () => {
     }
 });
 
-test('Checkpoint runtime never depends on Runner internals', () => {
+test('Checkpoint runtime never depends on Runner package', () => {
     const checkpointRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint');
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
     for (const filePath of walkSourceFiles(checkpointRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
-            if (!specifier.startsWith('.')) {continue;}
-            const target = path.resolve(path.dirname(filePath), specifier);
             assert.equal(
-                isInside(target, runnerRoot),
+                specifier.startsWith('@rpa/runner/'),
                 false,
-                `Checkpoint runtime must consume ports rather than Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+                `Checkpoint runtime must stay below Runner: ${path.relative(root, filePath)} -> ${specifier}`,
             );
         }
     }
@@ -762,16 +760,13 @@ test('Checkpoint recovery service never depends on DSL runtime', () => {
     }
 });
 
-test('Executor runtime infrastructure never depends on Runner internals', () => {
+test('Executor runtime infrastructure never depends on Runner package', () => {
     const runtimeRoot = path.join(packagesRoot, 'executor', 'src', 'runtime');
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
     for (const filePath of walkSourceFiles(runtimeRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
-            if (!specifier.startsWith('.')) {continue;}
-            const target = path.resolve(path.dirname(filePath), specifier);
             assert.equal(
-                isInside(target, runnerRoot),
+                specifier.startsWith('@rpa/runner/'),
                 false,
                 `Executor runtime must stay below Runner: ${path.relative(root, filePath)} -> ${specifier}`,
             );
@@ -782,28 +777,30 @@ test('Executor runtime infrastructure never depends on Runner internals', () => 
 test('Step resolve injection and operation classification are Script semantics', () => {
     const scriptSteps = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'steps.ts'), 'utf8');
     const scriptEffects = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'effects.ts'), 'utf8');
-    const executorRunner = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'runner.ts'), 'utf8');
-    const executorSteps = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'steps.ts'), 'utf8');
+    const runnerRuntime = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'runtime.ts'), 'utf8');
+    const runnerSteps = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'steps.ts'), 'utf8');
     assert.match(scriptSteps, /\binjectStepResolve\b/u);
     assert.match(scriptEffects, /\bclassifyBrowserOperation\b/u);
-    assert.doesNotMatch(executorRunner, /\binjectStepResolve\b/u);
-    assert.doesNotMatch(executorSteps, /\bclassifyBrowserOperation\b|\bgetBrowserOperationStaticClassification\b/u);
+    assert.doesNotMatch(runnerRuntime, /\binjectStepResolve\b/u);
+    assert.doesNotMatch(runnerSteps, /\bclassifyBrowserOperation\b|\bgetBrowserOperationStaticClassification\b/u);
 });
 
 test('DSL core never depends on Executor integration runtime or Runner internals', () => {
     const executorRoot = path.join(packagesRoot, 'executor', 'src');
     const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
     const runtimeRoot = path.join(executorRoot, 'runtime');
-    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
     for (const filePath of walkSourceFiles(dslRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (specifier.startsWith('@rpa/runner/')) {
+                assert.fail(`DSL core must stay below Runner: ${path.relative(root, filePath)} -> ${specifier}`);
+            }
             if (!specifier.startsWith('.')) {continue;}
             const target = path.resolve(path.dirname(filePath), specifier);
             assert.equal(
-                isInside(target, runtimeRoot) || isInside(target, runnerRoot),
+                isInside(target, runtimeRoot),
                 false,
-                `DSL core must expose language ports instead of importing integration runtime/Runner internals: ${path.relative(root, filePath)} -> ${specifier}`,
+                `DSL core must expose language ports instead of importing integration runtime: ${path.relative(root, filePath)} -> ${specifier}`,
             );
         }
     }
@@ -811,16 +808,16 @@ test('DSL core never depends on Executor integration runtime or Runner internals
 
 test('Runner owns Runner-backed DSL adapters, not the language facade', () => {
     const language = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'language.ts'), 'utf8');
-    const runner = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'runner.ts'), 'utf8');
+    const runnerDsl = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'dsl.ts'), 'utf8');
     assert.doesNotMatch(language, /\bcreateDslTaskRunner\b|\brunDslSourceWithRunner\b|\brunDslWithRunner\b/u);
-    assert.match(runner, /\bcreateRunnerDslStepExecutionPort\b/u);
-    assert.match(runner, /\brunDslSourceWithRunner\b/u);
+    assert.match(runnerDsl, /\bcreateRunnerDslStepExecutionPort\b/u);
+    assert.match(runnerDsl, /\brunDslSourceWithRunner\b/u);
 });
 
 
 test('Runner internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'executor', 'src', 'runner'),
+        path.join(packagesRoot, 'runner', 'src'),
         'Runner',
     );
 });
@@ -847,8 +844,7 @@ test('Executor production subdomains follow the declared internal DAG', () => {
         dsl: ['checkpoint', 'rules'],
         snapshot: ['rules'],
         runtime: ['checkpoint', 'dsl', 'rules'],
-        runner: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot'],
-        public: ['checkpoint', 'dsl', 'rules', 'runner', 'runtime', 'snapshot'],
+        public: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot'],
     });
     const domainOf = (filePath) => path.relative(executorRoot, filePath).split(path.sep)[0];
     for (const filePath of walkSourceFiles(executorRoot)) {
@@ -894,7 +890,7 @@ test('Harness internal source graph is acyclic', () => {
 });
 
 test('RunSteps execution contract depends on executor registry port, not concrete hotreload host', () => {
-    const source = readFileSync(path.join(packagesRoot, 'executor', 'src', 'runner', 'run_steps_types.ts'), 'utf8');
+    const source = readFileSync(path.join(packagesRoot, 'runner', 'src', 'run_steps_types.ts'), 'utf8');
     assert.match(source, /\bStepExecutorRegistryPort\b/u);
     assert.doesNotMatch(source, /\bRunnerPluginHost\b|hotreload\/plugin_host/u);
 });

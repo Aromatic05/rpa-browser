@@ -1,11 +1,14 @@
-import {runDslWithRunner, runDslSourceWithRunner} from '@rpa/executor/runner';
+import {
+    runDslWithRunner,
+    runDslSourceWithRunner,
+} from '@rpa/runner/dsl';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeDsl, parseDsl} from '@rpa/executor/language';
 import {runCheckpointDslBody} from '@rpa/executor/language';
 import { DslRuntimeError, DslValidationError } from '@rpa/script/syntax';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';

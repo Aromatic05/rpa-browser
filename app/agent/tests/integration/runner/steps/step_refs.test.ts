@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runStepList} from '@rpa/executor/runner';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import {runStepList} from '@rpa/runner/runtime';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../../helpers/run_steps_workspace';
 

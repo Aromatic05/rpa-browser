@@ -7,7 +7,7 @@ import type {CheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {DslEntityRulesResolver} from '@rpa/executor/language';
 import type {StepExecutionPort} from '@rpa/executor/language';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';

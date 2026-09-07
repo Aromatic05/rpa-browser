@@ -13,6 +13,7 @@
     "@rpa/executor": "workspace:*",
     "@rpa/mcp": "workspace:*",
     "@rpa/recording": "workspace:*",
+    "@rpa/runner": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/workflow": "workspace:*",
     "chokidar": "^3.6.0",

@@ -1,5 +1,5 @@
 import type {ComputeEvalScope} from '@rpa/script/compute';
-import type {QueryIRExecutionError} from '@rpa/executor/session';
+import type {QueryIRExecutionError} from '@rpa/runner/session';
 import type {BrowserQueryResult} from '@rpa/script/steps';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';

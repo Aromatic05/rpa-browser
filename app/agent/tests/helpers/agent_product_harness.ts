@@ -8,9 +8,12 @@ import type {AgentModelRuntime} from '@rpa/harness/model';
 import {createWorkspaceHarness} from './workspace_harness';
 import {ensureWorkflowOnFs} from '@rpa/workflow/storage';
 import type {EntityRulePageApplicability, EntityRuleMatchArtifact, EntityRuleAnnotationArtifact} from '@rpa/workflow/artifact';
-import {stepExecutors} from '@rpa/executor/steps';
-import {runStepList, readResultPipe} from '@rpa/executor/runner';
-import type {RunStepsDeps} from '@rpa/executor/runner';
+import {stepExecutors} from '@rpa/runner/steps';
+import {
+    runStepList,
+    readResultPipe,
+} from '@rpa/runner/runtime';
+import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
 import type {AgentServiceSecurityOptions} from '@rpa/harness/service';
 import type {WorkspaceAgentService} from '@rpa/harness/service';

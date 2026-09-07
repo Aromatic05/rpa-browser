@@ -7,12 +7,12 @@
 直接依赖：
 
 ```text
-executor   script   shared
+executor   runner   script   shared
     \        |       /
           mcp
 ```
 
-MCP 通过 `@rpa/executor/runner` 复用统一 Step execution，通过 `@rpa/executor/context` / `runtime` 获取当前 Workspace 的窄 ports 与 service primitives。Executor 不反向依赖 MCP。
+MCP 通过 `@rpa/runner/runtime` 复用统一 Step execution，通过 `@rpa/executor/context` / `runtime` 获取当前 Workspace 的窄 ports 与 service primitives。Executor 不反向依赖 MCP。
 
 ## Public facade
 
@@ -73,7 +73,7 @@ MCP client
   -> @rpa/mcp/server
   -> schema/catalog
   -> workspace tool handler
-  -> @rpa/executor/runner
+  -> @rpa/runner/runtime
   -> Step / browser runtime
 ```
 
@@ -94,7 +94,7 @@ disableTools
 ## 关键不变量
 
 1. Executor 不依赖 MCP。
-2. MCP 只通过 Executor public facade 消费 Runner/Runtime/Context。
+2. MCP 通过 Runner public facade 执行 Step，并通过 Executor public facade 消费 Runtime/Context substrate。
 3. tool handler 不持有 WorkspaceRegistry。
 4. tool catalog 必须显式注册，不因 StepName 存在而自动暴露。
 5. MCP / Action / Control RPC 是不同 protocol surface。
