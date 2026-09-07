@@ -3,7 +3,7 @@
  * document is a persistent view: the editor instance (and therefore the
  * textarea) is created once per Script document and only updated in place, so
  * cursor, selection, scroll and undo survive streaming/rerender/tab/collapse. */
-import {el, productIcon} from '../ui/common.js';
+import {el, productIcon} from "@rpa/workbench-ui/common";
 import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from '../shell/sourceEditor.js';
 import {type ProgramDiagnostic, type ProgramDocumentState} from '../shell/programDocument.js';
 import type {DocumentContext, DocumentView} from '../shell/context.js';

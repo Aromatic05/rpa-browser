@@ -6,14 +6,14 @@
  * created once and updated in place, so cursor/selection/scroll survive the
  * normal refresh cycle without losing the editor model.
  */
-import {uiText} from '../ui/ui_locale.js';
+import {uiText} from "@rpa/workbench-ui/ui_locale";
 import {
     el,
     isMutationDisabled,
     muted,
     productIcon,
     type ProductIconName,
-} from '../ui/common.js';
+} from "@rpa/workbench-ui/common";
 import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from '../shell/sourceEditor.js';
 import type {LibraryHealth, WorkspaceProductView} from "@rpa/extension-contracts/product";
 import {resourceDocumentId, type ResourceKind} from '../shell/documents.js';

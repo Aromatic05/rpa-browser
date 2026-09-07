@@ -2,7 +2,7 @@ import { JSDOM } from 'jsdom';
 import { mountProductUI } from '../mount.js';
 import { workbenchPages } from '../../workbenchPages.js';
 import type { ProductUIHandle, ProductUIOptions } from '../mount.js';
-import type {UiLocale} from '../../ui/ui_locale.js';
+import type {UiLocale} from "@rpa/workbench-ui/ui_locale";
 import type {
     AgentTaskView,
     CommandPort,

@@ -10,7 +10,7 @@ import type { ResourceKind, WorkbenchDocumentsState } from './documents.js';
 import type { ProgramDocumentService, ProgramDocumentState } from './programDocument.js';
 import type { WorkbenchActiveTurn, WorkbenchAutomationRun, WorkbenchChatDocument } from './workbenchDocuments.js';
 import type { WorkbenchResourceDocument } from './workbenchDocuments.js';
-import type { UiState } from '../ui/common.js';
+import type { UiState } from "@rpa/workbench-ui/common";
 import type { RpaLanguageService } from "@rpa/extension-contracts/language";
 import type {ChatTurnMachine} from './chatMachine.js';
 import type {WorkbenchKeybindings} from './keybindings.js';

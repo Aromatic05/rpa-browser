@@ -178,6 +178,9 @@ importers:
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@rpa/workbench-ui':
+        specifier: workspace:*
+        version: link:../../packages/workbench-ui
       marked:
         specifier: 18.0.5
         version: 18.0.5
@@ -330,6 +333,12 @@ importers:
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
+
+  packages/workbench-ui:
+    dependencies:
+      '@rpa/extension-contracts':
+        specifier: workspace:*
+        version: link:../extension-contracts
 
   packages/workspace:
     dependencies:

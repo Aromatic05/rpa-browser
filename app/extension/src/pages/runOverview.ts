@@ -1,4 +1,4 @@
-import {el, productIcon} from '../ui/common.js';
+import {el, productIcon} from "@rpa/workbench-ui/common";
 import type {WorkbenchAutomationRun, WorkbenchRunProgramNode} from '../shell/workbenchDocuments.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

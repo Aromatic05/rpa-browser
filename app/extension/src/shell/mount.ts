@@ -20,7 +20,7 @@ import {
     sectionTitle,
     statusLine,
     type UiState,
-} from '../ui/common.js';
+} from "@rpa/workbench-ui/common";
 import { createComposer, type ComposerContext, type ComposerMode, type ComposerView } from './composer.js';
 import {fileAttachment, pastedTextAttachment} from './attachments.js';
 import { renderPalette } from './palette.js';
@@ -74,7 +74,7 @@ import {
     type WorkbenchRunControlResult,
     type WorkbenchSnapshot,
 } from './workbenchDocuments.js';
-import { productStyles } from '../ui/styles.js';
+import { productStyles } from "@rpa/workbench-ui/styles";
 import type { RpaLanguageService } from "@rpa/extension-contracts/language";
 import type {WorkbenchTabPreferenceStore} from './tabPreferences.js';
 import {
@@ -98,7 +98,7 @@ import {
     setUiLocale,
     uiText,
     type UiLocale,
-} from '../ui/ui_locale.js';
+} from "@rpa/workbench-ui/ui_locale";
 
 const ROOT_ID = 'rpa-product-panel';
 const DEFAULT_WIDTH = 520;

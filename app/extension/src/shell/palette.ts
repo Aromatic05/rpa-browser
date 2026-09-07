@@ -6,7 +6,7 @@
 import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
 import type { ResourceKind } from './documents.js';
 import { isActiveActivity, relativeTimeLabel } from './projection.js';
-import { el, productIcon, type ProductIconName, type UiState } from '../ui/common.js';
+import { el, productIcon, type ProductIconName, type UiState } from "@rpa/workbench-ui/common";
 
 export type PaletteActions = {
     openChat(chatId: string): void;

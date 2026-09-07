@@ -25,7 +25,7 @@
         "typecheck:agent": "pnpm --filter ./app/agent typecheck",
         "typecheck:extension": "pnpm --filter ./app/extension typecheck",
         "typecheck": "pnpm typecheck:launcher && pnpm typecheck:agent && pnpm typecheck:extension && pnpm -r --filter @rpa/extension-contracts --filter \"@rpa/workbench-*\" typecheck",
-        "lint": "pnpm exec eslint \"app/launcher/**/*.ts\" \"app/agent/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"packages/extension-contracts/**/*.ts\" --max-warnings=0",
+        "lint": "pnpm exec eslint \"app/launcher/**/*.ts\" \"app/agent/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"packages/workbench-*/**/*.{ts,tsx}\" \"packages/extension-contracts/**/*.ts\" --max-warnings=0",
         "format": "npx prettier --write \"**/*.{ts,tsx,js,jsx,css,md,json,html}\"",
         "control": "pnpm --filter ./app/agent control",
         "test:repo-contract": "node --test scripts/__tests__/repository_contract.test.mjs scripts/__tests__/package_architecture.test.mjs",

@@ -5,7 +5,7 @@
  */
 import type { GuidanceMode, InteractionRequest } from "@rpa/extension-contracts/product";
 import { validateClarificationValue } from '../shell/projection.js';
-import {uiText} from '../ui/ui_locale.js';
+import {uiText} from "@rpa/workbench-ui/ui_locale";
 import {
     button,
     card,
@@ -20,7 +20,7 @@ import {
     statusLine,
     stopButton,
     type SurfaceContext,
-} from '../ui/common.js';
+} from "@rpa/workbench-ui/common";
 
 const renderApprovalCard = (ctx: SurfaceContext, interaction: Extract<InteractionRequest, { kind: 'approval' }>): HTMLElement => {
     const disabled = isMutationDisabled(ctx);

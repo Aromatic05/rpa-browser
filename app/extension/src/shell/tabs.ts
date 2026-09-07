@@ -3,11 +3,11 @@
  * symbol + short identity for documents, symbols only for high-frequency
  * chrome actions. Low-frequency detail belongs in Quick Open / Settings.
  */
-import { uiText } from '../ui/ui_locale.js';
+import { uiText } from "@rpa/workbench-ui/ui_locale";
 import type { WorkbenchDocument, WorkbenchDocumentsState } from './documents.js';
-import { el, productIcon, type ProductIconName } from '../ui/common.js';
-import {showContextMenu} from '../ui/contextMenu.js';
-import {copyText} from '../ui/clipboard.js';
+import { el, productIcon, type ProductIconName } from "@rpa/workbench-ui/common";
+import {showContextMenu} from "@rpa/workbench-ui/contextMenu";
+import {copyText} from "@rpa/workbench-ui/clipboard";
 
 export type TabBarActions = {
     activate(id: string): void;

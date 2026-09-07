@@ -1,0 +1,14 @@
+{
+  "name": "@rpa/workbench-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@rpa/extension-contracts": "workspace:*"
+  }
+}

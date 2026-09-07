@@ -12,7 +12,7 @@
  * Each bound Run owns a persistent view root; streaming events re-render the
  * content in place so scroll position and expanded branches are preserved.
  */
-import { uiText } from '../ui/ui_locale.js';
+import { uiText } from "@rpa/workbench-ui/ui_locale";
 import {
     button,
     cardTitle,
@@ -23,9 +23,9 @@ import {
     statusLine,
     stopButton,
     taskControlTransition,
-} from '../ui/common.js';
+} from "@rpa/workbench-ui/common";
 import { renderInteractionCard } from './interactions.js';
-import {showContextMenu} from '../ui/contextMenu.js';
+import {showContextMenu} from "@rpa/workbench-ui/contextMenu";
 import {renderRunProgramOverview, type RunOverviewViewState} from './runOverview.js';
 import {formatKeybinding} from '../shell/keybindings.js';
 import type { AgentTaskView, TaskOutcome } from "@rpa/extension-contracts/product";

@@ -97,4 +97,4 @@ export type {
     WorkspaceProductView,
     WorkspaceReservation,
 } from '@rpa/extension-contracts/product';
-export type { SurfaceContext, UiState } from './ui/common.js';
+export type { SurfaceContext, UiState } from "@rpa/workbench-ui/common";

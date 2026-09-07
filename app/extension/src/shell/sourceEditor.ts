@@ -24,8 +24,8 @@ import {
     type CompletionContext,
     type CompletionResult,
 } from '@codemirror/autocomplete';
-import {el, productIcon} from '../ui/common.js';
-import {showContextMenu} from '../ui/contextMenu.js';
+import {el, productIcon} from "@rpa/workbench-ui/common";
+import {showContextMenu} from "@rpa/workbench-ui/contextMenu";
 import type {FoldingRange, LanguageDiagnostic, LanguageSnapshot, RpaLanguageService} from "@rpa/extension-contracts/language";
 import {defaultKeybindings, matchesKeybinding, type WorkbenchKeybindings} from './keybindings.js';
 

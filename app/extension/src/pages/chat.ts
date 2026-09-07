@@ -10,10 +10,10 @@
  * content in place while preserving ToolCall disclosure, and the shell keeps
  * the scroll container untouched so the user is never yanked to the top.
  */
-import { uiText } from '../ui/ui_locale.js';
-import { button, el, emptyState, productIcon, statusLine, stopButton, taskControlTransition } from '../ui/common.js';
-import type { ProductIconName } from '../ui/common.js';
-import {copyText} from '../ui/clipboard.js';
+import { uiText } from "@rpa/workbench-ui/ui_locale";
+import { button, el, emptyState, productIcon, statusLine, stopButton, taskControlTransition } from "@rpa/workbench-ui/common";
+import type { ProductIconName } from "@rpa/workbench-ui/common";
+import {copyText} from "@rpa/workbench-ui/clipboard";
 import {readableAttachmentSize} from '../shell/attachments.js';
 import { renderInteractionCard } from './interactions.js';
 import {workbenchToolRenderers} from './toolRenderers.js';

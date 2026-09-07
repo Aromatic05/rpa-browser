@@ -9,7 +9,7 @@ import type { CommandPort, WorkspaceProductView } from "@rpa/extension-contracts
 import { isActiveActivity } from './projection.js';
 import type {WorkbenchActiveTurn, WorkbenchChatAttachmentPayload} from './workbenchDocuments.js';
 import type {ChatTurnMachine} from './chatMachine.js';
-import { el, productIcon, type UiState } from '../ui/common.js';
+import { el, productIcon, type UiState } from "@rpa/workbench-ui/common";
 import {readableAttachmentSize} from './attachments.js';
 
 export type ComposerMode = 'agent' | 'build' | 'run';

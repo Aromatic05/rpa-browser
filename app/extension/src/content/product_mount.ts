@@ -12,7 +12,7 @@
  */
 import { MSG } from '../shared/protocol.js';
 import type { Action } from '@rpa/shared/action';
-import { button, el, muted, sectionTitle } from '../ui/common.js';
+import { button, el, muted, sectionTitle } from "@rpa/workbench-ui/common";
 import { mountProductUI, type ProductUIHandle } from '../shell/mount.js';
 import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';

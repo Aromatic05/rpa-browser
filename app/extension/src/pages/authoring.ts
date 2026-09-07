@@ -6,7 +6,7 @@
  * Teach/Annotate surfaces.
  */
 import type { TeachKind } from "@rpa/extension-contracts/product";
-import { uiText } from '../ui/ui_locale.js';
+import { uiText } from "@rpa/workbench-ui/ui_locale";
 import {
     button,
     card,
@@ -16,7 +16,7 @@ import {
     isMutationDisabled,
     muted,
     statusLine,
-} from '../ui/common.js';
+} from "@rpa/workbench-ui/common";
 import type { DocumentContext } from '../shell/context.js';
 
 const isValidArtifactName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
