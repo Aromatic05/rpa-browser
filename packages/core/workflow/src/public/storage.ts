@@ -1,10 +1,12 @@
-export {WorkflowError} from '../errors';
-export {workflowManifestPath, workflowRootDir, workflowsRootDir} from '../fs';
+export {createCheckpointCodec} from '../storage/codecs/checkpoint';
+export {createDslCodec} from '../storage/codecs/dsl';
+export {WorkflowError} from '../artifact/error';
+export {workflowManifestPath, workflowRootDir, workflowsRootDir} from '../storage/fs';
 export {
     withWorkflowMutationLock,
     withWorkflowMutationLocks,
     withWorkflowMutationLocksAsync,
-} from '../transaction';
+} from '../storage/transaction';
 export {
     copyWorkflowOnFs,
     createWorkflowOnFs,
@@ -15,7 +17,7 @@ export {
     renameWorkflowAfterPreparationOnFs,
     renameWorkflowOnFs,
     validateWorkflowRenameOnFs,
-} from '../workflow';
+} from '../storage/workflow';
 export type {
     Workflow,
     WorkflowBatchMutation,
@@ -26,4 +28,4 @@ export type {
     WorkflowInventoryItem,
     WorkflowManifest,
     WorkflowMutationOptions,
-} from '../workflow';
+} from '../storage/workflow';

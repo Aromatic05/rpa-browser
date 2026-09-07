@@ -2,16 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
-import { WorkflowError } from './errors';
-
-const ARTIFACT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
-export const requireArtifactName = (value: unknown, label = 'artifact name'): string => {
-    if (typeof value !== 'string' || !ARTIFACT_NAME_PATTERN.test(value) || value === '.' || value === '..') {
-        throw new WorkflowError(`invalid ${label}: ${String(value)}`, 'ERR_WORKFLOW_BAD_ARGS');
-    }
-    return value;
-};
+import {WorkflowError} from '../artifact/error';
+import {requireArtifactName} from '../artifact/name';
 
 const defaultWorkflowsRootDir = (): string => path.resolve(process.cwd(), '.artifacts', 'workflows');
 

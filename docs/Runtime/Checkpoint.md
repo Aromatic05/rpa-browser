@@ -163,7 +163,7 @@ DSL run 开始时会物化其引用的 checkpoint graph、body、resolve 和 ent
 - `packages/agent/executor/src/dsl/runtime/closure.ts`：冻结的 DSL execution closure、image parser/hydration、checkpoint/entity-rules/resolve reference closure。
 - `packages/agent/runner/src/recovery/`：`FailedCtx` / PageSession world 到 recovery service 的 Runner adapter。
 - `packages/agent/executor/src/dsl/runtime/checkpoint_body.ts`：`body.dsl` 的 DSL runtime adapter。
-- `packages/core/workflow/src/checkpoint.ts`：filesystem codec。
+- `packages/core/workflow/src/storage/codecs/checkpoint.ts`：filesystem codec。
 
 Workflow persistence 不依赖 Runner/Checkpoint runtime/DSL runtime；它只消费 `@rpa/script/checkpoint` contract。
 

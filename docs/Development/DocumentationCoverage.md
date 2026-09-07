@@ -24,6 +24,8 @@
 | `packages/core/script` | `docs/Architecture/Packages/Script.md` | DSL、QueryPlan、SemanticBindings、Entity Rules control、Compute/Effect semantics |
 | `packages/core/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
 | `packages/core/workflow` | `docs/Architecture/Packages/Workflow.md`, `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | Automation artifact/storage/CAS/transaction boundary |
+| `packages/core/workflow/src/artifact` | `docs/Architecture/Packages/Workflow.md`, `docs/Contract/ArtifactContract.md` | 794 | pure artifact models、validation、revision、export/provider contracts |
+| `packages/core/workflow/src/storage` | `docs/Architecture/Packages/Workflow.md`, `docs/Runtime/Workflow.md` | 1314 | codecs、Workflow aggregate、filesystem lifecycle、CAS/transaction |
 | `packages/agent/executor` | `docs/Architecture/Packages/Executor.md` | DSL/Checkpoint/Rules/Snapshot-Session/execution substrate |
 | `packages/agent/runner` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | Step execution、TaskRun、PageSession behavior、Recovery/DSL adapter |
 | `packages/agent/authoring` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Annotator.md`, `docs/Runtime/Recording.md` | human authoring：Annotator、Entity/Page Knowledge control、Recording/Replay/checkpoint teaching |

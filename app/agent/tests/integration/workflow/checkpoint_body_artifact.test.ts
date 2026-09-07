@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import YAML from 'yaml';
-import {createCheckpointCodec} from '@rpa/workflow/artifact';
+import {createCheckpointCodec} from '@rpa/workflow/storage';
 
 const withWorkflowRoot = (run: (root: string) => void): void => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rpa-checkpoint-body-'));

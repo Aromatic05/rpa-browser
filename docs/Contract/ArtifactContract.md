@@ -13,7 +13,7 @@ Workflow 是 workspace-scoped artifact persistence boundary，当前实现归属
 
 ## 根目录
 
-`packages/core/workflow/src/fs.ts` 定义 workflow root：
+`packages/core/workflow/src/storage/fs.ts` 定义 workflow root：
 
 1. 若设置 `RPA_WORKFLOW_ROOT`，使用该绝对化目录。
 2. 否则使用 `path.resolve(process.cwd(), '.artifacts', 'workflows')`。

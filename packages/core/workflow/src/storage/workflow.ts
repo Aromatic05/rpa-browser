@@ -1,11 +1,16 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { WorkflowError } from './errors';
-import { createCheckpointCodec, type WorkflowCheckpoint } from './checkpoint';
-import { createDslCodec, type WorkflowDsl } from './dsl';
-import { ensureDir, existsDir, listDirectories, readYamlFile, removePath, requireArtifactName, workflowManifestPath, workflowRootDir, workflowsRootDir, writeYamlFile } from './fs';
-import { createRecordingCodec, type WorkflowRecording } from './recording';
-import { createEntityRulesCodec, type WorkflowEntityRules } from './entity_rules';
+import { WorkflowError } from '../artifact/error';
+import {requireArtifactName} from '../artifact/name';
+import {createCheckpointCodec} from './codecs/checkpoint';
+import type {WorkflowCheckpoint} from '../artifact/checkpoint';
+import {createDslCodec} from './codecs/dsl';
+import type {WorkflowDsl} from '../artifact/dsl';
+import { ensureDir, existsDir, listDirectories, readYamlFile, removePath, workflowManifestPath, workflowRootDir, workflowsRootDir, writeYamlFile } from './fs';
+import {createRecordingCodec} from './codecs/recording';
+import type {WorkflowRecording} from '../artifact/recording';
+import {createEntityRulesCodec} from './codecs/entity_rules';
+import type {WorkflowEntityRules} from '../artifact/entity_rules';
 import { createNamedStore, type NamedStore } from './store';
 import {
     discardWorkflowArtifactSnapshot,
@@ -15,10 +20,9 @@ import {
     withWorkflowMutationLocks,
     withWorkflowMutationLocksAsync,
 } from './transaction';
-import {workflowArtifactRevision} from './revision';
+import {workflowArtifactRevision} from '../artifact/revision';
 
-import type {WorkflowArtifactKind} from './contracts';
-export type {WorkflowArtifactKind} from './contracts';
+import type {WorkflowArtifact, WorkflowArtifactKind} from '../artifact/contracts';
 export type WorkflowDummy = { kind: WorkflowArtifactKind };
 
 const WORKFLOW_ARTIFACT_KINDS = new Set<WorkflowArtifactKind>([
@@ -27,8 +31,6 @@ const WORKFLOW_ARTIFACT_KINDS = new Set<WorkflowArtifactKind>([
     'dsl',
     'entity_rules',
 ]);
-
-export type WorkflowArtifact = WorkflowRecording | WorkflowCheckpoint | WorkflowDsl | WorkflowEntityRules;
 
 export type WorkflowMutationOptions = {
     expectedRevision?: string | null;

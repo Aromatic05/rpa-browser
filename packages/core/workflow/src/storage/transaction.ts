@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type {WorkflowArtifactKind} from './contracts';
-import {ensureDir, removePath, requireArtifactName, workflowArtifactPath, workflowsRootDir} from './fs';
-import {WorkflowError} from './errors';
+import type {WorkflowArtifactKind} from '../artifact/contracts';
+import {ensureDir, removePath, workflowArtifactPath, workflowsRootDir} from './fs';
+import {WorkflowError} from '../artifact/error';
+import {requireArtifactName} from '../artifact/name';
 import {
     observeStaleDirectoryLockSync,
     readDirectoryLockOwnerSync,

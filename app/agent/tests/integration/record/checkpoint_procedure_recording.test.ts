@@ -10,7 +10,7 @@ import {runCheckpointDslBody} from '@rpa/executor/language';
 import {createDslEntityRulesResolver} from '@rpa/executor/language';
 import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createWorkflowCheckpointProvider} from '@rpa/workflow/artifact';
-import {createCheckpointCodec} from '@rpa/workflow/artifact';
+import {createCheckpointCodec} from '@rpa/workflow/storage';
 import type {StepUnion} from '@rpa/script/steps';
 import type {WorkflowArtifact, WorkflowEntityRules} from '@rpa/workflow/artifact';
 

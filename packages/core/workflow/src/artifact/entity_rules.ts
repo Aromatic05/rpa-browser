@@ -1,16 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { invalidWorkflowArtifact, WorkflowError } from './errors';
-import {
-    listDirectories,
-    readYamlFile,
-    removePath,
-    requireArtifactName,
-    workflowArtifactPath,
-    writeYamlFile,
-} from './fs';
-import type { WorkflowCodec } from './store';
 import {isEffectReversibility} from '@rpa/script/effects';
+import {WorkflowError} from './error';
+import {requireArtifactName} from './name';
 
 export type EntityRulePageKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv';
 
@@ -58,14 +48,11 @@ export type EntityRuleBundle = {
     annotation: EntityRuleAnnotationArtifact;
 };
 
-const entityRuleDirectory = (workflowName: string, profileName: string): string =>
-    workflowArtifactPath(workflowName, 'entity_rules', requireArtifactName(profileName, 'entity-rule profile name'));
-
 export const validateWorkflowEntityRules = (value: unknown): WorkflowEntityRules => {
     if (!isRecord(value) || value.kind !== 'entity_rules') {
         throw invalidArtifact('artifact kind must be entity_rules');
     }
-    const name = requireProfileName(value.name);
+    const name = requireEntityRuleProfileName(value.name);
     const page = value.page === undefined ? undefined : validatePageApplicability(value.page, 'page');
     const match = validateMatchArtifact(value.match);
     const annotation = validateAnnotationArtifact(value.annotation, new Set(match.rules.map((rule) => rule.ruleId)));
@@ -96,7 +83,7 @@ export const importWorkflowEntityRules = (value: unknown): WorkflowEntityRules =
     if (matchPageKind !== annotationPageKind) {
         throw invalidArtifact(`legacy page kind mismatch: ${matchPageKind} != ${annotationPageKind}`);
     }
-    const name = requireProfileName(value.name);
+    const name = requireEntityRuleProfileName(value.name);
     const match = validateMatchArtifact({version: 2, rules: value.match.entities});
     assertLegacyPageKindPreserved(match.rules, matchPageKind);
     const annotation = validateAnnotationArtifact(
@@ -105,74 +92,6 @@ export const importWorkflowEntityRules = (value: unknown): WorkflowEntityRules =
     );
     return {kind: 'entity_rules', name, page: matchPage, match, annotation};
 };
-
-export const createEntityRulesCodec = (workflowName: string): WorkflowCodec<WorkflowEntityRules> => ({
-    kind: 'entity_rules',
-    is: (value: unknown): value is WorkflowEntityRules => {
-        try {
-            validateWorkflowEntityRules(value);
-            return true;
-        } catch {
-            return false;
-        }
-    },
-    load: (name) => {
-        const profileName = requireProfileName(name);
-        const directory = entityRuleDirectory(workflowName, profileName);
-        if (!fs.existsSync(directory)) {return null;}
-        try {
-            const page = readOptionalPage(path.join(directory, 'page.yaml'));
-            return importWorkflowEntityRules({
-                kind: 'entity_rules',
-                name: profileName,
-                page,
-                match: readYamlFile(path.join(directory, 'match.yaml')),
-                annotation: readYamlFile(path.join(directory, 'annotation.yaml')),
-            });
-        } catch (error) {
-            throw invalidWorkflowArtifact('entity_rules', profileName, error);
-        }
-    },
-    list: () => listDirectories(workflowArtifactPath(workflowName, 'entity_rules'))
-        .filter((name) => {
-            try {
-                requireArtifactName(name, 'entity-rule profile name');
-                return true;
-            } catch {
-                return false;
-            }
-        })
-        .map((name) => createEntityRulesCodec(workflowName).load(name))
-        .filter((value): value is WorkflowEntityRules => value !== null),
-    save: (value) => {
-        const validated = validateWorkflowEntityRules(value);
-        const directory = entityRuleDirectory(workflowName, validated.name);
-        if (validated.page) {
-            writeYamlFile(path.join(directory, 'page.yaml'), validated.page);
-        } else {
-            removePath(path.join(directory, 'page.yaml'));
-        }
-        writeYamlFile(path.join(directory, 'match.yaml'), validated.match);
-        writeYamlFile(path.join(directory, 'annotation.yaml'), validated.annotation);
-        return validated;
-    },
-    delete: (name) => {
-        removePath(entityRuleDirectory(workflowName, requireProfileName(name)));
-        return true;
-    },
-});
-
-const readOptionalPage = (filePath: string): unknown => {
-    try {
-        return readYamlFile(filePath);
-    } catch (error) {
-        if (isMissingFile(error)) {return undefined;}
-        throw error;
-    }
-};
-
-const isMissingFile = (error: unknown): boolean =>
-    typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 
 export const toEntityRuleBundle = (value: WorkflowEntityRules): EntityRuleBundle => {
     const validated = validateWorkflowEntityRules(value);
@@ -417,7 +336,7 @@ const assertAcyclicDependencies = (rules: readonly EntityRuleMatchRecord[]): voi
     for (const rule of rules) {visit(rule.ruleId, []);}
 };
 
-const requireProfileName = (value: unknown): string => {
+export const requireEntityRuleProfileName = (value: unknown): string => {
     const name = requireNonEmptyString(value, 'profile name');
     try {
         return requireArtifactName(name, 'entity-rule profile name');

@@ -695,6 +695,42 @@ test('Workflow package never depends on Executor runtime ownership', () => {
     }
 });
 
+
+test('Workflow internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packageDirectory('workflow'), 'src'),
+        'Workflow',
+    );
+});
+
+test('Workflow production subdomains follow artifact-storage ownership', () => {
+    const workflowRoot = path.join(packageDirectory('workflow'), 'src');
+    const allowed = Object.freeze({
+        artifact: [],
+        storage: ['artifact'],
+        public: ['artifact', 'storage'],
+    });
+    const domainOf = (filePath) => path.relative(workflowRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(workflowRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(workflowRoot, filePath);
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Workflow source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, workflowRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Workflow domain dependency must follow storage -> artifact: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('Executor snapshot adapters depend only on the stable Entity Rules contract', () => {
     const executorRoot = path.join(packageDirectory('executor'), 'src');
     const snapshotRoot = path.join(executorRoot, 'snapshot');

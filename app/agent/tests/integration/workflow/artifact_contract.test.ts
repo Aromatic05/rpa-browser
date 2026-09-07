@@ -6,7 +6,7 @@ import {spawn} from 'node:child_process';
 import YAML from 'yaml';
 import { createWorkspaceHarness } from '../../helpers/workspace_harness';
 import {copyWorkflowOnFs, createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs, renameWorkflowOnFs} from '@rpa/workflow/storage';
-import {createDslCodec} from '@rpa/workflow/artifact';
+import {createDslCodec} from '@rpa/workflow/storage';
 import {workflowRootDir, workflowsRootDir} from '@rpa/workflow/storage';
 import {withWorkflowMutationLock, withWorkflowMutationLocksAsync} from '@rpa/workflow/storage';
 import {

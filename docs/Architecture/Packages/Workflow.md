@@ -23,15 +23,15 @@ script   shared
 
 ### `artifact`
 
-负责可持久化 artifact 的稳定模型和 codec：
+负责可持久化 artifact 的稳定模型、validation、revision 与纯 provider adapter：
 
 - `WorkflowArtifact` / `WorkflowArtifactKind`；
 - `WorkflowDsl` / `WorkflowCheckpoint` / `WorkflowRecording` / `WorkflowEntityRules`；
-- Checkpoint / DSL codec 与 `CheckpointProvider` adapter；
+- `CheckpointProvider` adapter；
 - Entity Rules import/validation/export index；
 - semantic artifact revision。
 
-它描述“持久化什么、如何验证/编码”，不负责 Browser execution。
+它描述“持久化什么、如何验证”，不负责 filesystem codec 或 Browser execution。
 
 ### `storage`
 
@@ -41,6 +41,7 @@ script   shared
 - create/load/ensure/list/copy/rename/delete；
 - workflow root/manifest path；
 - `WorkflowError`；
+- artifact filesystem codec；
 - filesystem mutation lock；
 - batch mutation / catalog / inventory contracts。
 
@@ -49,20 +50,28 @@ script   shared
 ## Source structure
 
 ```text
-checkpoint.ts          Checkpoint artifact codec/provider adapter
-dsl.ts                 DSL artifact codec
-recording.ts           Recording artifact codec
-entity_rules.ts        Entity Rules artifact codec/validation
-entity_rule_exports.ts Entity Rules export index
-revision.ts            semantic revision
-workflow.ts            Workflow aggregate + lifecycle
-fs.ts                  canonical filesystem boundary
-transaction.ts         mutation lock + rollback snapshot
-store.ts               named artifact store primitive
-public/                 artifact/storage facade
+artifact/
+├── checkpoint.ts          Checkpoint model/provider adapter
+├── dsl.ts                 DSL artifact model
+├── recording.ts           Recording artifact model
+├── entity_rules.ts        Entity Rules model/import/validation
+├── entity_rule_exports.ts Entity Rules export index
+├── revision.ts            semantic revision
+├── contracts.ts           artifact union/kind
+├── error.ts               Workflow domain error
+└── name.ts                artifact identity validation
+
+storage/
+├── codecs/                Checkpoint/DSL/Recording/Entity Rules filesystem codecs
+├── workflow.ts            Workflow aggregate + lifecycle
+├── fs.ts                  canonical filesystem boundary
+├── transaction.ts         mutation lock + rollback snapshot
+└── store.ts               named artifact store primitive
+
+public/                     artifact/storage facade
 ```
 
-源码内部图保持无环；package 本身不需要通过更多 workspace package 来表达这些小型内部模块。
+内部依赖只有 `storage -> artifact`；`artifact/` 禁止反向依赖 filesystem/storage。整个 Workflow 源码图保持无环。
 
 ## Ownership relation
 

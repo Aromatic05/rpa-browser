@@ -24,16 +24,17 @@ workspace.name === workflow.name
 @rpa/workflow/storage
 ```
 
-`artifact` owns persisted models/codecs/revisions; `storage` owns the Workflow aggregate, filesystem lifecycle and mutation locks.
+`artifact` owns persisted models/validation/revisions; `storage` owns codecs, the Workflow aggregate, filesystem lifecycle and mutation locks.
 
-## Artifact facade
+## Internal ownership
 
 ```text
-workflow.save(value)
-workflow.get(name, {kind})
-workflow.list({kind})
-workflow.delete(name, {kind})
+artifact/  pure models / validation / revision
+storage/   codecs / Workflow aggregate / filesystem / transaction
+public/    artifact + storage facades
 ```
+
+The internal dependency direction is `storage -> artifact`; artifact code never reads the filesystem.
 
 Artifact kinds:
 

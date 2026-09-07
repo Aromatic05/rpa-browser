@@ -1,12 +1,11 @@
-export {createCheckpointCodec, createWorkflowCheckpointProvider} from '../checkpoint';
-export type {WorkflowCheckpoint} from '../checkpoint';
-export {createDslCodec} from '../dsl';
-export type {WorkflowDsl} from '../dsl';
+export {createWorkflowCheckpointProvider} from '../artifact/checkpoint';
+export type {WorkflowCheckpoint} from '../artifact/checkpoint';
+export type {WorkflowDsl} from '../artifact/dsl';
 export {
     importWorkflowEntityRules,
     toEntityRuleBundle,
     validateWorkflowEntityRules,
-} from '../entity_rules';
+} from '../artifact/entity_rules';
 export type {
     EntityRuleAnnotationArtifact,
     EntityRuleAnnotationBinding,
@@ -16,8 +15,8 @@ export type {
     EntityRulePageApplicability,
     EntityRulePageKind,
     WorkflowEntityRules,
-} from '../entity_rules';
-export {buildEntityRuleExportIndex} from '../entity_rule_exports';
+} from '../artifact/entity_rules';
+export {buildEntityRuleExportIndex} from '../artifact/entity_rule_exports';
 export type {
     EntityRuleExportAction,
     EntityRuleExportColumn,
@@ -28,7 +27,7 @@ export type {
     EntityRuleExportMember,
     EntityRuleExportResolution,
     EntityRuleExportRowAction,
-} from '../entity_rule_exports';
-export {entityRulesArtifactRevision, workflowArtifactRevision} from '../revision';
-export type {WorkflowRecording} from '../recording';
-export type {WorkflowArtifact, WorkflowArtifactKind} from '../workflow';
+} from '../artifact/entity_rule_exports';
+export {entityRulesArtifactRevision, workflowArtifactRevision} from '../artifact/revision';
+export type {WorkflowRecording} from '../artifact/recording';
+export type {WorkflowArtifact, WorkflowArtifactKind} from '../artifact/contracts';
