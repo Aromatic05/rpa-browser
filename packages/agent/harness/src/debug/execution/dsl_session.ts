@@ -1,20 +1,15 @@
 import {createDslDebugController, type CreateDslDebugControllerOptions} from '@rpa/executor/debug';
-import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslFailureDescriptor, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
+import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslScopeSnapshot, DslStatementLocation, DslValueProvenanceEvent, PausedDslExecution} from '@rpa/executor/debug';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {runCheckpointRecovery, selectRecovery, enterRecovery} from '@rpa/executor/checkpoint';
-import {
-    entityExistsInPageSessionEntities,
-    textVisibleInPageSession,
-} from '@rpa/runner/recovery';
 import {type RunStepsDeps} from '@rpa/runner/runtime';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
-import type {RecoveryFailureContext, RecoveryWorldProbe, RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
+import type {RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import {classifyBrowserOperation} from '@rpa/script/effects';
 import {injectStepResolve} from '@rpa/script/steps';
 import type {StepResolve} from '@rpa/script/steps';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
-import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
 import {compileDslSource, createRecoveryBodyExecutor, runDslSource, type RunDslContext, type RunDslSourceResult, type StepExecutionPort} from '@rpa/executor/language';
 import type {ComputeEvalScope} from '@rpa/script/compute';
 import type {ComputeExpr} from '@rpa/script/compute';
@@ -62,8 +57,14 @@ import type {
     DslDebugRewindResult,
     PausedDslDebugExecution,
 } from './contracts';
-import {aggregateEffectRisk, classifyFailure, executedEffectsSince} from '../recovery/semantics';
-import {normalizeStepEntityRulesControl} from '@rpa/script/entity';
+import {
+    buildRecoveryFailureContext,
+    canRetryOriginalSafely,
+    createRecoveryWorldProbe,
+    describeRecoveryEffect,
+    driveCheckpointRecovery,
+    recoveryFailureCode,
+} from '../recovery/retained_policy';
 import {rebindLogicalEffectTarget} from './rebind_effect';
 import type {ProgramExecutionImage} from './image_contracts';
 import {buildDurableProgramExecutionImage} from './image_builder';
@@ -1488,97 +1489,6 @@ export const createDslDebugExecutionSession = (
             : Object.freeze({status: 'no_savepoint' as const, target: planTarget, candidates: Object.freeze([])});
     };
 
-    const describeRecoveryEffect = (step: StepUnion): DslEffectDescriptor => Object.freeze({
-        stepId: step.id,
-        stepName: step.name,
-        args: structuredClone(step.args),
-        semantics: UNKNOWN_EFFECT_SEMANTICS,
-    });
-
-    const failureCodeOf = (failure: DslFailureDescriptor): string =>
-    failure.kind === 'invariant' ? 'invariant' : failure.code;
-
-const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
-        if (current.pause.reason !== 'failure') {
-            throw new Error('recovery failure context requires a failure pause');
-        }
-        const failure = current.pause.failure;
-        const stepFailure = failure.kind === 'step' ? failure : undefined;
-        return {
-            runId: current.pause.continuationId,
-            workspaceName: options.context.workspaceName,
-            stepId: stepFailure?.stepId ?? current.pause.location.path,
-            stepName: stepFailure?.stepName ?? 'invariant',
-            args: stepFailure?.args,
-            error: {
-                code: failure.code,
-                message: failure.message,
-                ...(failure.details === undefined ? {} : {details: structuredClone(failure.details)}),
-            },
-            currentUrl: current.debug.world.pageUrl,
-        };
-    };
-
-    const recoveryWorldProbeOf = (current: ActivePause): RecoveryWorldProbe => ({
-        currentUrl: async () => current.debug.world.pageUrl,
-        textVisible: async (needle: string) => await textVisibleInPageSession(current.view.entry, needle),
-        entityExists: async (args, entityRules) => {
-            try {
-                const control = normalizeStepEntityRulesControl(entityRules);
-                if (control.selection === 'explicit' && control.profiles) {
-                    const available = new Set(Object.keys(current.view.entry.semanticBindingsByProfile));
-                    if (!control.profiles.every((profile) => available.has(profile))) {
-                        return false;
-                    }
-                    const selectedBindings = Object.fromEntries(
-                        control.profiles.map((profile) => [
-                            profile,
-                            current.view.entry.semanticBindingsByProfile[profile],
-                        ]),
-                    );
-                    return await entityExistsInPageSessionEntities(
-                        Object.freeze({
-                            ...current.view.entry,
-                            semanticBindingsByProfile: Object.freeze(selectedBindings),
-                        }),
-                        args,
-                    );
-                }
-                return await entityExistsInPageSessionEntities(current.view.entry, args);
-            } catch {
-                return false;
-            }
-        },
-    });
-
-    const canRetryOriginalSafely = (
-        failure: DslFailureDescriptor,
-        anchorEffectSequence: number | undefined,
-    ): boolean => {
-        if (classifyFailure(failure) !== 'read') {return false;}
-        const risk = aggregateEffectRisk(anchorEffectSequence !== undefined
-            ? executedEffectsSince(journal.list(), anchorEffectSequence)
-            : []);
-        return risk === 'none' || risk === 'reversible';
-    };
-
-    const driveRecovery = async (
-        recoveryCompletion: Promise<RunCheckpointRecoveryOutcome>,
-        recoveryController: ReturnType<typeof createDslDebugController>,
-    ): Promise<
-        | {kind: 'done'; outcome: RunCheckpointRecoveryOutcome}
-        | {kind: 'barrier'; pause: Extract<PausedDslExecution, {reason: 'barrier'}>}
-    > => {
-        const result = await Promise.race([
-            recoveryCompletion.then((outcome) => ({kind: 'done' as const, outcome})),
-            recoveryController.waitForPause().then((pause) => ({
-                kind: 'barrier' as const,
-                pause: pause as Extract<PausedDslExecution, {reason: 'barrier'}>,
-            })),
-        ]);
-        return result;
-    };
-
     const exposeRecoveryBarrier = async (
         pause: Extract<PausedDslExecution, {reason: 'barrier'}>,
     ): Promise<Extract<PausedDslDebugExecution, {reason: 'barrier'}>> => {
@@ -1740,7 +1650,7 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
             throw new Error(`DSL recovery continuation is not paused at a recovery barrier: ${continuationId}`);
         }
         recovery.controller.crossBarrier(continuationId);
-        const driven = await driveRecovery(recovery.completion, recovery.controller);
+        const driven = await driveCheckpointRecovery(recovery.completion, recovery.controller);
         if (driven.kind === 'barrier') {
             recovery.barrierContinuationId = driven.pause.continuationId;
             return Object.freeze({
@@ -1762,7 +1672,11 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
             return Object.freeze({status: 'failed' as const});
         }
         const pause = current.pause;
-        const failureContext = failureContextOf(current);
+        const failureContext = buildRecoveryFailureContext({
+            pause,
+            workspaceName: options.context.workspaceName,
+            currentUrl: current.debug.world.pageUrl,
+        });
 
         if (!enterRecovery({
             checkpointEnabled: true,
@@ -1775,7 +1689,7 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
         const checkpoints = recovery.runtime.provider.listCheckpoints
             ? recovery.runtime.provider.listCheckpoints().filter(isAutomaticRecoveryCheckpoint)
             : [];
-        const failureKey = `${pause.location.programId}@${pause.location.path}#${failureCodeOf(pause.failure)}`;
+        const failureKey = `${pause.location.programId}@${pause.location.path}#${recoveryFailureCode(pause.failure)}`;
         const attempts = recoveryAttemptsByPoint.get(failureKey) ?? {};
         const selection = await selectRecovery({
             checkpoints,
@@ -1784,7 +1698,7 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
             checkpointAttempt: 0,
             checkpointAttempts: attempts,
             checkpointMaxAttempts: recovery.checkpointMaxAttempts ?? Number.MAX_SAFE_INTEGER,
-            world: recoveryWorldProbeOf(current),
+            world: createRecoveryWorldProbe(current.view),
         });
         if (selection.status === 'no_match') {
             return Object.freeze({status: 'no_recovery' as const});
@@ -1796,7 +1710,11 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
             const anchorId = current.rollbackSavepointId ?? current.automaticSavepointId;
             return anchorId ? requireTransaction().readSavepoint(anchorId)?.savepoint.effectSequence : undefined;
         })();
-        const safeToRetryOriginal = canRetryOriginalSafely(pause.failure, anchorEffectSequence);
+        const safeToRetryOriginal = canRetryOriginalSafely(
+            pause.failure,
+            journal.list(),
+            anchorEffectSequence,
+        );
         const retryOriginal = selection.checkpoint.policy?.retryOriginal !== false;
 
         const executeStep = async (step: StepUnion, stepResolves?: Record<string, StepResolve>): Promise<StepResult> => {
@@ -1878,7 +1796,7 @@ const failureContextOf = (current: ActivePause): RecoveryFailureContext => {
             }
         })();
 
-        const driven = await driveRecovery(completion, recoveryController);
+        const driven = await driveCheckpointRecovery(completion, recoveryController);
         if (driven.kind === 'barrier') {
             pendingRecovery = {
                 checkpoint: selection.checkpoint,

@@ -568,6 +568,17 @@ test('Harness Debug core never depends on Continuation or Agent Execution adapte
     }
 });
 
+test('retained recovery policy is owned by Debug Recovery rather than the execution session', () => {
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'debug');
+    const sessionSource = readFileSync(path.join(debugRoot, 'execution', 'dsl_session.ts'), 'utf8');
+    const policySource = readFileSync(path.join(debugRoot, 'recovery', 'retained_policy.ts'), 'utf8');
+    assert.doesNotMatch(sessionSource, /@rpa\/runner\/recovery|normalizeStepEntityRulesControl|aggregateEffectRisk|executedEffectsSince/u);
+    assert.match(policySource, /@rpa\/runner\/recovery/u);
+    assert.match(policySource, /normalizeStepEntityRulesControl/u);
+    assert.match(policySource, /aggregateEffectRisk/u);
+    assert.match(policySource, /executedEffectsSince/u);
+});
+
 test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image_contracts.ts')), true);
