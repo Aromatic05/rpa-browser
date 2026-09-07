@@ -2,7 +2,7 @@ import type {ControlSnapshot} from '@rpa/snapshot/control';
 import type {FormSnapshot} from '@rpa/snapshot/form';
 import type {TableSnapshot} from '@rpa/snapshot/table';
 import type {AnchorResolution, Evidence, ObservationAnchor, ObservationIdentity, ObservationNodeId, PageObservation} from '@rpa/snapshot/model';
-import type {EntityRulesExecutionResult} from '../rules/runtime/matcher';
+import type {EntityRulesExecutionResult} from '../../rules/contracts';
 import type {SemanticAnnotationRecord, SemanticBindingDomain, SemanticBindings, SemanticBusinessBinding, SemanticSuggestions} from '@rpa/script/binding';
 
 export type PageSessionRefreshReason =

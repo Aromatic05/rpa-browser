@@ -10,7 +10,7 @@ import {
     type Workflow,
     type WorkflowEntityRules,
 } from '../workflow';
-import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
+import type {WorkspaceEntityRulesProvider} from '../rules';
 import type {StepResolve} from '@rpa/script/steps';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import {scanDslAssetReferences} from '@rpa/script/syntax';

@@ -1,27 +1,25 @@
 import { replyAction } from '@rpa/shared/action';
 import { ActionError, ERROR_CODES } from '@rpa/shared/action';
-import type {ExecutorActionResult} from '../../../runtime/context';
-import type {ExecutorActionInput} from '../../../runtime/context';
+import type {ExecutorActionResult, ExecutorActionInput} from './context';
 import {
     entityRulesArtifactRevision,
     validateWorkflowEntityRules,
     type Workflow,
     type WorkflowEntityRules,
-} from '../../../workflow';
+} from '../workflow';
 import {compileEntityRuleQueryPlan} from '@rpa/script/query';
-import type { WorkspaceEntityRulesProvider } from './contracts';
-import { createWorkspaceEntityRulesProvider } from './provider';
+import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
+import { createWorkspaceEntityRulesProvider } from '../rules/provider';
 import {
     executeEntityRules,
     inferEntityRuleProfileDomain,
-    type ExecuteEntityRulesInput,
-    type EntityRulesExecutionResult,
-} from './matcher';
-import { executeEntityRulesOnPage } from './capture';
+} from '../rules/matcher';
+import type {ExecuteEntityRulesInput, EntityRulesExecutionResult} from '../rules/contracts';
+import { executeEntityRulesOnPage } from '../rules/capture';
 import {
     projectEntityRuleProfileSummary,
     projectEntityRuleProfileView,
-} from './presentation';
+} from '../rules/presentation';
 
 export type EntityRulesAnnotatorPort = {
     handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult>;

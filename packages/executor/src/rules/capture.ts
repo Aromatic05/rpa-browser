@@ -5,12 +5,12 @@ import {captureControlSnapshot} from '@rpa/snapshot/control';
 import type {ControlSnapshot} from '@rpa/snapshot/control';
 import {buildFormSnapshot} from '@rpa/snapshot/form';
 import {buildTableSnapshot} from '@rpa/snapshot/table';
-import {
-    executeEntityRules,
-    type EntityRuleComponentSnapshots,
-    type EntityRulesExecutionResult,
-    type ExecuteEntityRulesInput,
-} from './matcher';
+import {executeEntityRules} from './matcher';
+import type {
+    EntityRuleComponentSnapshots,
+    EntityRulesExecutionResult,
+    ExecuteEntityRulesInput,
+} from './contracts';
 import { resolveStepEntityRulesExecution } from './step_control';
 
 export const buildEntityRuleComponentSnapshots = (

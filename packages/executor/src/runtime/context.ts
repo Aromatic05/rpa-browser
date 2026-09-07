@@ -1,7 +1,7 @@
 import type {Page} from 'playwright';
 import type {Action} from '@rpa/shared/action';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import type {WorkspaceEntityRulesProvider} from '../snapshot/rules/runtime/contracts';
+import type {WorkspaceEntityRulesProvider} from '../rules/contracts';
 import type {
     WorkspaceServiceStartResult,
     WorkspaceServiceStatusResult,

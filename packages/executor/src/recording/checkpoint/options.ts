@@ -3,7 +3,7 @@ import type {ExecutorActionInput} from '../../runtime/context';
 import {
     entityRuleProfileApplies,
     projectEntityRuleEntities,
-} from '../../snapshot/rules/runtime/presentation';
+} from '../../rules/presentation';
 import type {WorkflowDummy} from '../../workflow';
 import type {CheckpointEntityRuleOption} from './types';
 import {normalizeText} from './value';

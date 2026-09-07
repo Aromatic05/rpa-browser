@@ -5,7 +5,7 @@ import type { RunnerConfig } from '@rpa/shared/config';
 import type {ExecutorWorkspaceContext} from '../runtime/context';
 import type { Action } from '@rpa/shared/action';
 import type { Page } from 'playwright';
-import type {WorkspaceEntityRulesProvider} from '../snapshot/rules';
+import type {WorkspaceEntityRulesProvider} from '../rules';
 import type { PageSnapshotSessionPort } from '../snapshot/session';
 import type { SnapshotProjectionBaselinePort } from '../snapshot/projection';
 import type { DslEntityRulesResolver, DslResolveResolver } from '../dsl/link';

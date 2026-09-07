@@ -6,7 +6,7 @@ import {runDslSource, validateDslSource, type StepExecutionPort} from './runtime
 import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityRulesResolver, type DslResolveResolver } from './link';
 import { DslValidationError } from '@rpa/script/syntax';
 import { runWorkspaceExecution } from '../runtime/execution/workspace';
-import type { WorkspaceEntityRulesProvider } from '../snapshot/rules/runtime/contracts';
+import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
 import type { StepResolve } from '@rpa/script/steps';
 import { materializeReferencedCheckpointRuntimeSnapshot } from '../checkpoint';

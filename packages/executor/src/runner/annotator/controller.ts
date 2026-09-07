@@ -14,7 +14,7 @@ import {
     type AnnotatorProjectionReply,
     type AnnotatorSaveReply,
 } from '../../snapshot/annotator';
-import type {EntityRulesAnnotatorPort} from '../../snapshot/rules/runtime/action_handler';
+import type {EntityRulesAnnotatorPort} from '../../runtime/entity_rules';
 import {entityRulesArtifactRevision, type WorkflowEntityRules} from '../../workflow';
 import type {RunStepsDeps} from '../run_steps_types';
 import {ensureFreshPageSession} from '../session/capture';

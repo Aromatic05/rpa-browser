@@ -1,58 +1,20 @@
-import type { EntityRuleConfig } from '@rpa/shared/config';
 import type {
     EntityRuleAnnotationBinding,
     WorkflowEntityRules,
-} from '../../../workflow';
-import type {ControlSnapshot} from '@rpa/snapshot/control';
-import type {FormSnapshot} from '@rpa/snapshot/form';
-import type {TableSnapshot} from '@rpa/snapshot/table';
+} from '../workflow';
 import type {AnalysisDiagnostic} from '@rpa/snapshot/model';
 import {deepFreeze} from '@rpa/snapshot/model';
-import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan, type EntityRuleQueryBinding, type EntityRuleQueryDomain} from '@rpa/script/query';
-import type {StepEntityRulesControl} from '@rpa/script/entity';
+import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/script/query';
 import {buildSemanticLayer, createEmptySemanticLayer, type SemanticAnnotationRecord, type SemanticBindings, type SemanticSuggestions} from '@rpa/script/binding';
-import type { WorkspaceEntityRulesProvider } from './contracts';
+import type {
+    EntityRuleComponentSnapshots,
+    EntityRuleProfileDomain,
+    EntityRuleProfileMatchResult,
+    EntityRuleRuntimeBinding,
+    EntityRulesExecutionResult,
+    ExecuteEntityRulesInput,
+} from './contracts';
 import { resolveStepEntityRulesExecution } from './step_control';
-
-export type EntityRuleProfileDomain = EntityRuleQueryDomain;
-
-export type EntityRuleComponentSnapshots = {
-    control?: ControlSnapshot;
-    form?: FormSnapshot;
-    table?: TableSnapshot;
-};
-
-export type EntityRuleRuntimeBinding = EntityRuleQueryBinding & {
-    annotation?: EntityRuleAnnotationBinding;
-};
-
-export type EntityRuleProfileMatchResult = {
-    profileName: string;
-    domain: EntityRuleProfileDomain;
-    bindings: Readonly<Record<string, EntityRuleRuntimeBinding>>;
-    semanticBindings: SemanticBindings;
-    semanticSuggestions: SemanticSuggestions;
-    diagnostics: readonly AnalysisDiagnostic[];
-    ok: boolean;
-};
-
-export type EntityRulesExecutionResult = {
-    status: 'disabled' | 'ready' | 'unavailable' | 'invalid';
-    selection: 'disabled' | 'auto' | 'explicit';
-    selectedProfiles: string[];
-    strict: boolean;
-    profiles: Readonly<Record<string, EntityRuleProfileMatchResult>>;
-    diagnostics: readonly AnalysisDiagnostic[];
-    ok: boolean;
-};
-
-export type ExecuteEntityRulesInput = {
-    control?: StepEntityRulesControl;
-    config: EntityRuleConfig;
-    provider?: WorkspaceEntityRulesProvider | null;
-    snapshots: EntityRuleComponentSnapshots;
-    pageUrl?: string;
-};
 
 export const executeEntityRules = (input: ExecuteEntityRulesInput): EntityRulesExecutionResult => {
     const resolution = resolveStepEntityRulesExecution(input.control, input.config, input.provider);

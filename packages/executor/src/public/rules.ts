@@ -3,18 +3,16 @@ export {
     createWorkspaceEntityRulesProvider,
     executeEntityRules,
     projectEntityRuleEntities,
-} from '../snapshot/rules/index';
+    resolveStepEntityRulesExecution,
+} from '../rules/index';
 export type {
     EntityRuleProfileMatchResult,
     EntityRulesExecutionResult,
-    EntityRulesRuntime,
     WorkspaceEntityRulesProvider,
-} from '../snapshot/rules/index';
-export {
-    createEntityRulesRuntime,
-    resolveStepEntityRulesExecution,
-} from '../snapshot/rules/runtime/index';
+} from '../rules/index';
+export type {EntityRulesRuntime} from '../runtime/entity_rules';
+export {createEntityRulesRuntime} from '../runtime/entity_rules';
 export {
     projectEntityRuleProfileSummary,
     projectEntityRuleProfileView,
-} from '../snapshot/rules/runtime/presentation';
+} from '../rules/presentation';

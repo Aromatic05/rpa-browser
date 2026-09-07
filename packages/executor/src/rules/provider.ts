@@ -1,4 +1,4 @@
-import {buildEntityRuleExportIndex, type Workflow, type WorkflowEntityRules} from '../../../workflow';
+import {buildEntityRuleExportIndex, type Workflow, type WorkflowEntityRules} from '../workflow';
 import type { WorkspaceEntityRulesProvider } from './contracts';
 
 export const createWorkspaceEntityRulesProvider = (

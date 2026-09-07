@@ -5,7 +5,8 @@ import type {
 } from '../../snapshot/annotator';
 import {buildSemanticLayer, type SemanticBindings, type SemanticLayer, type SemanticSuggestions} from '@rpa/script/binding';
 import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/script/query';
-import {inferEntityRuleProfileDomain, type PageSnapshotSessionEntry} from '../../snapshot';
+import type {PageSnapshotSessionEntry} from '../../snapshot';
+import {inferEntityRuleProfileDomain} from '../../rules';
 import {
     validateWorkflowEntityRules,
     type WorkflowEntityRules,

@@ -53,7 +53,8 @@
 | `packages/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/WorkspaceAndTab.md`, `docs/Contract/TraceProtocol.md` | 3513 | Executor context、execution bindings、Trace tools、runtime ports |
 | `packages/executor/src/runtime/trace` | `docs/Contract/TraceProtocol.md`, `docs/Runtime/Logging.md` | 2555 | Page/Locator/A11y trace tools、hooks、sinks、redaction |
 | `packages/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3471 | link/emit/runtime/debug/checkpoint-body/credential integration；仅消费 StepExecutionPort |
-| `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/EntityRules.md`, `docs/Runtime/Annotator.md` | 3391 | PageSession/projection/Entity Rules runtime adapter |
+| `packages/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/Annotator.md` | 2607 | PageSession、projection、annotator projection、performance adapter |
+| `packages/executor/src/rules` | `docs/Runtime/EntityRules.md`, `docs/Architecture/AutomationModel.md` | 784 | Entity Rules provider、matching、page capture、presentation、step selection semantics |
 | `packages/harness/src/service` | `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 2647 | SessionManager、Agent HTTP、service lifecycle/security |
 | `packages/harness/src/product` | `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2251 | Task compatibility projection、Product command/reservation |
 | `packages/executor/src/workflow` | `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | 2218 | artifact persistence、CAS、transaction、copy/rename |

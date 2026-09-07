@@ -27,11 +27,14 @@ mcp/         MCP schema/tool catalog/HTTP server
 DSL runtime 与 Runner 也保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runner`；允许 `runner -> dsl`。
 context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge
-snapshot/    PageSession、projection、Entity Rules runtime adapter
+snapshot/    PageSession、projection、annotator/performance snapshot adapter
+rules/       Entity Rules provider、matching、page capture、presentation、step selection semantics
 workflow/    artifact persistence/transaction
 checkpoint/  checkpoint control / runtime snapshot / recovery service / procedure runtime
 
 Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / serialization validation）属于 `@rpa/script/checkpoint`；Executor 只拥有运行时执行与 Workflow adapter。
+
+`rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `workflow/` 读取持久 Entity Rules artifact；`runtime/entity_rules.ts` 才负责把该能力适配成 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
 
 `checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`runner/recovery` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
 public/      package facade

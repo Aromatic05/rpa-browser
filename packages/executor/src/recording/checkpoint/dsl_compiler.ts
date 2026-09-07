@@ -1,7 +1,7 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import {createDslEntityRulesResolver, createDslResolveResolver} from '../../dsl/link';
 import {validateDslSource} from '../../dsl/runtime';
-import {createWorkspaceEntityRulesProvider} from '../../snapshot/rules/runtime';
+import {createWorkspaceEntityRulesProvider} from '../../rules';
 import {buildEntityRuleExportIndex} from '../../workflow';
 import type {ExecutorActionInput} from '../../runtime/context';
 import type {StepResolve} from '@rpa/script/steps';

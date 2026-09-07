@@ -289,6 +289,44 @@ test('Workflow persistence never depends on Executor runtime domains', () => {
     }
 });
 
+test('Executor snapshot adapters depend only on the stable Entity Rules contract', () => {
+    const executorRoot = path.join(packagesRoot, 'executor', 'src');
+    const snapshotRoot = path.join(executorRoot, 'snapshot');
+    const rulesRoot = path.join(executorRoot, 'rules');
+    for (const filePath of walkSourceFiles(snapshotRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            const outsideSnapshot = isInside(target, executorRoot) && !isInside(target, snapshotRoot);
+            const allowedRulesContract = isInside(target, rulesRoot) && path.basename(target) === 'contracts';
+            assert.equal(
+                outsideSnapshot && !allowedRulesContract,
+                false,
+                `Executor snapshot adapters may depend only on the Entity Rules contract: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Entity Rules core never depends on higher Executor runtime domains', () => {
+    const executorRoot = path.join(packagesRoot, 'executor', 'src');
+    const rulesRoot = path.join(executorRoot, 'rules');
+    const forbidden = ['runtime', 'runner', 'dsl', 'checkpoint', 'recording', 'mcp', 'snapshot'];
+    for (const filePath of walkSourceFiles(rulesRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                forbidden.some((domain) => isInside(target, path.join(executorRoot, domain))),
+                false,
+                `Entity Rules core must stay below Executor integration domains: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
