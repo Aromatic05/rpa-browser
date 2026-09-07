@@ -1,5 +1,5 @@
 import {el, productIcon, type ProductIconName} from "@rpa/workbench-ui/common";
-import type {WorkbenchChatBlock} from '../shell/workbenchDocuments.js';
+import type {WorkbenchChatBlock} from "@rpa/workbench-shell/workbenchDocuments";
 
 type ToolCallBlock = Extract<WorkbenchChatBlock, {kind: 'tool_call'}>;
 type ToolOutputBlock = Extract<WorkbenchChatBlock, {kind: 'tool_output'}>;

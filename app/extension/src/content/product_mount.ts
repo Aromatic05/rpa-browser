@@ -13,11 +13,11 @@
 import { MSG } from '../shared/protocol.js';
 import type { Action } from '@rpa/shared/action';
 import { button, el, muted, sectionTitle } from "@rpa/workbench-ui/common";
-import { mountProductUI, type ProductUIHandle } from '../shell/mount.js';
+import { mountProductUI, type ProductUIHandle } from "@rpa/workbench-shell/mount";
 import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
-import {createChromeWorkbenchTabPreferenceStore} from '../shell/tabPreferences.js';
-import {createChromeWorkbenchKeybindingStore} from '../shell/keybindings.js';
+import {createChromeWorkbenchTabPreferenceStore} from "@rpa/workbench-shell/tabPreferences";
+import {createChromeWorkbenchKeybindingStore} from "@rpa/workbench-shell/keybindings";
 import type {RpaLanguageService} from "@rpa/extension-contracts/language";
 import type { BusinessArea } from "@rpa/extension-contracts/product";
 import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';

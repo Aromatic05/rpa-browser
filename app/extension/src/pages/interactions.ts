@@ -4,7 +4,7 @@
  * unsupported actions (no fake `recompute`/`abort`, no raw ids).
  */
 import type { GuidanceMode, InteractionRequest } from "@rpa/extension-contracts/product";
-import { validateClarificationValue } from '../shell/projection.js';
+import { validateClarificationValue } from "@rpa/workbench-shell/projection";
 import {uiText} from "@rpa/workbench-ui/ui_locale";
 import {
     button,

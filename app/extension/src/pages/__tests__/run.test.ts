@@ -13,7 +13,7 @@ import {
     tabLabels,
     typeInto,
     waitingView,
-} from '../../shell/__tests__/harness.js';
+} from "@rpa/workbench-shell/__tests__/harness";
 import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
 
 /** Start an automation run from the workbench, then deliver the running projection. */

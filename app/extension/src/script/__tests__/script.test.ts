@@ -9,8 +9,8 @@ import {
     mount,
     openPanel,
     tabLabels,
-} from '../../shell/__tests__/harness.js';
-import type { ProgramDocumentService, ProgramDocumentState } from '../../shell/programDocument.js';
+} from "@rpa/workbench-shell/__tests__/harness";
+import type { ProgramDocumentService, ProgramDocumentState } from "@rpa/workbench-shell/programDocument";
 
 const memoryProgramService = (overrides: Partial<ProgramDocumentService> = {}): ProgramDocumentService & {
     saved: Array<{ name?: string; source: string }>;

@@ -27,16 +27,16 @@ import {
 import { renderInteractionCard } from './interactions.js';
 import {showContextMenu} from "@rpa/workbench-ui/contextMenu";
 import {renderRunProgramOverview, type RunOverviewViewState} from './runOverview.js';
-import {formatKeybinding} from '../shell/keybindings.js';
+import {formatKeybinding} from "@rpa/workbench-shell/keybindings";
 import type { AgentTaskView, TaskOutcome } from "@rpa/extension-contracts/product";
-import { isActiveActivity, isTerminalStatus, phaseLabel } from '../shell/projection.js';
+import { isActiveActivity, isTerminalStatus, phaseLabel } from "@rpa/workbench-shell/projection";
 import {
     isWorkbenchRunTerminal,
     type WorkbenchAutomationRun,
     type WorkbenchRunStatus,
     type WorkbenchRunProgramNode,
-} from '../shell/workbenchDocuments.js';
-import type { DocumentContext, DocumentView } from '../shell/context.js';
+} from "@rpa/workbench-shell/workbenchDocuments";
+import type { DocumentContext, DocumentView } from "@rpa/workbench-shell/context";
 
 const isValidAutomationName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
 

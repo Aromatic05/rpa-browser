@@ -29,8 +29,8 @@ import {
     sanitizeReservationTeachKind,
     sanitizeReservationValue,
     sanitizeWorkspaceView,
-} from '../shell/projection.js';
-import {sanitizeTaskView} from '../shell/sanitize.js';
+} from "@rpa/workbench-shell/projection";
+import {sanitizeTaskView} from "@rpa/workbench-shell/sanitize";
 import {
     ProductTransportError,
     type BackendEvent,

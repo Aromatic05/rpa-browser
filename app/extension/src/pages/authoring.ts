@@ -17,7 +17,7 @@ import {
     muted,
     statusLine,
 } from "@rpa/workbench-ui/common";
-import type { DocumentContext } from '../shell/context.js';
+import type { DocumentContext } from "@rpa/workbench-shell/context";
 
 const isValidArtifactName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
 

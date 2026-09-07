@@ -14,14 +14,14 @@ import { uiText } from "@rpa/workbench-ui/ui_locale";
 import { button, el, emptyState, productIcon, statusLine, stopButton, taskControlTransition } from "@rpa/workbench-ui/common";
 import type { ProductIconName } from "@rpa/workbench-ui/common";
 import {copyText} from "@rpa/workbench-ui/clipboard";
-import {readableAttachmentSize} from '../shell/attachments.js';
+import {readableAttachmentSize} from "@rpa/workbench-shell/attachments";
 import { renderInteractionCard } from './interactions.js';
 import {workbenchToolRenderers} from './toolRenderers.js';
 import type {InteractionRequest} from "@rpa/extension-contracts/product";
 import type { ChatBlock } from './chatProjection.js';
 import { projectChatTranscript } from './chatProjection.js';
-import type { WorkbenchChatAttachment, WorkbenchChatBlock } from '../shell/workbenchDocuments.js';
-import type { DocumentContext, DocumentView } from '../shell/context.js';
+import type { WorkbenchChatAttachment, WorkbenchChatBlock } from "@rpa/workbench-shell/workbenchDocuments";
+import type { DocumentContext, DocumentView } from "@rpa/workbench-shell/context";
 
 const messageActions = (
     actions: readonly Readonly<{label: string; icon: ProductIconName; action: string; run: () => void}>[],

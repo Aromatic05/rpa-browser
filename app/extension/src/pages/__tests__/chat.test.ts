@@ -10,7 +10,7 @@ import {
     runningView,
     waitingView,
     typeInto,
-} from '../../shell/__tests__/harness.js';
+} from "@rpa/workbench-shell/__tests__/harness";
 import type { AgentTaskView, InteractionRequest } from "@rpa/extension-contracts/product";
 
 test('an empty Chat shows a minimal ready state, never a welcome page', () => {

@@ -12,7 +12,7 @@ import {
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
-import {mountProductUI, type ProductUIHandle} from '../../shell/mount.js';
+import {mountProductUI, type ProductUIHandle} from "@rpa/workbench-shell/mount";
 
 type CallLog = { name: string; args: unknown[] };
 

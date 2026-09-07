@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createRpaLanguageService} from '../rpaLanguageService.js';
-import type {ProgramDocumentService, ProgramDocumentState} from '../../shell/programDocument.js';
-import {clickAction, flush, libraryView, mount, openPanel, typeInto} from '../../shell/__tests__/harness.js';
+import type {ProgramDocumentService, ProgramDocumentState} from "@rpa/workbench-shell/programDocument";
+import {clickAction, flush, libraryView, mount, openPanel, typeInto} from "@rpa/workbench-shell/__tests__/harness";
 
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
 const languageWasm = new URL('../../../../agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);

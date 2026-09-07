@@ -14,12 +14,12 @@ import {
     productIcon,
     type ProductIconName,
 } from "@rpa/workbench-ui/common";
-import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from '../shell/sourceEditor.js';
+import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from "@rpa/workbench-shell/sourceEditor";
 import type {LibraryHealth, WorkspaceProductView} from "@rpa/extension-contracts/product";
-import {resourceDocumentId, type ResourceKind} from '../shell/documents.js';
-import {isActiveActivity} from '../shell/projection.js';
-import type {WorkbenchResourceDocument} from '../shell/workbenchDocuments.js';
-import type {DocumentContext, DocumentView} from '../shell/context.js';
+import {resourceDocumentId, type ResourceKind} from "@rpa/workbench-shell/documents";
+import {isActiveActivity} from "@rpa/workbench-shell/projection";
+import type {WorkbenchResourceDocument} from "@rpa/workbench-shell/workbenchDocuments";
+import type {DocumentContext, DocumentView} from "@rpa/workbench-shell/context";
 
 const KIND_LABELS: Record<ResourceKind, string> = {
     procedure: 'Procedure',

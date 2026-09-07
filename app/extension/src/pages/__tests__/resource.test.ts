@@ -12,9 +12,9 @@ import {
     runningTask,
     tabLabels,
     typeInto,
-} from '../../shell/__tests__/harness.js';
+} from "@rpa/workbench-shell/__tests__/harness";
 import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
-import type {WorkbenchDocumentService, WorkbenchResourceDocument} from '../../shell/workbenchDocuments.js';
+import type {WorkbenchDocumentService, WorkbenchResourceDocument} from "@rpa/workbench-shell/workbenchDocuments";
 import {createRpaLanguageService} from '../../script/rpaLanguageService.js';
 
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));

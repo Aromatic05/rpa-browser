@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { mountProductUI } from '../mount.js';
-import { workbenchPages } from '../../workbenchPages.js';
+import { workbenchPages } from '../../../../app/extension/src/workbenchPages.js';
 import type { ProductUIHandle, ProductUIOptions } from '../mount.js';
 import type {UiLocale} from "@rpa/workbench-ui/ui_locale";
 import type {

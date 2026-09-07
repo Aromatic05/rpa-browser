@@ -178,6 +178,9 @@ importers:
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@rpa/workbench-shell':
+        specifier: workspace:*
+        version: link:../../packages/workbench-shell
       '@rpa/workbench-ui':
         specifier: workspace:*
         version: link:../../packages/workbench-ui
@@ -333,6 +336,43 @@ importers:
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
+
+  packages/workbench-shell:
+    dependencies:
+      '@codemirror/autocomplete':
+        specifier: ^6.20.3
+        version: 6.20.3
+      '@codemirror/commands':
+        specifier: ^6.11.0
+        version: 6.11.0
+      '@codemirror/language':
+        specifier: ^6.12.4
+        version: 6.12.4
+      '@codemirror/lint':
+        specifier: ^6.9.7
+        version: 6.9.7
+      '@codemirror/state':
+        specifier: ^6.7.2
+        version: 6.7.2
+      '@codemirror/view':
+        specifier: ^6.43.10
+        version: 6.43.10
+      '@rpa/extension-contracts':
+        specifier: workspace:*
+        version: link:../extension-contracts
+      '@rpa/workbench-ui':
+        specifier: workspace:*
+        version: link:../workbench-ui
+    devDependencies:
+      '@types/chrome':
+        specifier: ^0.0.279
+        version: 0.0.279
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.1
 
   packages/workbench-ui:
     dependencies:

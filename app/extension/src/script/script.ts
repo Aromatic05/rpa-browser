@@ -4,9 +4,9 @@
  * textarea) is created once per Script document and only updated in place, so
  * cursor, selection, scroll and undo survive streaming/rerender/tab/collapse. */
 import {el, productIcon} from "@rpa/workbench-ui/common";
-import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from '../shell/sourceEditor.js';
-import {type ProgramDiagnostic, type ProgramDocumentState} from '../shell/programDocument.js';
-import type {DocumentContext, DocumentView} from '../shell/context.js';
+import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from "@rpa/workbench-shell/sourceEditor";
+import {type ProgramDiagnostic, type ProgramDocumentState} from "@rpa/workbench-shell/programDocument";
+import type {DocumentContext, DocumentView} from "@rpa/workbench-shell/context";
 
 const editorDiagnostics = (diagnostics: readonly ProgramDiagnostic[]): readonly SourceEditorDiagnostic[] =>
     diagnostics.map((diagnostic) => ({

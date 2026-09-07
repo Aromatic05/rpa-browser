@@ -11,7 +11,7 @@
  * - consecutive assistant output merges into ONE growing block (spec §10.1).
  */
 import type { AgentTaskView, InteractionRequest } from "@rpa/extension-contracts/product";
-import { isTerminalStatus } from '../shell/projection.js';
+import { isTerminalStatus } from "@rpa/workbench-shell/projection";
 
 export type ChatBlock =
     | { kind: 'user_message'; text: string }

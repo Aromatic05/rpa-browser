@@ -17,9 +17,12 @@
         "skipLibCheck": true
     },
     "include": [
-        "src/shell/**/*.ts",
         "src/script/**/*.ts",
         "src/pages/**/*.ts",
         "src/product_ui.ts"
+    ],
+    "exclude": [
+        "src/**/*.test.ts",
+        "src/**/__tests__/**"
     ]
 }
