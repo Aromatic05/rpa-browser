@@ -9,7 +9,7 @@ import { runWorkspaceExecution } from '../runtime/execution/workspace';
 import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
 import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
 import type { StepResolve } from '@rpa/script/steps';
-import { materializeReferencedCheckpointRuntimeSnapshot } from '../checkpoint';
+import { materializeReferencedCheckpointRuntimeSnapshot } from './runtime/closure';
 import { validateDslCheckpointGraph } from './validate';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {saveWorkflowDsl} from './save';

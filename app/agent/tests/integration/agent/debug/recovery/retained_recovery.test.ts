@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDslDebugExecutionSession} from '@rpa/harness/debug';
 import {createPausedDslDebugAgentTools} from '@rpa/harness/debug';
 import {tryRetainedRecovery} from '@rpa/harness/debug';
-import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
+import type {CheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {DslEntityRulesResolver} from '@rpa/executor/language';
 import type {StepExecutionPort} from '@rpa/executor/language';

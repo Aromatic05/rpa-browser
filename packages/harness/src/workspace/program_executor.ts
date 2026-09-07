@@ -1,7 +1,7 @@
 import {executeStepWithRuntimeContracts, type RunStepsDeps} from '@rpa/executor/runner';
-import {materializeReferencedCheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
+import {materializeReferencedCheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
-import {checkpointRuntimeSnapshotFromImage, type CheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
+import {checkpointRuntimeSnapshotFromImage, type CheckpointRuntimeSnapshotImage} from '@rpa/executor/language';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import {compileDslSource, type StepExecutionPort} from '@rpa/executor/language';
 import {DslDebugAbortError} from '@rpa/executor/debug';

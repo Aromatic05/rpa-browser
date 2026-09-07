@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkpointRuntimeSnapshotFromImage, materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot, parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/checkpoint';
+import {checkpointRuntimeSnapshotFromImage, materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot, parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/language';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {Workflow} from '@rpa/executor/workflow';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';

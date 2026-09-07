@@ -1,13 +1,12 @@
 import { replyAction } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
-import type {ExecutorActionInput} from '../runtime/context';
-import type {ExecutorActionResult} from '../runtime/context';
+import type {ExecutorActionInput, ExecutorActionResult} from './context';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import type { StepResolve } from '@rpa/script/steps';
 import {workflowArtifactRevision, type Workflow, type WorkflowCheckpoint} from '../workflow';
-import { createWorkspaceCheckpointRuntime } from './store';
-import { createWorkspaceCheckpointProvider } from './provider';
+import { createWorkspaceCheckpointRuntime } from '../checkpoint/store';
+import { createWorkspaceCheckpointProvider } from '../checkpoint/provider';
 import { validateDslSource } from '../dsl/runtime';
 import { createDslEntityRulesResolver, createDslResolveResolver } from '../dsl/link';
 import { DslValidationError } from '@rpa/script/syntax';

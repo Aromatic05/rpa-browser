@@ -336,6 +336,25 @@ test('Checkpoint program contract is owned by script rather than executor runtim
     assert.match(scriptCheckpoint, /\bCheckpoint\b/u, 'script checkpoint facade must expose the program model');
     assert.doesNotMatch(executorCheckpoint, /\bisAutomaticRecoveryCheckpoint\b|\bCheckpointProvider\b/u, 'executor checkpoint facade must expose runtime behavior only');
     assert.doesNotMatch(executorLanguage, /\bCheckpointProvider\b/u, 'executor language facade must not own Checkpoint provider contract');
+    assert.doesNotMatch(executorCheckpoint, /\bCheckpointRuntimeSnapshot\b/u, 'checkpoint facade must not own the DSL runtime closure');
+    assert.match(executorLanguage, /\bCheckpointRuntimeSnapshot\b/u, 'language facade must own the DSL runtime closure');
+});
+
+test('Checkpoint core never depends on DSL implementation', () => {
+    const checkpointRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint');
+    const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    for (const filePath of walkSourceFiles(checkpointRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            assert.equal(
+                isInside(target, dslRoot),
+                false,
+                `Checkpoint core must expose ports/contracts rather than import DSL implementation: ${path.relative(root, filePath)} -> ${specifier}`,
+            );
+        }
+    }
 });
 
 test('Checkpoint runtime never depends on Runner internals', () => {

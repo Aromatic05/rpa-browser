@@ -16,7 +16,7 @@ parse -> link -> normalize -> validate -> runDsl -> StepExecutionPort
 
 DSL runtime 不持有 `RunStepsDeps`、Workspace identity 或 Runner queue。`RunDslContext` 只接受语言执行所需的 input/resolvers/debug state 与一个显式 `StepExecutionPort`：
 
-嵌套 checkpoint `body.dsl` 的递归执行也不通过模块反向 import 实现。`runDslSource` 注入 `DslCheckpointSourceExecutor`；checkpoint runtime 只调用这个 port 来执行子 DSL，因此递归属于运行时调用关系，而 `dsl/` 源码依赖图保持 DAG。
+嵌套 checkpoint `body.dsl` 的递归执行也不通过模块反向 import 实现。`runDslSource` 注入 `DslCheckpointSourceExecutor`，递归属于运行时调用关系，而 `dsl/` 源码依赖图保持 DAG。反方向也被切断：Checkpoint core 不 import DSL；需要 DSL validation 的 `checkpoint.*` Action adapter 位于上层 `runtime/checkpoint.ts`。
 
 ```text
 DSL core
@@ -217,6 +217,8 @@ output user = session.authenticatedUser
 - 调用深度是否超过运行时上限。
 
 `dsl.run` 从取得 workspace `executing` execution lease 开始，就把“物化本次执行实际使用的 checkpoint / entity-rule / resolve snapshot -> 对冻结 snapshot 做 source + checkpoint graph preflight -> 执行 DSL”放在同一个 execution 生命周期内。preflight 完成前不会执行第一个 step；直接修改 `.dsl` / `body.dsl` 后留下的坏依赖或坏 procedure body 不会先产生前半段副作用再失败。活动 `task.run` 持有同一个 workspace execution ownership，因此不会与 `dsl.run` 并发操作同一 workspace。
+
+该冻结对象由 `dsl/runtime/closure.ts` 拥有；wire schema 仍为 `rpa.dsl-runtime-closure`。它收集本次 execution 真正可达的 checkpoint body、StepResolve、Entity Rules profile 与 resolve bundle，并在 continuation restore 时重建 resolver/provider。它不是 Checkpoint domain 的全局 snapshot。
 
 ## Control flow
 

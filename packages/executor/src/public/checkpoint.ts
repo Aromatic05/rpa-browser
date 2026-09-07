@@ -1,30 +1,19 @@
-export {createCheckpointControl} from '../checkpoint/control';
-export type {CheckpointControl} from '../checkpoint/control';
+export {createCheckpointControl} from '../runtime/checkpoint';
+export type {CheckpointControl} from '../runtime/checkpoint';
 export {
     createWorkspaceCheckpointProvider,
 } from '../checkpoint/provider';
-export {
-    materializeReferencedCheckpointRuntimeSnapshot,
-} from '../checkpoint/index';
-export type {CheckpointRuntimeSnapshot} from '../checkpoint/index';
 export {
     enterRecovery,
     runCheckpointRecovery,
     selectRecovery,
 } from '../checkpoint/recovery/index';
 export type {
+    CheckpointRecoveryRuntime,
     RecoveryFailureContext,
     RecoveryWorldProbe,
     RunCheckpointRecoveryOutcome,
 } from '../checkpoint/recovery/types';
-export {
-    checkpointRuntimeSnapshotFromImage,
-    materializeCheckpointRuntimeSnapshot,
-    parseCheckpointRuntimeSnapshotImage,
-} from '../checkpoint/runtime_snapshot';
-export type {
-    CheckpointRuntimeSnapshotImage,
-} from '../checkpoint/runtime_snapshot';
 export {
     createCheckpointScope,
     resolveCheckpointValue,

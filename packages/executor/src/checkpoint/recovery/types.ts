@@ -1,5 +1,4 @@
 import type {StepEntityRulesControl} from '@rpa/script/entity';
-import type { CheckpointRuntimeSnapshot } from '../runtime_snapshot';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {CheckpointStopReason} from '../types';
 import type { EntityKind, StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
@@ -55,7 +54,6 @@ export type RecoveryStepExecutor = (
     stepResolves?: Record<string, StepResolve>,
 ) => Promise<StepResult>;
 
-
 export type RecoveryBodyExecutor = (input: {
     checkpoint: Checkpoint;
     source: string;
@@ -64,10 +62,15 @@ export type RecoveryBodyExecutor = (input: {
     executeStep: RecoveryStepExecutor;
 }) => Promise<Record<string, unknown>>;
 
+export type CheckpointRecoveryRuntime = Readonly<{
+    checkpointStepResolves: Readonly<Record<string, Readonly<Record<string, StepResolve>>>>;
+    checkpointBodies: Readonly<Record<string, string>>;
+}>;
+
 export type RunCheckpointRecoveryOptions = {
     checkpoint: Checkpoint;
     /** Optional for legacy pipeline unit coverage; the retained Agent always supplies it. */
-    runtime?: CheckpointRuntimeSnapshot;
+    runtime?: CheckpointRecoveryRuntime;
     failure: RecoveryFailureContext;
     executeStep: RecoveryStepExecutor;
     /** Pre-bound legacy content steps (ordinary runner pipeline); otherwise bound internally. */
@@ -98,7 +101,7 @@ export type RetryOriginalStepOutcome = {
 export type RecoveryExecutionOptions = {
     checkpoint: Checkpoint;
     /** Optional for legacy pipeline unit coverage; the retained Agent always supplies it. */
-    runtime?: CheckpointRuntimeSnapshot;
+    runtime?: CheckpointRecoveryRuntime;
     failure: RecoveryFailureContext;
     executeStep: RecoveryStepExecutor;
     executeBody?: RecoveryBodyExecutor;

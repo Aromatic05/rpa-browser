@@ -60,3 +60,13 @@ export {
 } from '../dsl/validate/index';
 export {runCheckpointDslBody} from '../dsl/runtime/run_dsl_source';
 export {createRecoveryBodyExecutor} from '../dsl/runtime/recovery_body';
+export {
+    checkpointRuntimeSnapshotFromImage,
+    materializeCheckpointRuntimeSnapshot,
+    materializeReferencedCheckpointRuntimeSnapshot,
+    parseCheckpointRuntimeSnapshotImage,
+} from '../dsl/runtime/closure';
+export type {
+    CheckpointRuntimeSnapshot,
+    CheckpointRuntimeSnapshotImage,
+} from '../dsl/runtime/closure';

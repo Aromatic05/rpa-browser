@@ -3,7 +3,7 @@ import type {RunDslSourceResult} from '@rpa/executor/language';
 import type {DslStatementLocation} from '@rpa/executor/debug';
 import type {StepName} from '@rpa/script/steps';
 import type {StepResult} from '@rpa/script/steps';
-import type {CheckpointRuntimeSnapshot} from '@rpa/executor/checkpoint';
+import type {CheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import type {ComputeExpr} from '@rpa/script/compute';
 import type {QueryIR} from '@rpa/script/query';
 import type {DebugComputeResult, DebugQueryReadResult} from '../query/contracts';

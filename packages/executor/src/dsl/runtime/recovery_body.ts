@@ -1,5 +1,5 @@
 import type {RecoveryBodyExecutor} from '../../checkpoint/recovery/types';
-import type {CheckpointRuntimeSnapshot} from '../../checkpoint/runtime_snapshot';
+import type {CheckpointRuntimeSnapshot} from './closure';
 import type {DslDebugPort} from '../debug/contracts';
 import {runCheckpointDslBody} from './run_dsl_source';
 

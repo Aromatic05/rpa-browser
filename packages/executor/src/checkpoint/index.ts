@@ -1,6 +1,4 @@
 export { createCheckpointScope, resolveCheckpointValue, runCheckpointProcedure } from './runtime';
-export type { CheckpointRuntimeSnapshot } from './runtime_snapshot';
-export { materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot } from './runtime_snapshot';
 export {
     enterRecovery,
     selectRecovery,

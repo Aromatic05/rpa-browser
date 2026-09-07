@@ -2,8 +2,8 @@ import type { RunStepsDeps } from './run_steps_types';
 import {requireRunStepsWorkspace} from './workspace';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type { StepResolve, StepResult, StepUnion } from '@rpa/script/steps';
-import type { CheckpointRuntimeSnapshot } from '../checkpoint/runtime_snapshot';
-export type { CheckpointRuntimeSnapshot } from '../checkpoint/runtime_snapshot';
+import type { CheckpointRuntimeSnapshot } from '../dsl/runtime/closure';
+export type { CheckpointRuntimeSnapshot } from '../dsl/runtime/closure';
 
 export type FailedCtx = {
     runId: string;

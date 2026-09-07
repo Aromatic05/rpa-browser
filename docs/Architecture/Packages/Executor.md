@@ -19,20 +19,22 @@ script   snapshot   shared
 ```text
 runner/      Step 执行器、run state、trace、failure/recovery adapter
 recording/   录制、增强、回放
-runtime/     execution context/ports、Trace tools、Page binding lifecycle
+runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
 mcp/         MCP schema/tool catalog/HTTP server
 
 `runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
 
 DSL runtime 与 Runner 也保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runner`；允许 `runner -> dsl`。
 context.ts   Workspace 向 executor 暴露的窄执行上下文
-dsl/         link、emit、runtime、debug bridge
+dsl/         link、emit、runtime、debug bridge、frozen execution closure
 snapshot/    PageSession、projection、annotator/performance snapshot adapter
 rules/       Entity Rules provider、matching、page capture、presentation、step selection semantics
 workflow/    artifact persistence/transaction
-checkpoint/  checkpoint control / runtime snapshot / recovery service / procedure runtime
+checkpoint/  provider/store、recovery service、procedure runtime
 
 Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / serialization validation）属于 `@rpa/script/checkpoint`；Executor 只拥有运行时执行与 Workflow adapter。
+
+Checkpoint core 不依赖 DSL implementation。`checkpoint.save` 的 Action adapter 位于 `runtime/checkpoint.ts`，因为它需要调用 DSL validation；`rpa.dsl-runtime-closure` 的物化、解析与 resolver hydration 位于 `dsl/runtime/closure.ts`。Checkpoint recovery 只消费 `CheckpointRecoveryRuntime` 中冻结的 body/resolve maps 与 `RecoveryBodyExecutor` port。
 
 `rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `workflow/` 读取持久 Entity Rules artifact；`runtime/entity_rules.ts` 才负责把该能力适配成 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
 
