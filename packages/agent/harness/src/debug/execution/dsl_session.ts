@@ -36,7 +36,6 @@ import {buildDebugExecutionHistory} from '../history/view';
 import {compileStatementPatch} from './patch_statement';
 import {
     isRewindableStatementLocation,
-    lastCheckpointFrameIndex,
     nextStatementResumeLocation,
     planDslDebugRewind,
 } from './rewind_policy';
@@ -75,6 +74,7 @@ import {rebindLogicalEffectTarget} from './rebind_effect';
 import type {ProgramExecutionImage} from './image_contracts';
 import {buildDurableProgramExecutionImage} from './image_builder';
 import {createDebugExecutionSavepointStore} from './savepoints';
+import {createDebugExecutionResumer} from './resume';
 
 export type DslDebugExecutionContext = Omit<RunDslContext, 'debugPort'> & {
     workspaceName: string;
@@ -317,156 +317,18 @@ export const createDslDebugExecutionSession = (
         });
     };
 
-    const programSource = (programId: string): string => {
-        if (programId === 'main') {return options.source;}
-        const program = programs.get(programId);
-        if (!program) {throw new Error(`DSL debug program is unavailable: ${programId}`);}
-        return program.source;
-    };
-
-    const runProgramFromSavedState = async (input: Readonly<{
-        programId: string;
-        scope: DslScopeSnapshot;
-        location: DslStatementLocation;
-        frames: readonly DslExecutionFrameSnapshot[];
-    }>): Promise<RunDslSourceResult> => {
-        const checkpointIndex = lastCheckpointFrameIndex(input.frames);
-        const debugFrames = checkpointIndex >= 0
-            ? input.frames.slice(0, checkpointIndex + 1)
-            : [];
-        const localFrames = checkpointIndex >= 0
-            ? input.frames.slice(checkpointIndex + 1)
-            : input.frames;
-        const topLevel = localFrames.length === 0 ? /^body\.(\d+)$/u.exec(input.location.path) : null;
-        const resume: NonNullable<RunDslContext['resume']> = topLevel
-            ? {scope: input.scope, startIndex: Number(topLevel[1])}
-            : {scope: input.scope, location: input.location, frames: localFrames};
-
-        const context = createProgramResumeContext(
-            input.programId,
-            input.scope,
-            input.location.callStack,
-            debugFrames,
-            resume,
-        );
-        const result = await runDslSource(programSource(input.programId), context);
-        if (checkpointIndex < 0) {return result;}
-
-        const checkpointFrame = input.frames[checkpointIndex];
-        if (checkpointFrame.kind !== 'checkpoint') {
-            throw new Error('checkpoint frame index resolved to a non-checkpoint frame');
-        }
-        const parentScope = {
-            input: structuredClone(checkpointFrame.parentScope.input),
-            ...(checkpointFrame.parentScope.failure
-                ? {failure: structuredClone(checkpointFrame.parentScope.failure)}
-                : {}),
-            vars: {...structuredClone(checkpointFrame.parentScope.vars)},
-            output: {...structuredClone(checkpointFrame.parentScope.output)},
-        };
-        if (checkpointFrame.bind) {
-            parentScope.vars[checkpointFrame.bind] = structuredClone(result.scope.output);
-        }
-        recordCompletedCheckpoint(checkpointFrame, parentScope);
-        const parentFrames = input.frames.slice(0, checkpointIndex);
-        const parentLocation: DslStatementLocation = Object.freeze({
-            programId: checkpointFrame.parentProgramId,
-            path: `${checkpointFrame.parentBlockPath}.${checkpointFrame.statementIndex + 1}`,
-            kind: 'checkpoint',
-            loops: structuredClone(checkpointFrame.loops),
-            callStack: structuredClone(checkpointFrame.callStack),
-        });
-        return await runProgramFromSavedState({
-            programId: checkpointFrame.parentProgramId,
-            scope: parentScope,
-            location: parentLocation,
-            frames: parentFrames,
-        });
-    };
-
-    const createProgramResumeContext = (
-        programId: string,
-        scope: DslScopeSnapshot,
-        callStack: readonly string[],
-        debugFrames: readonly DslExecutionFrameSnapshot[],
-        resume: NonNullable<RunDslContext['resume']>,
-    ): RunDslContext => {
-        if (programId === 'main') {
-            return {
-                ...runContext,
-                input: structuredClone(scope.input),
-                ...(scope.failure ? {failure: structuredClone(scope.failure)} : {failure: undefined}),
-                checkpointCallStack: [],
-                debugProgramId: 'main',
-                debugFrames,
-                resume,
-                debugPort,
-            };
-        }
-        const prefix = 'checkpoint:';
-        if (!programId.startsWith(prefix)) {
-            throw new Error(`unsupported DSL debug program id: ${programId}`);
-        }
-        const checkpointId = programId.slice(prefix.length);
-        const body = options.context.checkpointProvider?.getCheckpointBody?.(checkpointId);
-        if (!body) {throw new Error(`checkpoint body unavailable: ${checkpointId}`);}
-        const parentResolveResolver = runContext.resolveResolver;
-        return {
-            ...runContext,
-            input: structuredClone(scope.input),
-            ...(scope.failure ? {failure: structuredClone(scope.failure)} : {failure: undefined}),
-            resolveResolver: {
-                resolveBundle: (name) => name === checkpointId
-                    ? {resolves: body.stepResolves, diagnostics: []}
-                    : parentResolveResolver?.resolveBundle(name) ?? {resolves: null, diagnostics: []},
-            },
-            stepResolves: body.stepResolves,
-            checkpointCallStack: [...callStack],
-            debugProgramId: programId,
-            debugFrames,
-            resume,
-            debugPort,
-        };
-    };
-
-    const recordCompletedCheckpoint = (
-        frame: Extract<DslExecutionFrameSnapshot, {kind: 'checkpoint'}>,
-        scope: DslScopeSnapshot,
-    ): void => {
-        const program = programs.get(frame.parentProgramId);
-        const entry = program?.statements.find((statement) => statement.path === frame.statementPath);
-        if (entry?.statement.kind !== 'checkpoint') {
-            throw new Error(`checkpoint caller statement is unavailable: ${frame.parentProgramId}/${frame.statementPath}`);
-        }
-        const location: DslStatementLocation = Object.freeze({
-            programId: frame.parentProgramId,
-            path: frame.statementPath,
-            kind: 'checkpoint',
-            loops: structuredClone(frame.loops),
-            ...(entry.source ? {source: structuredClone(entry.source)} : {}),
-            callStack: structuredClone(frame.callStack),
-        });
-        if (frame.bind) {
-            provenance.record(Object.freeze({
-                target: `vars.${frame.bind}`,
-                location,
-                source: Object.freeze({
-                    kind: 'checkpoint' as const,
-                    checkpointId: frame.checkpointId,
-                    dependencies: structuredClone(frame.dependencies),
-                }),
-            }));
-        }
-        statementHistory.record(Object.freeze({
-            location,
-            scope: structuredClone(scope),
-            statement: structuredClone(entry.statement),
-        }));
-    };
+    const resumer = createDebugExecutionResumer({
+        mainSource: options.source,
+        context: runContext,
+        debugPort,
+        programs,
+        history: statementHistory,
+        provenance,
+    });
 
     const startExecutionSavepoint = (saved: DebugExecutionSavepoint, forceStep = true): void => {
         resetController(forceStep);
-        completion = runProgramFromSavedState({
+        completion = resumer.runFromSavedState({
             programId: saved.location.programId,
             scope: saved.scope,
             location: saved.location,
@@ -1014,7 +876,7 @@ export const createDslDebugExecutionSession = (
                 barrierOn: [...barrierOn],
                 barrierResumeMode: 'continue',
             });
-            completion = runProgramFromSavedState({
+            completion = resumer.runFromSavedState({
                 programId: saved.location.programId,
                 scope: saved.scope,
                 location: saved.location,

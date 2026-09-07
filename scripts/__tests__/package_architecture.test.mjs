@@ -652,6 +652,20 @@ test('retained execution savepoint storage is owned outside the live DSL session
     assert.match(savepoints, /DebugExecutionSavepointRecord/u);
 });
 
+test('saved Program resume is owned outside the live DSL session', () => {
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'debug', 'execution');
+    const session = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');
+    const resume = readFileSync(path.join(executionRoot, 'resume.ts'), 'utf8');
+    assert.match(session, /createDebugExecutionResumer/u);
+    assert.doesNotMatch(
+        session,
+        /lastCheckpointFrameIndex|createProgramResumeContext|recordCompletedCheckpoint|const\s+programSource/u,
+    );
+    assert.match(resume, /lastCheckpointFrameIndex/u);
+    assert.match(resume, /recordCompletedCheckpoint/u);
+    assert.match(resume, /runFromSavedState/u);
+});
+
 test('retained recovery policy is owned by Debug Recovery rather than the execution session', () => {
     const debugRoot = path.join(packageDirectory('harness'), 'src', 'debug');
     const sessionSource = readFileSync(path.join(debugRoot, 'execution', 'dsl_session.ts'), 'utf8');
