@@ -25,7 +25,7 @@ workspace.name === workflow.name
 
 ## Workspace aggregate
 
-定义于 `packages/agent/workspace/src/runtime.ts`：
+定义于 `packages/agent/workspace/src/aggregate/runtime.ts`：
 
 ```text
 Workspace
@@ -61,7 +61,7 @@ Registry 只持有 `Workspace`，不直接 import executor/browser implementatio
 
 ## Executor ownership
 
-Workspace 显式持有 `executor: WorkspaceExecutor`。需要调用 executor handler 时，`packages/agent/workspace/src/runtime.ts` 用 `toExecutorWorkspaceContext` 产生窄执行上下文。
+Workspace 显式持有 `executor: WorkspaceExecutor`。需要调用 executor handler 时，`packages/agent/workspace/src/aggregate/runtime.ts` 用 `toExecutorWorkspaceContext` 产生窄执行上下文。
 
 因此：
 
@@ -90,7 +90,7 @@ BrowserSession 不知道 WorkspaceRegistry。
 
 ## WorkspaceTabs
 
-`packages/agent/workspace/src/tabs.ts` 是单 Workspace 内 tab identity 的 owner。
+`packages/agent/workspace/src/aggregate/tabs.ts` 是单 Workspace 内 tab identity 的 owner。
 
 一个 `RuntimeTab` 包含：
 
@@ -106,11 +106,11 @@ createdAt / updatedAt
 
 主要操作：create/await/createPage/bind/close/setActive/getActive/resolve/report/ping/reassign/reset。
 
-`packages/agent/workspace/src/tab_control.ts` 处理 `tab.*` Action，并在 recording 状态下把 create/activate/close lifecycle 映射到 recorder。
+`packages/agent/workspace/src/aggregate/tab_control.ts` 处理 `tab.*` Action，并在 recording 状态下把 create/activate/close lifecycle 映射到 recorder。
 
 ## WorkspaceRouter
 
-`packages/agent/workspace/src/router.ts` 只负责**一个 Workspace 内部**的 prefix forwarding：
+`packages/agent/workspace/src/aggregate/router.ts` 只负责**一个 Workspace 内部**的 prefix forwarding：
 
 ```text
 tab.*          -> TabsControl

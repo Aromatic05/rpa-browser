@@ -90,6 +90,7 @@
 | `packages/agent/mcp/src/schema` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md` | 1074 | MCP typed input schema / JSON schema authority |
 | `packages/agent/mcp/src/tools` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | 991 | tool catalog、handler、registry 与 workspace execution adapter |
 | `packages/agent/workspace/src/browser` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Workspace.md` | 1827 | BrowserSession、context/CDP/PageRegistry/reload lifecycle |
+| `packages/agent/workspace/src/aggregate` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/WorkspaceAndTab.md` | 828 | Workspace aggregate、tabs/router、executor context adapter、Agent binding 与 entity reveal |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
 | `packages/core/shared/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Shared.md` | 1217 | secret/credential/redaction/auth primitives |
 | `packages/agent/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |

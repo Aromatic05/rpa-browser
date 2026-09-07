@@ -1200,6 +1200,35 @@ test('Workspace internal source graph is acyclic', () => {
     );
 });
 
+
+test('Workspace production subdomains follow browser-aggregate ownership', () => {
+    const workspaceRoot = path.join(packageDirectory('workspace'), 'src');
+    const allowed = Object.freeze({
+        browser: [],
+        aggregate: ['browser'],
+        public: ['aggregate', 'browser'],
+    });
+    const domainOf = (filePath) => path.relative(workspaceRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(workspaceRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(workspaceRoot, filePath);
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Workspace source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, workspaceRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Workspace domain dependency must follow aggregate -> browser: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('Harness internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('harness'), 'src'),

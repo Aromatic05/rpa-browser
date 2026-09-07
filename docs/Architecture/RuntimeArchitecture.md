@@ -45,7 +45,7 @@ Global lifecycle 由 `packages/agent/control/src/workspace/control.ts` 处理；
 
 ## 2. Workspace aggregate
 
-`Workspace` 定义在 `packages/agent/workspace/src/runtime.ts`：
+`Workspace` 定义在 `packages/agent/workspace/src/aggregate/runtime.ts`：
 
 ```text
 Workspace
@@ -90,7 +90,7 @@ Control 不 import executor；需要 stop/state guard 时只调用 `@rpa/workspa
 
 ## 4. WorkspaceRouter
 
-`packages/agent/workspace/src/router.ts` 是单 Workspace prefix forwarder：
+`packages/agent/workspace/src/aggregate/router.ts` 是单 Workspace prefix forwarder：
 
 ```text
 tab.*          -> TabsControl

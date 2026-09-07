@@ -127,7 +127,7 @@ agent.*
 
 ## WorkspaceRouter
 
-`packages/agent/workspace/src/router.ts` 基于 `@rpa/shared/route` 的 longest-prefix snapshot，只做单 Workspace 内 prefix forwarding：
+`packages/agent/workspace/src/aggregate/router.ts` 基于 `@rpa/shared/route` 的 longest-prefix snapshot，只做单 Workspace 内 prefix forwarding：
 
 ```text
 tab.*                    -> TabsControl

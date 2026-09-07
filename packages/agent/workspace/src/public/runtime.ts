@@ -5,10 +5,10 @@ export {
     stopWorkspace,
     toExecutorWorkspaceContext,
     workspaceSummary,
-} from '../runtime';
-export type {CreateWorkspaceDeps, Workspace, WorkspaceAuthoring, WorkspaceExecutor} from '../runtime';
-export type {WorkspaceAgentBinding, WorkspaceAgentFactory, WorkspaceAgentFactoryDeps} from '../agent';
-export {createWorkspaceEntityReveal} from '../entity';
-export type {WorkspaceEntityReveal, WorkspaceEntityRevealInput, WorkspaceEntityRevealMode} from '../entity';
-export {createWorkspaceRouter} from '../router';
-export type {WorkspaceRouter, WorkspaceRouterDeps} from '../router';
+} from '../aggregate/runtime';
+export type {CreateWorkspaceDeps, Workspace, WorkspaceAuthoring, WorkspaceExecutor} from '../aggregate/runtime';
+export type {WorkspaceAgentBinding, WorkspaceAgentFactory, WorkspaceAgentFactoryDeps} from '../aggregate/agent';
+export {createWorkspaceEntityReveal} from '../aggregate/entity';
+export type {WorkspaceEntityReveal, WorkspaceEntityRevealInput, WorkspaceEntityRevealMode} from '../aggregate/entity';
+export {createWorkspaceRouter} from '../aggregate/router';
+export type {WorkspaceRouter, WorkspaceRouterDeps} from '../aggregate/router';

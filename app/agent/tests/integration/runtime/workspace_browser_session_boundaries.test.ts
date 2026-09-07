@@ -9,7 +9,7 @@ const readAgent = (relativePath: string) => fs.readFileSync(path.join(agentRoot,
 const readRepository = (relativePath: string) => fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
 
 test('workspace aggregate owns executor and app host composes the browser session', () => {
-    const workspaceContractSrc = readRepository('packages/agent/workspace/src/contracts.ts');
+    const workspaceContractSrc = readRepository('packages/agent/workspace/src/aggregate/contracts.ts');
     const registrySrc = readRepository('packages/agent/control/src/workspace/registry.ts');
     const factorySrc = readAgent('src/host/workspace_factory.ts');
     const indexSrc = readAgent('src/entrypoints/agent.ts');

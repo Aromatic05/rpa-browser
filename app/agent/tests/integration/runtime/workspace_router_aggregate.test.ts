@@ -286,7 +286,7 @@ test('Workspace does not have serviceLifecycle', () => {
 
 test('Workspace composition has no null as unknown', () => {
     const src = fs.readFileSync(
-        path.resolve(process.cwd(), '../../packages/agent/workspace/src/runtime.ts'),
+        path.resolve(process.cwd(), '../../packages/agent/workspace/src/aggregate/runtime.ts'),
         'utf-8',
     );
     assert.equal(src.includes('null as unknown'), false);
@@ -294,7 +294,7 @@ test('Workspace composition has no null as unknown', () => {
 
 test('workspace composition has no router backfill', () => {
     const src = fs.readFileSync(
-        path.resolve(process.cwd(), '../../packages/agent/workspace/src/runtime.ts'),
+        path.resolve(process.cwd(), '../../packages/agent/workspace/src/aggregate/runtime.ts'),
         'utf-8',
     );
     assert.equal(src.includes('workspace.executor.mcp ='), false);

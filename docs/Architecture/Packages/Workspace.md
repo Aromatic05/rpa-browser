@@ -43,6 +43,17 @@ Workspace
 
 Workspace 明确区分 execution 与 human authoring：`Workspace.executor` 只组合运行时执行语义，`Workspace.authoring` 组合人工 Recording/Entity control。两者都不拥有全局 WorkspaceRegistry。
 
+## Source structure
+
+```text
+src/
+├── browser/      BrowserSession / CDP / PageRegistry / profile / reload
+├── aggregate/    Workspace object / tabs / router / context / Agent binding / entity reveal
+└── public/       browser / runtime / tabs / workflow facades
+```
+
+内部依赖只有 `aggregate -> browser`；Browser runtime 不反向认识 Workspace aggregate。小型 tabs/router/context 不再各自制造目录。
+
 ## Public facade
 
 ```text
@@ -54,7 +65,7 @@ Workspace 明确区分 execution 与 human authoring：`Workspace.executor` 只�
 
 ### `runtime`
 
-`src/runtime.ts` 创建 `Workspace` aggregate，并提供：
+`src/aggregate/runtime.ts` 创建 `Workspace` aggregate，并提供：
 
 - `createWorkspace`
 - `toExecutorWorkspaceContext`
@@ -72,9 +83,9 @@ Workspace 明确区分 execution 与 human authoring：`Workspace.executor` 只�
 
 ### `tabs` / Entity reveal
 
-`src/tabs.ts` 是 runtime tab identity/active state owner；`src/tab_control.ts` 处理 workspace-scoped `tab.*` Action。
+`src/aggregate/tabs.ts` 是 runtime tab identity/active state owner；`src/aggregate/tab_control.ts` 处理 workspace-scoped `tab.*` Action。
 
-`src/entity.ts` 是 Workspace-scoped Entity reveal adapter：Hover 只能作用于当前 active tab，绝不为 hover 切换后台 tab；Reveal 可以先激活显式目标 tab，再取得该 tab 的真实 Page。拿到 Page 后，它只调用 `@rpa/runner/session` 的 reveal primitive，不在 Workspace 复制 PageSession/locator 算法。
+`src/aggregate/entity.ts` 是 Workspace-scoped Entity reveal adapter：Hover 只能作用于当前 active tab，绝不为 hover 切换后台 tab；Reveal 可以先激活显式目标 tab，再取得该 tab 的真实 Page。拿到 Page 后，它只调用 `@rpa/runner/session` 的 reveal primitive，不在 Workspace 复制 PageSession/locator 算法。
 
 因此物理链条是：
 
@@ -89,7 +100,7 @@ Harness 不接收 Page/Locator，Executor 不决定 active tab。
 
 ### `router`
 
-`src/router.ts` 使用 `@rpa/shared/route` 的 PrefixRoute snapshot，只在**单 Workspace 内**按 prefix 转发：
+`src/aggregate/router.ts` 使用 `@rpa/shared/route` 的 PrefixRoute snapshot，只在**单 Workspace 内**按 prefix 转发：
 
 ```text
 tab.*          -> TabsControl
