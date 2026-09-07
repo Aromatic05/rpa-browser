@@ -16,8 +16,9 @@ const allowedPackageDependencies = Object.freeze({
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
     recording: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
-    workspace: ['executor', 'recording', 'shared', 'workflow'],
-    harness: ['executor', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
+    mcp: ['executor', 'script', 'shared'],
+    workspace: ['executor', 'mcp', 'recording', 'shared', 'workflow'],
+    harness: ['executor', 'mcp', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
     workbench: [],
 });
 
@@ -839,8 +840,7 @@ test('Executor production subdomains follow the declared internal DAG', () => {
         snapshot: ['rules'],
         runtime: ['checkpoint', 'dsl', 'rules'],
         runner: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot'],
-        mcp: ['runner', 'runtime'],
-        public: ['checkpoint', 'dsl', 'mcp', 'rules', 'runner', 'runtime', 'snapshot'],
+        public: ['checkpoint', 'dsl', 'rules', 'runner', 'runtime', 'snapshot'],
     });
     const domainOf = (filePath) => path.relative(executorRoot, filePath).split(path.sep)[0];
     for (const filePath of walkSourceFiles(executorRoot)) {
@@ -862,6 +862,13 @@ test('Executor production subdomains follow the declared internal DAG', () => {
             );
         }
     }
+});
+
+test('MCP internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packagesRoot, 'mcp', 'src'),
+        'MCP',
+    );
 });
 
 test('Workspace internal source graph is acyclic', () => {

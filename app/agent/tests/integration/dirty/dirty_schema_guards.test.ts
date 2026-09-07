@@ -7,7 +7,7 @@ import {
     browserCloseTabInputSchema,
     browserSwitchTabInputSchema,
     toolInputJsonSchemas,
-} from '@rpa/executor/mcp';
+} from '@rpa/mcp/schema';
 import type {RecordingManifest} from '@rpa/recording/runtime';
 import type {RecordingTabManifest} from '@rpa/recording/runtime';
 import type {RecordedStepEnhancement} from '@rpa/recording/capture';

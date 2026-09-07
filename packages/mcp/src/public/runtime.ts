@@ -1,0 +1,10 @@
+export type {McpToolHandler, McpToolResult} from '../core/contracts';
+export {getToolSpecs, resolveEnabledToolNames} from '../core/tool_catalog';
+export type {ToolSpec} from '../core/tool_catalog';
+export {createMcpControl} from '../core/control';
+export type {McpControl} from '../core/control';
+export {createWorkspaceMcpService} from '../core/service';
+export type {WorkspaceMcpServiceDeps} from '../core/service';
+export {createWorkspaceToolHandlers} from '../core/tool_handlers';
+export type {WorkspaceMcpToolDeps} from '../core/tool_handlers';
+export {getToolHandlers} from '../core/tool_registry';

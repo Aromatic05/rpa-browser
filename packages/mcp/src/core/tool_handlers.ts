@@ -1,10 +1,10 @@
 import { type z } from 'zod';
 import crypto from 'crypto';
 import type { Page } from 'playwright';
-import type {WorkspaceTabsPort as WorkspaceTabs} from '../runtime/context';
+import type {WorkspaceTabsPort as WorkspaceTabs} from '@rpa/executor/context';
 import type { RunnerConfig } from '@rpa/shared/config';
-import { runStepList } from '../runner/run_steps';
-import type { RunStepsDeps } from '../runner/run_steps_types';
+import { runStepList } from '@rpa/executor/runner';
+import type { RunStepsDeps } from '@rpa/executor/runner';
 import type { StepUnion } from '@rpa/script/steps';
 import type {McpToolHandler} from './index';
 import {

@@ -70,6 +70,7 @@
 - `Architecture/Packages/Workflow.md`
 - `Architecture/Packages/Executor.md`
 - `Architecture/Packages/Recording.md`
+- `Architecture/Packages/MCP.md`
 - `Architecture/Packages/Workspace.md`
 - `Architecture/Packages/Harness.md`
 - `Architecture/Packages/Workbench.md`

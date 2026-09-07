@@ -413,7 +413,7 @@ test('TabsControl rejects inbound tab.bind', async () => {
 });
 
 // ---- McpControl boundary tests ----
-import {createMcpControl} from '@rpa/executor/mcp';
+import {createMcpControl} from '@rpa/mcp/runtime';
 import type {WorkspaceService} from '@rpa/executor/runtime';
 
 test('McpControl handles mcp.start', async () => {

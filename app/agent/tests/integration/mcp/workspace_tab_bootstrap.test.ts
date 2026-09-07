@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BrowserContext, Page } from 'playwright';
-import {createWorkspaceToolHandlers} from '@rpa/executor/mcp';
+import {createWorkspaceToolHandlers} from '@rpa/mcp/runtime';
 import {createWorkspaceTabs} from '@rpa/workspace/tabs';
 import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
 import {runWorkspaceExecution} from '@rpa/executor/execution';

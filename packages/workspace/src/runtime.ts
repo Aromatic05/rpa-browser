@@ -5,7 +5,7 @@ import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa
 import {createDslControl} from '@rpa/executor/language';
 import {createCheckpointControl} from '@rpa/executor/checkpoint';
 import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';
-import {createMcpControl, createWorkspaceMcpService} from '@rpa/executor/mcp';
+import {createMcpControl, createWorkspaceMcpService} from '@rpa/mcp/runtime';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
 import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
 import type {ExecutionBindings} from '@rpa/executor/execution';

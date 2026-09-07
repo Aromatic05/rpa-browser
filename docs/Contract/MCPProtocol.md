@@ -2,16 +2,16 @@
 
 ## 概述
 
-MCP 是 workspace-scoped HTTP JSON-RPC tool protocol。Schema、tool catalog、HTTP server 与 workspace tool binding 归 `@rpa/executor/mcp` / executor runtime；Workspace 持有 `executor.mcp`。
+MCP 是 workspace-scoped HTTP JSON-RPC tool protocol。Schema、tool catalog、HTTP server 与 workspace tool binding 归独立 `@rpa/mcp` package；Workspace 为兼容仍在 `executor.mcp` 组合槽位持有 `McpControl`。
 
 实现边界：
 
-- `packages/executor/src/mcp/server.ts`
-- `packages/executor/src/mcp/schemas.ts`
-- `packages/executor/src/mcp/tool_catalog.ts`
-- `packages/executor/src/mcp/tool_handlers.ts`
-- `packages/executor/src/mcp/runtime.ts`
-- `packages/executor/src/mcp/service.ts`
+- `packages/mcp/src/core/server.ts`
+- `packages/mcp/src/core/schemas.ts`
+- `packages/mcp/src/core/tool_catalog.ts`
+- `packages/mcp/src/core/tool_handlers.ts`
+- `packages/mcp/src/core/runtime.ts`
+- `packages/mcp/src/core/service.ts`
 - `app/agent/src/entrypoints/mcp.ts`
 
 ## Transport
@@ -39,9 +39,9 @@ tools/call
 
 工具必须同时具有：
 
-1. `packages/executor/src/mcp/schemas.ts` 输入 schema；
-2. `packages/executor/src/mcp/tool_catalog.ts` tool spec；
-3. `packages/executor/src/mcp/tool_handlers.ts` workspace handler。
+1. `packages/mcp/src/core/schemas.ts` 输入 schema；
+2. `packages/mcp/src/core/tool_catalog.ts` tool spec；
+3. `packages/mcp/src/core/tool_handlers.ts` workspace handler。
 
 不允许因为某 StepName 存在就自动暴露 tool。
 
@@ -57,7 +57,7 @@ mcp.stop
 mcp.status
 ```
 
-这些 command 要求顶层 `action.workspaceName`，由 Control 选择 Workspace，再由 WorkspaceRouter 转发到 executor MCP control。
+这些 command 要求顶层 `action.workspaceName`，由 Control 选择 Workspace，再由 WorkspaceRouter 转发到 `@rpa/mcp` 的 workspace MCP control。
 
 ## Policy
 
@@ -82,6 +82,6 @@ disableTools
 ## 禁止事项
 
 - 禁止恢复绕过 Workspace 的全局 MCP runtime；
-- 禁止让 Control import executor MCP；
+- 禁止让 Control import MCP implementation；
 - 禁止 tool handler 持有全局 WorkspaceRegistry；
 - 禁止把 Control RPC method 塞入 `tools/list`。

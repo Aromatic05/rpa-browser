@@ -1,0 +1,108 @@
+# `@rpa/mcp` MCP Tool Surface
+
+## 定位
+
+`@rpa/mcp` 是 workspace-scoped MCP HTTP/JSON-RPC surface 的 owner。它拥有 tool schema、tool catalog、HTTP server、workspace tool binding 与 MCP service/control，但不拥有 BrowserSession、WorkspaceRegistry 或 Step executor。
+
+直接依赖：
+
+```text
+executor   script   shared
+    \        |       /
+          mcp
+```
+
+MCP 通过 `@rpa/executor/runner` 复用统一 Step execution，通过 `@rpa/executor/context` / `runtime` 获取当前 Workspace 的窄 ports 与 service primitives。Executor 不反向依赖 MCP。
+
+## Public facade
+
+```text
+@rpa/mcp/schema
+@rpa/mcp/runtime
+@rpa/mcp/server
+```
+
+### `schema`
+
+负责 browser tool 输入 contract 与 Zod schema，包括 `toolInputJsonSchemas`。Schema 只描述 MCP tool 请求形状，不决定 Workspace 或 Page selection。
+
+### `runtime`
+
+负责：
+
+- `McpToolHandler` / `McpToolResult`；
+- tool catalog / policy resolution；
+- Workspace MCP control/service；
+- workspace tool handlers；
+- tool registry。
+
+### `server`
+
+只暴露 `createMcpHttpServer`，持有 MCP SDK HTTP/JSON-RPC transport。
+
+## Source structure
+
+```text
+src/core/
+├── schemas.ts
+├── contracts.ts
+├── tool_catalog.ts
+├── tool_handlers.ts
+├── tool_registry.ts
+├── server.ts
+├── runtime.ts
+├── service.ts
+└── control.ts
+
+src/public/
+├── schema.ts
+├── runtime.ts
+└── server.ts
+```
+
+源码图必须无环。
+
+## Workspace composition
+
+当前 `WorkspaceExecutor` 为兼容仍保留 `mcp: McpControl` 字段，因此对象路径仍可能写成 `workspace.executor.mcp`。这只是 Workspace 的 control composition bucket，不表示 MCP implementation 属于 Executor package；实现 owner 是 `@rpa/mcp`，`@rpa/workspace` 直接依赖 `mcp` 与 `executor`。
+
+## Execution boundary
+
+```text
+MCP client
+  -> @rpa/mcp/server
+  -> schema/catalog
+  -> workspace tool handler
+  -> @rpa/executor/runner
+  -> Step / browser runtime
+```
+
+MCP 不实现第二套 browser executor，也不通过全局 WorkspaceRegistry 寻找页面。
+
+## Tool policy
+
+`RunnerConfig.mcpPolicy` 控制 tool visibility：
+
+```text
+enabledToolGroups
+enableTools
+disableTools
+```
+
+`resolveEnabledToolNames` 是 tool catalog、server `tools/list` 与 handler registry 的共同 policy authority。
+
+## 关键不变量
+
+1. Executor 不依赖 MCP。
+2. MCP 只通过 Executor public facade 消费 Runner/Runtime/Context。
+3. tool handler 不持有 WorkspaceRegistry。
+4. tool catalog 必须显式注册，不因 StepName 存在而自动暴露。
+5. MCP / Action / Control RPC 是不同 protocol surface。
+6. public surface 只有 `schema/runtime/server` 三条显式 facade。
+
+## 相关文档
+
+- `docs/Contract/MCPProtocol.md`
+- `docs/Architecture/MCPIntegration.md`
+- `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Workspace.md`

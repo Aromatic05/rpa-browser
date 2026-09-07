@@ -126,25 +126,24 @@ Action WebSocket transport 归 `@rpa/shared/server`；Extension 对端归 `@rpa/
 
 ## 6. MCP
 
-MCP schema/tool catalog/HTTP server 与 runtime binding 都属于 executor：
+MCP schema/tool catalog/HTTP server 与 workspace binding 属于独立 `@rpa/mcp` package：
 
 ```text
-packages/executor/src/mcp/
-packages/executor/src/mcp/
+packages/mcp/src/core/
 ```
 
 调用链：
 
 ```text
-Workspace.executor.mcp
- -> createWorkspaceMcpService
- -> WorkspaceMcpRuntime
+Workspace.executor.mcp   # compatibility composition slot
+ -> @rpa/mcp runtime/service
  -> createMcpHttpServer
  -> workspace tool handlers
+ -> @rpa/executor/runner
  -> Step / runSteps
 ```
 
-MCP 只拿当前 Workspace 的窄 ports，不知道全局 Registry。
+MCP 只拿当前 Workspace 的窄 ports，不知道全局 Registry；Executor 不反向依赖 MCP。
 
 ## 7. Agent service
 

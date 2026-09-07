@@ -26,6 +26,7 @@ packages/
 ├── workflow/
 ├── executor/
 ├── recording/
+├── mcp/
 ├── workspace/
 ├── control/
 ├── harness/
@@ -42,11 +43,12 @@ packages/
 | `@rpa/script` | Automation language、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics | `snapshot` |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
 | `@rpa/workflow` | Automation artifact model/codec、Workflow aggregate、filesystem persistence/CAS/transaction | `script`, `shared` |
-| `@rpa/executor` | Step/Runner、DSL runtime、PageSession、MCP execution | `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/executor` | Step/Runner、DSL runtime、PageSession、browser effect execution | `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/recording` | Recorder capture/normalization/enrichment、Replay、checkpoint recording | `executor`, `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 executor/recording | `executor`, `recording`, `shared`, `workflow` |
+| `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `script`, `shared` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 executor/recording/mcp | `executor`, `mcp`, `recording`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `mcp`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
 | `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/workbench` 与浏览器 content/background transport。`@rpa/workbench` 不依赖后端 runtime package。
@@ -62,6 +64,7 @@ packages/
 - `docs/Architecture/Packages/Workflow.md`
 - `docs/Architecture/Packages/Executor.md`
 - `docs/Architecture/Packages/Recording.md`
+- `docs/Architecture/Packages/MCP.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
 - `docs/Architecture/Packages/Workbench.md`
@@ -77,9 +80,10 @@ script -> snapshot
 workflow -> script/shared
 executor -> script/snapshot/shared/workflow
 recording -> executor/script/snapshot/shared/workflow
-workspace -> executor/recording/shared/workflow
+mcp -> executor/script/shared
+workspace -> executor/mcp/recording/shared/workflow
 control -> workspace/shared
-harness -> workspace/executor/script/snapshot/shared/workflow
+harness -> workspace/executor/mcp/script/snapshot/shared/workflow
 workbench -> (none)
 
 packages/* -> app/*      禁止
@@ -108,6 +112,8 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/workflow/artifact  -> packages/workflow/src/public/artifact.ts
 @rpa/workflow/storage   -> packages/workflow/src/public/storage.ts
 @rpa/recording/runtime  -> packages/recording/src/public/runtime.ts
+@rpa/mcp/runtime        -> packages/mcp/src/public/runtime.ts
+@rpa/mcp/schema         -> packages/mcp/src/public/schema.ts
 @rpa/workspace/browser -> packages/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/control/src/public/workspace.ts

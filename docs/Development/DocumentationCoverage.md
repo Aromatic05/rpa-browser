@@ -26,6 +26,7 @@
 | `packages/workflow` | `docs/Architecture/Packages/Workflow.md`, `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | Automation artifact/storage/CAS/transaction boundary |
 | `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
 | `packages/recording` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | Recording/Replay/capture/checkpoint-recording runtime |
+| `packages/mcp` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | MCP schema/catalog/server/workspace tool runtime |
 | `packages/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
 | `packages/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
@@ -73,7 +74,7 @@
 | `packages/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 1695 | runtime snapshot、selection/recovery service、procedure execution、artifact control/provider adapter |
 | `packages/script/src/dsl` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md` | 1805 | AST/parser/source-map/normalize/validate/analysis |
 | `app/extension/src/shared` | `docs/Contract/WorkbenchProtocol.md`, `docs/Contract/ActionProtocol.md` | 1620 | typed frontend transport/protocol/shared contracts |
-| `packages/executor/src/mcp` | `docs/Contract/MCPProtocol.md`, `docs/Architecture/Packages/Executor.md` | 1582 | MCP schema/tool catalog/HTTP transport |
+| `packages/mcp/src/core` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | 2662 | MCP schema/tool catalog/HTTP transport/workspace binding |
 | `packages/workspace/src/browser` | `docs/Runtime/BrowserSession.md`, `docs/Architecture/Packages/Workspace.md` | 1827 | BrowserSession、context/CDP/PageRegistry/reload lifecycle |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
 | `packages/shared/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Shared.md` | 1217 | secret/credential/redaction/auth primitives |

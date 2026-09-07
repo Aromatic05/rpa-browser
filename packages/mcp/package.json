@@ -1,0 +1,24 @@
+{
+  "name": "@rpa/mcp",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./runtime": "./src/public/runtime.ts",
+    "./schema": "./src/public/schema.ts",
+    "./server": "./src/public/server.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.0.0",
+    "@rpa/executor": "workspace:*",
+    "@rpa/script": "workspace:*",
+    "@rpa/shared": "workspace:*",
+    "playwright": "^1.57.0",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

@@ -2,7 +2,7 @@
 
 ## 定位
 
-`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、MCP tool runtime、PageSession 与浏览器 effect primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
+`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、PageSession 与浏览器 effect primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
 
 直接依赖：
 
@@ -19,7 +19,6 @@ script   snapshot   shared   workflow
 ```text
 runner/      Step 执行器、run state、trace、failure/recovery adapter
 runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
-mcp/         MCP schema/tool catalog/HTTP server
 dsl/         link、emit、runtime、debug bridge、frozen execution closure
 snapshot/    PageSession、projection、annotator/performance snapshot adapter
 rules/       Entity Rules provider、matching、page capture、presentation、step selection semantics
@@ -34,7 +33,6 @@ dsl        -> checkpoint/rules
 snapshot   -> rules
 runtime    -> checkpoint/dsl/rules
 runner     -> checkpoint/dsl/rules/runtime/snapshot
-mcp        -> runner/runtime
 public     -> package 内各实现 domain
 ```
 
@@ -81,27 +79,11 @@ Executor 没有 package 根 export。主要 subpath：
 @rpa/executor/language
 @rpa/executor/session
 @rpa/executor/rules
-@rpa/executor/mcp
 ```
 
 不存在 `@rpa/executor/workspace` 或 `@rpa/executor/browser`。Workspace aggregate 与 concrete BrowserSession/PageRegistry 都由 `@rpa/workspace` 持有；executor 只暴露自己声明的执行 ports。
 
-## MCP
-
-MCP schema/tool catalog/HTTP server 与 workspace tool handlers 都归 executor：
-
-```text
-mcp/
-  schemas.ts
-  tool_catalog.ts
-  server.ts
-  runtime.ts
-  service.ts
-  control.ts
-  tool_handlers.ts
-```
-
-上层 Workspace 持有 `executor.mcp`；Control 不反向 import MCP implementation。
+MCP schema/tool/runtime 已抽到独立 `@rpa/mcp` package。Executor 只提供 MCP 需要的 context/runtime/runner facade，不反向 import MCP。
 
 ## Execution ownership
 

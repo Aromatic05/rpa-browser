@@ -1,5 +1,5 @@
-import type {ExecutorActionInput} from '../runtime/context';
-import type {ExecutorActionResult} from '../runtime/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
+import type {ExecutorActionResult} from '@rpa/executor/context';
 import { replyAction } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
@@ -8,7 +8,7 @@ import type {
     WorkspaceServiceStartResult,
     WorkspaceServiceStopResult,
     WorkspaceServiceStatusResult,
-} from '../runtime/service/types';
+} from '@rpa/executor/runtime';
 
 export type McpControl = {
     start: () => Promise<WorkspaceServiceStartResult>;

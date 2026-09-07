@@ -1,4 +1,3 @@
-export type {McpToolHandler, McpToolResult} from '../mcp/contracts';
 export type {
     BrowserBatchInput,
     BrowserCaptureResolveInput,
@@ -27,7 +26,7 @@ export type {
     BrowserSwitchTabInput,
     BrowserTakeScreenshotInput,
     BrowserTypeInput,
-} from '../mcp/schemas';
+} from '../core/schemas';
 export {
     browserBatchInputSchema,
     browserCaptureResolveInputSchema,
@@ -57,14 +56,4 @@ export {
     browserTakeScreenshotInputSchema,
     browserTypeInputSchema,
     toolInputJsonSchemas,
-} from '../mcp/schemas';
-export {createMcpHttpServer} from '../mcp/server';
-export {getToolSpecs, resolveEnabledToolNames} from '../mcp/tool_catalog';
-export type {ToolSpec} from '../mcp/tool_catalog';
-export {createMcpControl} from '../mcp/control';
-export type {McpControl} from '../mcp/control';
-export {createWorkspaceMcpService} from '../mcp/service';
-export type {WorkspaceMcpServiceDeps} from '../mcp/service';
-export {createWorkspaceToolHandlers} from '../mcp/tool_handlers';
-export type {WorkspaceMcpToolDeps} from '../mcp/tool_handlers';
-export {getToolHandlers} from '../mcp/tool_registry';
+} from '../core/schemas';

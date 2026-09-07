@@ -9,9 +9,9 @@
 直接依赖：
 
 ```text
-shared   executor   recording   workflow
-   \       |          |         /
-            workspace
+shared   executor   recording   mcp   workflow
+   \       |          |         |      /
+                 workspace
 ```
 
 关键 ownership：
@@ -31,7 +31,7 @@ Workspace
 │   ├── checkpoint
 │   ├── entityRules
 │   ├── runner
-│   └── mcp
+│   └── mcp     # @rpa/mcp McpControl，保留在组合槽位中
 ├── entity reveal
 ├── agent
 ├── router

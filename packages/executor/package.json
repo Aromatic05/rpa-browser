@@ -8,7 +8,6 @@
     "./debug": "./src/public/debug.ts",
     "./execution": "./src/public/execution.ts",
     "./language": "./src/public/language.ts",
-    "./mcp": "./src/public/mcp.ts",
     "./performance": "./src/public/performance.ts",
     "./plugin": "./src/public/plugin.ts",
     "./projection": "./src/public/projection.ts",
@@ -22,7 +21,6 @@
   },
   "dependencies": {
     "@axe-core/playwright": "^4.10.2",
-    "@modelcontextprotocol/sdk": "1.0.0",
     "@rpa/script": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/snapshot": "workspace:*",

@@ -11,55 +11,55 @@ app/agent/src/entrypoints/mcp.ts
     process composition
 
 @rpa/workspace
-    Workspace 持有 executor.mcp
+    Workspace 组合 McpControl
 
-@rpa/executor/mcp
-    schema / tool catalog / HTTP server contract
+@rpa/mcp
+    schema / catalog / HTTP server / workspace tool runtime
 
-packages/executor/src/mcp/
-    workspace service / control / tool handlers / Step binding
+@rpa/executor
+    Runner / Context / Runtime execution primitives
 ```
 
-Control 不 import MCP implementation。
+Control 不 import MCP implementation；Executor 也不反向依赖 MCP。
 
 ## Public surface
 
-`@rpa/executor/mcp` 精确导出：
+```text
+@rpa/mcp/schema
+@rpa/mcp/runtime
+@rpa/mcp/server
+```
 
-- tool input schemas；
-- tool spec catalog；
-- `createMcpHttpServer`；
-- `resolveEnabledToolNames`；
-- MCP handler/result contracts；
-- workspace MCP control/service/tool handler factories。
+`schema` 暴露 typed inputs/Zod schema；`runtime` 暴露 tool contracts/catalog/control/service/handler registry；`server` 只暴露 HTTP transport factory。
 
 ## 调用链
 
 ```text
 MCP client
   -> POST /mcp
-  -> createMcpHttpServer
+  -> @rpa/mcp/server
   -> schema/tool catalog
   -> Workspace MCP handler
-  -> Step / runSteps
-  -> browser/snapshot executor
+  -> @rpa/executor/runner
+  -> browser/snapshot execution
 ```
 
 所有工具名保持 `browser.*` namespace；`browser.*` 不是 Action type。
 
 ## Workspace scope
 
-Workspace MCP runtime 只消费当前 Workspace 的 `{name,tabs}`/executor ports。Page 获取通过 WorkspaceTabs 完成，不回退到全局 PageRegistry/WorkspaceRegistry。
+Workspace MCP runtime 只消费当前 Workspace 的 `{name,tabs}` 与 Executor 窄 ports。Page 获取通过 WorkspaceTabs 完成，不回退到全局 PageRegistry/WorkspaceRegistry。
 
-`mcp.start / mcp.stop / mcp.status` 是 workspace-scoped Action，由 `packages/workspace/src/router.ts` 转交给 `workspace.executor.mcp`。
+`mcp.start / mcp.stop / mcp.status` 是 workspace-scoped Action，由 `packages/workspace/src/router.ts` 转交给 `workspace.executor.mcp`。该字段名是兼容 composition slot；实现 owner 为 `@rpa/mcp`。
 
 ## Tool policy
 
-`RunnerConfig.mcpPolicy` 控制 tool visibility：`enabledToolGroups / enableTools / disableTools`。`resolveEnabledToolNames` 产生最终可见集合。
+`RunnerConfig.mcpPolicy` 控制 tool visibility：`enabledToolGroups / enableTools / disableTools`。`resolveEnabledToolNames` 产生最终可见集合，server 的 `tools/list` 与 handler map 使用同一 policy。
 
 ## 约束
 
 - 不新增全局 MCP runtime 单例绕过 Workspace；
 - tool handler 不持有 WorkspaceRegistry；
 - 不把每个 Step 自动暴露为 MCP tool；
-- MCP、Action、Control RPC 是不同 protocol surface。
+- MCP、Action、Control RPC 是不同 protocol surface；
+- MCP 只能经 Executor public facade 进入 Runner/Runtime。

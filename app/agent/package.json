@@ -61,6 +61,7 @@
         "@modelcontextprotocol/sdk": "1.0.0",
         "@rpa/control": "workspace:*",
         "@rpa/executor": "workspace:*",
+        "@rpa/mcp": "workspace:*",
         "@rpa/harness": "workspace:*",
         "@rpa/recording": "workspace:*",
         "@rpa/script": "workspace:*",
