@@ -4,10 +4,17 @@ export {
     createWorkspaceCheckpointProvider,
 } from '../checkpoint/provider';
 export {
+    bindRecoveryContent,
     enterRecovery,
+    evalRecoveryMatchRule,
+    executeRecovery,
+    foldRecoveryResult,
+    getEffectiveRecoveryMaxAttempts,
+    retryOriginalStep,
     runCheckpointRecovery,
     selectRecovery,
 } from '../checkpoint/recovery/index';
+export type {CheckpointStopReason} from '../checkpoint/types';
 export type {
     CheckpointRecoveryRuntime,
     RecoveryFailureContext,

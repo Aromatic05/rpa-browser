@@ -34,6 +34,7 @@ export {
 } from '../dsl/runtime/credentials/index';
 export {
     compileDslSource,
+    executeDslCheckpointSource,
     createDslScope,
     getDslValue,
     resolveDslValue,
@@ -43,6 +44,7 @@ export {
 export type {
     ExpectedWorldPrecondition,
     RunDslContext,
+    RunDslResult,
     RunDslSourceResult,
     StepExecutionPort,
 } from '../dsl/runtime/index';
