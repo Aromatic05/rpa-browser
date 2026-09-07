@@ -31,10 +31,13 @@ import {
     type SessionActivityListener,
 } from './activity';
 import {
-    approvalBarrierProgramIndices,
     createSessionInteractionCoordinator,
     type InteractionDecisionResult,
 } from './interactions';
+import {
+    createSessionContinuationCoordinator,
+    type ContinuationRestorer,
+} from './continuation';
 import {
     createWorkspaceActivityReservation,
     type ActivityReservationSnapshot,
@@ -125,14 +128,6 @@ const abortable = <T>(promise: Promise<T>, signal: AbortSignal, onAbort: () => E
             reject,
         );
     });
-
-export type ContinuationRestoreResult =
-    | Readonly<{ok: true; result: AgentRunResult}>
-    | Readonly<{ok: false; error: SessionSnapshot['error']}>;
-export type ContinuationRestorer = (
-    request: AgentRunRequest,
-    image: unknown,
-) => Promise<ContinuationRestoreResult>;
 
 export type SessionManager = {
     ready: () => Promise<void>;
@@ -233,17 +228,6 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
     const runIds = new Map<SessionId, RunId>();
     const reservation = options.reservation ?? createWorkspaceActivityReservation();
     const activity = createSessionActivityRelay({log: options.log});
-    const restoredRequest = (snapshot: SessionSnapshot): AgentRunRequest => ({
-        prompt: snapshot.request.prompt,
-        ...(snapshot.request.attachments?.length ? {attachments: structuredClone(snapshot.request.attachments)} : {}),
-        provider: snapshot.request.provider,
-        model: snapshot.request.model,
-        ...(snapshot.request.conversationId === undefined ? {} : {conversationId: snapshot.request.conversationId}),
-        ...(snapshot.request.conversationTurnId === undefined ? {} : {conversationTurnId: snapshot.request.conversationTurnId}),
-        ...(snapshot.request.executionMode === undefined ? {} : {executionMode: snapshot.request.executionMode}),
-        ...(snapshot.request.source === undefined ? {} : {source: snapshot.request.source}),
-    });
-
     const releaseTask = (sessionId: SessionId): void => {
         reservation.release({kind: 'task', taskId: sessionId});
     };
@@ -264,11 +248,27 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         setHumanControl: (sessionId, mode) => {reservation.setHumanControl(sessionId, mode);},
         terminateSession: (sessionId, state, error) => {
             store.terminate(sessionId, {state, error});
-            options.storage?.deleteContinuation(sessionId);
+            continuationCoordinator.clear(sessionId);
             releaseTask(sessionId);
         },
     });
     const enrich = interactionCoordinator.enrich;
+
+    const continuationCoordinator = createSessionContinuationCoordinator({
+        ...(options.storage === undefined ? {} : {storage: options.storage}),
+        ...(options.continuationRestorer === undefined ? {} : {restorer: options.continuationRestorer}),
+        ...(options.log === undefined ? {} : {log: options.log}),
+        listSessions: () => store.list(),
+        deriveState,
+        acquireTask,
+        releaseTask,
+        interruptSession: (sessionId, error) => {
+            store.terminate(sessionId, {state: 'interrupted', error});
+        },
+        attachPausedResult: (sessionId, result) => {store.attachPausedResult(sessionId, result);},
+        registerRun: (sessionId, runId) => {runIds.set(sessionId, runId);},
+        restoreApprovalInteractions: interactionCoordinator.restoreApprovalInteractions,
+    });
 
     const settle = (
         sessionId: SessionId,
@@ -286,30 +286,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         }
         const terminalError = error ?? (state === 'failed' && result !== null ? failureFromResult(result) : null);
         store.settle(sessionId, {state, result, error: terminalError, report});
-        if (options.storage) {
-            // A persisted continuation always replaces the previous pause image.
-            // Never leave an older barrier behind when the current pause is not
-            // durably exportable: restoring that stale image could repeat or
-            // authorize the wrong World effect after restart.
-            options.storage.deleteContinuation(sessionId);
-            const durableApproval = state === 'paused'
-                && result !== null
-                && result.requestedInteraction === undefined
-                && approvalBarrierProgramIndices(result).length > 0;
-            if (durableApproval && result.continuation?.exportImage) {
-                try {
-                    const image = result.continuation.exportImage();
-                    if (image !== undefined) {
-                        options.storage.saveContinuation(sessionId, JSON.parse(JSON.stringify(image)));
-                    }
-                } catch (exportError) {
-                    options.log?.('agent continuation export failed', sessionId, {
-                        code: errorCode(exportError),
-                        message: errorMessage(exportError),
-                    });
-                }
-            }
-        }
+        continuationCoordinator.persistSettled(sessionId, state, result);
         if (TERMINAL_STATES.has(state)) {
             releaseTask(sessionId);
         }
@@ -430,76 +407,8 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         return {sessionId: snapshot.sessionId, result};
     };
 
-    const restoreDurableContinuations = async (): Promise<void> => {
-        if (!options.storage || !options.continuationRestorer) {return;}
-        const paused = store.list().filter((snapshot) => snapshot.state === 'paused');
-        for (const snapshot of paused) {
-            const image = options.storage.loadContinuation(snapshot.sessionId);
-            if (image === null) {continue;}
-            try {
-                const restored = await options.continuationRestorer(restoredRequest(snapshot), image);
-                if (!restored.ok) {
-                    store.terminate(snapshot.sessionId, {state: 'interrupted', error: restored.error});
-                    options.storage.deleteContinuation(snapshot.sessionId);
-                    releaseTask(snapshot.sessionId);
-                    continue;
-                }
-                const approvalIndices = approvalBarrierProgramIndices(restored.result);
-                const invalidRestoredResult = deriveState(restored.result) !== 'paused'
-                    || restored.result.requestedInteraction !== undefined
-                    || restored.result.continuation === undefined
-                    || restored.result.control === undefined
-                    || approvalIndices.length === 0;
-                if (invalidRestoredResult) {
-                    store.terminate(snapshot.sessionId, {
-                        state: 'interrupted',
-                        error: {
-                            code: 'ERR_CONTINUATION_INVALID',
-                            message: 'restorer did not return a resumable approval barrier',
-                        },
-                    });
-                    options.storage.deleteContinuation(snapshot.sessionId);
-                    releaseTask(snapshot.sessionId);
-                    continue;
-                }
-                const acquired = acquireTask(snapshot.sessionId);
-                if (!acquired.ok) {
-                    store.terminate(snapshot.sessionId, {
-                        state: 'interrupted',
-                        error: {
-                            code: 'ERR_ACTIVITY_CONFLICT',
-                            message: 'paused continuation conflicts with another workspace activity',
-                        },
-                    });
-                    options.storage.deleteContinuation(snapshot.sessionId);
-                    releaseTask(snapshot.sessionId);
-                    continue;
-                }
-                store.attachPausedResult(snapshot.sessionId, restored.result);
-                const restoredRunId = crypto.randomUUID();
-                runIds.set(snapshot.sessionId, restoredRunId);
-                interactionCoordinator.restoreApprovalInteractions(snapshot.sessionId, restoredRunId, restored.result);
-            } catch (error) {
-                store.terminate(snapshot.sessionId, {
-                    state: 'interrupted',
-                    error: {code: errorCode(error), message: errorMessage(error)},
-                });
-                options.storage.deleteContinuation(snapshot.sessionId);
-                releaseTask(snapshot.sessionId);
-            }
-        }
-    };
-    let readyPromise: Promise<void> | null = null;
-    let readyCompleted = options.storage === undefined;
-    const ready = (): Promise<void> => {
-        readyPromise ??= restoreDurableContinuations().then(() => {
-            readyCompleted = true;
-        });
-        return readyPromise;
-    };
-
     return {
-        ready,
+        ready: continuationCoordinator.ready,
         subscribeActivity: activity.subscribe,
         run: async (request) => (await runTracked(request)).result,
         runTracked,
@@ -545,7 +454,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                     state: 'cancelled',
                     error: {code: 'ERR_SESSION_CANCELLED', message: `session ${sessionId} was cancelled`},
                 });
-                options.storage?.deleteContinuation(sessionId);
+                continuationCoordinator.clear(sessionId);
                 releaseTask(sessionId);
                 return enrich(store.get(sessionId));
             }
@@ -606,7 +515,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         returnControlInteraction: interactionCoordinator.returnControl,
         cancelInteraction: interactionCoordinator.cancel,
         expireStale: interactionCoordinator.expireStale,
-        sweepOrphans: () => interactionCoordinator.sweepOrphans(readyCompleted),
+        sweepOrphans: () => interactionCoordinator.sweepOrphans(continuationCoordinator.readyCompleted()),
         activityReservation: () => reservation.read(),
         activityAcquire: (owner) => reservation.acquire(owner),
         activityRelease: (owner) => reservation.release(owner),

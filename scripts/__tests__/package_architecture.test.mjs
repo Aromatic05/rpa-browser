@@ -323,6 +323,21 @@ test('Session interaction lifecycle is owned by the interaction coordinator', ()
     assert.match(coordinator, /sweepOrphans/u);
 });
 
+test('Session continuation persistence and restart restore are owned by the continuation coordinator', () => {
+    const sessionRoot = path.join(packagesRoot, 'harness', 'src', 'session');
+    const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
+    const continuation = readFileSync(path.join(sessionRoot, 'continuation.ts'), 'utf8');
+    assert.match(manager, /createSessionContinuationCoordinator/u);
+    assert.doesNotMatch(
+        manager,
+        /loadContinuation|saveContinuation|deleteContinuation|restoreDurableContinuations|readyPromise/u,
+    );
+    assert.match(continuation, /loadContinuation/u);
+    assert.match(continuation, /saveContinuation/u);
+    assert.match(continuation, /deleteContinuation/u);
+    assert.match(continuation, /restoreApprovalInteractions/u);
+});
+
 test('Harness Debug core never depends on Continuation or Agent Execution adapters', () => {
     const harnessRoot = path.join(packagesRoot, 'harness', 'src');
     const debugRoot = path.join(harnessRoot, 'debug');
