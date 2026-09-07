@@ -9,9 +9,9 @@
 直接依赖：
 
 ```text
-shared   executor   workflow
-   \       |       /
-       workspace
+shared   executor   recording   workflow
+   \       |          |         /
+            workspace
 ```
 
 关键 ownership：
@@ -26,7 +26,7 @@ Workspace
 │   ├── PageRegistry
 │   └── Extension reload
 ├── executor
-│   ├── record
+│   ├── record  # @rpa/recording RecordControl，保留在组合槽位中
 │   ├── dsl
 │   ├── checkpoint
 │   ├── entityRules
@@ -39,7 +39,7 @@ Workspace
 └── execution lease
 ```
 
-这意味着 executor 是 Workspace 的内部执行能力，而不是 Workspace 的 owner。
+这意味着 executor 与 recording 都是 Workspace 组合的执行能力，而不是 Workspace 的 owner。`WorkspaceExecutor.record` 的字段位置是兼容性的 composition bucket，不改变 `@rpa/recording` 的 package ownership。
 
 ## Public facade
 

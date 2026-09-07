@@ -1,7 +1,7 @@
 import type {Action} from '@rpa/shared/action';
 import {getLogger} from '@rpa/shared/logging';
 import type {RunnerConfig} from '@rpa/shared/config';
-import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/executor/recording';
+import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/recording/runtime';
 import {createDslControl} from '@rpa/executor/language';
 import {createCheckpointControl} from '@rpa/executor/checkpoint';
 import {bindRunStepsWorkspace, createRunnerControl, createRunnerDslStepExecutionPort, type RunStepsDeps, type RunStepsHostDeps} from '@rpa/executor/runner';

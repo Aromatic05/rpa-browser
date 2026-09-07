@@ -1,8 +1,8 @@
 import {ActionError, ERROR_CODES, replyAction} from '@rpa/shared/action';
 import {getLogger} from '@rpa/shared/logging';
 import type {StepUnion} from '@rpa/script/steps';
-import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '../../runtime/context';
-import type {ExecutionBindings} from '../../runtime/execution/bindings';
+import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
+import type {ExecutionBindings} from '@rpa/executor/execution';
 import {
     isWorkspaceRecordingEnabled,
     trackWorkspaceRecordingEvent,

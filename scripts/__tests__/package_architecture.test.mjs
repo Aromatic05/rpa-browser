@@ -15,7 +15,8 @@ const allowedPackageDependencies = Object.freeze({
     snapshot: [],
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
-    workspace: ['executor', 'shared', 'workflow'],
+    recording: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
+    workspace: ['executor', 'recording', 'shared', 'workflow'],
     harness: ['executor', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
     workbench: [],
 });
@@ -609,8 +610,15 @@ test('RunnerControl delegates checkpoint store mechanics to run_persistence', ()
     assert.match(persistence, /const\s+previous\s*=\s*store\.checkpoints\.get/u);
 });
 
+test('Recording internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packagesRoot, 'recording', 'src'),
+        'Recording',
+    );
+});
+
 test('RecordingControl delegates browser capture lifecycle to capture/lifecycle', () => {
-    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const lifecycle = readFileSync(path.join(recordingRoot, 'capture', 'lifecycle.ts'), 'utf8');
     assert.match(control, /\.\/capture\/lifecycle/u);
@@ -626,7 +634,7 @@ test('RecordingControl delegates browser capture lifecycle to capture/lifecycle'
 });
 
 test('RecordingControl delegates checkpoint.record workflow to checkpoint/control', () => {
-    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const checkpointControl = readFileSync(path.join(recordingRoot, 'checkpoint', 'control.ts'), 'utf8');
     assert.match(control, /\.\/checkpoint\/control/u);
@@ -647,7 +655,7 @@ test('RecordingControl delegates checkpoint.record workflow to checkpoint/contro
 });
 
 test('RecordingControl delegates play lifecycle to replay/control and Replay core lives under replay/runtime', () => {
-    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const replayControl = readFileSync(path.join(recordingRoot, 'replay', 'control.ts'), 'utf8');
     const replayRuntime = path.join(recordingRoot, 'replay', 'runtime.ts');
@@ -666,7 +674,7 @@ test('RecordingControl delegates play lifecycle to replay/control and Replay cor
 });
 
 test('RecordingControl delegates record.event ingress to capture/control', () => {
-    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const captureControl = readFileSync(path.join(recordingRoot, 'capture', 'control.ts'), 'utf8');
     assert.match(control, /\.\/capture\/control/u);
@@ -831,9 +839,8 @@ test('Executor production subdomains follow the declared internal DAG', () => {
         snapshot: ['rules'],
         runtime: ['checkpoint', 'dsl', 'rules'],
         runner: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot'],
-        recording: ['dsl', 'rules', 'runner', 'runtime', 'snapshot'],
         mcp: ['runner', 'runtime'],
-        public: ['checkpoint', 'dsl', 'mcp', 'recording', 'rules', 'runner', 'runtime', 'snapshot'],
+        public: ['checkpoint', 'dsl', 'mcp', 'rules', 'runner', 'runtime', 'snapshot'],
     });
     const domainOf = (filePath) => path.relative(executorRoot, filePath).split(path.sep)[0];
     for (const filePath of walkSourceFiles(executorRoot)) {

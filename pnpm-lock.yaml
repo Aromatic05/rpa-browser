@@ -71,6 +71,9 @@ importers:
       '@rpa/harness':
         specifier: workspace:*
         version: link:../../packages/harness
+      '@rpa/recording':
+        specifier: workspace:*
+        version: link:../../packages/recording
       '@rpa/script':
         specifier: workspace:*
         version: link:../../packages/script
@@ -310,6 +313,34 @@ importers:
         specifier: ^22.19.19
         version: 22.19.19
 
+  packages/recording:
+    dependencies:
+      '@rpa/executor':
+        specifier: workspace:*
+        version: link:../executor
+      '@rpa/script':
+        specifier: workspace:*
+        version: link:../script
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@rpa/snapshot':
+        specifier: workspace:*
+        version: link:../snapshot
+      '@rpa/workflow':
+        specifier: workspace:*
+        version: link:../workflow
+      playwright:
+        specifier: ^1.57.0
+        version: 1.58.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
+
   packages/script:
     dependencies:
       '@rpa/snapshot':
@@ -393,6 +424,9 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
+      '@rpa/recording':
+        specifier: workspace:*
+        version: link:../recording
       '@rpa/shared':
         specifier: workspace:*
         version: link:../shared

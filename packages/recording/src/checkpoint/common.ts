@@ -1,5 +1,5 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import type {ExecutorActionInput} from '../../runtime/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import {isValidStepResolve, normalizeStepResolve} from '@rpa/script/steps';
 import type {EntityKind, StepName, StepResolve, StepUnion} from '@rpa/script/steps';

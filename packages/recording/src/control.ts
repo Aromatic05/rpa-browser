@@ -1,9 +1,9 @@
-import type {RunStepsDeps} from '../runner/run_steps_types';
+import type {RunStepsDeps} from '@rpa/executor/runner';
 import { replyAction, type Action } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
-import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '../runtime/context';
-import {acquireWorkspaceExecution, requireWorkspaceState} from '../runtime/execution/workspace';
+import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
+import {acquireWorkspaceExecution, requireWorkspaceState} from '@rpa/executor/execution';
 import {
     awaitRecordingEnhancements,
     clearWorkspaceUnsavedRecording,
@@ -18,7 +18,7 @@ import type {ReplayOptions} from './replay/runtime';
 import type {StepResolve} from '@rpa/script/steps';
 import type {WorkflowRecording} from '@rpa/workflow/artifact';
 import { persistRecordedStep } from './checkpoint/common';
-import type { ExecutionBindings } from '../runtime/execution/bindings';
+import type { ExecutionBindings } from '@rpa/executor/execution';
 import type { Logger } from '@rpa/shared/logging';
 import { getLogger } from '@rpa/shared/logging';
 import {

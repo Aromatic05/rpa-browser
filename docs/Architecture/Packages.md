@@ -25,6 +25,7 @@ packages/
 ├── snapshot/
 ├── workflow/
 ├── executor/
+├── recording/
 ├── workspace/
 ├── control/
 ├── harness/
@@ -41,8 +42,9 @@ packages/
 | `@rpa/script` | Automation language、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics | `snapshot` |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
 | `@rpa/workflow` | Automation artifact model/codec、Workflow aggregate、filesystem persistence/CAS/transaction | `script`, `shared` |
-| `@rpa/executor` | Step/Runner、DSL runtime、recording、MCP execution | `script`, `shared`, `snapshot`, `workflow` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `shared`, `workflow` |
+| `@rpa/executor` | Step/Runner、DSL runtime、PageSession、MCP execution | `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/recording` | Recorder capture/normalization/enrichment、Replay、checkpoint recording | `executor`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 executor/recording | `executor`, `recording`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
 | `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
 | `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
@@ -59,6 +61,7 @@ packages/
 - `docs/Architecture/Packages/Snapshot.md`
 - `docs/Architecture/Packages/Workflow.md`
 - `docs/Architecture/Packages/Executor.md`
+- `docs/Architecture/Packages/Recording.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
 - `docs/Architecture/Packages/Workbench.md`
@@ -73,7 +76,8 @@ packages/
 script -> snapshot
 workflow -> script/shared
 executor -> script/snapshot/shared/workflow
-workspace -> executor/shared/workflow
+recording -> executor/script/snapshot/shared/workflow
+workspace -> executor/recording/shared/workflow
 control -> workspace/shared
 harness -> workspace/executor/script/snapshot/shared/workflow
 workbench -> (none)
@@ -103,6 +107,7 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/script/binding    -> packages/script/src/public/binding.ts
 @rpa/workflow/artifact  -> packages/workflow/src/public/artifact.ts
 @rpa/workflow/storage   -> packages/workflow/src/public/storage.ts
+@rpa/recording/runtime  -> packages/recording/src/public/runtime.ts
 @rpa/workspace/browser -> packages/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/control/src/public/workspace.ts
@@ -168,7 +173,6 @@ Workbench 实现已经抽到 `packages/workbench/`。`content` 只负责网页�
 优先候选：
 
 ```text
-executor/src/recording  -> future recording package
 executor/src/runner     -> future runner/operations package
 harness/src/workbench   -> 继续内部单向化；若未来抽包必须使用独立后端 domain 名称，不能与前端 `workbench` 混同
 harness/src/service/session -> future session package（依实际依赖图决定）

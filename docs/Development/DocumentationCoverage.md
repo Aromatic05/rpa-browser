@@ -25,6 +25,7 @@
 | `packages/snapshot` | `docs/Architecture/Packages/Snapshot.md` | canonical observation / locator / component facts |
 | `packages/workflow` | `docs/Architecture/Packages/Workflow.md`, `docs/Runtime/Workflow.md`, `docs/Contract/ArtifactContract.md` | Automation artifact/storage/CAS/transaction boundary |
 | `packages/executor` | `docs/Architecture/Packages/Executor.md` | Automation execution core |
+| `packages/recording` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | Recording/Replay/capture/checkpoint-recording runtime |
 | `packages/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
 | `packages/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
@@ -48,9 +49,14 @@
 | `packages/executor/src/runner` | `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 9701 | Step queue/result/signal、Task runner、DSL adapter、failure adapter、Step executors |
 | `packages/executor/src/runner/recovery` | `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 484 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
 | `packages/executor/src/runner/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Runner.md` | 205 | Runner-backed DSL StepExecutionPort / task-stream adapter |
+| `packages/recording/src/pipeline` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 1918 | raw event -> Step、pending/order/manifest/snapshot pipeline |
+| `packages/recording/src/capture` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 1208 | page payload、Playwright binding、capture lifecycle、record.event ingress |
+| `packages/recording/src/replay` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Replay.md` | 886 | tab mapping、Replay control/runtime、progress/failure projection |
+| `packages/recording/src/checkpoint` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Checkpoint.md` | 878 | Procedure/Recovery recording、DSL compiler、checkpoint build/save |
+| `packages/recording/src/normalizer` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md` | 807 | raw interaction normalization、choice/select semantic coalescing |
+| `packages/recording/src/enhancement` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/TargetResolve.md` | 792 | canonical snapshot/resolve sidecar enrichment |
 | `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
 | `packages/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
-| `packages/executor/src/recording` | `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | 7191 | Recorder pipeline、enhancement、replay/tab effect mapping |
 | `app/extension/src/content` | `docs/Architecture/ContentRuntime.md` | 6232 | Workbench mount、authoring host、page bridges、compat surfaces |
 | `packages/harness/src/workbench` | `docs/Runtime/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 6017 | Chat/Program/Resource/Run/Entity/Facade services |
 | `packages/snapshot/src/components` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 5790 | Control/Form/Table component assembly 与 atomic actions |

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@rpa/executor": "workspace:*",
+    "@rpa/recording": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/workflow": "workspace:*",
     "chokidar": "^3.6.0",

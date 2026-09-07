@@ -9,12 +9,12 @@
 import type { RunStepsResult } from '@rpa/script/steps';
 import type { StepUnion } from '@rpa/script/steps';
 import type { StepResolve } from '@rpa/script/steps';
-import type {RunStepsDeps} from '../../runner/run_steps_types';
-import {runStepList} from '../../runner/run_steps';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import {runStepList} from '@rpa/executor/runner';
 import type {RecordingManifest} from '../recording';
 import type {RecordingEnhancementMap} from '../types';
-import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '../../runtime/context';
-import type {ExecutionBindings} from '../../runtime/execution/bindings';
+import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '@rpa/executor/context';
+import type {ExecutionBindings} from '@rpa/executor/execution';
 import { isValidStepResolve } from '@rpa/script/steps';
 import { getLogger } from '@rpa/shared/logging';
 

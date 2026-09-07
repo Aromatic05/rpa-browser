@@ -1,0 +1,26 @@
+{
+  "name": "@rpa/recording",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./capture": "./src/public/capture.ts",
+    "./checkpoint": "./src/public/checkpoint.ts",
+    "./runtime": "./src/public/runtime.ts"
+  },
+  "dependencies": {
+    "@rpa/executor": "workspace:*",
+    "@rpa/script": "workspace:*",
+    "@rpa/shared": "workspace:*",
+    "@rpa/snapshot": "workspace:*",
+    "@rpa/workflow": "workspace:*",
+    "playwright": "^1.57.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "esbuild": "^0.25.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:payload": "esbuild src/capture/payload/index.ts --bundle --format=iife --platform=browser --target=es2018 --outfile=src/capture/payload.bundle.js --sourcemap"
+  }
+}

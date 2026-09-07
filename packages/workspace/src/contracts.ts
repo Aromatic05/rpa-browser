@@ -1,5 +1,5 @@
 import type {Action} from '@rpa/shared/action';
-import type {RecordControl} from '@rpa/executor/recording';
+import type {RecordControl} from '@rpa/recording/runtime';
 import type {DslControl} from '@rpa/executor/language';
 import type {CheckpointControl} from '@rpa/executor/checkpoint';
 import type {RunnerControl} from '@rpa/executor/runner';

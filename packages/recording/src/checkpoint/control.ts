@@ -1,7 +1,7 @@
 import {ActionError, ERROR_CODES, replyAction} from '@rpa/shared/action';
-import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '../../runtime/context';
-import type {ExecutionBindings} from '../../runtime/execution/bindings';
-import {acquireWorkspaceExecution, requireWorkspaceState} from '../../runtime/execution/workspace';
+import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
+import type {ExecutionBindings} from '@rpa/executor/execution';
+import {acquireWorkspaceExecution, requireWorkspaceState} from '@rpa/executor/execution';
 import {
     clearCheckpointRecording,
     finishCheckpointRecording,

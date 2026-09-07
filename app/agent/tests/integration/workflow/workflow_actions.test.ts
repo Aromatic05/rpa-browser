@@ -8,8 +8,8 @@ import { isRequestActionType } from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {StepUnion} from '@rpa/script/steps';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
-import {setRecordedStepEnricherForTest} from '@rpa/executor/recording';
-import {createRecorderEventSinkHandler} from '@rpa/executor/recording';
+import {setRecordedStepEnricherForTest} from '@rpa/recording/runtime';
+import {createRecorderEventSinkHandler} from '@rpa/recording/capture';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 const cleanup = (name: string) => { try { deleteWorkflowFromFs(name); } catch {} };

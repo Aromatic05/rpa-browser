@@ -1,7 +1,7 @@
 import type {Page} from 'playwright';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type {StepResolve, StepUnion} from '@rpa/script/steps';
-import type {PageSnapshotCapture} from '../../snapshot';
+import type {PageSnapshotCapture} from '@rpa/executor/session';
 import type {RecorderEvent} from '../capture/recorder';
 import type {RecordingEnhancementMap} from '../types';
 

@@ -1,9 +1,9 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import type {ExecutorActionInput} from '../../runtime/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
 import {
     entityRuleProfileApplies,
     projectEntityRuleEntities,
-} from '../../rules/presentation';
+} from '@rpa/executor/rules';
 import type {WorkflowDummy} from '@rpa/workflow/storage';
 import type {CheckpointEntityRuleOption} from './types';
 import {normalizeText} from './value';

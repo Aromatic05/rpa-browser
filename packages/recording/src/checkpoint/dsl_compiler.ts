@@ -1,9 +1,9 @@
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
-import {createDslEntityRulesResolver, createDslResolveResolver} from '../../dsl/link';
-import {validateDslSource} from '../../dsl/runtime';
-import {createWorkspaceEntityRulesProvider} from '../../rules';
+import {createDslEntityRulesResolver, createDslResolveResolver} from '@rpa/executor/language';
+import {validateDslSource} from '@rpa/executor/language';
+import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {buildEntityRuleExportIndex} from '@rpa/workflow/artifact';
-import type {ExecutorActionInput} from '../../runtime/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
 import type {StepResolve} from '@rpa/script/steps';
 import type {CheckpointEntityRuleOption} from './types';
 

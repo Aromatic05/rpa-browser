@@ -1,9 +1,5 @@
 import path from 'node:path';
-import {
-    cleanupRecording,
-    ensureRecorder,
-    isWorkspaceRecordingEnabled,
-} from '@rpa/executor/recording';
+import {cleanupRecording, ensureRecorder, isWorkspaceRecordingEnabled} from '@rpa/recording/runtime';
 import {ensureWorkflowOnFs} from '@rpa/workflow/storage';
 import {getLogger} from '@rpa/shared/logging';
 import {createMcpPageLifecycle} from '../host/lifecycle';

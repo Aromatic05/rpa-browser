@@ -19,7 +19,7 @@ app/agent/.artifacts
 app/agent/.runner-dist
 app/agent/.dist
 app/agent/.runner-hot
-packages/executor/src/recording/capture/payload.bundle.js*
+packages/recording/src/capture/payload.bundle.js*
 .idea/
 
 # local snapshot harvesting datasets (too large for git)

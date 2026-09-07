@@ -10,7 +10,7 @@
 import {ActionError, ERROR_CODES, type Action} from '@rpa/shared/action';
 import {createPrefixRouteSnapshot, dispatchPrefixRoute} from '@rpa/shared/route';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
-import type {RecordControl} from '@rpa/executor/recording';
+import type {RecordControl} from '@rpa/recording/runtime';
 import type {DslControl} from '@rpa/executor/language';
 import type {CheckpointControl} from '@rpa/executor/checkpoint';
 import type {RunnerControl} from '@rpa/executor/runner';

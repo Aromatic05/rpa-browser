@@ -1,5 +1,5 @@
-import type {ExecutorActionInput} from '../../runtime/context';
-import {enterWorkspaceState, leaveWorkspaceState} from '../../runtime/execution/workspace';
+import type {ExecutorActionInput} from '@rpa/executor/context';
+import {enterWorkspaceState, leaveWorkspaceState} from '@rpa/executor/execution';
 import type {Logger} from '@rpa/shared/logging';
 import {
     awaitRecordingEnhancements,

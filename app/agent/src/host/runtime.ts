@@ -9,11 +9,8 @@ import {
     type WorkspaceRegistry,
 } from '@rpa/control/workspace';
 import {createExecutionBindings, type ExecutionBindings} from '@rpa/executor/execution';
-import {
-    createRecordingSnapshotPort,
-    createRecordingState,
-    type RecordingState,
-} from '@rpa/executor/recording';
+import {createRecordingSnapshotPort} from '@rpa/recording/capture';
+import {createRecordingState, type RecordingState} from '@rpa/recording/runtime';
 import {RunnerPluginHost} from '@rpa/executor/plugin';
 import {
     bindRunStepsWorkspace,

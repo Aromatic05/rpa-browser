@@ -1,4 +1,4 @@
-import type {ExecutorActionInput} from '../runtime/context';
+import type {ExecutorActionInput} from '@rpa/executor/context';
 import type {WorkflowDummy} from '@rpa/workflow/storage';
 
 export const RECORDING_DUMMY: WorkflowDummy = {kind: 'recording'};

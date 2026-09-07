@@ -2,9 +2,9 @@
 
 ## 概述
 
-Recording 归 `@rpa/executor`，负责从真实 Workspace/Browser lifecycle 采集 canonical Step、tab timeline、resolve/enrichment，并通过 Workflow facade 持久化。
+Recording 归独立 `@rpa/recording` package，负责从真实 Workspace/Browser lifecycle 采集 canonical Step、tab timeline、resolve/enrichment，并通过 Workflow facade 持久化。
 
-主要实现：`packages/executor/src/recording/`。
+主要实现：`packages/recording/src/`。
 
 ## Workspace ownership
 
@@ -44,7 +44,7 @@ record.event
 Step runtime metadata 只用于运行/诊断，不直接写入 `steps.yaml`。
 
 
-`packages/executor/src/recording/pipeline/contracts.ts` 是 Recording 进程内 contract owner，集中定义 `RecordingState`、manifest/saved snapshot、pending choice session 与 `RecordingSnapshotPort`。`state.ts`、`pending.ts`、`manifest.ts`、`snapshot.ts`、normalizer 都只依赖这个低层 contract，而不是为了类型互相 import implementation；因此 Recording pipeline 的源码依赖图保持 DAG。
+`packages/recording/src/pipeline/contracts.ts` 是 Recording 进程内 contract owner，集中定义 `RecordingState`、manifest/saved snapshot、pending choice session 与 `RecordingSnapshotPort`。`state.ts`、`pending.ts`、`manifest.ts`、`snapshot.ts`、normalizer 都只依赖这个低层 contract，而不是为了类型互相 import implementation；因此 Recording pipeline 的源码依赖图保持 DAG。
 
 ## Tab lifecycle
 

@@ -1,6 +1,6 @@
 # Recording 模块架构
 
-`packages/executor/src/recording/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
+`packages/recording/src/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
 
 完整运行时说明见：
 
@@ -31,9 +31,10 @@ recording/
 ├── pipeline/      raw event -> Step 的主流水线与 manifest/pending/order
 ├── normalizer/    结构化交互归一，例如 select_option
 ├── enhancement/   Step resolve/snapshot sidecar 增强
-├── control.ts     record/play/checkpoint.record Action control
-├── recording.ts   workspace recording state 与稳定 facade
-├── replay.ts      Recording -> live runtime replay
+├── control.ts     ordinary record.* Action control/composition
+├── recording.ts   workspace recording state 与稳定 runtime substrate
+├── replay/        play.start/stop control + live replay runtime
+├── checkpoint/    checkpoint.record.* control/compiler/build helpers
 ├── checkpoint_recording.ts
 ├── sink.ts
 └── types.ts
@@ -274,24 +275,17 @@ cleanupRecording
 checkpoint-recording helpers
 ```
 
-外部 package 不应 deep-import pipeline 子目录；跨 package API 经 `@rpa/executor/recording` facade。
+外部 package 不应 deep-import pipeline 子目录；跨 package API 经 `@rpa/recording/runtime`、`@rpa/recording/capture`、`@rpa/recording/checkpoint` 三条 facade。
 
 ## 9. Control
 
-`control.ts` 处理 Action：
+Action control 已按状态机 owner 分开：
 
 ```text
-record.start
-record.stop
-record.get
-record.save
-record.load
-record.clear
-record.list
-record.event
-play.start
-play.stop
-checkpoint.record.*
+control.ts              record.start/stop/get/save/load/clear/list
+capture/control.ts      record.event
+replay/control.ts       play.start/play.stop
+checkpoint/control.ts   checkpoint.record.*
 ```
 
 Control 负责：

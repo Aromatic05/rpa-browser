@@ -2,7 +2,7 @@
 
 ## 定位
 
-`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、record/replay、MCP tool runtime、PageSession 与浏览器 effect primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
+`@rpa/executor` 提供 Workspace 内部可组合的执行能力。它拥有 Step/Runner、DSL runtime、MCP tool runtime、PageSession 与浏览器 effect primitive，但**不拥有 BrowserSession、WorkspaceRegistry，也不拥有完整 Workspace aggregate**。
 
 直接依赖：
 
@@ -18,7 +18,6 @@ script   snapshot   shared   workflow
 
 ```text
 runner/      Step 执行器、run state、trace、failure/recovery adapter
-recording/   录制、增强、回放
 runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
 mcp/         MCP schema/tool catalog/HTTP server
 dsl/         link、emit、runtime、debug bridge、frozen execution closure
@@ -35,14 +34,13 @@ dsl        -> checkpoint/rules
 snapshot   -> rules
 runtime    -> checkpoint/dsl/rules
 runner     -> checkpoint/dsl/rules/runtime/snapshot
-recording  -> dsl/rules/runner/runtime/snapshot
 mcp        -> runner/runtime
 public     -> package 内各实现 domain
 ```
 
 `@rpa/workflow` 已从 Executor 抽为独立低层 package。Executor 内部禁止重新引入 `checkpoint -> dsl`、`runtime -> runner`、`snapshot -> runtime` 等反向边；整个 Executor 文件图与上述一级 domain 图都由 repo-contract 锁定。
 
-Recording 内部同样按职责分层：`recording/capture/lifecycle.ts` 统一持有跨 tab recorder runtime 的启停、pending event drain、normalization/enhancement quiescence，以及 `recording` workspace state 的 enter/leave；`recording/capture/control.ts` 持有 `record.event` Action ingress（tab/page resolution、binding fallback、pipeline input）；`recording/checkpoint/control.ts` 整体持有 `checkpoint.record.start/stop/get/cancel/save` 的 Procedure/Recovery 人工录制 workflow；`recording/replay/control.ts` 持有 `play.start/stop`、active replay、preflight、`playing` state、progress/failure/cancel event projection 与 finalize，`recording/replay/runtime.ts` 持有 Replay Step 执行核心；`recording/artifacts.ts` 统一 Recording artifact identity/list projection，`recording/control_input.ts` 只放共享 Action 输入校验。总 `recording/control.ts` 只委托 capture/checkpoint/replay，并保留 ordinary `record.start/stop/get/save/load/clear/list` lifecycle/CRUD。
+Recording/Replay 已抽到独立 `@rpa/recording` package；Executor 只向它提供 context/execution/language/rules/runner/session facade，不反向依赖 Recording。
 
 Runner 内部继续分层：`runner/run_steps_types.ts` 只拥有 run/queue/result/signal/execution contracts；`runner/run_channels.ts` 持有 StepsQueue、ResultPipe、SignalChannel 的 waiter、priority 与 wake-up 行为；`runner/run_closure.ts` 把 Workspace/Workflow 中本次 run 可达的 Recovery/Procedure/Entity Rules/resolve assets 物化成 canonical frozen execution closure；`runner/run_steps.ts` 只消费这些 primitives/closure，负责 Step execution、checkpoint/recovery 与 run orchestration。`runner/run_state.ts` 持有 in-memory TaskRun state、status assertions、transition serialization、workspace execution lease settlement 与 halted checkpoint construction；`runner/run_launch.ts` 持有一次 TaskRun 的 `runSteps()` promise lifecycle、terminal projection、failure callback 与最终 lease settlement；`runner/run_persistence.ts` 包装 `checkpoint_store.ts`，持有 lazy load、Checkpoint→TaskRunCheckpoint 转换、flush rollback 与 persisted identity lookup。`runner/control.ts` 只组合这些语义到 Action routing、run registry 与 shutdown coordination。`runner/control.ts` 和 `runner/dsl/task_runner.ts` 直接依赖 channel owner，不再通过 `run_steps.ts` 借道获取运行通道实现。普通 Step executor 也只依赖 `run_steps_types.ts`；只有 checkpoint executor 因 nested procedure execution 需要真实调用 `executeStepWithRuntimeContracts`，保留对 `run_steps.ts` 的 runtime 边。
 
@@ -81,7 +79,6 @@ Executor 没有 package 根 export。主要 subpath：
 @rpa/executor/runner
 @rpa/executor/steps
 @rpa/executor/language
-@rpa/executor/recording
 @rpa/executor/session
 @rpa/executor/rules
 @rpa/executor/mcp

@@ -8,16 +8,16 @@ import {
 } from '@rpa/shared/action';
 import type {Logger} from '@rpa/shared/logging';
 import type {StepResolve} from '@rpa/script/steps';
-import type {RunStepsDeps} from '../../runner/run_steps_types';
-import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '../../runtime/context';
-import type {ExecutionBindings} from '../../runtime/execution/bindings';
+import type {RunStepsDeps} from '@rpa/executor/runner';
+import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
+import type {ExecutionBindings} from '@rpa/executor/execution';
 import {
     acquireWorkspaceExecution,
     enterWorkspaceState,
     getWorkspaceState,
     leaveWorkspaceState,
     requireWorkspaceState,
-} from '../../runtime/execution/workspace';
+} from '@rpa/executor/execution';
 import {RECORDING_DUMMY} from '../artifacts';
 import {isRecord} from '../control_input';
 import {
