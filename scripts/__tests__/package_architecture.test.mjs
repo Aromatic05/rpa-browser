@@ -591,6 +591,17 @@ test('rewind candidate planning is owned outside the live execution session', ()
     assert.match(policySource, /checkpointStack/u);
 });
 
+test('rollback execution is owned by Debug Transaction rather than the live execution session', () => {
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'debug');
+    const sessionSource = readFileSync(path.join(debugRoot, 'execution', 'dsl_session.ts'), 'utf8');
+    const rollbackSource = readFileSync(path.join(debugRoot, 'transaction', 'rollback.ts'), 'utf8');
+    assert.match(sessionSource, /executeDebugRollback/u);
+    assert.doesNotMatch(sessionSource, /executePhysicalCompensations|isEmptyWorldViewDiff|compensatedSequences/u);
+    assert.match(rollbackSource, /executePhysicalCompensations/u);
+    assert.match(rollbackSource, /isEmptyWorldViewDiff/u);
+    assert.match(rollbackSource, /compensatedSequences/u);
+});
+
 test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image_contracts.ts')), true);
