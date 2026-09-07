@@ -13,6 +13,7 @@ export type {
 export type {EntityRulesRuntime} from '../runtime/entity_rules';
 export {createEntityRulesRuntime} from '../runtime/entity_rules';
 export {
+    entityRuleProfileApplies,
     projectEntityRuleProfileSummary,
     projectEntityRuleProfileView,
 } from '../rules/presentation';
