@@ -456,6 +456,18 @@ test('Service internal source graph is acyclic', () => {
     );
 });
 
+test('Product command parsing and dispatch have separate owners', () => {
+    const productRoot = path.join(packageDirectory('service'), 'src', 'product');
+    const commandRoot = path.join(productRoot, 'command');
+    const productIndex = readFileSync(path.join(productRoot, 'index.ts'), 'utf8');
+    assert.equal(existsSync(path.join(productRoot, 'command.ts')), false);
+    assert.equal(existsSync(path.join(commandRoot, 'index.ts')), false);
+    assert.match(productIndex, /\.\/command\/contracts/u);
+    assert.match(productIndex, /\.\/command\/parse/u);
+    assert.match(productIndex, /\.\/command\/dispatch/u);
+    assertRelativeTypeScriptGraphIsAcyclic(commandRoot, 'Service Product Command');
+});
+
 test('Service production subdomains follow the composition DAG', () => {
     const serviceRoot = path.join(packageDirectory('service'), 'src');
     const allowed = Object.freeze({

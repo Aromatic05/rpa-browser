@@ -17,6 +17,7 @@ Harness 不反向依赖 Service。
 
 ```text
 product/    Task compatibility projection、Product command/event/token
+  command/  Product command contract / strict parser / Controller+Workbench dispatch
 service/    WorkspaceAgentService、HTTP/control/security transport
 binding/    WorkspaceAgentFactory adapter、Agent/Workbench wiring、Program executor/library/saver
 public/     exact package facades
@@ -39,7 +40,7 @@ public/     exact package facades
 
 ## Product
 
-`product/` 把 Session/Interaction/Report/Library 等 runtime 事实投影为有限的产品 contract，并处理 `agent.product` command。它可以使用 backend Workbench facade，但不拥有 Chat/Run/Resource document state。
+`product/` 把 Session/Interaction/Report/Library 等 runtime 事实投影为有限的产品 contract，并处理 `agent.product` command。`product/command/` 内部按 `dispatch -> parse -> contracts` 单向组织：contract 描述允许的 Product/Workbench verb，parser 对不可信 wire payload fail-closed，dispatcher 只负责路由到 ProductController/WorkbenchFacade。它可以使用 backend Workbench facade，但不拥有 Chat/Run/Resource document state。
 
 ## Service transport
 
