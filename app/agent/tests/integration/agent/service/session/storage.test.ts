@@ -4,8 +4,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildAgentRunReport} from '@rpa/harness/report';
-import {createFileSystemSessionStorage, createInMemorySessionStorage} from '@rpa/session/storage';
-import type {StoredSessionMetadata} from '@rpa/session/storage';
+import {createFileSystemSessionStorage, createInMemorySessionStorage} from '@rpa/harness/session';
+import type {StoredSessionMetadata} from '@rpa/harness/session';
 import {makeResult, makeResultWithSecret} from './helpers';
 
 const baseMetadata = (overrides: Partial<StoredSessionMetadata> = {}): StoredSessionMetadata => ({

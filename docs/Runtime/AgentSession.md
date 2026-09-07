@@ -2,7 +2,7 @@
 
 ## 定位
 
-Agent Session 由 `packages/agent/session/src/` 管理。一条 Session 表示一次 Agent execution 生命周期；它不是 Chat document，也不是 AutomationRun。`service/` 只负责 Session 的 Workspace/HTTP composition，不拥有 Session 生命周期模型。
+Agent Session 由 `packages/agent/harness/src/session/` 管理。一条 Session 表示一次 Agent execution 生命周期；它不是 Chat document，也不是 AutomationRun。`service/` 只负责 Session 的 Workspace/HTTP composition，不拥有 Session 生命周期模型。
 
 关系：
 
@@ -205,7 +205,7 @@ Task 在 `running` 和 `waiting_for_user` 期间都继续持有 reservation。St
 ## 相关源码
 
 ```text
-packages/agent/session/src/
+packages/agent/harness/src/session/
 packages/agent/harness/src/conversation/
 packages/agent/harness/src/continuation/
 packages/agent/service/src/product/projection.ts

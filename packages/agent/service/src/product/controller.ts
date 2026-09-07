@@ -3,7 +3,7 @@ import type {AgentProgramSaver} from '@rpa/harness/execution';
 import type {AgentModelSettings} from '@rpa/harness/model';
 import type {GuidanceMode, InteractionRecord} from '@rpa/harness/interaction';
 import type {LibraryAssetSummary} from '@rpa/harness/library';
-import type {SessionManager} from '@rpa/session/runtime';
+import type {SessionManager} from '@rpa/harness/session';
 import {promptSummaryFrom, projectAgentTaskView} from './projection';
 import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog, type ProductEventSink} from './events';

@@ -50,14 +50,14 @@ public/     exact package facades
 - Action control adapter；
 - service security options/guard。
 
-SessionManager 属于 `@rpa/session/runtime`，持久化/retention 属于 `@rpa/session/storage`；Service 只组合它们。
+SessionManager、storage 与 retention 都由 `@rpa/harness/session` 暴露；Service 只组合它们。
 
 ## Workspace binding
 
 `binding/factory.ts` 是 Service 实现 `WorkspaceAgentFactory` port 的单 Workspace composition point。它组合：
 
 - Workspace/MCP/Runner capabilities；
-- Harness Agent execution/model/library/conversation + `@rpa/session` lifecycle；
+- Harness Agent execution/model/library/conversation/session lifecycle；
 - Program executor/library/saver；
 - backend Workbench facade/run/entity/resource services；
 - Product controller 与 Agent service。

@@ -5,7 +5,7 @@ import {
     InteractionStateError,
     InteractionValidationError,
 } from '@rpa/harness/interaction';
-import {SessionCancelledError, ActivityConflictError, type SessionManager} from '@rpa/session/runtime';
+import {SessionCancelledError, ActivityConflictError, type SessionManager} from '@rpa/harness/session';
 import {ProductCommandError, type ProductController} from '../product';
 import type {AgentServiceEndpoint, AgentServiceSecurity} from './security/contracts';
 import {authorizeAgentRequest} from './security/guard';

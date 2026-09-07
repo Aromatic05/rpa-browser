@@ -1,13 +1,13 @@
-import type {AgentExecutionMode, AgentRunAttachment, AgentRunResult} from '@rpa/harness/execution';
-import type {AgentRunReport} from '@rpa/harness/report';
+import type {AgentExecutionMode, AgentRunAttachment, AgentRunResult} from '../execution/types';
+import type {AgentRunReport} from '../report/contracts';
 import type {
     InteractionId,
     InteractionKind,
     InteractionStatus,
-} from '@rpa/harness/interaction';
+} from '../interaction/index';
 
 export type SessionId = string;
-export type {InteractionId, InteractionKind, InteractionStatus, RunId} from '@rpa/harness/interaction';
+export type {InteractionId, InteractionKind, InteractionStatus, RunId} from '../interaction/index';
 
 export type SessionInteractionView = Readonly<{
     id: InteractionId;

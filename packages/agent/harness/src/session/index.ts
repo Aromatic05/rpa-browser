@@ -30,4 +30,4 @@ export {
     type SessionManager,
     type SessionManagerOptions,
 } from './manager';
-export type {InteractionDecisionResult} from './interactions';
+export type {InteractionDecisionResult} from './interactions';export type {ContinuationRestorer} from './continuation';

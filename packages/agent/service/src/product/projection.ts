@@ -1,7 +1,7 @@
 import type {
     InteractionRecord,
 } from '@rpa/harness/interaction';
-import type {SessionSnapshot} from '@rpa/session/runtime';
+import type {SessionSnapshot} from '@rpa/harness/session';
 import {encodeInteractionToken} from './token';
 import type {
     AgentTaskStatus,

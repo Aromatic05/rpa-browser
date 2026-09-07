@@ -52,16 +52,11 @@ Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/
 
 详见 `Runtime/AgentExecution.md`。
 
-## Session boundary
+## Session domain
 
-Durable Agent Session lifecycle 已独立到 `@rpa/session`。Harness 只提供 Session 所消费的 execution/governance/interaction/report contracts，不反向 import Session。
+Durable Agent Session lifecycle 属于 Harness 内部一级 domain：`packages/agent/harness/src/session/`。它包含 lifecycle、activity relay、HITL coordinator、continuation restore 与 storage/store；这些职责已经在 Session domain 内部分离，但不足以形成独立 package。
 
-```text
-@rpa/session/runtime  -> lifecycle/activity/HITL/continuation contracts
-@rpa/session/storage  -> persistence/retention/store
-```
-
-详见 `docs/Architecture/Packages/Session.md` 与 `Runtime/AgentSession.md`。
+对外只有一个精确 facade：`@rpa/harness/session`。Service/Workbench 只消费该 facade，不重新导出 Session lifecycle。详见 `Runtime/AgentSession.md`。
 
 ## Backend Workbench boundary
 
@@ -100,7 +95,7 @@ Retained recovery 的 probe/risk/selection adapter 位于 `debug/recovery/retain
 
 ## 未来拆包
 
-Session 已独立。Harness 剩余拆分不再按目录名称预设 package；下一步只审查 `execution/` 与 `debug/` 的职责聚合和真实依赖方向，证明单向 DAG 后再拆。
+Session 保持 Harness 内部 domain。Harness 后续不再把单层目录机械升格 package；只有形成多个稳定子域、独立大功能边界后才考虑拆包。
 
 ## 关键不变量
 

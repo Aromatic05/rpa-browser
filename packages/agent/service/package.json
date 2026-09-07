@@ -17,7 +17,6 @@
     "@rpa/mcp": "workspace:*",
     "@rpa/runner": "workspace:*",
     "@rpa/script": "workspace:*",
-    "@rpa/session": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/workbench": "workspace:*",
     "@rpa/workflow": "workspace:*",

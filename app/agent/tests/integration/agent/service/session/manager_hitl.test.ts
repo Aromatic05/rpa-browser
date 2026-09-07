@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {InteractionConcurrencyError, InteractionStateError, type ModelRequestedInteraction} from '@rpa/harness/interaction';
-import {createSessionManager, ActivityConflictError} from '@rpa/session/runtime';
+import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
 import type {AgentControlInput, AgentProgramPause, AgentRunResult} from '@rpa/harness/execution';
 import {makeRequest, makeResult} from './helpers';
 

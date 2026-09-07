@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import type {AgentRunRequest, AgentRunResult} from '@rpa/harness/execution';
-import type {WorkspaceActivityAcquire} from '@rpa/harness/governance';
+import type {AgentRunRequest, AgentRunResult} from '../execution/types';
+import type {WorkspaceActivityAcquire} from '../governance/reservation';
 import {approvalBarrierProgramIndices} from './interactions';
 import type {SessionStorage} from './storage';
 import type {SessionId, SessionSnapshot, SessionState} from './types';

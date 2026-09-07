@@ -17,6 +17,7 @@
     "./model": "./src/public/model.ts",
     "./observation": "./src/public/observation.ts",
     "./report": "./src/public/report.ts",
+    "./session": "./src/public/session.ts",
     "./tools": "./src/public/tools.ts",
     "./trace": "./src/public/trace.ts"
   },

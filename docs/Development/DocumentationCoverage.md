@@ -30,8 +30,7 @@
 | `packages/agent/recording` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | Recording/Replay/capture/checkpoint-recording runtime |
 | `packages/agent/mcp` | `docs/Architecture/Packages/MCP.md`, `docs/Contract/MCPProtocol.md`, `docs/Architecture/MCPIntegration.md` | MCP schema/catalog/server/workspace tool runtime |
 | `packages/agent/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
-| `packages/agent/harness` | `docs/Architecture/Packages/Harness.md` | Agent execution/debug/conversation/interaction runtime substrate |
-| `packages/agent/session` | `docs/Architecture/Packages/Session.md`, `docs/Runtime/AgentSession.md` | durable Agent Session lifecycle、activity/HITL/continuation/storage |
+| `packages/agent/harness` | `docs/Architecture/Packages/Harness.md`, `docs/Runtime/AgentSession.md` | Agent execution/debug/conversation/interaction/session runtime substrate |
 | `packages/agent/service` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md`, `docs/Contract/AgentServiceProtocol.md` | Product、Agent service transport 与 Workspace composition |
 | `packages/agent/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | backend Chat/Program/Resource/Run/Entity/Facade document runtime |
 | `packages/extension/workbench` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
@@ -80,7 +79,7 @@
 | `packages/agent/executor/src/dsl` | `docs/Runtime/Dsl.md`, `docs/Runtime/Debugger.md` | 3471 | link/emit/runtime/debug/checkpoint-body/credential integration；仅消费 StepExecutionPort |
 | `packages/agent/executor/src/snapshot` | `docs/Runtime/Snapshot.md`, `docs/Runtime/Annotator.md` | 2607 | PageSession、projection、annotator projection、performance adapter |
 | `packages/agent/executor/src/rules` | `docs/Runtime/EntityRules.md`, `docs/Architecture/AutomationModel.md` | 784 | Entity Rules provider、matching、page capture、presentation、step selection semantics |
-| `packages/agent/session/src` | `docs/Architecture/Packages/Session.md`, `docs/Runtime/AgentSession.md` | 1722 | durable Agent Session lifecycle、activity relay、HITL coordinator、continuation restore/storage |
+| `packages/agent/harness/src/session` | `docs/Architecture/Packages/Harness.md`, `docs/Runtime/AgentSession.md` | 1722 | durable Agent Session lifecycle、activity relay、HITL coordinator、continuation restore/storage |
 | `packages/agent/service/src/service` | `docs/Architecture/Packages/Service.md`, `docs/Runtime/AgentSession.md`, `docs/Contract/AgentServiceProtocol.md` | 1161 | Agent HTTP/control/security transport 与 Session composition |
 | `packages/agent/service/src/product` | `docs/Architecture/Packages/Service.md`, `docs/Runtime/ProductProjection.md`, `docs/Contract/WorkbenchProtocol.md` | 2207 | Task compatibility projection、Product command/event/token |
 | `packages/agent/executor/src/checkpoint` | `docs/Runtime/Checkpoint.md`, `docs/Architecture/AutomationModel.md` | 1695 | runtime snapshot、selection/recovery service、procedure execution、artifact control/provider adapter |

@@ -36,7 +36,6 @@ snapshot   canonical observation + structural model
 semantics  Entity Rules / semantic binding contract
 executor   DSL runtime / runner / workflow / recording / checkpoint / workspace runtime
 harness    Agent loop/continuation/debug/model/interaction
-session    durable Agent Session lifecycle/storage
 workbench  backend Chat/Program/Resource/Run documents
 ```
 

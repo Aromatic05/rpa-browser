@@ -4,8 +4,8 @@ import crypto from 'node:crypto';
 import {ActionError} from '@rpa/shared/action';
 import {createAgentControl} from '@rpa/service/control';
 import type {WorkspaceAgentService} from '@rpa/service/runtime';
-import {createSessionManager} from '@rpa/session/runtime';
-import type {SessionManagerOptions} from '@rpa/session/runtime';
+import {createSessionManager} from '@rpa/harness/session';
+import type {SessionManagerOptions} from '@rpa/harness/session';
 import {createProductController} from '@rpa/service/product';
 import type {AgentRunner, AgentRunResult} from '@rpa/harness/execution';
 

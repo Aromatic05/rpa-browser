@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSessionStore} from '@rpa/session/storage';
+import {createSessionStore} from '@rpa/harness/session';
 import {makeRequest, makeResult} from './helpers';
 
 test('store assigns a stable unique session id and starts running', () => {

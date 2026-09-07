@@ -17,7 +17,6 @@
     "@rpa/harness": "workspace:*",
     "@rpa/runner": "workspace:*",
     "@rpa/script": "workspace:*",
-    "@rpa/session": "workspace:*",
     "@rpa/workflow": "workspace:*",
     "@rpa/workspace": "workspace:*"
   },
