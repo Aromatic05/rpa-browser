@@ -42,6 +42,13 @@ export type UserMessageInput = Readonly<{
     createdAt?: number;
 }>;
 
+export type UserAmendmentInput = Readonly<{
+    turnId: TurnId;
+    text: string;
+    branchId?: BranchId;
+    createdAt?: number;
+}>;
+
 export type CreateChatBranchInput = Readonly<{
     branchId?: BranchId;
     parentBranchId: BranchId;
@@ -61,6 +68,7 @@ export type ChatRepository = Readonly<{
     createBranch: (chatId: ChatId, input: CreateChatBranchInput) => ChatDocument;
     selectBranch: (chatId: ChatId, branchId: BranchId, at?: number) => ChatDocument;
     appendUserMessage: (chatId: ChatId, input: UserMessageInput) => ChatTurn;
+    appendUserAmendment: (chatId: ChatId, input: UserAmendmentInput) => MessageId;
     userAttachments: (chatId: ChatId, blockId: MessageId) => readonly ChatAttachmentPayload[];
     startAssistantMessage: (chatId: ChatId, startedAt?: number, messageId?: MessageId, branchId?: BranchId) => MessageId;
     deltaAssistantMessage: (chatId: ChatId, blockId: MessageId, delta: string, branchId?: BranchId) => void;
@@ -251,6 +259,24 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
                 assistantMessageId,
                 createdAt,
             });
+        },
+        appendUserAmendment: (chatId, input) => {
+            const text = input.text.trim();
+            if (!text) {throw new ChatError('ERR_CHAT_BAD_ARGS', 'chat amendment text is required');}
+            const blockId: MessageId = newId();
+            const createdAt = input.createdAt ?? now();
+            const event: ChatEvent = Object.freeze({
+                seq: nextSeq(chatId),
+                kind: 'user_amendment_added',
+                chatId,
+                ...branchField(chatId, input.branchId),
+                blockId,
+                turnId: input.turnId,
+                text,
+                createdAt,
+            });
+            persist(chatId, [event]);
+            return blockId;
         },
         userAttachments: (chatId, blockId) => {
             if (!logs.has(chatId) && storage) {refreshLog(chatId);}

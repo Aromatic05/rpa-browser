@@ -125,6 +125,7 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
             };
             return Promise.resolve({ chat, turnId: `turn-${String(appended)}` });
         },
+        amendChatTurn: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
         pauseChatTurn: (sessionId) => {
             record('pauseChatTurn')(sessionId);
             return Promise.resolve({sessionId, state: 'paused', resumable: true});
@@ -881,11 +882,14 @@ test('an active Chat turn drives Pause and the Composer Stop/Continue slot throu
         openPanel(fixture);
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="pause-chat-turn"]'), 'running Chat exposes Pause');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="stop-chat-turn"]'), 'running Chat replaces Send with Stop');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="amend-chat-turn"]'), 'running Chat exposes a secondary amendment action without moving Stop');
 
         clickAction(fixture, 'pause-chat-turn');
         await flush();
         assert.deepEqual(chatCalls(wb, 'pauseChatTurn').at(-1)?.args, ['session-1']);
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'), 'paused Chat replaces the primary slot with Continue');
+        const pausedAmend = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="amend-chat-turn"]');
+        assert.equal(pausedAmend?.hidden, true, 'paused Chat keeps the persistent amendment control hidden');
 
         clickAction(fixture, 'resume-chat-turn');
         await flush();
@@ -896,6 +900,70 @@ test('an active Chat turn drives Pause and the Composer Stop/Continue slot throu
         await flush();
         assert.deepEqual(chatCalls(wb, 'stopChatTurn').at(-1)?.args, ['session-1']);
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="send"]'), 'stopped Chat returns the primary slot to Send');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+
+
+test('running Chat Composer sends Enter as a same-turn amendment while Stop stays in the primary slot', async () => {
+    const wb = memoryWorkbench([
+        {kind: 'user_message', blockId: 'user-1', text: 'Inspect the page', createdAt: 1},
+        {kind: 'assistant_message', blockId: 'assistant-1', text: 'Checking the current tab…', status: 'streaming', startedAt: 2},
+    ]);
+    const snapshot = (): WorkbenchSnapshot => ({
+        workspace: 'ws-1',
+        modelConfigured: true,
+        defaultChatId: 'chat-1',
+        chats: ['chat-1'],
+        activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: 'running', resumable: false}],
+        runs: [],
+    });
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => snapshot(),
+        amendChatTurn: async (chatId, text) => {
+            wb.calls.push({name: 'amendChatTurn', args: [chatId, text]});
+            const current = await wb.service.getChat(chatId);
+            return {
+                ok: true,
+                sessionId: 'session-1',
+                chat: {
+                    ...current,
+                    blocks: [
+                        ...current.blocks,
+                        {kind: 'user_amendment', blockId: 'amendment-1', turnId: 'turn-1', text, createdAt: 3},
+                    ],
+                },
+            };
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'chat');
+        const stop = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="stop-chat-turn"]');
+        const amend = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="amend-chat-turn"]');
+        assert.ok(stop, 'Stop remains the primary running-turn action');
+        assert.ok(amend, 'secondary steer action is visible');
+        assert.equal(amend.disabled, true, 'empty amendment cannot be submitted');
+
+        typeIntoComposer(fixture, 'Use the other tab');
+        assert.equal(amend.disabled, false);
+        const composer = composerInput(fixture);
+        composer.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'Enter', bubbles: true, cancelable: true,
+        }));
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'amendChatTurn').map((call) => call.args), [['chat-1', 'Use the other tab']]);
+        assert.equal(chatCalls(wb, 'appendUserMessage').length, 0, 'steer never creates a new Chat turn');
+        const amendment = fixture.shadow.querySelector<HTMLElement>('[data-rpa-product-chat-amendment="true"]');
+        assert.equal(amendment?.textContent.includes('Use the other tab'), true);
+        assert.equal(composerInput(fixture).value, '', 'accepted amendment clears only the submitted composer text');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="stop-chat-turn"]'), 'Stop remains in the same primary slot after amendment');
     } finally {
         fixture.cleanup();
     }

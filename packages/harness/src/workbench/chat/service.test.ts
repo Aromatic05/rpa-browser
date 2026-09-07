@@ -368,3 +368,33 @@ test('a turn reserves a distinct stable assistant message id and exposes durable
     service.endAssistant('chat-links', turn.assistantMessageId, 102);
     assert.equal(service.sessionLinks()[0]?.assistantStatus, 'complete');
 });
+
+test('repository: an in-flight user amendment stays on the same turn and survives reload', () => {
+    const storage = createInMemoryChatStorage();
+    const repo = createChatRepository({storage, now: () => 100});
+    repo.create({chatId: 'chat-amend', title: 'Amend'});
+    const turn = repo.appendUserMessage('chat-amend', {text: 'Inspect the page', sessionId: 'session-1'});
+    repo.appendUserAmendment('chat-amend', {turnId: turn.turnId, text: '  use the other tab  ', createdAt: 101});
+
+    const reloaded = createChatRepository({storage, now: () => 200}).get('chat-amend');
+    assert.ok(reloaded);
+    assert.equal(reloaded.turns.length, 1, 'amendment must not create a second Chat turn');
+    const amendment = reloaded.blocks.find((block) => block.kind === 'user_amendment');
+    assert.deepEqual(amendment, {
+        kind: 'user_amendment',
+        blockId: amendment?.blockId,
+        turnId: turn.turnId,
+        text: 'use the other tab',
+        createdAt: 101,
+    });
+    assert.equal(reloaded.lastSeq, 3);
+});
+
+test('repository: amendment rejects an unknown target turn', () => {
+    const repo = createChatRepository({storage: createInMemoryChatStorage()});
+    repo.create({chatId: 'chat-amend-missing', title: 'Amend'});
+    assert.throws(
+        () => repo.appendUserAmendment('chat-amend-missing', {turnId: 'missing-turn', text: 'change course'}),
+        /unknown turn/u,
+    );
+});

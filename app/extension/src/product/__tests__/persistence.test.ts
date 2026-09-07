@@ -474,6 +474,7 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
             chat = {...chat, blocks: [...chat.blocks, {kind: 'user_message', blockId: 'u', text, createdAt: 1}]};
             return Promise.resolve({chat, turnId: 'turn-1'});
         },
+        amendChatTurn: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
         pauseChatTurn: (sessionId) => Promise.resolve({sessionId, state: 'paused', resumable: true}),
         resumeChatTurn: (sessionId) => Promise.resolve({sessionId, state: 'running', resumable: true}),
         stopChatTurn: (sessionId) => Promise.resolve({sessionId, state: 'cancelled', resumable: false}),
@@ -675,6 +676,7 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
         renameChat: (_chatId, title) => Promise.resolve({...chat, title}),
         archiveChat: () => Promise.resolve(false),
         appendUserMessage: () => Promise.resolve({chat, turnId: 'turn-1'}),
+        amendChatTurn: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
         pauseChatTurn: (sessionId) => Promise.resolve({sessionId, state: 'paused', resumable: true}),
         resumeChatTurn: (sessionId) => Promise.resolve({sessionId, state: 'running', resumable: true}),
         stopChatTurn: (sessionId) => Promise.resolve({sessionId, state: 'cancelled', resumable: false}),

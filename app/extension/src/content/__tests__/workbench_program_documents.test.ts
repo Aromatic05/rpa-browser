@@ -25,6 +25,7 @@ const fakeWorkbench = (overrides: Partial<WorkbenchBackendClient> = {}): Workben
     chatCreate: async () => {throw new Error('unused');},
     chatGet: async () => {throw new Error('unused');},
     chatAppendUser: async () => {throw new Error('unused');},
+    chatAmend: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
     chatPause: async () => null,
     chatResume: async () => null,
     chatStop: async () => null,

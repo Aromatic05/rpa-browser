@@ -18,7 +18,7 @@ import {
     type ToolCallPresentation,
     type ToolOutputPresentation,
 } from './contracts';
-import {createChatRepository, type ChatRepository, type CreateChatBranchInput, type UserMessageInput} from './repository';
+import {createChatRepository, type ChatRepository, type CreateChatBranchInput, type UserAmendmentInput, type UserMessageInput} from './repository';
 import type {ChatStorage} from './storage';
 
 export type ChatServiceOptions = Readonly<{
@@ -42,6 +42,7 @@ export type ChatService = Readonly<{
     createBranch: (chatId: ChatId, input: CreateChatBranchInput) => ChatDocumentView;
     selectBranch: (chatId: ChatId, branchId: BranchId) => ChatDocumentView;
     appendUserMessage: (chatId: ChatId, input: UserMessageInput) => ChatTurn;
+    appendUserAmendment: (chatId: ChatId, input: UserAmendmentInput) => MessageId;
     userAttachments: (chatId: ChatId, blockId: MessageId) => readonly ChatAttachmentPayload[];
     /** Returns the stable message id for streaming updates. */
     beginAssistant: (chatId: ChatId, startedAt?: number, messageId?: MessageId, branchId?: BranchId) => MessageId;
@@ -161,6 +162,10 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
         appendUserMessage: (chatId, input) => {
             requireGet(chatId);
             return repository.appendUserMessage(chatId, input);
+        },
+        appendUserAmendment: (chatId, input) => {
+            requireGet(chatId);
+            return repository.appendUserAmendment(chatId, input);
         },
         userAttachments: (chatId, blockId) => {
             requireGet(chatId);

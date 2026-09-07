@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {dispatchProductCommand, parseProductCommand} from './command';
-import {createWorkbenchFacade} from '../workbench/facade';
+import {createWorkbenchFacade, type WorkbenchFacade} from '../workbench/facade';
 
 const manager = {subscribeActivity: () => () => undefined} as never;
 
@@ -35,4 +35,27 @@ test('Product command dispatch reaches durable Untitled Script state through the
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }
+});
+
+
+test('Product command keeps active-turn amendment distinct from a new Chat turn', async () => {
+    assert.deepEqual(parseProductCommand({verb: 'chatAmend', chatId: 'chat-1', text: 'change course'}), {
+        verb: 'chatAmend', chatId: 'chat-1', text: 'change course',
+    });
+    assert.throws(
+        () => parseProductCommand({verb: 'chatAmend', chatId: 'chat-1', text: 'x', attachments: []}),
+        /unexpected field/u,
+    );
+    const calls: unknown[] = [];
+    const workbench = {
+        chatAmend: async (input: unknown) => {
+            calls.push(input);
+            return {ok: false as const, reason: 'not_running' as const};
+        },
+    } as unknown as WorkbenchFacade;
+    assert.deepEqual(
+        await dispatchProductCommand({} as never, {verb: 'chatAmend', chatId: 'chat-1', text: 'change course'}, workbench),
+        {ok: false, reason: 'not_running'},
+    );
+    assert.deepEqual(calls, [{chatId: 'chat-1', text: 'change course'}]);
 });

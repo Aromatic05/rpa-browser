@@ -46,6 +46,8 @@ export type BuildProposeResult = Readonly<{
 
 export type ChatAppendInput = Readonly<{chatId: ChatId; text: string; attachments?: readonly ChatAttachmentPayload[]; tabName?: string}>;
 export type ChatAppendResult = Readonly<{chat: ChatDocumentView; turn: ChatTurn; assistantMessageId: MessageId; sessionId: string}>;
+export type ChatAmendInput = Readonly<{chatId: ChatId; text: string}>;
+export type ChatAmendResult = Readonly<{ok: true; sessionId: string; chat: ChatDocumentView}> | Readonly<{ok: false; reason: 'no_active_turn' | 'not_running' | 'rejected'}>;
 export type ChatBranchInput = Readonly<{chatId: ChatId; turnId: TurnId}>;
 export type ChatEditInput = Readonly<{chatId: ChatId; turnId: TurnId; text: string; tabName?: string}>;
 export type ChatRegenerateInput = Readonly<{chatId: ChatId; turnId: TurnId; tabName?: string}>;
@@ -58,6 +60,7 @@ export type WorkbenchFacade = Readonly<{
     chatArchive: (chatId: ChatId) => boolean;
     chatGet: (chatId: ChatId) => ChatDocumentView;
     chatAppendUser: (input: ChatAppendInput) => ChatAppendResult;
+    chatAmend: (input: ChatAmendInput) => Promise<ChatAmendResult>;
     chatBranch: (input: ChatBranchInput) => Promise<ChatDocumentView>;
     chatSelectBranch: (chatId: ChatId, branchId: BranchId) => ChatDocumentView;
     chatEditUser: (input: ChatEditInput) => Promise<ChatAppendResult>;

@@ -188,6 +188,21 @@ export const applyEvent = (chat: MutableChat, event: ChatEvent): void => {
             chat.updatedAt = event.createdAt;
             break;
         }
+        case 'user_amendment_added': {
+            const branch = eventBranch(chat, event.branchId);
+            if (!branch.turns.some((turn) => turn.turnId === event.turnId)) {
+                throw new ChatError('ERR_CHAT_TURN', `amendment targets unknown turn ${event.turnId}`);
+            }
+            branch.blocks.push(Object.freeze({
+                kind: 'user_amendment',
+                blockId: event.blockId,
+                turnId: event.turnId,
+                text: event.text,
+                createdAt: event.createdAt,
+            }));
+            chat.updatedAt = event.createdAt;
+            break;
+        }
         case 'assistant_message_started': {
             const branch = eventBranch(chat, event.branchId);
             branch.blocks.push(Object.freeze({

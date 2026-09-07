@@ -843,10 +843,14 @@ const baseProductStyles = `
     width: auto;
     flex: 0 0 auto;
 }
-.rpa-composer-send {
+.rpa-composer-primary-actions {
     margin-left: auto;
-    min-width: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 }
+.rpa-composer-send { min-width: 40px; }
+.rpa-composer-amend { min-width: 40px; }
 
 /* ---- Open resource palette (spec §3.2) ---- */
 .rpa-palette {
@@ -2213,7 +2217,8 @@ const ideWorkbenchStyles = `
     height: 1px;
     background: #007acc;
 }
-.rpa-composer-send { margin-left: auto; width: 28px; height: 28px; color: #cccccc; }
+.rpa-composer-primary-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.rpa-composer-send, .rpa-composer-amend { width: 28px; height: 28px; color: #cccccc; }
 .rpa-composer-attach { width: 28px; height: 28px; color: #858585; }
 .rpa-composer-attach:hover { color: #cccccc; background: #232323; }
 .rpa-composer-attachments { display: flex; flex-wrap: wrap; gap: 4px; max-height: 76px; margin: 6px 9px 0; overflow: auto; }

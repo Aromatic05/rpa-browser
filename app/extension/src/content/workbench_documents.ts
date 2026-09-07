@@ -72,6 +72,7 @@ const runProgramNodeFrom = (node: BackendRunProgramNode): WorkbenchRunProgramNod
 const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
     switch (block.kind) {
         case 'user_message':
+        case 'user_amendment':
             return block;
         case 'assistant_message':
             return {
@@ -246,6 +247,10 @@ export const createWorkbenchDocuments = (
     appendUserMessage: async (chatId, text, attachments?: readonly WorkbenchChatAttachmentPayload[]) => {
         const result = await workbench.chatAppendUser(chatId, text, attachments);
         return {chat: chatFrom(result.chat), turnId: result.turn.turnId};
+    },
+    amendChatTurn: async (chatId, text) => {
+        const result = await workbench.chatAmend(chatId, text);
+        return result.ok ? {...result, chat: chatFrom(result.chat)} : result;
     },
     branchChat: async (chatId, turnId) => chatFrom(await workbench.chatBranch(chatId, turnId)),
     selectChatBranch: async (chatId, branchId) => chatFrom(await workbench.chatSelectBranch(chatId, branchId)),

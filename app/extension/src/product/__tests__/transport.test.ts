@@ -243,6 +243,24 @@ test('Workbench Chat transport forwards attachment payloads without flattening t
     assert.deepEqual(calls, [['chat-1', '', attachments, undefined]]);
 });
 
+
+
+test('Workbench active-turn amendment transport stays distinct from chatAppendUser', async () => {
+    const calls: unknown[][] = [];
+    const client = {
+        workbench: {
+            chatAmend: async (...args: unknown[]) => {
+                calls.push(args);
+                return {ok: false, reason: 'not_running'};
+            },
+        },
+    } as unknown as ProductBackendClient;
+    const {dispatchProductRequest} = await import('../../shared/product_transport.js');
+    const result = await dispatchProductRequest(client, {verb: 'chatAmend', chatId: 'chat-1', text: 'use the other tab'});
+    assert.deepEqual(calls, [['chat-1', 'use the other tab']]);
+    assert.deepEqual(result, {ok: false, reason: 'not_running'});
+});
+
 test('Workbench resource rename transport forwards stable document identity plus the new resource name', async () => {
     const calls: unknown[][] = [];
     const client = {

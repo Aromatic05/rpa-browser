@@ -146,6 +146,13 @@ export type ChatBlock =
         createdAt: number;
     }>
     | Readonly<{
+        kind: 'user_amendment';
+        blockId: MessageId;
+        turnId: TurnId;
+        text: string;
+        createdAt: number;
+    }>
+    | Readonly<{
         kind: 'assistant_message';
         blockId: MessageId;
         text: string;
@@ -279,6 +286,16 @@ export type ChatEvent =
         assistantMessageId?: MessageId;
         text: string;
         attachments?: ReadonlyArray<ChatAttachmentPayload>;
+        createdAt: number;
+    }>
+    | Readonly<{
+        seq: number;
+        kind: 'user_amendment_added';
+        chatId: ChatId;
+        branchId?: BranchId;
+        blockId: MessageId;
+        turnId: TurnId;
+        text: string;
         createdAt: number;
     }>
     | Readonly<{

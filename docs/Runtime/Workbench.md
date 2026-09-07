@@ -80,6 +80,7 @@ Repository 的 in-memory log 是 projection source；storage 是 durability port
 
 ```text
 user_message
+user_amendment
 assistant_message
 thinking
 tool_call
@@ -91,6 +92,12 @@ system_notice
 ```
 
 Assistant message 有一个稳定 `blockId`，streaming 通过 start/delta/finish 更新同一 block，不生成碎片消息。
+
+### Active-turn amendment
+
+运行中的 Agent turn 可以接收 text-only amendment。它不是新的 Chat turn，也不是把历史 transcript 重新拼进 prompt；Workbench 通过 `chatAmend` 定位当前 Chat 的 live Session，调用 `SessionManager.amend()`，最终进入 Pi `AgentSession.steer()`。只有 `pending_model / thinking / tool_running / responding` 这类真实 running 阶段允许 amendment；paused、HITL waiting、resuming/stopping 或 terminal 状态都拒绝。
+
+被接受的 amendment 作为 `user_amendment_added` immutable event 写入原 Branch/Turn，并投影成 durable `user_amendment` block，因此 backend 重建后仍属于同一个 turn。Composer 的主动作槽位在 running 时始终保持 Stop；amendment 使用紧邻主槽位的独立 symbol action，Enter 在可 amend 状态下走同一 steer 路径。附件不参与 amendment，避免把未送入 Pi 的 attachment 伪装成已提交上下文。
 
 ### Branch
 
@@ -282,10 +289,6 @@ prepared | running | paused | terminal
 - Step Into/Over/Out 只允许 statement pause；
 - barrier Continue 使用 `crossBarrier`；
 - Restart 创建新的 runId，旧 Run 保持终态历史。
-
-### 当前 durability 边界
-
-Chat 有 filesystem event storage；当前 `AutomationRunCoordinator` 的 event/runs map 是进程内存对象。Run 的执行/历史产品能力已存在，但 Run event store 本身尚不是与 Chat 同等级的 filesystem durable store。文档和 UI 不应暗示它已经具备跨进程完整 Run history durability。
 
 ## Entity service
 

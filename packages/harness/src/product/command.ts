@@ -47,6 +47,7 @@ export type WorkbenchDocumentCommand =
     | {verb: 'chatArchive'; chatId: string}
     | {verb: 'chatGet'; chatId: string}
     | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly ChatAttachmentPayload[]; tabName?: string}
+    | {verb: 'chatAmend'; chatId: string; text: string}
     | {verb: 'chatBranch'; chatId: string; turnId: string}
     | {verb: 'chatSelectBranch'; chatId: string; branchId: string}
     | {verb: 'chatEditUser'; chatId: string; turnId: string; text: string; tabName?: string}
@@ -135,6 +136,7 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     chatArchive: new Set(['verb', 'chatId']),
     chatGet: new Set(['verb', 'chatId']),
     chatAppendUser: new Set(['verb', 'chatId', 'text', 'attachments', 'tabName']),
+    chatAmend: new Set(['verb', 'chatId', 'text']),
     chatBranch: new Set(['verb', 'chatId', 'turnId']),
     chatSelectBranch: new Set(['verb', 'chatId', 'branchId']),
     chatEditUser: new Set(['verb', 'chatId', 'turnId', 'text', 'tabName']),
@@ -313,6 +315,7 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
                 ...(record.tabName === undefined ? {} : {tabName: text('tabName')}),
             };
         }
+        case 'chatAmend': return {verb, chatId: text('chatId'), text: text('text')};
         case 'chatBranch': return {verb, chatId: text('chatId'), turnId: text('turnId')};
         case 'chatSelectBranch': return {verb, chatId: text('chatId'), branchId: text('branchId')};
         case 'chatEditUser': return {verb, chatId: text('chatId'), turnId: text('turnId'), text: text('text'), ...(record.tabName === undefined ? {} : {tabName: text('tabName')})};
@@ -573,6 +576,7 @@ export const dispatchProductCommand = async (
             case 'chatArchive': return workbench.chatArchive(parsed.chatId);
             case 'chatGet': return workbench.chatGet(parsed.chatId);
             case 'chatAppendUser': return workbench.chatAppendUser(parsed);
+            case 'chatAmend': return await workbench.chatAmend({chatId: parsed.chatId, text: parsed.text});
             case 'chatBranch': return await workbench.chatBranch(parsed);
             case 'chatSelectBranch': return workbench.chatSelectBranch(parsed.chatId, parsed.branchId);
             case 'chatEditUser': return await workbench.chatEditUser(parsed);

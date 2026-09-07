@@ -36,6 +36,7 @@ export type WorkbenchChatAttachmentPayload =
 
 export type WorkbenchChatBlock =
     | Readonly<{ kind: 'user_message'; blockId: string; text: string; attachments?: readonly WorkbenchChatAttachment[]; createdAt: number }>
+    | Readonly<{ kind: 'user_amendment'; blockId: string; turnId: string; text: string; createdAt: number }>
     | Readonly<{
           kind: 'assistant_message';
           blockId: string;
@@ -139,6 +140,10 @@ export type WorkbenchChatAppendResult = Readonly<{
     chat: WorkbenchChatDocument;
     turnId: string;
 }>;
+
+export type WorkbenchChatAmendResult =
+    | Readonly<{ok: true; sessionId: string; chat: WorkbenchChatDocument}>
+    | Readonly<{ok: false; reason: 'no_active_turn' | 'not_running' | 'rejected'}>;
 
 export type WorkbenchChatTurnControl = Readonly<{
     sessionId: string;
@@ -315,6 +320,7 @@ export type WorkbenchDocumentService = Readonly<{
     archiveChat(chatId: string): Promise<boolean>;
     getChat(chatId: string): Promise<WorkbenchChatDocument>;
     appendUserMessage(chatId: string, text: string, attachments?: readonly WorkbenchChatAttachmentPayload[]): Promise<WorkbenchChatAppendResult>;
+    amendChatTurn(chatId: string, text: string): Promise<WorkbenchChatAmendResult>;
     branchChat?(chatId: string, turnId: string): Promise<WorkbenchChatDocument>;
     selectChatBranch?(chatId: string, branchId: string): Promise<WorkbenchChatDocument>;
     editUserMessage?(chatId: string, turnId: string, text: string): Promise<WorkbenchChatAppendResult>;

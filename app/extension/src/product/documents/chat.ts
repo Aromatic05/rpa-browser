@@ -295,6 +295,17 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
             node.append(messageActions(actions));
             return node;
         }
+        case 'user_amendment': {
+            const node = el('div', 'rpa-chat-block rpa-chat-block--user rpa-chat-block--amendment');
+            node.dataset.rpaProductChatAmendment = 'true';
+            node.append(
+                el('div', 'rpa-chat-text', [block.text]),
+                messageActions([
+                    {label: 'Copy', icon: 'copy', action: `copy-amendment:${block.blockId}`, run: () => {void copyText(block.text);}},
+                ]),
+            );
+            return node;
+        }
         case 'assistant_message': {
             // One streaming assistant block grows in place (spec §10.1). The
             // transcript itself establishes speaker order; avoid a repeated

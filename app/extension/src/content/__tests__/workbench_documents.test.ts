@@ -47,13 +47,14 @@ const chat: BackendChatDocument = {
     title: 'Chat',
     createdAt: 1,
     updatedAt: 2,
-    lastSeq: 3,
+    lastSeq: 4,
     activeBranchId: 'main',
     branches: [{branchId: 'main', createdAt: 1, turnCount: 1}],
     turns: [{turnId: 'turn-1', userMessageId: 'u1', assistantMessageId: 'a1'}],
     blocks: [
         {kind: 'user_message', blockId: 'u1', text: 'do it', createdAt: 1},
         {kind: 'assistant_message', blockId: 'a1', text: 'Working', status: 'streaming', startedAt: 2},
+        {kind: 'user_amendment', blockId: 'am1', turnId: 'turn-1', text: 'use the other tab', createdAt: 3},
         {kind: 'browser_action', blockId: 'b1', action: {presentationActionId: 'p1', verb: 'submit order', entity: 'Order Form', entityRef: {entityId: 'private-entity', label: 'Order Form', kind: 'form', pageOrTab: 'tab-1', revealTarget: 'opaque-reveal', resolvable: true}, state: 'finished', status: 'succeeded'}, at: 3},
     ],
 };
@@ -76,6 +77,7 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     chatCreate: async () => chat,
     chatGet: async () => chat,
     chatAppendUser: async () => ({chat, turn: {turnId: 'turn-2', userMessageId: 'u2', assistantMessageId: 'a2', createdAt: 4}, assistantMessageId: 'a2', sessionId: 'session-2'}),
+    chatAmend: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
     chatBranch: async () => chat,
     chatSelectBranch: async () => chat,
     chatEditUser: async () => ({chat, turn: {turnId: 'turn-edit', userMessageId: 'u-edit', assistantMessageId: 'a-edit', createdAt: 4}, assistantMessageId: 'a-edit', sessionId: 'session-edit'}),
@@ -113,8 +115,10 @@ test('maps persistent Chat blocks without exposing transport metadata', async ()
     const service = createWorkbenchDocuments(backend());
     const mapped = await service.openChat('default');
     assert.equal(mapped.chatId, 'default');
-    assert.deepEqual(mapped.blocks.map((block) => block.kind), ['user_message', 'assistant_message', 'browser_action']);
-    const action = mapped.blocks[2];
+    assert.deepEqual(mapped.blocks.map((block) => block.kind), ['user_message', 'assistant_message', 'user_amendment', 'browser_action']);
+    const amendment = mapped.blocks[2];
+    assert.deepEqual(amendment, {kind: 'user_amendment', blockId: 'am1', turnId: 'turn-1', text: 'use the other tab', createdAt: 3});
+    const action = mapped.blocks[3];
     assert.equal(action?.kind, 'browser_action');
     if (action?.kind !== 'browser_action') {throw new Error('missing action');}
     assert.deepEqual(action.action, {verb: 'submit order', entity: 'Order Form', entityRef: {label: 'Order Form', kind: 'form', pageOrTab: 'tab-1', revealTarget: 'opaque-reveal', resolvable: true}, state: 'finished', status: 'succeeded'});
@@ -127,16 +131,18 @@ test('delegates Chat create and active-turn controls through the typed adapter',
     const calls: string[] = [];
     const service = createWorkbenchDocuments(backend({
         chatCreate: async (title) => {calls.push(`create:${String(title)}`); return {...chat, chatId: 'chat-2', title: title ?? 'New Chat'};},
+        chatAmend: async (chatId, text) => {calls.push(`amend:${chatId}:${text}`); return {ok: true, sessionId: 'session-1', chat};},
         chatPause: async (sessionId) => {calls.push(`pause:${sessionId}`); return {sessionId, state: 'paused', resumable: true};},
         chatResume: async (sessionId) => {calls.push(`resume:${sessionId}`); return {sessionId, state: 'running', resumable: true};},
         chatStop: async (sessionId) => {calls.push(`stop:${sessionId}`); return {sessionId, state: 'cancelled', resumable: false};},
     }));
     const created = await service.createChat('Invoices');
     assert.equal(created.chatId, 'chat-2');
+    assert.equal((await service.amendChatTurn('default', 'use the other tab')).ok, true);
     assert.equal((await service.pauseChatTurn('session-1'))?.state, 'paused');
     assert.equal((await service.resumeChatTurn('session-1'))?.state, 'running');
     assert.equal((await service.stopChatTurn('session-1'))?.state, 'cancelled');
-    assert.deepEqual(calls, ['create:Invoices', 'pause:session-1', 'resume:session-1', 'stop:session-1']);
+    assert.deepEqual(calls, ['create:Invoices', 'amend:default:use the other tab', 'pause:session-1', 'resume:session-1', 'stop:session-1']);
 });
 
 test('delegates Chat branch, edit and regenerate with exact turn identity', async () => {

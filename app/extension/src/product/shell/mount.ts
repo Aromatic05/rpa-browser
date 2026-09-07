@@ -247,6 +247,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         resourceClosePrompt: string | null;
         chatId: string | null;
         chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;
+        chatAmendBusy: boolean;
+        chatAmendError: string | null;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runCompareTargets: Map<string, string>;
         runStartError: string | null;
@@ -309,6 +311,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         resourceClosePrompt: null,
         chatId: null,
         chatControlBusy: null,
+        chatAmendBusy: false,
+        chatAmendError: null,
         serviceRuns: new Map(),
         runCompareTargets: new Map(),
         runStartError: null,
@@ -641,6 +645,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const restoreComposerDraft = (chatId: string, mode: ComposerMode): void => {
         state.ui.composer = state.composerDrafts.get(composerDraftKey(chatId, mode)) ?? '';
         state.composerAttachmentError = null;
+        state.chatAmendError = null;
     };
 
     const composerAttachments = (): readonly WorkbenchChatAttachmentPayload[] => {
@@ -1572,7 +1577,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         commands,
         ui: state.ui,
         mode: state.composerMode,
-        busy: (state.composerMode === 'build' && state.buildBusy) || state.composerAttachmentBusy,
+        busy: (state.composerMode === 'build' && state.buildBusy) || state.composerAttachmentBusy || state.chatAmendBusy,
         ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
         chatTurnMachine: activeChatTurnMachine(),
         chatControlBusy: state.chatControlBusy,
@@ -1591,6 +1596,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderComposerHost();
             },
         } : {}),
+        amendInstruction: amendCurrentChat,
         sendInstruction: (text, attachments) => {
             if (state.composerMode === 'build') {
                 sendBuildInstruction(text);
@@ -1640,6 +1646,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         if (state.buildError !== null) {
             const error = hint(uiText(state.buildError));
+            error.dataset.rpaComposerHint = 'true';
+            composerHost.append(error);
+        }
+        if (state.chatAmendError !== null) {
+            const error = hint(uiText(state.chatAmendError));
             error.dataset.rpaComposerHint = 'true';
             composerHost.append(error);
         }
@@ -2819,6 +2830,44 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             })
             .catch(() => {
                 state.workbenchChat = { status: 'error', message: 'The message could not be sent.' };
+                renderAll();
+            });
+    };
+
+    /** Add text to the currently running Agent turn through Pi steer(). */
+    const amendCurrentChat = (prompt: string): void => {
+        const service = workbenchDocuments;
+        const chatId = state.chatId;
+        const text = prompt.trim();
+        if (!service || chatId === null || !text || state.chatAmendBusy) {return;}
+        state.chatAmendBusy = true;
+        state.chatAmendError = null;
+        renderComposerHost();
+        void service.amendChatTurn(chatId, text)
+            .then((result) => {
+                if (!result.ok) {
+                    state.chatAmendError = result.reason === 'no_active_turn'
+                        ? 'The current turn has already finished.'
+                        : result.reason === 'not_running'
+                            ? 'Additional instructions are available only while the Agent is running.'
+                            : 'The Agent could not accept this instruction.';
+                    return;
+                }
+                if (state.chatId !== chatId) {return;}
+                acceptWorkbenchChat(result.chat, true);
+                if (state.composerMode === 'agent' && state.ui.composer.trim() === text) {
+                    state.ui.composer = '';
+                    state.composerDrafts.delete(composerDraftKey(chatId, 'agent'));
+                }
+                opts.onWorkbenchActivityChange?.(true);
+            })
+            .catch(() => {
+                if (state.chatId === chatId) {
+                    state.chatAmendError = 'The instruction could not be added to the current turn.';
+                }
+            })
+            .finally(() => {
+                state.chatAmendBusy = false;
                 renderAll();
             });
     };

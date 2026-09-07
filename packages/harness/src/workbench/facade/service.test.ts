@@ -28,6 +28,7 @@ import type {SessionSnapshot, SessionState} from '../../service/session/types';
 const createFakeManager = () => {
     const sessions = new Map<string, SessionSnapshot>();
     const listeners = new Set<SessionActivityListener>();
+    const amendments: Array<{sessionId: string; text: string}> = [];
     let next = 1;
     const snapshot = (sessionId: string, request: AgentRunRequest, state: SessionState): SessionSnapshot => Object.freeze({
         sessionId,
@@ -78,6 +79,12 @@ const createFakeManager = () => {
         pause: (sessionId: string) => update(sessionId, 'paused'),
         resume: async (sessionId: string) => update(sessionId, 'running'),
         cancel: (sessionId: string) => update(sessionId, 'cancelled'),
+        amend: async (sessionId: string, text: string) => {
+            const current = sessions.get(sessionId);
+            if (current?.state !== 'running') {return false;}
+            amendments.push({sessionId, text});
+            return true;
+        },
     } as unknown as SessionManager;
     return {
         manager,
@@ -88,6 +95,7 @@ const createFakeManager = () => {
             for (const listener of listeners) {listener(sessionId, event);}
         },
         setState: update,
+        amendments,
     };
 };
 
@@ -136,6 +144,30 @@ test('chat turn streams into one reserved assistant block and reconciles termina
     const completed = chat.blocks.find((block) => block.kind === 'assistant_message');
     assert.equal(completed?.kind === 'assistant_message' ? completed.status : '', 'complete');
     assert.deepEqual(facade.snapshot().activeTurns, []);
+});
+
+
+
+test('active Chat amendment steers the running Session and persists on the same turn', async () => {
+    const fake = createFakeManager();
+    const facade = createWorkbenchFacade({workspace: 'ws-chat-amend', manager: fake.manager, defaults: {provider: 'test', model: 'test'}});
+    const started = facade.chatAppendUser({chatId: 'default', text: 'Inspect the page'});
+
+    const amended = await facade.chatAmend({chatId: 'default', text: '  use the other tab  '});
+    assert.equal(amended.ok, true);
+    assert.deepEqual(fake.amendments, [{sessionId: started.sessionId, text: 'use the other tab'}]);
+    const chat = facade.chatGet('default');
+    assert.equal(chat.turns.length, 1, 'steer remains part of the existing turn');
+    const amendment = chat.blocks.find((block) => block.kind === 'user_amendment');
+    assert.equal(amendment?.kind, 'user_amendment');
+    assert.equal(amendment?.kind === 'user_amendment' ? amendment.turnId : undefined, started.turn.turnId);
+    assert.equal(amendment?.kind === 'user_amendment' ? amendment.text : undefined, 'use the other tab');
+
+    fake.setState(started.sessionId, 'paused');
+    assert.deepEqual(await facade.chatAmend({chatId: 'default', text: 'too late'}), {ok: false, reason: 'not_running'});
+    fake.setState(started.sessionId, 'completed');
+    facade.chatGet('default');
+    assert.deepEqual(await facade.chatAmend({chatId: 'default', text: 'after completion'}), {ok: false, reason: 'no_active_turn'});
 });
 
 test('Chat attachments reach the Agent request while the projected transcript keeps metadata only', () => {

@@ -161,6 +161,7 @@ export type BackendChatAttachmentPayload =
 
 export type BackendChatBlock =
     | Readonly<{kind: 'user_message'; blockId: string; text: string; attachments?: readonly BackendChatAttachment[]; createdAt: number}>
+    | Readonly<{kind: 'user_amendment'; blockId: string; turnId: string; text: string; createdAt: number}>
     | Readonly<{kind: 'assistant_message'; blockId: string; text: string; status: 'streaming' | 'complete' | 'failed'; startedAt: number; finishedAt?: number; error?: Readonly<{code: string; message: string}>}>
     | Readonly<{kind: 'thinking'; blockId: string; text: string; status: 'streaming' | 'complete'; startedAt: number; finishedAt?: number}>
     | Readonly<{kind: 'tool_call'; blockId: string; call: Readonly<{toolCallId: string; toolName: string; classification: 'read' | 'control' | 'effect'; title: string; status: 'running' | 'succeeded' | 'failed'; fields: readonly Readonly<{label: string; value: string}>[]}>; at: number}>
@@ -192,6 +193,9 @@ export type BackendChatAppendResult = Readonly<{
     assistantMessageId: string;
     sessionId: string;
 }>;
+export type BackendChatAmendResult =
+    | Readonly<{ok: true; sessionId: string; chat: BackendChatDocument}>
+    | Readonly<{ok: false; reason: 'no_active_turn' | 'not_running' | 'rejected'}>;
 export type BackendBuildProposeResult = Readonly<{
     chat: BackendChatDocument;
     turn: Readonly<{turnId: string; userMessageId: string; assistantMessageId: string; createdAt: number}>;
@@ -317,6 +321,7 @@ export type WorkbenchBackendClient = Readonly<{
     chatArchive(chatId: string): Promise<boolean>;
     chatGet(chatId: string): Promise<BackendChatDocument>;
     chatAppendUser(chatId: string, text: string, attachments?: readonly BackendChatAttachmentPayload[], tabName?: string): Promise<BackendChatAppendResult>;
+    chatAmend(chatId: string, text: string): Promise<BackendChatAmendResult>;
     chatBranch(chatId: string, turnId: string): Promise<BackendChatDocument>;
     chatSelectBranch(chatId: string, branchId: string): Promise<BackendChatDocument>;
     chatEditUser(chatId: string, turnId: string, text: string, tabName?: string): Promise<BackendChatAppendResult>;
@@ -566,6 +571,7 @@ export type WorkbenchProductRequest =
     | {verb: 'workbenchSnapshot'} | {verb: 'chatOpen'; chatId: string} | {verb: 'chatCreate'; title?: string}
     | {verb: 'chatRename'; chatId: string; title: string} | {verb: 'chatArchive'; chatId: string}
     | {verb: 'chatGet'; chatId: string} | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly BackendChatAttachmentPayload[]; tabName?: string}
+    | {verb: 'chatAmend'; chatId: string; text: string}
     | {verb: 'chatBranch'; chatId: string; turnId: string} | {verb: 'chatSelectBranch'; chatId: string; branchId: string}
     | {verb: 'chatEditUser'; chatId: string; turnId: string; text: string; tabName?: string}
     | {verb: 'chatRegenerate'; chatId: string; turnId: string; tabName?: string}
@@ -613,6 +619,7 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
                 Array.isArray(body.attachments) ? body.attachments as readonly BackendChatAttachmentPayload[] : undefined,
                 typeof body.tabName === 'string' ? body.tabName : undefined,
             );
+            case 'chatAmend': return await wb.chatAmend(String(body.chatId), String(body.text));
             case 'chatBranch': return await wb.chatBranch(String(body.chatId), String(body.turnId));
             case 'chatSelectBranch': return await wb.chatSelectBranch(String(body.chatId), String(body.branchId));
             case 'chatEditUser': return await wb.chatEditUser(String(body.chatId), String(body.turnId), String(body.text), typeof body.tabName === 'string' ? body.tabName : undefined);
@@ -805,6 +812,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
             ...(attachments === undefined ? {} : {attachments}),
             ...(tabName === undefined ? {} : {tabName}),
         }) as Promise<BackendChatAppendResult>,
+        chatAmend: (chatId, text) => call({verb: 'chatAmend', chatId, text}) as Promise<BackendChatAmendResult>,
         chatBranch: (chatId, turnId) => call({verb: 'chatBranch', chatId, turnId}) as Promise<BackendChatDocument>,
         chatSelectBranch: (chatId, branchId) => call({verb: 'chatSelectBranch', chatId, branchId}) as Promise<BackendChatDocument>,
         chatEditUser: (chatId, turnId, text, tabName) => call({verb: 'chatEditUser', chatId, turnId, text, ...(tabName === undefined ? {} : {tabName})}) as Promise<BackendChatAppendResult>,

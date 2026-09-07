@@ -114,13 +114,13 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
     const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
     const runList = () => options.runService?.list() ?? fallbackRuns.list();
-    const sessionChats = new Map<string, {chatId: string; branchId: BranchId; messageId: string}>();
+    const sessionChats = new Map<string, {chatId: string; branchId: BranchId; messageId: string; turnId: string}>();
     const actionEntityRefs = new Map<string, ReturnType<NonNullable<WorkbenchFacadeOptions['entityService']>['register']>>();
     const activeThinkingBlocks = new Map<string, string>();
     const sessionToolCalls = new Map<string, ToolCallPresentation>();
     for (const link of chat.sessionLinks()) {
         if (link.assistantStatus === 'streaming') {
-            sessionChats.set(link.sessionId, {chatId: link.chatId, branchId: link.branchId, messageId: link.assistantMessageId});
+            sessionChats.set(link.sessionId, {chatId: link.chatId, branchId: link.branchId, messageId: link.assistantMessageId, turnId: link.turnId});
         }
     }
     options.manager.subscribeActivity((sessionId, event) => {
@@ -364,7 +364,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 sessionId: session.sessionId,
             });
             const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId, branchId);
-            sessionChats.set(session.sessionId, {chatId: input.chatId, branchId, messageId: assistantMessageId});
+            sessionChats.set(session.sessionId, {chatId: input.chatId, branchId, messageId: assistantMessageId, turnId: turn.turnId});
             return {chat: requireChat(input.chatId), turn, assistantMessageId, sessionId: session.sessionId};
         } catch (error) {
             options.manager.cancel(session.sessionId);
@@ -467,6 +467,26 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         },
         chatGet: (chatId) => {reconcileSessions(); return requireChat(chatId);},
         chatAppendUser: appendUser,
+        chatAmend: async (input) => {
+            reconcileSessions();
+            const text = input.text.trim();
+            if (!text) {return {ok: false, reason: 'rejected'};}
+            const active = [...sessionChats.entries()].find(([sessionId, linked]) =>
+                linked.chatId === input.chatId && controlState(sessionId) !== null);
+            if (!active) {return {ok: false, reason: 'no_active_turn'};}
+            const [sessionId, linked] = active;
+            const state = controlState(sessionId);
+            if (state?.state !== 'running') {return {ok: false, reason: 'not_running'};}
+            const accepted = await options.manager.amend(sessionId, text);
+            if (!accepted) {return {ok: false, reason: 'rejected'};}
+            chat.appendUserAmendment(input.chatId, {
+                turnId: linked.turnId,
+                branchId: linked.branchId,
+                text,
+                createdAt: now(),
+            });
+            return {ok: true, sessionId, chat: requireChat(input.chatId)};
+        },
         chatBranch: async (input) => await forkBranch(input, true),
         chatSelectBranch: (chatId, branchId) => {
             requireIdleChat(chatId);

@@ -28,6 +28,7 @@ export type ComposerContext = {
     chatTurnMachine?: ChatTurnMachine;
     chatControlBusy?: 'pausing' | 'resuming' | 'stopping' | null;
     sendInstruction(text: string, attachments: readonly ComposerAttachment[]): void;
+    amendInstruction?(text: string): void;
     pauseChatTurn?(): void;
     resumeChatTurn?(): void;
     stopChatTurn?(): void;
@@ -65,9 +66,28 @@ const sendGuard = (ctx: ComposerContext): SendGuard => {
     return {ok: true};
 };
 
-const placeholderFor = (mode: ComposerMode): string => {
-    if (mode === 'build') {return 'Describe the change to make…';}
-    if (mode === 'run') {return 'Run inputs or context…';}
+const AMENDABLE_CHAT_STATES = new Set(['pending_model', 'thinking', 'tool_running', 'responding']);
+
+const canAmendCurrentTurn = (ctx: ComposerContext): boolean =>
+    ctx.mode === 'agent'
+    && ctx.activeChatTurn?.state === 'running'
+    && ctx.chatTurnMachine !== undefined
+    && AMENDABLE_CHAT_STATES.has(ctx.chatTurnMachine.state)
+    && ctx.amendInstruction !== undefined;
+
+const amendGuard = (ctx: ComposerContext): SendGuard => {
+    if (!canAmendCurrentTurn(ctx)) {return {ok: false, reason: 'Current turn cannot accept another instruction'};}
+    if (ctx.busy === true) {return {ok: false, reason: 'Busy'};}
+    if (ctx.view.connection !== 'connected') {return {ok: false, reason: 'Disconnected'};}
+    if ((ctx.attachments?.length ?? 0) > 0) {return {ok: false, reason: 'Additional instructions are text-only'};}
+    if (ctx.ui.composer.trim().length === 0) {return {ok: false, reason: 'Type an instruction'};}
+    return {ok: true};
+};
+
+const placeholderFor = (ctx: ComposerContext): string => {
+    if (ctx.mode === 'build') {return 'Describe the change to make…';}
+    if (ctx.mode === 'run') {return 'Run inputs or context…';}
+    if (canAmendCurrentTurn(ctx)) {return 'Add instructions to the running turn…';}
     return 'Ask or tell the agent what to do…';
 };
 
@@ -92,7 +112,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
 
     const textarea = window.document.createElement('textarea');
     textarea.className = 'rpa-composer-input';
-    textarea.placeholder = placeholderFor(ctx.mode);
+    textarea.placeholder = placeholderFor(ctx);
     textarea.setAttribute('data-rpa-product-composer', 'true');
     textarea.setAttribute('aria-label', 'Workbench composer');
     textarea.value = ctx.ui.composer;
@@ -115,6 +135,15 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     primaryButton.type = 'button';
     primaryButton.className = 'rpa-symbol-button rpa-composer-send';
     primaryButton.dataset.rpaProductAction = 'send';
+
+    const amendButton = window.document.createElement('button');
+    amendButton.type = 'button';
+    amendButton.className = 'rpa-symbol-button rpa-composer-amend';
+    amendButton.dataset.rpaProductAction = 'amend-chat-turn';
+    amendButton.append(productIcon('send'));
+    amendButton.setAttribute('aria-label', 'Add instruction to current turn');
+
+    const primaryActions = el('div', 'rpa-composer-primary-actions');
 
     const attachmentInput = window.document.createElement('input');
     attachmentInput.type = 'file';
@@ -147,6 +176,10 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
 
     const refresh = (): void => {
         const machine = ctx.mode === 'agent' ? ctx.chatTurnMachine : undefined;
+        const amendment = amendGuard(ctx);
+        amendButton.hidden = !canAmendCurrentTurn(ctx);
+        amendButton.disabled = !amendment.ok;
+        amendButton.title = amendment.ok ? 'Add instruction to current turn' : amendment.reason;
         primaryButton.replaceChildren();
         if (machine?.primaryAction === 'stop') {
             primaryButton.append(productIcon('stop'));
@@ -175,9 +208,16 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     };
 
     const send = (): void => {
+        if (canAmendCurrentTurn(ctx)) {
+            if (!amendGuard(ctx).ok) {return;}
+            ctx.amendInstruction?.(ctx.ui.composer.trim());
+            return;
+        }
         if (!sendGuard(ctx).ok) {return;}
         ctx.sendInstruction(ctx.ui.composer.trim(), ctx.mode === 'agent' ? (ctx.attachments ?? []) : []);
     };
+
+    amendButton.addEventListener('click', send);
 
     primaryButton.addEventListener('click', () => {
         const machine = ctx.mode === 'agent' ? ctx.chatTurnMachine : undefined;
@@ -315,7 +355,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
             // not clobber while the user is actively typing into this element.
             textarea.value = ctx.ui.composer;
         }
-        textarea.placeholder = placeholderFor(ctx.mode);
+        textarea.placeholder = placeholderFor(ctx);
         syncMode();
         syncContext();
         syncAttachments();
@@ -323,7 +363,8 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
         refresh();
     };
 
-    controls.append(attachmentButton, modes, primaryButton);
+    primaryActions.append(amendButton, primaryButton);
+    controls.append(attachmentButton, modes, primaryActions);
     wrap.append(attachmentInput, textarea, controls);
 
     syncMode();
