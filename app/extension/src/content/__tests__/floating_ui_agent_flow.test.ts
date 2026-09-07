@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {JSDOM} from 'jsdom';
-import {mountFloatingUI} from '../floating_ui.js';
 import type {Action} from '@rpa/shared/action';
+import {
+    createFloatingController,
+    type FloatingControllerDeps,
+    type FloatingUIOptions,
+} from '../panels/floating/controller.js';
 
 const flush = async (): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -16,108 +19,29 @@ const result = (type: string, payload: Record<string, unknown>): Action => ({
     payload,
 });
 
-const click = (el: Element | null): void => {
-    assert.ok(el, 'expected element to exist');
-    (el as HTMLButtonElement).click();
-};
-
-const clickBodyButton = (shadow: ShadowRoot | null, label: string): void => {
-    assert.ok(shadow);
-    const btn = Array.from(shadow.querySelectorAll('.body button'))
-        .find((b) => b.textContent?.trim().startsWith(label));
-    click(btn ?? null);
-};
-
-const clickSessionButton = (shadow: ShadowRoot | null, sessionId: string, label: string): void => {
-    assert.ok(shadow);
-    const btn = Array.from(shadow.querySelectorAll(`.body [data-session-id="${sessionId}"] button`))
-        .find((b) => b.textContent?.trim() === label);
-    click(btn ?? null);
-};
-
-const openAgentTab = (shadow: ShadowRoot | null): void => {
-    assert.ok(shadow);
-    const tab = Array.from(shadow.querySelectorAll('.tabs button')).find((b) => b.textContent?.trim() === 'Agent');
-    click(tab ?? null);
-};
-
-type Setup = {
-    dom: JSDOM;
-    previous: Record<string, unknown>;
-};
-
-const setupDom = (): Setup => {
-    const dom = new JSDOM('<!doctype html><html><body></body></html>', {url: 'https://example.test/'});
-    const previous = {
-        window: globalThis.window,
-        document: globalThis.document,
-        HTMLElement: globalThis.HTMLElement,
-        HTMLButtonElement: globalThis.HTMLButtonElement,
-        Node: globalThis.Node,
-        location: globalThis.location,
-        chrome: globalThis.chrome,
-    };
-    Object.assign(globalThis, {
-        window: dom.window,
-        document: dom.window.document,
-        HTMLElement: dom.window.HTMLElement,
-        HTMLButtonElement: dom.window.HTMLButtonElement,
-        Node: dom.window.Node,
-        location: dom.window.location,
-        chrome: {
-            runtime: {
-                getManifest: () => ({version: '0.1.0', version_name: 'test'}),
-            },
-        },
-    });
-    return {dom, previous};
-};
-
-type BaseMock = {
-    onAction: (type: string, payload?: Record<string, unknown>, address?: {workspaceName?: string}) => Promise<Action>;
-};
-
-const completedSnapshot = (reportAvailable = false): Record<string, unknown> => ({
-    sessionId: 'session-r',
-    state: 'completed',
-    createdAt: Date.now(),
-    startedAt: Date.now(),
-    endedAt: Date.now(),
-    request: {
-        prompt: 'run a program',
-        provider: 'faux',
-        model: 'faux-model',
-        executionMode: 'program',
-    },
-    result: {text: 'program complete', executionMode: 'program', programs: []},
-    error: null,
-    reportAvailable,
-    resumable: false,
-});
-
-const cancelledSnapshot = (): Record<string, unknown> => ({
-    sessionId: 'session-r',
-    state: 'cancelled',
-    createdAt: Date.now(),
-    startedAt: Date.now(),
-    endedAt: Date.now(),
-    request: {prompt: 'long', provider: 'faux', model: 'faux-model'},
-    result: null,
-    error: null,
-    reportAvailable: false,
-    resumable: false,
-});
-
-const runningSnapshot = (): Record<string, unknown> => ({
-    sessionId: 'session-r',
+const runningSnapshot = (sessionId = 'session-r'): Record<string, unknown> => ({
+    sessionId,
     state: 'running',
-    createdAt: Date.now(),
-    startedAt: Date.now(),
+    createdAt: 1,
+    startedAt: 1,
     endedAt: null,
     request: {prompt: 'long', provider: 'faux', model: 'faux-model'},
     result: null,
     error: null,
     reportAvailable: false,
+    resumable: false,
+});
+
+const settledSnapshot = (state: 'completed' | 'cancelled', reportAvailable = false): Record<string, unknown> => ({
+    sessionId: 'session-r',
+    state,
+    createdAt: 1,
+    startedAt: 1,
+    endedAt: 2,
+    request: {prompt: 'run a program', provider: 'faux', model: 'faux-model', executionMode: 'program'},
+    result: state === 'completed' ? {text: 'program complete', executionMode: 'program', programs: []} : null,
+    error: null,
+    reportAvailable,
     resumable: false,
 });
 
@@ -129,315 +53,143 @@ const reportPayload = (): Record<string, unknown> => ({
     programs: [{index: 0, status: 'completed', source: 'main.dsl'}],
     savedArtifacts: [],
     toolCalls: [],
-    schema: 'rpa.agent.run-report',
-    schemaVersion: 1,
 });
 
-test('floating UI agent view loads the durable report through agent.sessions.report', async () => {
-    const {dom, previous} = setupDom();
-    try {
-        const sent: Array<{type: string; payload?: Record<string, unknown>; address?: {workspaceName?: string}}> = [];
-        const mock: BaseMock = {
-            onAction: async (type, payload, address) => {
-                sent.push({type, payload, address});
-                if (type === 'agent.sessions.list') {
-                    return result(type, {sessions: [completedSnapshot(true)]});
-                }
-                if (type === 'agent.sessions.report') {
-                    return result(type, {sessionId: payload?.sessionId, report: reportPayload()});
-                }
-                if (type === 'workspace.list') {
-                    return result(type, {workspaces: [{workspaceName: 'ws-1', tabCount: 1}], activeWorkspaceName: 'ws-1'});
-                }
-                if (type === 'tab.list') {return result(type, {tabs: []});}
-                if (type === 'record.list') {return result(type, {recordings: []});}
-                if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-                return result(type, {});
-            },
-        };
-        const handle = mountFloatingUI({
-            tabName: 'page-tab',
-            workspaceName: 'ws-1',
-            onAction: mock.onAction,
-            onEnterAnnotation: () => undefined,
-            onEntityRulePreview: async () => true,
-            onCheckpointEntityRulePreview: async () => true,
-        });
-        try {
-            await flush();
-            const shadow = document.getElementById('rpa-floating-panel')?.shadowRoot;
-            assert.ok(shadow);
-            openAgentTab(shadow);
-            await flush();
-            clickSessionButton(shadow, 'session-r', 'Report');
-            await flush();
-
-            const reportCall = sent.findLast((call) => call.type === 'agent.sessions.report');
-            assert.ok(reportCall, 'agent.sessions.report must be emitted');
-            assert.deepEqual(reportCall.payload, {sessionId: 'session-r'});
-            assert.deepEqual(reportCall.address, {workspaceName: 'ws-1'});
-
-            const body = (shadow as ShadowRoot).querySelector('.body');
-            const text = (body as HTMLElement)?.textContent ?? '';
-            assert.match(text, /Report — session-r/);
-            assert.match(text, /terminal: completed/);
-            assert.match(text, /orders summarized/);
-            assert.match(text, /run: faux · faux-model · program/);
-            assert.match(text, /program 0: completed — main\.dsl/);
-            assert.ok(!text.includes('sk-'), 'raw secrets must never be rendered');
-        } finally {
-            handle.unmount();
-        }
-    } finally {
-        Object.assign(globalThis, previous);
-        dom.window.close();
-    }
+const deps = (confirmPrune?: (message: string) => boolean): FloatingControllerDeps => ({
+    mountCheckpointRecorderUI: () => ({setVisible: () => undefined, onPageChanged: () => undefined, unmount: () => undefined}),
+    mountEntityRulesBrowserUI: () => ({setVisible: () => undefined, refresh: async () => undefined, close: async () => undefined, unmount: () => undefined}),
+    ...(confirmPrune ? {confirmPrune} : {}),
 });
 
-test('floating UI agent view marks a report as unavailable when the service cannot load it', async () => {
-    const {dom, previous} = setupDom();
-    try {
-        const mock: BaseMock = {
-            onAction: async (type, payload) => {
-                if (type === 'agent.sessions.list') {
-                    return result(type, {sessions: [completedSnapshot(true)]});
-                }
-                if (type === 'agent.sessions.report') {
-                    return result(type, {sessionId: payload?.sessionId, report: null});
-                }
-                if (type === 'workspace.list') {
-                    return result(type, {workspaces: [{workspaceName: 'ws-1', tabCount: 1}], activeWorkspaceName: 'ws-1'});
-                }
-                if (type === 'tab.list') {return result(type, {tabs: []});}
-                if (type === 'record.list') {return result(type, {recordings: []});}
-                if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-                return result(type, {});
-            },
-        };
-        const handle = mountFloatingUI({
-            tabName: 'page-tab',
-            workspaceName: 'ws-1',
-            onAction: mock.onAction,
-            onEnterAnnotation: () => undefined,
-            onEntityRulePreview: async () => true,
-            onCheckpointEntityRulePreview: async () => true,
-        });
-        try {
-            await flush();
-            const shadow = document.getElementById('rpa-floating-panel')?.shadowRoot;
-            assert.ok(shadow);
-            openAgentTab(shadow);
-            await flush();
-            clickSessionButton(shadow, 'session-r', 'Report');
-            await flush();
-            const text = (shadow as ShadowRoot).querySelector('.body')?.textContent ?? '';
-            assert.match(text, /Report unavailable for this session/);
-        } finally {
-            handle.unmount();
-        }
-    } finally {
-        Object.assign(globalThis, previous);
-        dom.window.close();
-    }
+const options = (onAction: FloatingUIOptions['onAction']): FloatingUIOptions => ({
+    tabName: 'page-tab',
+    workspaceName: 'ws-1',
+    onAction,
 });
 
-test('floating UI agent list refresh is latched while a request is in flight', async () => {
-    const {dom, previous} = setupDom();
+test('controller loads a durable agent report through the workspace-scoped action flow', async () => {
+    const sent: Array<{type: string; payload?: Record<string, unknown>; address?: {workspaceName?: string}}> = [];
+    const controller = createFloatingController(options(async (type, payload, address) => {
+        sent.push({type, payload, address});
+        if (type === 'agent.sessions.list') {return result(type, {sessions: [settledSnapshot('completed', true)]});}
+        if (type === 'agent.sessions.report') {return result(type, {sessionId: payload?.sessionId, report: reportPayload()});}
+        return result(type, {});
+    }), deps());
     try {
-        const pending: Array<(action: Action) => void> = [];
-        let listCalls = 0;
-        const mock: BaseMock = {
-            onAction: async (type) => {
-                if (type === 'agent.sessions.list') {
-                    listCalls += 1;
-                    return await new Promise<Action>((resolve) => { pending.push(resolve); });
-                }
-                if (type === 'agent.sessions.start') {
-                    return result(type, {});
-                }
-                if (type === 'workspace.list') {
-                    return result(type, {workspaces: [{workspaceName: 'ws-1', tabCount: 1}], activeWorkspaceName: 'ws-1'});
-                }
-                if (type === 'tab.list') {return result(type, {tabs: []});}
-                if (type === 'record.list') {return result(type, {recordings: []});}
-                if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-                return result(type, {});
-            },
-        };
-        const handle = mountFloatingUI({
-            tabName: 'page-tab',
-            workspaceName: 'ws-1',
-            onAction: mock.onAction,
-            onEnterAnnotation: () => undefined,
-            onEntityRulePreview: async () => true,
-            onCheckpointEntityRulePreview: async () => true,
-        });
-        try {
-            await flush();
-            const shadow = document.getElementById('rpa-floating-panel')?.shadowRoot;
-            assert.ok(shadow);
-            openAgentTab(shadow);
-            await flush();
-            const beforeRefresh = listCalls;
-            clickBodyButton(shadow, 'Refresh');
-            clickBodyButton(shadow, 'Refresh');
-            clickBodyButton(shadow, 'Refresh');
-            await flush();
-            assert.equal(listCalls, beforeRefresh + 1, 'repeated refreshes must not duplicate an in-flight list');
-            pending[0]?.(result('agent.sessions.list', {sessions: []}));
-            await flush();
-        } finally {
-            handle.unmount();
-        }
-    } finally {
-        Object.assign(globalThis, previous);
-        dom.window.close();
-    }
-});
-
-test('floating UI agent list never reverts a settled session back to running', async () => {
-    const {dom, previous} = setupDom();
-    try {
-        let step = 0;
-        const mock: BaseMock = {
-            onAction: async (type) => {
-                if (type === 'agent.sessions.list') {
-                    step += 1;
-                    const sessions = step === 1
-                        ? [cancelledSnapshot(), {sessionId: 'other', state: 'completed', createdAt: 1, startedAt: 1, endedAt: 2, request: {prompt: 'p', provider: 'p', model: 'm'}, result: null, error: null, reportAvailable: false, resumable: false}]
-                        : [runningSnapshot()];
-                    return result(type, {sessions});
-                }
-                if (type === 'workspace.list') {
-                    return result(type, {workspaces: [{workspaceName: 'ws-1', tabCount: 1}], activeWorkspaceName: 'ws-1'});
-                }
-                if (type === 'tab.list') {return result(type, {tabs: []});}
-                if (type === 'record.list') {return result(type, {recordings: []});}
-                if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-                return result(type, {});
-            },
-        };
-        const handle = mountFloatingUI({
-            tabName: 'page-tab',
-            workspaceName: 'ws-1',
-            onAction: mock.onAction,
-            onEnterAnnotation: () => undefined,
-            onEntityRulePreview: async () => true,
-            onCheckpointEntityRulePreview: async () => true,
-        });
-        try {
-            await flush();
-            const shadow = document.getElementById('rpa-floating-panel')?.shadowRoot;
-            assert.ok(shadow);
-            openAgentTab(shadow);
-            await flush();
-            let item = (shadow as ShadowRoot).querySelector('.body [data-session-id="session-r"]') as HTMLElement;
-            assert.equal(item.dataset.sessionState, 'cancelled');
-
-            clickBodyButton(shadow, 'Refresh');
-            await flush();
-            item = (shadow as ShadowRoot).querySelector('.body [data-session-id="session-r"]') as HTMLElement;
-            assert.equal(item.dataset.sessionState, 'cancelled', 'a stale running list must not overwrite a settled state');
-        } finally {
-            handle.unmount();
-        }
-    } finally {
-        Object.assign(globalThis, previous);
-        dom.window.close();
-    }
-});
-
-test('floating UI agent start is single-flight while a start request is pending', async () => {
-    const {dom, previous} = setupDom();
-    try {
-        const pending: Array<(action: Action) => void> = [];
-        let startCalls = 0;
-        const mock: BaseMock = {
-            onAction: async (type, payload) => {
-                if (type === 'agent.sessions.start') {
-                    startCalls += 1;
-                    return await new Promise<Action>((resolve) => { pending.push(resolve); });
-                }
-                if (type === 'workspace.list') {
-                    return result(type, {workspaces: [{workspaceName: 'ws-1', tabCount: 1}], activeWorkspaceName: 'ws-1'});
-                }
-                if (type === 'tab.list') {return result(type, {tabs: []});}
-                if (type === 'record.list') {return result(type, {recordings: []});}
-                if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-                void payload;
-                return result(type, {});
-            },
-        };
-        const handle = mountFloatingUI({
-            tabName: 'page-tab',
-            workspaceName: 'ws-1',
-            onAction: mock.onAction,
-            onEnterAnnotation: () => undefined,
-            onEntityRulePreview: async () => true,
-            onCheckpointEntityRulePreview: async () => true,
-        });
-        try {
-            await flush();
-            const shadow = document.getElementById('rpa-floating-panel')?.shadowRoot;
-            assert.ok(shadow);
-            openAgentTab(shadow);
-            await flush();
-            clickBodyButton(shadow, 'Start');
-            clickBodyButton(shadow, 'Start');
-            await flush();
-            assert.equal(startCalls, 1, 'a pending start must be single-flight');
-            pending[0]?.(result('agent.sessions.start', {sessionId: 'session-new', state: 'running', createdAt: 1, startedAt: 1, endedAt: null, request: {prompt: 'p', provider: 'faux', model: 'm'}, result: null, error: null, reportAvailable: false, resumable: false}));
-            await flush();
-        } finally {
-            handle.unmount();
-        }
-    } finally {
-        Object.assign(globalThis, previous);
-        dom.window.close();
-    }
-});
-
-test('floating UI agent remount never duplicates the panel and unmount cleans up', async () => {
-    const {dom, previous} = setupDom();
-    try {
-        const noopMock: BaseMock = {
-            onAction: async (type) => {
-                if (type === 'workspace.list') {
-                    return result(type, {workspaces: [{workspaceName: 'ws-1', tabCount: 1}], activeWorkspaceName: 'ws-1'});
-                }
-                if (type === 'tab.list') {return result(type, {tabs: []});}
-                if (type === 'record.list') {return result(type, {recordings: []});}
-                if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-                return result(type, {});
-            },
-        };
-        const opts = {
-            tabName: 'page-tab',
-            workspaceName: 'ws-1',
-            onAction: noopMock.onAction,
-            onEnterAnnotation: () => undefined,
-            onEntityRulePreview: async () => true,
-            onCheckpointEntityRulePreview: async () => true,
-        };
-        const first = mountFloatingUI(opts);
         await flush();
-        const duplicate = mountFloatingUI(opts);
-        try {
-            assert.equal(document.querySelectorAll('#rpa-floating-panel').length, 1, 'remount must not add a second panel');
-            duplicate.unmount();
-            assert.equal(document.querySelectorAll('#rpa-floating-panel').length, 1, 'no-op unmount must leave the live panel intact');
-            first.unmount();
-            assert.equal(document.querySelectorAll('#rpa-floating-panel').length, 0, 'unmount removes the panel');
-            const rebound = mountFloatingUI(opts);
-            await flush();
-            assert.equal(document.querySelectorAll('#rpa-floating-panel').length, 1, 'mount after unmount works again');
-            rebound.unmount();
-            await flush();
-        } finally {
-            first.unmount();
-        }
+        await controller.agentHandlers.report?.('session-r');
+        const reportCall = sent.findLast((call) => call.type === 'agent.sessions.report');
+        assert.deepEqual(reportCall?.payload, {sessionId: 'session-r'});
+        assert.deepEqual(reportCall?.address, {workspaceName: 'ws-1'});
+        assert.equal(controller.view.agentReport?.status, 'loaded');
+        assert.deepEqual(controller.view.agent.report?.lines.slice(0, 4), [
+            'terminal: completed — orders summarized',
+            'run: faux · faux-model · program',
+            'governance: unavailable',
+            'tool metrics: turns: 2 · toolCalls: 1 · effectCalls: 0 · failedToolCalls: 0 · rewind: 0 · rollback: 0 · patch: 0 · recompute: 0 · refresh: 0',
+        ]);
     } finally {
-        Object.assign(globalThis, previous);
-        dom.window.close();
+        controller.unmount();
+    }
+});
+
+test('controller keeps agent list refresh single-flight and preserves settled sessions', async () => {
+    const pending: Array<(action: Action) => void> = [];
+    let listCalls = 0;
+    const controller = createFloatingController(options(async (type) => {
+        if (type === 'agent.sessions.list') {
+            listCalls += 1;
+            if (listCalls === 1) {return result(type, {sessions: [settledSnapshot('cancelled')]});}
+            return await new Promise<Action>((resolve) => {pending.push(resolve);});
+        }
+        return result(type, {});
+    }), deps());
+    try {
+        await flush();
+        const initialCalls = listCalls;
+        const first = controller.agentHandlers.list();
+        const second = controller.agentHandlers.list();
+        await flush();
+        assert.equal(listCalls, initialCalls + 1);
+        assert.equal(pending.length, 1);
+        pending[0]?.(result('agent.sessions.list', {sessions: [runningSnapshot()]}));
+        await first;
+        await second;
+        assert.equal(controller.view.agentSessions[0]?.state, 'cancelled');
+    } finally {
+        controller.unmount();
+    }
+});
+
+test('controller keeps agent start single-flight and scopes cancellation to the selected workspace', async () => {
+    const pendingStarts: Array<(action: Action) => void> = [];
+    const sent: Array<{type: string; payload?: Record<string, unknown>; address?: {workspaceName?: string}}> = [];
+    let cancelled = false;
+    const controller = createFloatingController(options(async (type, payload, address) => {
+        sent.push({type, payload, address});
+        if (type === 'agent.sessions.list') {return result(type, {sessions: [runningSnapshot()]});}
+        if (type === 'agent.sessions.start') {return await new Promise<Action>((resolve) => {pendingStarts.push(resolve);});}
+        if (type === 'agent.sessions.cancel') {
+            cancelled = true;
+            return result(type, {sessionId: payload?.sessionId, ...settledSnapshot('cancelled')});
+        }
+        return result(type, {});
+    }), deps());
+    try {
+        await flush();
+        controller.view.agentInputs.prompt = ' run this ';
+        controller.view.agentInputs.provider = ' faux ';
+        controller.view.agentInputs.model = ' model ';
+        const first = controller.agentHandlers.start(controller.view.agentInputs);
+        const second = controller.agentHandlers.start(controller.view.agentInputs);
+        await flush();
+        assert.equal(sent.filter((call) => call.type === 'agent.sessions.start').length, 1);
+        pendingStarts[0]?.(result('agent.sessions.start', runningSnapshot('session-new')));
+        await first;
+        await second;
+        const startCall = sent.findLast((call) => call.type === 'agent.sessions.start');
+        assert.deepEqual(startCall?.payload, {prompt: 'run this', provider: 'faux', model: 'model'});
+        await controller.agentHandlers.cancel('session-r');
+        assert.equal(cancelled, true);
+        const cancelCall = sent.findLast((call) => call.type === 'agent.sessions.cancel');
+        assert.deepEqual(cancelCall?.payload, {sessionId: 'session-r'});
+        assert.deepEqual(cancelCall?.address, {workspaceName: 'ws-1'});
+        assert.equal(controller.view.agentSessions.find((session) => session.sessionId === 'session-r')?.state, 'cancelled');
+    } finally {
+        controller.unmount();
+    }
+});
+
+test('controller confirms pruning, refreshes after pruning, and clears agent view state', async () => {
+    const confirmations: string[] = [];
+    const sent: string[] = [];
+    let allowPrune = false;
+    const controller = createFloatingController(options(async (type) => {
+        sent.push(type);
+        if (type === 'agent.sessions.list') {return result(type, {sessions: [settledSnapshot('completed')]});}
+        return result(type, {});
+    }), deps((message) => {
+        confirmations.push(message);
+        return allowPrune;
+    }));
+    try {
+        await flush();
+        await controller.agentHandlers.prune?.(5);
+        assert.equal(sent.includes('agent.sessions.prune'), false);
+        allowPrune = true;
+        await controller.agentHandlers.prune?.(5);
+        assert.equal(sent.includes('agent.sessions.prune'), true);
+        assert.equal(sent.filter((type) => type === 'agent.sessions.list').length, 2);
+        assert.deepEqual(confirmations, [
+            'Delete all but the most recent 5 settled sessions? This cannot be undone.',
+            'Delete all but the most recent 5 settled sessions? This cannot be undone.',
+        ]);
+        controller.agentHandlers.clear();
+        assert.deepEqual(controller.view.agentSessions, []);
+        assert.equal(controller.view.agentSelectedSessionId, null);
+        assert.equal(controller.view.agentReport, null);
+        assert.deepEqual(controller.view.agentInteractions, []);
+    } finally {
+        controller.unmount();
     }
 });

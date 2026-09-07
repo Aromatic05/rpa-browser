@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {JSDOM} from 'jsdom';
-import {mountFloatingUI} from '../floating_ui.js';
 import type {Action} from '@rpa/shared/action';
+import {
+    createFloatingController,
+    type FloatingControllerDeps,
+    type FloatingEntityRulesMountOptions,
+    type FloatingUIOptions,
+} from '../panels/floating/controller.js';
 
 const flush = async (): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -16,78 +20,113 @@ const result = (type: string, payload: Record<string, unknown>): Action => ({
     payload,
 });
 
-test('page rule and checkpoint actions stay scoped to the content page workspace', async () => {
-    const dom = new JSDOM('<!doctype html><html><body></body></html>', {url: 'https://example.test/orders'});
-    const previous = {
-        window: globalThis.window,
-        document: globalThis.document,
-        HTMLElement: globalThis.HTMLElement,
-        HTMLButtonElement: globalThis.HTMLButtonElement,
-        Node: globalThis.Node,
-        location: globalThis.location,
-        chrome: globalThis.chrome,
+const options = (onAction: FloatingUIOptions['onAction']): FloatingUIOptions => ({
+    tabName: 'page-tab',
+    workspaceName: 'page-workspace',
+    onAction,
+});
+
+test('page rule actions use the page workspace while panel actions use the active workspace', async () => {
+    const calls: Array<{type: string; address?: {workspaceName?: string}}> = [];
+    let entityOptions: FloatingEntityRulesMountOptions | null = null;
+    let closed = 0;
+    let pageChanges = 0;
+    const deps: FloatingControllerDeps = {
+        mountCheckpointRecorderUI: () => ({
+            setVisible: () => undefined,
+            onPageChanged: () => {pageChanges += 1;},
+            unmount: () => undefined,
+        }),
+        mountEntityRulesBrowserUI: (next) => {
+            entityOptions = next;
+            return {
+                setVisible: () => undefined,
+                refresh: async () => {await next.sendAction('entity_rules.list');},
+                close: async () => {closed += 1;},
+                unmount: () => undefined,
+            };
+        },
     };
-    Object.assign(globalThis, {
-        window: dom.window,
-        document: dom.window.document,
-        HTMLElement: dom.window.HTMLElement,
-        HTMLButtonElement: dom.window.HTMLButtonElement,
-        Node: dom.window.Node,
-        location: dom.window.location,
-        chrome: {
-            runtime: {
-                getManifest: () => ({version: '0.1.0', version_name: 'test'}),
-            },
-        },
-    });
-    const calls: Array<{type: string; address?: {workspaceName?: string; tabName?: string}}> = [];
-    const handle = mountFloatingUI({
-        tabName: 'page-tab',
-        workspaceName: 'page-workspace',
-        onAction: async (type, _payload, address) => {
-            calls.push({type, address});
-            if (type === 'workspace.list') {
-                return result(type, {
-                    workspaces: [
-                        {workspaceName: 'page-workspace', tabCount: 1},
-                        {workspaceName: 'debug-workspace', tabCount: 0},
-                    ],
-                    activeWorkspaceName: 'debug-workspace',
-                });
-            }
-            if (type === 'tab.list') {return result(type, {tabs: []});}
-            if (type === 'record.list') {return result(type, {recordings: []});}
-            if (type === 'entity_rules.list') {return result(type, {profiles: [], rules: []});}
-            return result(type, {});
-        },
-        onEnterAnnotation: () => undefined,
-        onEntityRulePreview: async () => true,
-        onCheckpointEntityRulePreview: async () => true,
-    });
+    const controller = createFloatingController(options(async (type, _payload, address) => {
+        calls.push({type, address});
+        if (type === 'workspace.list') {
+            return result(type, {
+                workspaces: [
+                    {workspaceName: 'page-workspace', tabCount: 1},
+                    {workspaceName: 'debug-workspace', tabCount: 0},
+                ],
+                activeWorkspaceName: 'debug-workspace',
+            });
+        }
+        return result(type, {tabs: [], profiles: [], rules: []});
+    }), deps);
     try {
+        controller.mountSubPanels({
+            checkpointLaunchers: 'checkpoint-launchers',
+            checkpointSurface: 'checkpoint-surface',
+            entityRulesLaunchers: 'entity-launchers',
+            entityRulesSurface: 'entity-surface',
+            pageUrl: () => 'https://example.test/orders',
+        });
         await flush();
-        handle.scheduleRefresh();
+        controller.scheduleRefresh();
         await flush();
-        const shadow = document.getElementById('rpa-floating-panel')?.shadowRoot;
-        assert.ok(shadow);
-        (shadow.querySelector('.rules-launch') as HTMLButtonElement).click();
-        await flush();
+        assert.ok(entityOptions);
+        const firstRuleCall = calls.findLast((call) => call.type === 'entity_rules.list');
+        assert.deepEqual(firstRuleCall?.address, {workspaceName: 'page-workspace'});
+        const firstTabCall = calls.findLast((call) => call.type === 'tab.list');
+        assert.deepEqual(firstTabCall?.address, {workspaceName: 'debug-workspace'});
 
-        const ruleCall = calls.findLast((call) => call.type === 'entity_rules.list');
-        assert.deepEqual(ruleCall?.address, {workspaceName: 'page-workspace'});
-        const debugTabCall = calls.findLast((call) => call.type === 'tab.list');
-        assert.deepEqual(debugTabCall?.address, {workspaceName: 'debug-workspace'});
-
-        handle.onPageChanged();
-        handle.setPageWorkspace('rebound-workspace');
-        await flush();
-        (shadow.querySelector('.rules-launch') as HTMLButtonElement).click();
-        await flush();
+        controller.onPageChanged();
+        controller.setPageWorkspace('rebound-workspace');
+        await entityOptions.sendAction('entity_rules.list');
         const reboundRuleCall = calls.findLast((call) => call.type === 'entity_rules.list');
         assert.deepEqual(reboundRuleCall?.address, {workspaceName: 'rebound-workspace'});
+        assert.equal(closed, 1);
+        assert.equal(pageChanges, 1);
     } finally {
-        handle.unmount();
-        Object.assign(globalThis, previous);
-        dom.window.close();
+        controller.unmount();
+    }
+});
+
+test('controller keeps page workspace actions independent from active workspace changes', async () => {
+    const calls: Array<{type: string; address?: {workspaceName?: string}}> = [];
+    let entityOptions: FloatingEntityRulesMountOptions | null = null;
+    const deps: FloatingControllerDeps = {
+        mountCheckpointRecorderUI: () => ({setVisible: () => undefined, onPageChanged: () => undefined, unmount: () => undefined}),
+        mountEntityRulesBrowserUI: (next) => {
+            entityOptions = next;
+            return {setVisible: () => undefined, refresh: async () => undefined, close: async () => undefined, unmount: () => undefined};
+        },
+    };
+    const controller = createFloatingController(options(async (type, payload, address) => {
+        calls.push({type, address});
+        if (type === 'workspace.list') {
+            return result(type, {workspaces: [{workspaceName: 'page-workspace', tabCount: 1}], activeWorkspaceName: 'other-workspace'});
+        }
+        if (type === 'workspace.setActive') {
+            return result(type, {workspaceName: payload?.workspaceName});
+        }
+        return result(type, {tabs: []});
+    }), deps);
+    try {
+        controller.mountSubPanels({
+            checkpointLaunchers: 'checkpoint-launchers',
+            checkpointSurface: 'checkpoint-surface',
+            entityRulesLaunchers: 'entity-launchers',
+            entityRulesSurface: 'entity-surface',
+            pageUrl: () => 'https://example.test/orders',
+        });
+        await flush();
+        await controller.actions.selectWorkspace('other-workspace');
+        assert.equal(controller.view.activeWorkspaceName, 'other-workspace');
+        assert.ok(entityOptions);
+        await entityOptions.sendAction('entity_rules.list');
+        const ruleCall = calls.findLast((call) => call.type === 'entity_rules.list');
+        assert.deepEqual(ruleCall?.address, {workspaceName: 'page-workspace'});
+        const workspaceCall = calls.findLast((call) => call.type === 'workspace.setActive');
+        assert.deepEqual(workspaceCall?.address, undefined);
+    } finally {
+        controller.unmount();
     }
 });
