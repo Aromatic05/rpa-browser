@@ -14,7 +14,7 @@ import {
     readResultPipe,
     sendSignal,
 } from './run_channels';
-import {runSteps} from './run_steps';
+import {launchTaskRun} from './run_launch';
 import type {
     Checkpoint,
     ResultPipe,
@@ -258,44 +258,20 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                     throw error;
                 }
 
-                void runSteps({
-                    runId,
-                    workspaceName,
-                    stepsQueue: queue,
-                    resultPipe: pipe,
-                    signalChannel: signals,
-                    stepResolves: state.stepResolves,
-                    checkpoints: state.checkpoints,
-                    checkpointStepResolves: state.checkpointStepResolves,
-                    checkpointBodies: state.checkpointBodies,
-                    stopOnError: true,
-                    onCheckpoint: async (checkpoint) => {
-                        await observeCheckpoint(state, checkpoint);
+                launchTaskRun({
+                    state,
+                    deps: deps.runStepsDeps,
+                    stopping: () => stopping || stopped,
+                    observeCheckpoint: async (checkpoint) => {await observeCheckpoint(state, checkpoint);},
+                    persistFailedCheckpoint: async (checkpoint) => {
+                        await persistCheckpoint(toTaskRunCheckpoint(
+                            checkpoint.runId,
+                            checkpoint.workspaceName,
+                            checkpoint.status,
+                            checkpoint.cursor,
+                        ));
                     },
-                }, deps.runStepsDeps)
-                    .then((checkpoint) => {
-                        if (stopping || stopped) {return;}
-                        state.checkpoint = checkpoint;
-                        state.status = checkpoint.status;
-                    })
-                    .catch(async () => {
-                        if (stopping || stopped) {
-                            const halted = haltedCheckpoint(state);
-                            state.status = 'halted';
-                            state.checkpoint = halted;
-                            return;
-                        }
-                        state.status = 'failed';
-                        state.checkpoint = {
-                            runId,
-                            workspaceName,
-                            status: 'failed',
-                            cursor: state.queue.cursor,
-                            updatedAt: Date.now(),
-                        };
-                        await persistCheckpoint(toTaskRunCheckpoint(runId, workspaceName, 'failed', state.queue.cursor));
-                    })
-                    .finally(() => {state.settleExecution();});
+                });
 
                 return { reply: replyAction(action, { runId }), events: [] };
             }
@@ -486,44 +462,20 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                     throw error;
                 }
 
-                void runSteps({
-                    runId: checkpoint.runId,
-                    workspaceName: checkpoint.workspaceName,
-                    stepsQueue: queue,
-                    resultPipe: pipe,
-                    signalChannel: signals,
-                    stepResolves: state.stepResolves,
-                    checkpoints: state.checkpoints,
-                    checkpointStepResolves: state.checkpointStepResolves,
-                    checkpointBodies: state.checkpointBodies,
-                    stopOnError: true,
-                    onCheckpoint: async (next) => {
-                        await observeCheckpoint(state, next);
+                launchTaskRun({
+                    state,
+                    deps: deps.runStepsDeps,
+                    stopping: () => stopping || stopped,
+                    observeCheckpoint: async (next) => {await observeCheckpoint(state, next);},
+                    persistFailedCheckpoint: async (failed) => {
+                        await persistCheckpoint(toTaskRunCheckpoint(
+                            failed.runId,
+                            failed.workspaceName,
+                            failed.status,
+                            failed.cursor,
+                        ));
                     },
-                }, deps.runStepsDeps)
-                    .then((finalCheckpoint) => {
-                        if (stopping || stopped) {return;}
-                        state.checkpoint = finalCheckpoint;
-                        state.status = finalCheckpoint.status;
-                    })
-                    .catch(async () => {
-                        if (stopping || stopped) {
-                            const halted = haltedCheckpoint(state);
-                            state.status = 'halted';
-                            state.checkpoint = halted;
-                            return;
-                        }
-                        state.status = 'failed';
-                        state.checkpoint = {
-                            runId: checkpoint.runId,
-                            workspaceName: checkpoint.workspaceName,
-                            status: 'failed',
-                            cursor: state.queue.cursor,
-                            updatedAt: Date.now(),
-                        };
-                        await persistCheckpoint(toTaskRunCheckpoint(checkpoint.runId, checkpoint.workspaceName, 'failed', state.queue.cursor));
-                    })
-                    .finally(() => {state.settleExecution();});
+                });
 
                 return {
                     reply: replyAction(action, {

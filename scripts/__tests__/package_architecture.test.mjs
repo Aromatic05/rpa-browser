@@ -540,6 +540,18 @@ test('RunnerControl delegates in-memory TaskRun state semantics to run_state', (
     assert.match(state, /haltedCheckpoint/u);
 });
 
+test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
+    const runnerRoot = path.join(packagesRoot, 'executor', 'src', 'runner');
+    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
+    const launch = readFileSync(path.join(runnerRoot, 'run_launch.ts'), 'utf8');
+    assert.match(control, /\.\/run_launch/u);
+    assert.match(control, /launchTaskRun/u);
+    assert.doesNotMatch(control, /\brunSteps\s*\(/u);
+    assert.match(launch, /\brunSteps\s*\(/u);
+    assert.match(launch, /persistFailedCheckpoint/u);
+    assert.match(launch, /settleExecution/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
