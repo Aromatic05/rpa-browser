@@ -168,6 +168,8 @@ control -> WorkspaceRegistry -> Workspace -> executor
 5. production source 不能用 `../../packages/foo/...` 绕过 facade。
 6. `import type` 同样计入依赖关系。
 7. 新 runtime dependency 必须声明在实际加载它的 package manifest 中，不能依赖 root/app hoist。
+8. package 的 `src/` 根目录不放生产模块；实现必须进入有真实职责名称的内部子域，public surface 只进入 `src/public/`。
+9. public facade 只能导出本 package owner 的符号；禁止通过 `export { ... } from '@rpa/other'` 给别的 package 套一层假 owner facade。
 
 ## App boundary
 

@@ -260,6 +260,68 @@ test('package exports are explicit single-word facades with no wildcard surface'
     }
 });
 
+test('package source roots contain no flat production modules', () => {
+    for (const [name, pkg] of packages) {
+        const sourceRoot = path.join(pkg.directory, 'src');
+        const flatModules = readdirSync(sourceRoot, {withFileTypes: true})
+            .filter((entry) => entry.isFile() && /\.(?:[cm]?[jt]sx?)$/u.test(entry.name))
+            .map((entry) => entry.name)
+            .sort();
+        assert.deepEqual(
+            flatModules,
+            [],
+            `${name} production modules must live in an explicit source subdomain instead of src/ root`,
+        );
+    }
+});
+
+test('public facades export only symbols owned by their package', () => {
+    const crossPackageReExport = /\bexport\s+(?:type\s+)?\{[\s\S]*?\}\s+from\s+(['"])(@rpa\/[^'"]+)\1/gu;
+    for (const [name, pkg] of packages) {
+        const publicDirectory = path.join(pkg.directory, 'src', 'public');
+        for (const entry of readdirSync(publicDirectory, {withFileTypes: true})) {
+            if (!entry.isFile() || !entry.name.endsWith('.ts')) {continue;}
+            const filePath = path.join(publicDirectory, entry.name);
+            const source = readFileSync(filePath, 'utf8');
+            const reExports = [...source.matchAll(crossPackageReExport)].map((match) => match[2]);
+            assert.deepEqual(
+                reExports,
+                [],
+                `${name} public facade must not impersonate another package owner: ${path.relative(root, filePath)}`,
+            );
+        }
+    }
+});
+
+test('public facade symbols have one owner within each package', () => {
+    for (const [name, pkg] of packages) {
+        const publicDirectory = path.join(pkg.directory, 'src', 'public');
+        const owners = new Map();
+        for (const entry of readdirSync(publicDirectory, {withFileTypes: true})) {
+            if (!entry.isFile() || !entry.name.endsWith('.ts')) {continue;}
+            const source = readFileSync(path.join(publicDirectory, entry.name), 'utf8');
+            const exportPattern = /\bexport\s+(?:type\s+)?\{([\s\S]*?)\}\s+from\s+['"][^'"]+['"]/gu;
+            for (const match of source.matchAll(exportPattern)) {
+                for (const item of match[1].split(',')) {
+                    const raw = item.trim();
+                    if (!raw) {continue;}
+                    const aliasMatch = raw.match(/(?:^|\s)as\s+([A-Za-z_$][\w$]*)$/u);
+                    const symbol = aliasMatch?.[1] ?? raw.replace(/^type\s+/u, '').trim().split(/\s+/u)[0];
+                    if (!owners.has(symbol)) {owners.set(symbol, new Set());}
+                    owners.get(symbol).add(entry.name);
+                }
+            }
+        }
+        for (const [symbol, files] of owners) {
+            assert.equal(
+                files.size,
+                1,
+                `${name} public symbol must have one facade owner: ${symbol} -> ${[...files].join(', ')}`,
+            );
+        }
+    }
+});
+
 test('production sources use only declared package facades and never deep-import sibling packages', () => {
     for (const workspace of workspaceRoots) {
         const declared = declaredRpaDependencies.get(workspace.directory);
@@ -621,6 +683,10 @@ test('durable Debug image and paused-Debug Agent adapter are owned by their impl
     assert.equal(existsSync(path.join(harnessRoot, 'continuation', 'contracts.ts')), false);
     assert.equal(existsSync(path.join(harnessRoot, 'continuation', 'image.ts')), false);
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'agent_runner.ts')), false);
+    const debugFacade = readFileSync(path.join(harnessRoot, 'public', 'debug.ts'), 'utf8');
+    const executionFacade = readFileSync(path.join(harnessRoot, 'public', 'execution.ts'), 'utf8');
+    assert.doesNotMatch(debugFacade, /createPausedDslDebugAgentRunner/u);
+    assert.match(executionFacade, /createPausedDslDebugAgentRunner/u);
 });
 
 test('Program runner composition delegates retained AgentSession lifecycle', () => {
@@ -1047,6 +1113,16 @@ test('Checkpoint recovery service never depends on DSL runtime', () => {
     }
 });
 
+test('Workspace execution ownership types are exposed only by the execution facade', () => {
+    const executorRoot = path.join(packageDirectory('executor'), 'src');
+    const contextFacade = readFileSync(path.join(executorRoot, 'public', 'context.ts'), 'utf8');
+    const executionFacade = readFileSync(path.join(executorRoot, 'public', 'execution.ts'), 'utf8');
+    for (const symbol of ['WorkspaceExecutionIntent', 'WorkspaceExecutionLease', 'WorkspaceExecutionOwnerKind']) {
+        assert.doesNotMatch(contextFacade, new RegExp(`\\b${symbol}\\b`, 'u'));
+        assert.match(executionFacade, new RegExp(`\\b${symbol}\\b`, 'u'));
+    }
+});
+
 test('Executor runtime infrastructure never depends on Runner package', () => {
     const runtimeRoot = path.join(packageDirectory('executor'), 'src', 'runtime');
     for (const filePath of walkSourceFiles(runtimeRoot)) {
@@ -1091,6 +1167,14 @@ test('DSL core never depends on Executor integration runtime or Runner internals
             );
         }
     }
+});
+
+test('Runner ExecutorFn is exposed only by the Steps facade', () => {
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
+    const runtimeFacade = readFileSync(path.join(runnerRoot, 'public', 'runtime.ts'), 'utf8');
+    const stepsFacade = readFileSync(path.join(runnerRoot, 'public', 'steps.ts'), 'utf8');
+    assert.doesNotMatch(runtimeFacade, /\bExecutorFn\b/u);
+    assert.match(stepsFacade, /\bExecutorFn\b/u);
 });
 
 test('Runner owns Runner-backed DSL adapters, not the language facade', () => {

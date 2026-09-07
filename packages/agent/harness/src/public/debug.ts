@@ -7,9 +7,6 @@ export {
     worldConflictStepResult,
 } from '../debug/effects/lineage';
 export {
-    createPausedDslDebugAgentRunner,
-} from '../execution/debug_agent_runner';
-export {
     compactDebuggerSystemPromptForPause,
     debuggerSystemPromptForPause,
 } from '../debug/execution/agent_surface';

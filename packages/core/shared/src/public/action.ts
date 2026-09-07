@@ -26,3 +26,5 @@ export {
     unsupportedActionFailure,
 } from '../action/result.js';
 export type {ErrorCode, ErrorResult, Result, SuccessResult} from '../action/result.js';
+
+export type {ActionTransportTap} from '../action/trace.js';

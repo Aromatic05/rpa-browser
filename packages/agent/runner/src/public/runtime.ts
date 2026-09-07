@@ -2,7 +2,7 @@ export {createTaskCheckpointStore} from '../task/checkpoint_store';
 export type {TaskCheckpointStore} from '../task/checkpoint_store';
 export {createRunnerControl} from '../task/control';
 export type {RunnerControl, RunnerControlDeps} from '../task/control';
-export type {RunStepsDeps, RunStepsHostDeps, Checkpoint, RunStepsExecutionContext, ExecutorFn, StepExecutorRegistryPort} from '../runtime/contracts';
+export type {RunStepsDeps, RunStepsHostDeps, Checkpoint, RunStepsExecutionContext, StepExecutorRegistryPort} from '../runtime/contracts';
 export {bindRunStepsWorkspace, requireRunStepsWorkspace} from '../runtime/workspace';
 export {
     closeStepsQueue,

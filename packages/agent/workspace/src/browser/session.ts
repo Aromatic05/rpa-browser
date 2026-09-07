@@ -3,7 +3,8 @@ import type { BrowserContext, Page, Worker } from 'playwright';
 import {getLogger} from '@rpa/shared/logging';
 import { createContextManager } from './context';
 import { createPageRegistry, type PageRegistry } from './registry';
-import {startActionServer, type ActionServer, type ActionServerHttpHandler, type ActionTransportTap} from '@rpa/shared/server';
+import {startActionServer, type ActionServer, type ActionServerHttpHandler} from '@rpa/shared/server';
+import type {ActionTransportTap} from '@rpa/shared/action';
 import type { Action } from '@rpa/shared/action';
 import type { PortAllocator } from '@rpa/executor/runtime';
 import {
