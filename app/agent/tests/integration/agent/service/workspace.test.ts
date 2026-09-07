@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
 import {createWorkspaceHarness} from '../../../helpers/workspace_harness';
-import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs} from '@rpa/workflow/storage';
 import {stepExecutors} from '@rpa/executor/steps';
 
 test('workspace defaults agent.run to the program-first read-only planner', async () => {

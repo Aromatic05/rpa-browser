@@ -1,7 +1,4 @@
-import type {
-    EntityRuleAnnotationBinding,
-    WorkflowEntityRules,
-} from '../workflow';
+import type {EntityRuleAnnotationBinding, WorkflowEntityRules} from '@rpa/workflow/artifact';
 import type {AnalysisDiagnostic} from '@rpa/snapshot/model';
 import {deepFreeze} from '@rpa/snapshot/model';
 import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/script/query';

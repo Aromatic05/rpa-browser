@@ -15,7 +15,7 @@ import {
     runWorkspaceExecution,
 } from '@rpa/executor/execution';
 import type {PortAllocator} from '@rpa/executor/runtime';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import type {WorkspaceState} from '@rpa/executor/context';
 import type {WorkspaceBrowserSession} from './browser/session';
 import {createTabsControl} from './tab_control';

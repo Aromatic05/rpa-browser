@@ -6,7 +6,7 @@ import type {AgentEvalScenarioReport} from '@rpa/harness/execution';
 import type {AgentEvalScenario} from '@rpa/harness/execution';
 import type {AgentRunResult, AgentRunner} from '@rpa/harness/execution';
 import type {AgentEvalWorld} from '@rpa/harness/execution';
-import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs} from '@rpa/workflow/storage';
 import {stepExecutors, type ExecutorFn} from '@rpa/executor/steps';
 import {createWorkspaceHarness} from '../../helpers/workspace_harness';
 import {createAgentEvalPageWorld} from '../../helpers/agent_eval_page_world';

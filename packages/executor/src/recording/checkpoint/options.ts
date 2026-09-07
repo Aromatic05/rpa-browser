@@ -4,7 +4,7 @@ import {
     entityRuleProfileApplies,
     projectEntityRuleEntities,
 } from '../../rules/presentation';
-import type {WorkflowDummy} from '../../workflow';
+import type {WorkflowDummy} from '@rpa/workflow/storage';
 import type {CheckpointEntityRuleOption} from './types';
 import {normalizeText} from './value';
 

@@ -3,13 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
 import YAML from 'yaml';
 import { createWorkspaceHarness } from '../../helpers/workspace_harness';
-import {copyWorkflowOnFs, createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs, renameWorkflowOnFs} from '@rpa/executor/workflow';
-import {createDslCodec} from '@rpa/executor/workflow';
-import {workflowRootDir, workflowsRootDir} from '@rpa/executor/workflow';
-import {withWorkflowMutationLock, withWorkflowMutationLocksAsync} from '@rpa/executor/workflow';
+import {copyWorkflowOnFs, createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs, renameWorkflowOnFs} from '@rpa/workflow/storage';
+import {createDslCodec} from '@rpa/workflow/artifact';
+import {workflowRootDir, workflowsRootDir} from '@rpa/workflow/storage';
+import {withWorkflowMutationLock, withWorkflowMutationLocksAsync} from '@rpa/workflow/storage';
 import {runStepList, type RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
@@ -401,11 +400,11 @@ test('concurrent ensureWorkflowOnFs calls both resolve the same workflow', async
         path.join(workflowsRootDir(), `.ready-${name}-1`),
         path.join(workflowsRootDir(), `.ready-${name}-2`),
     ];
-    const moduleUrl = pathToFileURL(path.resolve('../../packages/executor/src/workflow/index.ts')).href;
+    const moduleSpecifier = '@rpa/workflow/storage';
     const runEnsure = (readyFile: string) => new Promise<{code: number | null; stderr: string}>((resolve) => {
         const script = `
             import fs from 'node:fs';
-            const workflow = await import(${JSON.stringify(moduleUrl)});
+            const workflow = await import(${JSON.stringify(moduleSpecifier)});
             fs.writeFileSync(${JSON.stringify(readyFile)}, 'ready');
             workflow.ensureWorkflowOnFs(${JSON.stringify(name)});
         `;
@@ -452,7 +451,7 @@ test('workflow artifact reads wait for an active mutation lock', async () => {
     const lockDir = path.join(workflowsRootDir(), '.locks', `${name}.lock`);
     const readyFile = path.join(workflowsRootDir(), `.ready-${name}`);
     const doneFile = path.join(workflowsRootDir(), `.done-${name}`);
-    const moduleUrl = pathToFileURL(path.resolve('../../packages/executor/src/workflow/index.ts')).href;
+    const moduleSpecifier = '@rpa/workflow/storage';
     try {
         const workflow = createWorkflowOnFs(name);
         workflow.save({kind: 'dsl', name: 'read-target', content: 'wait 1', stepResolves: {}});
@@ -464,7 +463,7 @@ test('workflow artifact reads wait for an active mutation lock', async () => {
         }));
         const script = `
             import fs from 'node:fs';
-            const workflowModule = await import(${JSON.stringify(moduleUrl)});
+            const workflowModule = await import(${JSON.stringify(moduleSpecifier)});
             fs.writeFileSync(${JSON.stringify(readyFile)}, 'ready');
             const workflow = workflowModule.loadWorkflowFromFs(${JSON.stringify(name)});
             workflow.get('read-target', {kind: 'dsl'});

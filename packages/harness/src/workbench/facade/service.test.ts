@@ -17,7 +17,7 @@ test('workbench facade exposes durable chat identity without task UI state', () 
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/workflow/storage';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createSavedAutomationRunService} from '../run/runtime';
 import type {AgentRunRequest} from '../../execution/types';

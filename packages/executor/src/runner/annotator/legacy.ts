@@ -12,7 +12,7 @@ import {
 } from '../../snapshot/annotator';
 import type {ObservationNodeId, PageObservation, Rect} from '@rpa/snapshot/model';
 import type {PageSessionSelection, PageSnapshotSessionEntry} from '../../snapshot/session/contracts';
-import {entityRulesArtifactRevision, type WorkflowEntityRules} from '../../workflow';
+import {entityRulesArtifactRevision, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 import type {RunStepsDeps} from '../run_steps_types';
 import {ensureFreshPageSession} from '../session/capture';
 import {

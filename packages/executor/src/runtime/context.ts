@@ -7,7 +7,7 @@ import type {
     WorkspaceServiceStatusResult,
     WorkspaceServiceStopResult,
 } from './service/types';
-import type {Workflow} from '../workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 
 export type WorkspaceState = 'idle' | 'recording' | 'playing' | 'executing';
 export type WorkspaceExecutionOwnerKind = 'agent' | 'mcp' | 'dsl' | 'runner' | 'recording' | 'control';

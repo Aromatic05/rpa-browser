@@ -7,10 +7,7 @@ import {buildSemanticLayer, type SemanticBindings, type SemanticLayer, type Sema
 import {compileEntityRuleQueryPlan, executeEntityRuleQueryPlan} from '@rpa/script/query';
 import type {PageSnapshotSessionEntry} from '../../snapshot';
 import {inferEntityRuleProfileDomain} from '../../rules';
-import {
-    validateWorkflowEntityRules,
-    type WorkflowEntityRules,
-} from '../../workflow';
+import {validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 
 export type AnnotatorDraftEvaluation = {
     profile?: WorkflowEntityRules;

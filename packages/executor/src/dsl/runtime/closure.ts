@@ -4,12 +4,8 @@ import {
     type DslResolveBundleResolution,
     type DslResolveResolver,
 } from '../link';
-import {
-    buildEntityRuleExportIndex,
-    validateWorkflowEntityRules,
-    type Workflow,
-    type WorkflowEntityRules,
-} from '../../workflow';
+import {buildEntityRuleExportIndex, validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import type {WorkspaceEntityRulesProvider} from '../../rules';
 import type {StepResolve} from '@rpa/script/steps';
 import type {Checkpoint, CheckpointProvider} from '@rpa/script/checkpoint';

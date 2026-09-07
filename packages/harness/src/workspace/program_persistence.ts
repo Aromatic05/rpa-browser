@@ -1,8 +1,8 @@
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import {createDslEntityRulesResolver} from '@rpa/executor/language';
 import {saveWorkflowDsl} from '@rpa/executor/language';
-import {workflowArtifactRevision} from '@rpa/executor/workflow';
-import {WorkflowError} from '@rpa/executor/workflow';
+import {workflowArtifactRevision} from '@rpa/workflow/artifact';
+import {WorkflowError} from '@rpa/workflow/storage';
 import type {
     AgentProgramSaveRequest,
     AgentProgramSaveResult,

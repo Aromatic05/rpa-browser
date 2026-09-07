@@ -8,7 +8,8 @@ import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {Action} from '@rpa/shared/action';
-import {buildEntityRuleExportIndex, entityRulesArtifactRevision, type Workflow, type WorkflowArtifact, type WorkflowEntityRules} from '@rpa/executor/workflow';
+import {buildEntityRuleExportIndex, entityRulesArtifactRevision, type WorkflowArtifact, type WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import type {
     AnnotatorCheckReply,
     AnnotatorDraft,

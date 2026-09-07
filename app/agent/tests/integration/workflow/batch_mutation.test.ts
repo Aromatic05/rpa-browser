@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {createWorkflowOnFs, deleteWorkflowFromFs, workflowArtifactRevision} from '@rpa/executor/workflow';
-import {workflowManifestPath} from '@rpa/executor/workflow';
+import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/workflow/storage';
+import {workflowArtifactRevision} from '@rpa/workflow/artifact';
+import {workflowManifestPath} from '@rpa/workflow/storage';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 const cleanup = (name: string) => {try {deleteWorkflowFromFs(name);} catch {}}

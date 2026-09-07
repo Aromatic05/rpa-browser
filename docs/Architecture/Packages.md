@@ -23,6 +23,7 @@ packages/
 ├── shared/
 ├── script/
 ├── snapshot/
+├── workflow/
 ├── executor/
 ├── workspace/
 ├── control/
@@ -39,10 +40,11 @@ packages/
 | `@rpa/shared` | Action/Control/Annotator/Entity contract + config、logging、security、storage primitives | 无 |
 | `@rpa/script` | Automation language、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics | `snapshot` |
 | `@rpa/snapshot` | canonical observation、relation/locator indexes、component facts | 无 |
-| `@rpa/executor` | Step/Runner、DSL runtime、recording、workflow、MCP execution | `script`, `shared`, `snapshot` |
-| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `shared` |
+| `@rpa/workflow` | Automation artifact model/codec、Workflow aggregate、filesystem persistence/CAS/transaction | `script`, `shared` |
+| `@rpa/executor` | Step/Runner、DSL runtime、recording、MCP execution | `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；显式持有 executor | `executor`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
 | `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/workbench` 与浏览器 content/background transport。`@rpa/workbench` 不依赖后端 runtime package。
@@ -55,6 +57,7 @@ packages/
 - `docs/Architecture/Packages/Control.md`
 - `docs/Architecture/Packages/Script.md`
 - `docs/Architecture/Packages/Snapshot.md`
+- `docs/Architecture/Packages/Workflow.md`
 - `docs/Architecture/Packages/Executor.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
@@ -68,10 +71,11 @@ packages/
 
 ```text
 script -> snapshot
-executor -> script/snapshot/shared
-workspace -> executor/shared
+workflow -> script/shared
+executor -> script/snapshot/shared/workflow
+workspace -> executor/shared/workflow
 control -> workspace/shared
-harness -> workspace/executor/script/snapshot/shared
+harness -> workspace/executor/script/snapshot/shared/workflow
 workbench -> (none)
 
 packages/* -> app/*      禁止
@@ -97,7 +101,8 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/snapshot/model    -> packages/snapshot/src/public/model.ts
 @rpa/shared/entity     -> packages/shared/src/public/entity.ts
 @rpa/script/binding    -> packages/script/src/public/binding.ts
-@rpa/executor/workflow -> packages/executor/src/public/workflow.ts
+@rpa/workflow/artifact  -> packages/workflow/src/public/artifact.ts
+@rpa/workflow/storage   -> packages/workflow/src/public/storage.ts
 @rpa/workspace/browser -> packages/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/control/src/public/workspace.ts
@@ -163,7 +168,6 @@ Workbench 实现已经抽到 `packages/workbench/`。`content` 只负责网页�
 优先候选：
 
 ```text
-executor/src/workflow   -> future workflow package
 executor/src/recording  -> future recording package
 executor/src/runner     -> future runner/operations package
 harness/src/workbench   -> 继续内部单向化；若未来抽包必须使用独立后端 domain 名称，不能与前端 `workbench` 混同

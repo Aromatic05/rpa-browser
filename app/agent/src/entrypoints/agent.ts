@@ -7,7 +7,7 @@ import {
     isWorkspaceRecordingEnabled,
     setRecorderRuntimeEnabled,
 } from '@rpa/executor/recording';
-import {ensureWorkflowOnFs} from '@rpa/executor/workflow';
+import {ensureWorkflowOnFs} from '@rpa/workflow/storage';
 import {getLogger} from '@rpa/shared/logging';
 import {createRuntimeLifecycle} from '../host/lifecycle';
 import {createRuntimeHost} from '../host/runtime';

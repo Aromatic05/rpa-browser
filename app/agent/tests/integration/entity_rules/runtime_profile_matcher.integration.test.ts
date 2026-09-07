@@ -10,7 +10,8 @@ import {buildTableSnapshot} from '@rpa/snapshot/table';
 import {executeEntityRules} from '@rpa/executor/rules';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type { EntityRuleConfig } from '@rpa/shared/config';
-import {importWorkflowEntityRules, type Workflow, type WorkflowEntityRules} from '@rpa/executor/workflow';
+import {importWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from '@rpa/executor/session';
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 

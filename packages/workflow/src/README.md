@@ -17,6 +17,15 @@ workspace.name === workflow.name
 
 `Workflow.name` is the persisted workflow identity. Workflow actions use explicit workflow naming fields; workspace-scoped authoring actions use `action.workspaceName`.
 
+## Public package facade
+
+```text
+@rpa/workflow/artifact
+@rpa/workflow/storage
+```
+
+`artifact` owns persisted models/codecs/revisions; `storage` owns the Workflow aggregate, filesystem lifecycle and mutation locks.
+
 ## Artifact facade
 
 ```text

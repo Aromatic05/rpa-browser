@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Library} from '@rpa/harness/library';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL, type KnowledgeSeamDeps} from '@rpa/harness/execution';
 import {queryKnowledgeCatalog} from '@rpa/harness/execution';
 import {PROGRAM_FIRST_SYSTEM_PROMPT} from '@rpa/harness/execution';

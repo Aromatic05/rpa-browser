@@ -7,9 +7,9 @@
 主要直接依赖：
 
 ```text
-executor   script   snapshot   shared   workspace
-    \        |        |         |        /
-                     harness
+executor   script   snapshot   shared   workflow   workspace
+    \        |        |         |         |        /
+                         harness
 ```
 
 `app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import type {WorkspaceServiceStopResult} from '@rpa/executor/runtime';
 import { ActionError, ERROR_CODES } from '@rpa/shared/action';
 import {handleWorkspaceControlAction} from '@rpa/control/workspace';

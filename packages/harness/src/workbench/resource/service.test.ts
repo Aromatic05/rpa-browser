@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type {Workflow, WorkflowArtifact} from '@rpa/executor/workflow';
-import {workflowArtifactRevision} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
+import type {WorkflowArtifact} from '@rpa/workflow/artifact';
+import {workflowArtifactRevision} from '@rpa/workflow/artifact';
 import {createWorkbenchResourceService} from './service';
 
 const procedure = (): Extract<WorkflowArtifact, {kind: 'checkpoint'}> => ({

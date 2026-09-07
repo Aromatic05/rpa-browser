@@ -1,5 +1,5 @@
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import type { Workflow } from '../workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import { createWorkspaceCheckpointRuntime } from './store';
 
 export const createWorkspaceCheckpointProvider = (workflow: Workflow): CheckpointProvider => {

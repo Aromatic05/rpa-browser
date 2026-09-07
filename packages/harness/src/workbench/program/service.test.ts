@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/workflow/storage';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createProgramDocumentService} from './service';
 

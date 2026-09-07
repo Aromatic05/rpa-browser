@@ -2,17 +2,18 @@
 
 ## 概述
 
-Workflow 是 workspace-scoped artifact persistence boundary，当前实现归属 `@rpa/executor/workflow`：
+Workflow 是 workspace-scoped artifact persistence boundary，当前实现归属独立 `@rpa/workflow` package：
 
-- public facade：`packages/executor/src/public/workflow.ts`
-- persistence：`packages/executor/src/workflow/`
+- artifact facade：`@rpa/workflow/artifact` → `packages/workflow/src/public/artifact.ts`
+- storage facade：`@rpa/workflow/storage` → `packages/workflow/src/public/storage.ts`
+- persistence implementation：`packages/workflow/src/`
 - runtime lifecycle/control：`packages/control/src/workspace/control.ts` 与 `@rpa/workspace` single-workspace controls
 
 `workspaceName === workflowName` 是运行时 identity 不变量，但 Workflow artifact 本身不持有 Browser/Page runtime object。
 
 ## 根目录
 
-`packages/executor/src/workflow/fs.ts` 定义 workflow root：
+`packages/workflow/src/fs.ts` 定义 workflow root：
 
 1. 若设置 `RPA_WORKFLOW_ROOT`，使用该绝对化目录。
 2. 否则使用 `path.resolve(process.cwd(), '.artifacts', 'workflows')`。
@@ -164,7 +165,7 @@ Workflow mutation 支持 semantic `artifactRevision` 与 optional `expectedRevis
 
 ## Workflow facade
 
-公开 facade 通过 `@rpa/executor/workflow` 暴露。核心对象保持窄接口：
+公开 API 分成 `@rpa/workflow/artifact` 与 `@rpa/workflow/storage` 两条 facade；`Workflow` aggregate 由 `storage` 暴露，artifact/codec/revision 由 `artifact` 暴露。核心对象保持窄接口：
 
 ```ts
 workflow.save(value, options?)

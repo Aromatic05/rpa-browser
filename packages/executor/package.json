@@ -19,20 +19,19 @@
     "./session": "./src/public/session.ts",
     "./steps": "./src/public/steps.ts",
     "./trace": "./src/public/trace.ts",
-    "./workflow": "./src/public/workflow.ts",
     "./context": "./src/public/context.ts"
   },
   "dependencies": {
-    "@rpa/script": "workspace:*",
-    "@rpa/snapshot": "workspace:*",
-    "chokidar": "^3.6.0",
-    "playwright": "^1.57.0",
-    "yaml": "2.8.1",
-    "zod": "3.23.8",
-    "esbuild": "^0.25.0",
     "@axe-core/playwright": "^4.10.2",
+    "@modelcontextprotocol/sdk": "1.0.0",
+    "@rpa/script": "workspace:*",
     "@rpa/shared": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.0.0"
+    "@rpa/snapshot": "workspace:*",
+    "@rpa/workflow": "workspace:*",
+    "chokidar": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "playwright": "^1.57.0",
+    "zod": "3.23.8"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

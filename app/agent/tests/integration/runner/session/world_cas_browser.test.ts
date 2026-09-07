@@ -8,7 +8,7 @@ import {stepExecutors} from '@rpa/executor/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {Step} from '@rpa/script/steps';
 import type {StepUnion} from '@rpa/script/steps';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 
 const step = <T extends StepUnion['name']>(
     id: string,

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createPageRegistry } from '@rpa/workspace/browser';
 import { createWorkspaceHarness } from './workspace_harness';
 import {toExecutorWorkspaceContext} from '@rpa/workspace/runtime';
-import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs} from '@rpa/workflow/storage';
 import {createExecutionBindings} from '@rpa/executor/execution';
 import {createNoopHooks} from '@rpa/executor/trace';
 import {runStepList} from '@rpa/executor/runner';

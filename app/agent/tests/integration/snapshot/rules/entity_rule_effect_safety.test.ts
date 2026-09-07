@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {buildEntityRuleExportIndex, entityRulesArtifactRevision, importWorkflowEntityRules, validateWorkflowEntityRules, type Workflow, type WorkflowEntityRules} from '@rpa/executor/workflow';
+import {buildEntityRuleExportIndex, entityRulesArtifactRevision, importWorkflowEntityRules, validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import {createEntityRulesRuntime, createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createDslEntityRulesResolver, linkDsl} from '@rpa/executor/language';
 import {parseDsl} from '@rpa/script/syntax';

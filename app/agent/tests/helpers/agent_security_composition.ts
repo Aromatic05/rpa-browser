@@ -7,7 +7,7 @@ import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';
 import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import {createWorkspaceAgentFactory} from '@rpa/harness/workspace';
 import type {WorkspaceAgentService} from '@rpa/harness/service';

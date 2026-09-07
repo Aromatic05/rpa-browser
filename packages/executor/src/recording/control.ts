@@ -16,7 +16,7 @@ import {
 } from './recording';
 import type {ReplayOptions} from './replay/runtime';
 import type {StepResolve} from '@rpa/script/steps';
-import type {WorkflowRecording} from '../workflow';
+import type {WorkflowRecording} from '@rpa/workflow/artifact';
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { Logger } from '@rpa/shared/logging';

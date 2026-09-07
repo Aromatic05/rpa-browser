@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createWorkspaceHarness } from '../../helpers/workspace_harness';
 import {handleWorkspaceControlAction} from '@rpa/control/workspace';
-import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/workflow/storage';
 import { isRequestActionType } from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {StepUnion} from '@rpa/script/steps';

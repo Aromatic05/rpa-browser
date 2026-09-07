@@ -4,7 +4,7 @@ import type {StepUnion} from '@rpa/script/steps';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {WorldView} from '@rpa/harness/observation';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createWorkspaceProgramExecutor} from '@rpa/harness/workspace';
 import type {AgentProgramExecutor} from '@rpa/harness/execution';

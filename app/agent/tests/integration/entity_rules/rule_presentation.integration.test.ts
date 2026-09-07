@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectEntityRuleEntities, projectEntityRuleProfileSummary, projectEntityRuleProfileView} from '@rpa/executor/rules';
-import type {WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 
 const profile: WorkflowEntityRules = {
     kind: 'entity_rules',

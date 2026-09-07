@@ -6,7 +6,7 @@ import { ActionError, toFailedAction } from '@rpa/shared/action';
 import { DslValidationError } from '@rpa/script/syntax';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 import type {StepUnion} from '@rpa/script/steps';
-import type {EntityRuleExportIndex} from '@rpa/executor/workflow';
+import type {EntityRuleExportIndex} from '@rpa/workflow/artifact';
 
 const exportIndex: EntityRuleExportIndex = {
     profileName: 'orders',

@@ -6,11 +6,7 @@ import type {TableSnapshot} from '@rpa/snapshot/table';
 import type {SemanticBindings, SemanticSuggestions} from '@rpa/script/binding';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import type {EntityRuleQueryBinding, EntityRuleQueryDomain} from '@rpa/script/query';
-import type {
-    EntityRuleAnnotationBinding,
-    EntityRuleExportResolution,
-    WorkflowEntityRules,
-} from '../workflow';
+import type {EntityRuleAnnotationBinding, EntityRuleExportResolution, WorkflowEntityRules} from '@rpa/workflow/artifact';
 
 export type EntityRulesAvailability = 'ready';
 

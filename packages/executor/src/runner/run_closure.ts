@@ -9,7 +9,7 @@ import {
     materializeReferencedCheckpointRuntimeSnapshot,
     type CheckpointRuntimeSnapshot,
 } from '../dsl/runtime/closure';
-import type {Workflow} from '../workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import {requireRunStepsWorkspace} from './workspace';
 import type {RunStepsDeps, RunStepsRequest} from './run_steps_types';
 

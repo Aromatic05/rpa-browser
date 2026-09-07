@@ -7,7 +7,8 @@ import { createDslEntityRulesResolver, createDslResolveResolver, type DslEntityR
 import { DslValidationError } from '@rpa/script/syntax';
 import { runWorkspaceExecution } from './execution/workspace';
 import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
-import {workflowArtifactRevision, type Workflow, type WorkflowDsl, type WorkflowDummy} from '../workflow';
+import {workflowArtifactRevision, type WorkflowDsl} from '@rpa/workflow/artifact';
+import {type Workflow, type WorkflowDummy} from '@rpa/workflow/storage';
 import type { StepResolve } from '@rpa/script/steps';
 import { materializeReferencedCheckpointRuntimeSnapshot } from '../dsl/runtime/closure';
 import { validateDslCheckpointGraph } from '../dsl/validate';

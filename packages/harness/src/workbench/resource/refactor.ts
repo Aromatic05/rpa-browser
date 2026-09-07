@@ -1,6 +1,7 @@
 import type {StepEntityRulesControl} from '@rpa/script/entity';
-import type {Workflow, WorkflowArtifact, WorkflowArtifactKind, WorkflowBatchMutation, WorkflowInventoryItem} from '@rpa/executor/workflow';
-import {workflowArtifactRevision} from '@rpa/executor/workflow';
+import type {Workflow, WorkflowBatchMutation, WorkflowInventoryItem} from '@rpa/workflow/storage';
+import type {WorkflowArtifact, WorkflowArtifactKind} from '@rpa/workflow/artifact';
+import {workflowArtifactRevision} from '@rpa/workflow/artifact';
 import {rewriteDslAssetReference} from '@rpa/script/syntax';
 import type {ResourceKind} from './contracts';
 

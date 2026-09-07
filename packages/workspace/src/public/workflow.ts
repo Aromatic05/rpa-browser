@@ -5,5 +5,5 @@ export {
     listWorkflowNames,
     loadWorkflowFromFs,
     renameWorkflowAfterPreparationOnFs,
-} from '@rpa/executor/workflow';
-export type {Workflow} from '@rpa/executor/workflow';
+} from '@rpa/workflow/storage';
+export type {Workflow} from '@rpa/workflow/storage';

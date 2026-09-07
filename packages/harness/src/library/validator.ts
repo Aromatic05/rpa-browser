@@ -4,7 +4,8 @@ import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {Checkpoint} from '@rpa/script/checkpoint';
-import {buildEntityRuleExportIndex, workflowArtifactRevision, type Workflow, type WorkflowArtifact} from '@rpa/executor/workflow';
+import {buildEntityRuleExportIndex, workflowArtifactRevision, type WorkflowArtifact} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import type {DslDiagnostic} from '@rpa/script/syntax';
 import {dependencyGraphForSource} from './dependency_graph';
 import type {

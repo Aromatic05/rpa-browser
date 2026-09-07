@@ -29,10 +29,11 @@
     "@earendil-works/pi-coding-agent": "0.83.0",
     "@rpa/executor": "workspace:*",
     "@rpa/script": "workspace:*",
-    "@rpa/snapshot": "workspace:*",
-    "zod": "3.23.8",
     "@rpa/shared": "workspace:*",
-    "@rpa/workspace": "workspace:*"
+    "@rpa/snapshot": "workspace:*",
+    "@rpa/workflow": "workspace:*",
+    "@rpa/workspace": "workspace:*",
+    "zod": "3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.19.19"

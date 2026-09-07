@@ -9,9 +9,9 @@
 直接依赖：
 
 ```text
-shared   executor
-   \       /
-    workspace
+shared   executor   workflow
+   \       |       /
+       workspace
 ```
 
 关键 ownership：

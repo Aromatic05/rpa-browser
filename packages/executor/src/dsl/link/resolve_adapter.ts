@@ -1,5 +1,5 @@
 import type { StepResolve } from '@rpa/script/steps';
-import type { Workflow } from '../../workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import type { DslResolveResolver } from './types';
 
 export const createDslResolveResolver = (

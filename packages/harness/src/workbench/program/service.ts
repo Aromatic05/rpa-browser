@@ -1,13 +1,14 @@
 import {DslError, DslValidationError} from '@rpa/script/syntax';
 import type {DslDiagnostic} from '@rpa/script/syntax';
-import {workflowArtifactRevision, type Workflow, type WorkflowDsl} from '@rpa/executor/workflow';
+import {workflowArtifactRevision, type WorkflowDsl} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import {saveWorkflowDsl} from '@rpa/executor/language';
 import {createDslResolveResolver, type DslEntityRulesResolver} from '@rpa/executor/language';
 import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
-import {WorkflowError} from '@rpa/executor/workflow';
+import {WorkflowError} from '@rpa/workflow/storage';
 import {createWorkbenchDraftStorage, type WorkbenchDraftStorage} from '../draft';
 import type {
     ProgramCloseResult,

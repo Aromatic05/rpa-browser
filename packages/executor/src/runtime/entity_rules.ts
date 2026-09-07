@@ -1,12 +1,8 @@
 import { replyAction } from '@rpa/shared/action';
 import { ActionError, ERROR_CODES } from '@rpa/shared/action';
 import type {ExecutorActionResult, ExecutorActionInput} from './context';
-import {
-    entityRulesArtifactRevision,
-    validateWorkflowEntityRules,
-    type Workflow,
-    type WorkflowEntityRules,
-} from '../workflow';
+import {entityRulesArtifactRevision, validateWorkflowEntityRules, type WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import {compileEntityRuleQueryPlan} from '@rpa/script/query';
 import type { WorkspaceEntityRulesProvider } from '../rules/contracts';
 import { createWorkspaceEntityRulesProvider } from '../rules/provider';

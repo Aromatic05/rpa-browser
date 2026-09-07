@@ -1,4 +1,5 @@
-import {buildEntityRuleExportIndex, type Workflow, type WorkflowEntityRules} from '../workflow';
+import {buildEntityRuleExportIndex, type WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {type Workflow} from '@rpa/workflow/storage';
 import type { WorkspaceEntityRulesProvider } from './contracts';
 
 export const createWorkspaceEntityRulesProvider = (

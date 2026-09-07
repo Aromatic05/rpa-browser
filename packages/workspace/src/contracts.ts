@@ -7,7 +7,7 @@ import type {McpControl} from '@rpa/executor/mcp';
 import type {EntityRulesRuntime} from '@rpa/executor/rules';
 import type {ExecutorActionResult, WorkspaceExecutionLease, WorkspaceState} from '@rpa/executor/context';
 import type {WorkspaceService} from '@rpa/executor/runtime';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import type {WorkspaceBrowserSession} from './browser/session';
 import type {WorkspaceTabs} from './tabs';
 

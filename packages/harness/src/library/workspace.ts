@@ -1,7 +1,8 @@
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import {buildEntityRuleExportIndex, workflowArtifactRevision, type EntityRuleExportIndex, type Workflow, type WorkflowArtifact, type WorkflowCatalogItem, type WorkflowRecording} from '@rpa/executor/workflow';
+import {buildEntityRuleExportIndex, workflowArtifactRevision, type EntityRuleExportIndex, type WorkflowArtifact, type WorkflowRecording} from '@rpa/workflow/artifact';
+import {type Workflow, type WorkflowCatalogItem} from '@rpa/workflow/storage';
 import type {EffectReversibility} from '@rpa/script/effects';
 import {capabilitiesFor} from './capabilities';
 import {

@@ -71,7 +71,8 @@ Normalize/Validate 只做语言与静态语义，不读取真实 Page。真正�
 @rpa/script/checkpoint     model / provider contract / serialization validation
            ↓ consumed by
 @rpa/executor/checkpoint   control / runtime snapshot / recovery execution
-@rpa/executor/workflow     artifact codec / filesystem persistence
+@rpa/workflow/artifact     artifact codec / validation
+@rpa/workflow/storage      filesystem persistence / Workflow aggregate
 @rpa/executor/dsl          checkpoint invocation runtime
 ```
 

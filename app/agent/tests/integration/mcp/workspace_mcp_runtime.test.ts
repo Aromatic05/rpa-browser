@@ -10,7 +10,7 @@ import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/c
 import type {WorkspaceRegistry} from '@rpa/control/workspace';
 import type {WorkspaceService} from '@rpa/executor/runtime';
 import type { Action } from '@rpa/shared/action';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 
 const stubWorkflow = (name: string) => ({ name }) as Workflow;
 

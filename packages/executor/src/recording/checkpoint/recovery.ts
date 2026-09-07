@@ -2,7 +2,7 @@ import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {ExecutorActionInput} from '../../runtime/context';
 import type {Checkpoint, MatchRule} from '@rpa/script/checkpoint';
 import type {StepName, StepResolve, StepUnion} from '@rpa/script/steps';
-import type {WorkflowCheckpoint} from '../../workflow';
+import type {WorkflowCheckpoint} from '@rpa/workflow/artifact';
 import type {RecordingEnhancementMap} from '../types';
 import {entityCondition, entityRuleControl, persistRecordedStep, semanticBelongsToOption, uniqueCheckpointId, validateCheckpointName} from './common';
 import {compileRecordedCheckpointDsl, type RecordedDslOperation} from './dsl_compiler';

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/executor/workflow';
-import {workflowRootDir} from '@rpa/executor/workflow';
-import type {WorkflowRecording} from '@rpa/executor/workflow';
+import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa/workflow/storage';
+import {workflowRootDir} from '@rpa/workflow/storage';
+import type {WorkflowRecording} from '@rpa/workflow/artifact';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 

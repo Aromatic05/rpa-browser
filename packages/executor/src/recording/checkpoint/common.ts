@@ -3,7 +3,7 @@ import type {ExecutorActionInput} from '../../runtime/context';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import {isValidStepResolve, normalizeStepResolve} from '@rpa/script/steps';
 import type {EntityKind, StepName, StepResolve, StepUnion} from '@rpa/script/steps';
-import type {WorkflowDummy} from '../../workflow';
+import type {WorkflowDummy} from '@rpa/workflow/storage';
 import type {RecordingEnhancementMap} from '../types';
 import type {CheckpointEntityRuleOption, CheckpointRecordKind, CheckpointRecordSavePayload} from './types';
 

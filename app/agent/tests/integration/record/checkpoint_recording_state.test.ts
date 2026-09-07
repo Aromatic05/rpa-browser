@@ -49,7 +49,7 @@ test('canceling checkpoint recording removes only its isolated buffer', () => {
 
 import {createRecordControl} from '@rpa/executor/recording';
 import type {Action} from '@rpa/shared/action';
-import type {WorkflowArtifact, WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {WorkflowArtifact, WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/workflow/artifact';
 
 const checkpointSaveAction = (payload: Record<string, unknown>): Action => ({
     v: 1,

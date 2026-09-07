@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkpointRuntimeSnapshotFromImage, materializeCheckpointRuntimeSnapshot, materializeReferencedCheckpointRuntimeSnapshot, parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/language';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 
@@ -112,7 +112,7 @@ test('PageSession refresh uses the frozen Entity Rules provider instead of edite
     const {ensureFreshPageSession} = await import('@rpa/executor/session');
     const {buildPageSessionEntityView} = await import('@rpa/executor/session');
     const {completeRunStepsDeps} = await import('../../../helpers/run_steps_workspace');
-    const {buildEntityRuleExportIndex} = await import('@rpa/executor/workflow');
+    const {buildEntityRuleExportIndex} = await import('@rpa/workflow/artifact');
 
     const browser = await chromium.launch({headless: true});
     try {

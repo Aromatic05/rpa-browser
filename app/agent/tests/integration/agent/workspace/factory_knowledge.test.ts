@@ -7,7 +7,7 @@ import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
 import {defaultRunnerConfig} from '@rpa/shared/config';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
-import {createWorkflowOnFs} from '@rpa/executor/workflow';
+import {createWorkflowOnFs} from '@rpa/workflow/storage';
 import {createWorkspaceCheckpointProvider} from '@rpa/executor/checkpoint';
 import {createWorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import {createV2BusinessPage} from '../../../helpers/v2_business_page';

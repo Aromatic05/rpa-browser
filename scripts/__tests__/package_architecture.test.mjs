@@ -13,9 +13,10 @@ const allowedPackageDependencies = Object.freeze({
     control: ['shared', 'workspace'],
     script: ['snapshot'],
     snapshot: [],
-    executor: ['script', 'shared', 'snapshot'],
-    workspace: ['executor', 'shared'],
-    harness: ['executor', 'script', 'shared', 'snapshot', 'workspace'],
+    workflow: ['script', 'shared'],
+    executor: ['script', 'shared', 'snapshot', 'workflow'],
+    workspace: ['executor', 'shared', 'workflow'],
+    harness: ['executor', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
     workbench: [],
 });
 
@@ -454,19 +455,18 @@ test('Step protocol is owned by script rather than executor implementation facad
     assert.equal(executorManifest.exports?.['./serialization'], undefined, 'executor must not restore a generic serialization facade');
 });
 
-test('Workflow persistence never depends on Executor runtime domains', () => {
-    for (const filePath of walkSourceFiles(path.join(packagesRoot, 'executor', 'src', 'workflow'))) {
+test('Workflow package never depends on Executor runtime ownership', () => {
+    const workflowRoot = path.join(packagesRoot, 'workflow');
+    const manifest = readJson(path.join(workflowRoot, 'package.json'));
+    assert.equal(manifest.dependencies?.['@rpa/executor'], undefined);
+    for (const filePath of walkSourceFiles(path.join(workflowRoot, 'src'))) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
-        for (const specifier of moduleSpecifiers(source)) {
-            if (!specifier.startsWith('.')) {continue;}
-            const target = path.resolve(path.dirname(filePath), specifier);
-            assert.equal(
-                ['runner', 'checkpoint', 'dsl'].some((domain) => isInside(target, path.join(packagesRoot, 'executor', 'src', domain))),
-                false,
-                `Workflow persistence must consume Script contracts instead of Executor runtime domains: ${path.relative(root, filePath)} -> ${specifier}`,
-            );
-        }
+        assert.doesNotMatch(
+            source,
+            /@rpa\/executor\//u,
+            `Workflow package must not import Executor runtime ownership: ${path.relative(root, filePath)}`,
+        );
     }
 });
 
@@ -825,16 +825,15 @@ test('Executor internal source graph is acyclic', () => {
 test('Executor production subdomains follow the declared internal DAG', () => {
     const executorRoot = path.join(packagesRoot, 'executor', 'src');
     const allowed = Object.freeze({
-        workflow: [],
-        checkpoint: ['workflow'],
-        rules: ['workflow'],
-        dsl: ['checkpoint', 'rules', 'workflow'],
+        checkpoint: [],
+        rules: [],
+        dsl: ['checkpoint', 'rules'],
         snapshot: ['rules'],
-        runtime: ['checkpoint', 'dsl', 'rules', 'workflow'],
-        runner: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot', 'workflow'],
-        recording: ['dsl', 'rules', 'runner', 'runtime', 'snapshot', 'workflow'],
+        runtime: ['checkpoint', 'dsl', 'rules'],
+        runner: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot'],
+        recording: ['dsl', 'rules', 'runner', 'runtime', 'snapshot'],
         mcp: ['runner', 'runtime'],
-        public: ['checkpoint', 'dsl', 'mcp', 'recording', 'rules', 'runner', 'runtime', 'snapshot', 'workflow'],
+        public: ['checkpoint', 'dsl', 'mcp', 'recording', 'rules', 'runner', 'runtime', 'snapshot'],
     });
     const domainOf = (filePath) => path.relative(executorRoot, filePath).split(path.sep)[0];
     for (const filePath of walkSourceFiles(executorRoot)) {

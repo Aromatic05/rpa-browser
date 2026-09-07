@@ -9,7 +9,7 @@ import type {
     ProcedureKnowledgeInspect,
 } from './contracts';
 import {KNOWLEDGE_INSPECT_MAX_ENTITIES} from './contracts';
-import type {EntityRuleExportEntry, WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {EntityRuleExportEntry, WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {projectEntityRuleEntities} from '@rpa/executor/rules';
 
 type EntityNameView = Readonly<{

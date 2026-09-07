@@ -7,7 +7,7 @@ import {chromium, type Page} from 'playwright';
 import {createRunnerAnnotatorController} from '@rpa/executor/annotator';
 import {createEntityRulesRuntime} from '@rpa/executor/rules';
 import type {Action} from '@rpa/shared/action';
-import type {Workflow} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 import type {
     AnnotatorPickReply,
     AnnotatorProjection,

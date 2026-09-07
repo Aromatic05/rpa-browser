@@ -2,7 +2,8 @@ import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type { StepResolve } from '@rpa/script/steps';
-import type { Workflow, WorkflowCheckpoint, WorkflowDummy } from '../workflow';
+import type {Workflow, WorkflowDummy} from '@rpa/workflow/storage';
+import type {WorkflowCheckpoint} from '@rpa/workflow/artifact';
 
 const CHECKPOINT_DUMMY: WorkflowDummy = { kind: 'checkpoint' };
 

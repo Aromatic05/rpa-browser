@@ -7,7 +7,7 @@ import type {
     PageKnowledgeSummary,
     RecoverySummary,
 } from '../../library/contracts';
-import type {EntityRuleExportEntry, EntityRuleExportResolution, WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {EntityRuleExportEntry, EntityRuleExportResolution, WorkflowEntityRules} from '@rpa/workflow/artifact';
 import type {EffectReversibility} from '@rpa/script/effects';
 
 /**

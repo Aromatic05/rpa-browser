@@ -15,7 +15,7 @@ import type {WorkspaceAgentService} from '@rpa/harness/service';
 import {buildAgentFactoryDeps} from '../../../helpers/agent_factory_harness';
 import {defaultRunnerConfig} from '@rpa/shared/config';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
-import type {WorkflowEntityRules} from '@rpa/executor/workflow';
+import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import type {RunStepsDeps} from '@rpa/executor/runner';
 import type {StepUnion} from '@rpa/script/steps';

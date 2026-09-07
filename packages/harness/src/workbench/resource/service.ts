@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import type {Workflow, WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/executor/workflow';
-import {workflowArtifactRevision} from '@rpa/executor/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
+import type {WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {workflowArtifactRevision} from '@rpa/workflow/artifact';
 import type {StepResolve} from '@rpa/script/steps';
 import type {
     PageKnowledgeResourceDocument,
