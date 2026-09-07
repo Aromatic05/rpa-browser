@@ -298,6 +298,17 @@ test('Harness Session lifecycle has its own facade and Service does not re-expor
     assert.doesNotMatch(serviceFacade, /\bcreateSessionManager\b|\bcreateSessionStore\b|\bSessionSnapshot\b|\bSessionManagerOptions\b/u);
 });
 
+test('Session activity buffering is owned by the activity relay, not SessionManager', () => {
+    const sessionRoot = path.join(packagesRoot, 'harness', 'src', 'session');
+    const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
+    const activity = readFileSync(path.join(sessionRoot, 'activity.ts'), 'utf8');
+    assert.match(manager, /createSessionActivityRelay/u);
+    assert.doesNotMatch(manager, /textBuffers|thinkingBuffers|FlushTimers|setTimeout\s*\(/u);
+    assert.match(activity, /textBuffers/u);
+    assert.match(activity, /thinkingBuffers/u);
+    assert.match(activity, /setTimeout\s*\(/u);
+});
+
 test('Harness Debug core never depends on Continuation or Agent Execution adapters', () => {
     const harnessRoot = path.join(packagesRoot, 'harness', 'src');
     const debugRoot = path.join(harnessRoot, 'debug');

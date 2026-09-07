@@ -8,6 +8,10 @@ export type {
     SessionManager,
     SessionManagerOptions,
 } from '../session/manager';
+export type {
+    SessionActivityEvent,
+    SessionActivityListener,
+} from '../session/activity';
 export {
     createFileSystemSessionStorage,
     createInMemorySessionStorage,

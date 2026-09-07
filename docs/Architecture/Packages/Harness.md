@@ -75,6 +75,8 @@ SessionManager 还拥有：
 - persistence/retention；
 - live Pi steer/followUp/abort。
 
+流式 activity 的 text/thinking delta 合并、flush timer 与 listener fan-out 由 `session/activity.ts` 单独持有；SessionManager 只把 runner activity 转发给 relay，并在 run settle 时保持原有的 assistant-output flush 语义。
+
 详见 `Runtime/AgentSession.md`。
 
 ## Workbench backend
