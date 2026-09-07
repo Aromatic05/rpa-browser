@@ -2,7 +2,8 @@ import {resolveSemanticRole, type ObservationNodeId, type PageObservation} from 
 import {type PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {QueryIR, QueryPredicate} from '@rpa/script/query';
 import type {BrowserQueryResult} from '@rpa/script/steps';
-import {queryPageSessionBusinessEntity, resolvePageSessionBusinessTarget} from './entity_view';
+import {queryPageSessionBusinessEntity} from './entity/query';
+import {resolvePageSessionBusinessTarget} from './entity/target';
 
 export type QueryIRExecutionError = {
     code: 'ERR_BAD_ARGS' | 'ERR_NOT_FOUND' | 'ERR_AMBIGUOUS';

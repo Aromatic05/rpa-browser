@@ -1,7 +1,7 @@
 import { getLogger } from '@rpa/shared/logging';
 import {requireRunStepsWorkspace} from '../runtime/workspace';
 import { ensureFreshPageSession } from '../session/capture';
-import { buildPageSessionEntityView, filterPageSessionEntities } from '../session/entity_view';
+import {buildPageSessionEntityView, filterPageSessionEntities} from '../session/entity/view';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import {visibleTextEvaluation} from '../page/visible_text';
 import type { FailedCtx } from './failed_ctx';

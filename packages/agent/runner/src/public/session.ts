@@ -1,13 +1,11 @@
 export {shouldMarkPageSessionDirtyByStep} from '../session/dirty';
-export {
-    queryPageSessionBusinessEntity,
-    resolvePageSessionBusinessTarget,
-    resolvePageSessionBusinessEntityRoot,
-} from '../session/entity_view';
-export type {PageSessionEntityRecord, RuntimeEntityKind} from '../session/entity_view';
+export {buildPageSessionEntityView} from '../session/entity/view';
+export {queryPageSessionBusinessEntity} from '../session/entity/query';
+export {resolvePageSessionBusinessTarget} from '../session/entity/target';
+export {resolvePageSessionBusinessEntityRoot} from '../session/entity/lookup';
+export type {PageSessionEntityRecord, RuntimeEntityKind} from '../session/entity/contracts';
 export {
     SnapshotProjectionBaselineStore,
-    buildPageSessionEntityView,
     ensureFreshPageSession,
     ensurePageSessionForPage,
 } from '../session';

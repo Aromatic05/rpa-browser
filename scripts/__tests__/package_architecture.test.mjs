@@ -1220,6 +1220,21 @@ test('Runner owns Runner-backed DSL adapters, not the language facade', () => {
 });
 
 
+test('PageSession business Entity runtime has explicit view/query/target owners', () => {
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
+    const sessionRoot = path.join(runnerRoot, 'session');
+    const entityRoot = path.join(sessionRoot, 'entity');
+    const publicSession = readFileSync(path.join(runnerRoot, 'public', 'session.ts'), 'utf8');
+    const sessionIndex = readFileSync(path.join(sessionRoot, 'index.ts'), 'utf8');
+    assert.equal(existsSync(path.join(sessionRoot, 'entity_view.ts')), false);
+    assert.doesNotMatch(sessionIndex, /entity_view|\.\/entity/u);
+    assert.match(publicSession, /\.\.\/session\/entity\/view/u);
+    assert.match(publicSession, /\.\.\/session\/entity\/query/u);
+    assert.match(publicSession, /\.\.\/session\/entity\/target/u);
+    assert.match(publicSession, /\.\.\/session\/entity\/lookup/u);
+    assertRelativeTypeScriptGraphIsAcyclic(entityRoot, 'Runner PageSession Entity');
+});
+
 test('Runner internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('runner'), 'src'),

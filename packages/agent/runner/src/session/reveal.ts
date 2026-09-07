@@ -3,7 +3,7 @@ import {resolveExecutableLocator} from '@rpa/snapshot/locator';
 import type {RunStepsDeps} from '../runtime/contracts';
 import {highlightElementFourCorners} from '@rpa/executor/trace';
 import {ensurePageSessionForPage} from './capture';
-import {resolvePageSessionBusinessEntityRoot} from './entity_view';
+import {resolvePageSessionBusinessEntityRoot} from './entity/lookup';
 
 export type PageSessionEntityRevealResult =
     | Readonly<{status: 'highlighted'}>

@@ -1,6 +1,6 @@
 import type {EntityKind} from '@rpa/script/steps';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
-import {buildPageSessionEntityView, filterPageSessionEntities} from '../session/entity_view';
+import {buildPageSessionEntityView, filterPageSessionEntities} from '../session/entity/view';
 
 export const entityExistsInPageSessionEntities = async (
     entry: PageSnapshotSessionEntry,

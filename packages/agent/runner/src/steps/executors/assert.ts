@@ -1,9 +1,6 @@
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
-import {
-    buildPageSessionEntityView,
-    ensureFreshPageSession,
-    filterPageSessionEntities,
-} from '../../session';
+import {ensureFreshPageSession} from '../../session';
+import {buildPageSessionEntityView, filterPageSessionEntities} from '../../session/entity/view';
 import {visibleTextEvaluation} from '../../page/visible_text';
 import {awaitPageBoundBinding} from '../../runtime/binding';
 import type {Step, StepResult} from '@rpa/script/steps';

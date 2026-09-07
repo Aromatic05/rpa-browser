@@ -2,13 +2,9 @@ import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
 import {type SemanticBusinessBinding} from '@rpa/script/binding';
 import {type PageSnapshotSessionEntry} from '@rpa/executor/session';
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
-import {
-    buildPageSessionEntityView,
-    ensureFreshPageSession,
-    filterPageSessionEntities,
-    type PageSessionEntityRecord,
-    type RuntimeEntityKind,
-} from '../../session';
+import {ensureFreshPageSession} from '../../session';
+import {buildPageSessionEntityView, filterPageSessionEntities} from '../../session/entity/view';
+import type {PageSessionEntityRecord, RuntimeEntityKind} from '../../session/entity/contracts';
 import type {Step, StepResult} from '@rpa/script/steps';
 
 export const executeBrowserEntity = async (

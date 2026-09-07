@@ -53,6 +53,7 @@ Runner-backed `StepExecutionPort` 与 streamed DSL task adapter。DSL core 仍�
 src/
 ├── runtime/      RunSteps contracts、Workspace binding、queue/result/signal、scope、page binding primitive
 ├── session/      PageSession behavior
+│   └── entity/   business Entity view / lookup / query / target resolution
 ├── recovery/     FailedCtx + Recovery adapters
 ├── task/         TaskRun control/state/persistence、runSteps orchestration、execution closure
 ├── steps/        physical Step executors
@@ -109,7 +110,8 @@ PageSession 被明确分成两层：
   PageSnapshotSessionStore / Entry / Capture / Selection
 
 @rpa/runner/session
-  refresh / query / entity view / reveal / dirty / projection baseline
+  refresh / query / reveal / dirty / projection baseline
+  entity/ -> view -> lookup -> query/target business Entity runtime
 ```
 
 这避免低层 Snapshot Session storage 反向依赖 Step execution，同时允许 Runner 在 Step 完成后维护 World freshness。
