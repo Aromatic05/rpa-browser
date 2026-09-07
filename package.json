@@ -40,6 +40,8 @@
         "@typescript-eslint/parser": "^8.54.0",
         "eslint": "^9.39.2",
         "eslint-config-prettier": "^10.1.8",
+        "eslint-import-resolver-typescript": "^4.4.5",
+        "eslint-plugin-import": "^2.32.0",
         "eslint-plugin-prettier": "^4.2.1",
         "playwright": "^1.57.0",
         "prettier": "^2.8.8",

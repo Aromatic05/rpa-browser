@@ -1,6 +1,41 @@
 // eslint.config.mjs
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import importPlugin from "eslint-plugin-import";
+
+// Workbench package boundaries, enforced on the package-aligned directories
+// under app/extension/src before they are promoted to real packages.
+// Layer order (higher may import lower): app(entry/start) -> runtime(content/
+// background/actions) -> script|pages -> shell -> ui -> contracts. annotator
+// is an island; shared is the runtime-shared base that imports nothing.
+const extSrc = (p) => `**/app/extension/src/${p}`;
+const EXT = {
+    contracts: extSrc("contracts/**"),
+    ui: extSrc("ui/**"),
+    shell: extSrc("shell/**"),
+    script: extSrc("script/**"),
+    pages: extSrc("pages/**"),
+    content: extSrc("content/**"),
+    background: extSrc("background/**"),
+    actions: extSrc("actions/**"),
+    annotator: extSrc("annotator/**"),
+    entry: extSrc("entry/**"),
+    start: extSrc("start/**"),
+    shared: extSrc("shared/**"),
+    host: [extSrc("product_ui.ts"), extSrc("workbenchPages.ts")]
+};
+const workbenchBoundaryZones = [
+    { target: EXT.contracts, from: [EXT.ui, EXT.shell, EXT.script, EXT.pages, EXT.content, EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start, EXT.shared, ...EXT.host] },
+    { target: EXT.ui, from: [EXT.shell, EXT.script, EXT.pages, EXT.content, EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start, EXT.shared, ...EXT.host] },
+    { target: EXT.shell, from: [EXT.script, EXT.pages, EXT.content, EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start, EXT.shared, ...EXT.host] },
+    { target: EXT.script, from: [EXT.pages, EXT.content, EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start, EXT.shared, ...EXT.host] },
+    { target: EXT.pages, from: [EXT.script, EXT.content, EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start, EXT.shared, ...EXT.host] },
+    { target: EXT.annotator, from: [EXT.contracts, EXT.ui, EXT.shell, EXT.script, EXT.pages, EXT.content, EXT.background, EXT.actions, EXT.entry, EXT.start, ...EXT.host] },
+    { target: EXT.shared, from: [EXT.contracts, EXT.ui, EXT.shell, EXT.script, EXT.pages, EXT.content, EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start, ...EXT.host] },
+    { target: EXT.background, from: [EXT.contracts, EXT.ui, EXT.shell, EXT.script, EXT.pages, EXT.content, EXT.annotator, EXT.entry, EXT.start, ...EXT.host] },
+    { target: EXT.actions, from: [EXT.contracts, EXT.ui, EXT.shell, EXT.script, EXT.pages, EXT.content, EXT.background, EXT.annotator, EXT.entry, EXT.start, EXT.shared, ...EXT.host] },
+    { target: EXT.content, from: [EXT.background, EXT.actions, EXT.annotator, EXT.entry, EXT.start] }
+];
 
 export default tseslint.config(
   {
@@ -206,6 +241,30 @@ export default tseslint.config(
     rules: {
       // @types/chrome 标注了大量 deprecated，不适合作为 MV3 extension 的阻塞规则
       "@typescript-eslint/no-deprecated": "off"
+    }
+  },
+
+  // Workbench package boundaries (see EXT zones above). Tests are exempt:
+  // harness wiring intentionally crosses package lines.
+  {
+    files: ["app/extension/src/**/*.ts"],
+    plugins: { import: importPlugin },
+    settings: {
+      "import/resolver": {
+        typescript: { project: "app/extension/tsconfig.json" }
+      }
+    },
+    rules: {
+      "import/no-restricted-paths": ["error", { zones: workbenchBoundaryZones }]
+    }
+  },
+  {
+    files: [
+      "app/extension/src/**/__tests__/**/*.ts",
+      "app/extension/src/**/*.test.ts"
+    ],
+    rules: {
+      "import/no-restricted-paths": "off"
     }
   },
 

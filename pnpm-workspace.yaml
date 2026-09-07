@@ -6,3 +6,4 @@ packages:
   - app/agent/debug/snapshot-viewer
 allowBuilds:
   esbuild: true
+  unrs-resolver: true
