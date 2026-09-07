@@ -51,6 +51,8 @@ react-baseline   对照/评估路线
 
 `createAgentExecutionRouter` 根据 `AgentExecutionMode` 选择 runner。两者共享 model runtime、conversation store、tool infrastructure，但执行语义不同。
 
+Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/Save/Recovery 工具装配与执行路线选择；`program/control_loop.ts` 持有同一 Pi AgentSession 的 retained control loop（trace、governance、context budget、steer/follow-up/control re-entry）；`program/interaction_tool.ts` 单独拥有模型可见的 typed interaction request schema/tool；共享 prompt 位于 `program/prompts.ts`。Runner composition 不直接持有 Pi AgentSession lifecycle。
+
 详见 `Runtime/AgentExecution.md`。
 
 ## Session service

@@ -327,6 +327,22 @@ test('durable Debug image and paused-Debug Agent adapter are owned by their impl
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'agent_runner.ts')), false);
 });
 
+test('Program runner composition delegates retained AgentSession lifecycle', () => {
+    const programRoot = path.join(packagesRoot, 'harness', 'src', 'execution', 'program');
+    const runner = readFileSync(path.join(programRoot, 'runner.ts'), 'utf8');
+    const controlLoop = readFileSync(path.join(programRoot, 'control_loop.ts'), 'utf8');
+    const interactionTool = readFileSync(path.join(programRoot, 'interaction_tool.ts'), 'utf8');
+    assert.doesNotMatch(
+        runner,
+        /createPiAgentSession|createAgentTraceCollector|createAgentContextAccountant|validateModelRequestedInteraction/u,
+        'Program runner must remain composition-only',
+    );
+    assert.match(controlLoop, /createPiAgentSession/u);
+    assert.match(controlLoop, /createAgentTraceCollector/u);
+    assert.match(controlLoop, /createAgentContextAccountant/u);
+    assert.match(interactionTool, /validateModelRequestedInteraction/u);
+});
+
 test('WebSocket transport dependency is owned only by shared', () => {
     for (const [name, entry] of packages) {
         if (name === 'shared') {continue;}

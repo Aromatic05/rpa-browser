@@ -156,11 +156,15 @@ export type {
     AgentProgramSaveRequest,
 } from '../execution/program/persistence';
 export {
-    PROGRAM_FIRST_SYSTEM_PROMPT,
     createProgramFirstAgentRunner,
+} from '../execution/program/runner';
+export {
+    PROGRAM_FIRST_SYSTEM_PROMPT,
+} from '../execution/program/prompts';
+export {
     requestInteractionSchema,
     requestInteractionTool,
-} from '../execution/program/runner';
+} from '../execution/program/interaction_tool';
 export {
     createReactAgentRunner,
 } from '../execution/react_runner';
