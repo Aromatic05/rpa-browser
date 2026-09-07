@@ -66,8 +66,9 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 | `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `runner`, `script`, `shared` |
 | `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/runner/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `runner`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
-| `@rpa/harness` | Agent loop/model/session/debug/backend Workbench runtime substrate | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
-| `@rpa/service` | Product projection、Agent HTTP/control、安全与 Workspace-level composition | `executor`, `harness`, `mcp`, `runner`, `script`, `shared`, `workflow`, `workspace` |
+| `@rpa/harness` | Agent loop/model/session/debug/conversation runtime substrate | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
+| `@rpa/workbench` | backend Chat/Program/Resource/Run/Entity/Facade document runtime | `executor`, `harness`, `runner`, `script`, `workflow`, `workspace` |
+| `@rpa/service` | Product projection、Agent HTTP/control、安全与 Workspace-level composition | `executor`, `harness`, `mcp`, `runner`, `script`, `shared`, `workbench`, `workflow`, `workspace` |
 | `@rpa/ex-workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
 `app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/ex-workbench` 与浏览器 content/background transport。`@rpa/ex-workbench` 不依赖后端 runtime package。
@@ -88,8 +89,9 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 - `docs/Architecture/Packages/MCP.md`
 - `docs/Architecture/Packages/Workspace.md`
 - `docs/Architecture/Packages/Harness.md`
-- `docs/Architecture/Packages/Service.md`
 - `docs/Architecture/Packages/Workbench.md`
+- `docs/Architecture/Packages/Service.md`
+- `docs/Architecture/Packages/ExWorkbench.md`
 
 生产源码覆盖不是靠人工记忆维护：`docs/Development/DocumentationCoverage.md` 把 package/一级 subsystem 映射到文档 owner，repo-contract 会动态检查新增的大模块是否仍未文档化。
 
@@ -107,8 +109,9 @@ recording -> executor/runner/script/snapshot/shared/workflow
 mcp -> executor/runner/script/shared
 workspace -> annotator/executor/mcp/recording/runner/shared/workflow
 control -> workspace/shared
-harness -> workspace/executor/mcp/runner/script/snapshot/shared/workflow
-service -> harness/workspace/executor/mcp/runner/script/shared/workflow
+harness -> executor/mcp/runner/script/snapshot/shared/workflow
+workbench -> harness/executor/runner/script/workflow/workspace
+service -> workbench/harness/workspace/executor/mcp/runner/script/shared/workflow
 ex-workbench -> (none)
 
 core -> core
@@ -149,7 +152,8 @@ control -> WorkspaceRegistry -> Workspace -> executor
 @rpa/workspace/browser -> packages/agent/workspace/src/public/browser.ts
 @rpa/workspace/runtime -> packages/agent/workspace/src/public/runtime.ts
 @rpa/control/workspace -> packages/agent/control/src/public/workspace.ts
-@rpa/harness/workbench -> packages/agent/harness/src/public/workbench.ts
+@rpa/workbench/facade -> packages/agent/workbench/src/public/facade.ts
+@rpa/workbench/run    -> packages/agent/workbench/src/public/run.ts
 @rpa/service/runtime   -> packages/agent/service/src/public/runtime.ts
 @rpa/service/workspace -> packages/agent/service/src/public/workspace.ts
 @rpa/ex-workbench/shell    -> packages/extension/workbench/src/public/shell.ts
@@ -213,7 +217,6 @@ Workbench 实现已经抽到 `packages/extension/workbench/`。`content` 只负�
 优先候选：
 
 ```text
-packages/agent/harness/src/workbench -> 下一步升格为 backend `@rpa/workbench`；Extension 对应 package 已固定为 `@rpa/ex-workbench`
 packages/agent/harness/src/session -> 后续仅在依赖图继续稳定时考虑独立 Session package
 ```
 

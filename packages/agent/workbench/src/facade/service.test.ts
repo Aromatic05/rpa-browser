@@ -20,11 +20,11 @@ import os from 'node:os';
 import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/workflow/storage';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createSavedAutomationRunService} from '../run/runtime';
-import type {AgentRunRequest} from '../../execution/types';
-import type {AgentConversationForkInput, AgentConversationStore} from '../../conversation';
-import type {SessionManager} from '../../session/manager';
-import type {SessionActivityEvent, SessionActivityListener} from '../../session/activity';
-import type {SessionSnapshot, SessionState} from '../../session/types';
+import type {AgentRunRequest} from '@rpa/harness/execution';
+import type {AgentConversationForkInput, AgentConversationStore} from '@rpa/harness/conversation';
+import type {SessionManager} from '@rpa/harness/session';
+import type {SessionActivityEvent, SessionActivityListener} from '@rpa/harness/session';
+import type {SessionSnapshot, SessionState} from '@rpa/harness/session';
 
 const createFakeManager = () => {
     const sessions = new Map<string, SessionSnapshot>();

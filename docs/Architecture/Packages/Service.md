@@ -7,8 +7,8 @@
 依赖方向只有：
 
 ```text
-service -> harness
-service -> executor/mcp/runner/script/shared/workflow/workspace
+service -> workbench -> harness
+service -> harness/executor/mcp/runner/script/shared/workflow/workspace
 ```
 
 Harness 不反向依赖 Service。
@@ -70,4 +70,4 @@ Factory 只 wiring，不新增 domain state machine。
 2. Service 不持有 Playwright Page/Locator，只消费 Workspace/Executor/Runner ports。
 3. Product projection 不泄露 raw tool args、selector、credential 或内部 execution payload。
 4. Workspace factory 是 composition root，不成为新的 shared/common 大桶。
-5. backend Workbench 的 document/runtime state 不回流到 Service；它会独立为 `@rpa/workbench`。
+5. backend Workbench 的 document/runtime state 由 `@rpa/workbench` 持有；Service 只组合其公开 facade。

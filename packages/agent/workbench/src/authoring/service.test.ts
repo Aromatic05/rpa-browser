@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createAgentConversationStore} from '../../conversation';
+import {createAgentConversationStore} from '@rpa/harness/conversation';
 import {BUILD_UPDATE_SOURCE_TOOL, BuildAuthoringError, createBuildAuthoringService} from './service';
 
 const createRuntime = (faux: ReturnType<typeof createFauxCore>) => ({

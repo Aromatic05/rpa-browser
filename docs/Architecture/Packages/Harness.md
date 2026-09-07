@@ -2,7 +2,7 @@
 
 ## 定位
 
-`@rpa/harness` 是 Agent/model/session/debug/backend Workbench 的运行时编排 substrate。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器；Product、HTTP/control 与 Workspace-level composition 已上移到 `@rpa/service`。
+`@rpa/harness` 是 Agent/model/session/debug/conversation 的运行时编排 substrate。它消费 executor 暴露的 Automation runtime，但不重新实现浏览器执行器；Product、HTTP/control 与 Workspace-level composition 已上移到 `@rpa/service`。
 
 主要直接依赖：
 
@@ -22,7 +22,6 @@ Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协�
 ```text
 execution/      Program-first / ReAct runner、Debug Agent adapter、knowledge、evaluation
 session/        durable Agent run/session lifecycle、storage、interaction binding
-workbench/      Chat/Program/Resource/Run/Entity/Facade
 interaction/    typed HITL event-sourced state machine
 debug/          retained DSL debugger、transaction、recovery、provenance、durable execution image
 continuation/   durable rehydrate orchestration、Workspace continuation envelope
@@ -78,18 +77,9 @@ Durable continuation 由 `session/continuation.ts` 持有：settle 时替换/导
 
 详见 `Runtime/AgentSession.md`。
 
-## Workbench backend
+## Backend Workbench boundary
 
-`workbench/` 是当前新增代码中最重要的一块之一。它提供真正的 document/service model：
-
-- persistent Chat + branches；
-- Program draft/CAS；
-- Procedure/Recovery/Page Knowledge resource documents；
-- AutomationRun service；
-- opaque EntityRef registration/reveal orchestration；
-- facade，把上述能力收敛成 Product transport API。
-
-详见 `Runtime/Workbench.md`。
+Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation/execution/model/session/debug 等向下 runtime contracts；它不反向 import Workbench。
 
 ## Retained debugger
 
@@ -110,7 +100,7 @@ Durable continuation 由 `session/continuation.ts` 持有：settle 时替换/导
 
 ## Product projection
 
-`@rpa/service/product` 和 `workbench/presentation` 坚持一个原则：**产品 UI 不直接消费 raw Agent/runtime 对象**。
+`@rpa/service/product` 与 `@rpa/workbench` presentation 坚持一个原则：**产品 UI 不直接消费 raw Agent/runtime 对象**。
 
 内部 id、selector、tool args、credential、raw JSON result 必须在进入产品 projection 前被裁剪/脱敏。
 
@@ -125,7 +115,6 @@ Workspace-level composition 已移动到 `@rpa/service/workspace`。Harness 只�
 最明显候选：
 
 ```text
-packages/agent/harness/src/workbench
 packages/agent/harness/src/debug
 packages/agent/harness/src/session
 ```
@@ -141,7 +130,7 @@ packages/agent/harness/src/session
 5. debug/rollback 必须验证 World lineage，不能逻辑上“假装回滚”。
 6. secrets/raw tool payload 在产品 projection 前裁剪。
 7. `@rpa/service/workspace` factory 负责 wiring，Harness 不反向持有 composition root。
-8. Workbench Entity service 只保存 opaque reveal handle 与内部 semantic key mapping，tab/Page/locator 解析分别属于 Workspace/Executor。
+8. backend Workbench Entity service 位于 `@rpa/workbench`；Harness 不保存它的 document/entity state。
 
 ## 相关文档
 

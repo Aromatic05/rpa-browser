@@ -1,0 +1,3 @@
+export {
+    createWorkbenchResourceService,
+} from '../resource';

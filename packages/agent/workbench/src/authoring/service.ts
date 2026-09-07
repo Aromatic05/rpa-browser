@@ -1,10 +1,10 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {createReactAgentRunner} from '../../execution/react_runner';
-import {PROGRAM_DSL_AUTHORING_GUIDE} from '../../execution/program/authoring';
-import {createKnowledgeTools, type KnowledgeSeamDeps} from '../../execution/knowledge';
-import type {AgentModelRuntime} from '../../model/runtime';
-import type {AgentConversationStore} from '../../conversation';
+import {createReactAgentRunner} from '@rpa/harness/execution';
+import {PROGRAM_DSL_AUTHORING_GUIDE} from '@rpa/harness/execution';
+import {createKnowledgeTools, type KnowledgeSeamDeps} from '@rpa/harness/execution';
+import type {AgentModelRuntime} from '@rpa/harness/model';
+import type {AgentConversationStore} from '@rpa/harness/conversation';
 
 export const BUILD_UPDATE_SOURCE_TOOL = 'workbench.build.update_source';
 

@@ -9,8 +9,8 @@
 import type {GuidanceMode, TeachKind} from '@rpa/harness/interaction';
 import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {ProductCommandError, type ProductController} from './controller';
-import type {WorkbenchFacade} from '@rpa/harness/workbench';
-import {normalizeChatAttachments, type ChatAttachmentPayload} from '@rpa/harness/workbench';
+import type {WorkbenchFacade} from '@rpa/workbench/facade';
+import {normalizeChatAttachments, type ChatAttachmentPayload} from '@rpa/workbench/chat';
 import type {DslBreakpoint} from '@rpa/executor/debug';
 import {compileDslBreakpoint} from '@rpa/executor/debug';
 

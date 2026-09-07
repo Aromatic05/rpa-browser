@@ -1,0 +1,3 @@
+export {
+    createWorkbenchEntityService,
+} from '../entity';

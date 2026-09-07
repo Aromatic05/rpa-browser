@@ -32,7 +32,8 @@
 | `packages/agent/workspace` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/BrowserSession.md` | 单 Workspace aggregate、browser、tabs、router |
 | `packages/agent/harness` | `docs/Architecture/Packages/Harness.md` | Agent、Session、Debugger、Workbench orchestration |
 | `packages/agent/service` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md`, `docs/Contract/AgentServiceProtocol.md` | Product、Agent service transport 与 Workspace composition |
-| `packages/extension/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
+| `packages/agent/workbench` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | backend Chat/Program/Resource/Run/Entity/Facade document runtime |
+| `packages/extension/workbench` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | Extension Workbench frontend contracts/UI/shell/editor/pages |
 | `app/agent` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Architecture/WorkspaceComposition.md` | Agent/MCP composition root 与进程入口 |
 | `app/extension` | `docs/Architecture/Extension.md`, `docs/Architecture/WorkbenchFrontend.md`, `docs/Architecture/ContentRuntime.md` | Browser Extension surfaces/runtime |
 | `app/launcher` | `docs/Architecture/Launcher.md`, `docs/Development/Running.md` | dev/product process supervisor 与 launcher process primitives |
@@ -45,11 +46,11 @@
 
 | Source | Owner docs | Audit LOC | What the docs must explain |
 | --- | --- | ---: | --- |
-| `packages/extension/workbench/src/shell` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 7760 | Document FSM、Composer、tabs、mount、projection/sanitize、persistent editor substrate |
-| `packages/extension/workbench/src/ui` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 3376 | DOM/UI primitives、styles、locale、menu、clipboard |
-| `packages/extension/workbench/src/pages` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 2855 | Chat/Run/Resource/Authoring/HITL renderers 与 tool presentation |
-| `packages/extension/workbench/src/editor` | `docs/Architecture/Packages/Workbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 744 | Tree-sitter language service、browser loader、Script document view |
-| `packages/extension/workbench/src/contracts` | `docs/Architecture/Packages/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 414 | Frontend Product/Language stable contracts |
+| `packages/extension/workbench/src/shell` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 7760 | Document FSM、Composer、tabs、mount、projection/sanitize、persistent editor substrate |
+| `packages/extension/workbench/src/ui` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 3376 | DOM/UI primitives、styles、locale、menu、clipboard |
+| `packages/extension/workbench/src/pages` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 2855 | Chat/Run/Resource/Authoring/HITL renderers 与 tool presentation |
+| `packages/extension/workbench/src/editor` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 744 | Tree-sitter language service、browser loader、Script document view |
+| `packages/extension/workbench/src/contracts` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Contract/WorkbenchProtocol.md` | 414 | Frontend Product/Language stable contracts |
 | `packages/agent/runner/src/steps` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 2228 | physical Step executors / helpers |
 | `packages/agent/runner/src/session` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Runtime/Snapshot.md` | 1625 | PageSession refresh/query/entity/reveal/projection baseline |
 | `packages/agent/runner/src/recovery` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 485 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
@@ -62,8 +63,14 @@
 | `packages/agent/recording/src/enhancement` | `docs/Architecture/Packages/Recording.md`, `docs/Runtime/Recording.md`, `docs/Runtime/TargetResolve.md` | 792 | canonical snapshot/resolve sidecar enrichment |
 | `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
 | `packages/agent/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
+| `packages/agent/workbench/src/chat` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 2828 | persistent Chat、event log、branch、storage、tool presentation |
+| `packages/agent/workbench/src/run` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 2722 | AutomationRun projection/runtime/event storage |
+| `packages/agent/workbench/src/facade` | `docs/Architecture/Packages/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 1313 | WorkbenchFacade composition 与 sanitized product surface |
+| `packages/agent/workbench/src/resource` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 1176 | Resource documents、CAS、rename/refactor |
+| `packages/agent/workbench/src/program` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 771 | Program document、draft、validation、CAS |
+| `packages/agent/workbench/src/presentation` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/ProductProjection.md` | 743 | semantic BrowserAction/value/entity projection |
 | `app/extension/src/content` | `docs/Architecture/ContentRuntime.md` | 6232 | Workbench mount、authoring host、page bridges、compat surfaces |
-| `packages/agent/harness/src/workbench` | `docs/Runtime/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 6017 | Chat/Program/Resource/Run/Entity/Facade services |
+
 | `packages/core/snapshot/src/components` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 5790 | Control/Form/Table component assembly 与 atomic actions |
 | `packages/agent/harness/src/debug` | `docs/Runtime/Debugger.md` | 5790 | retained debugger、transaction、rollback、rewind、patch/recovery |
 | `packages/core/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |

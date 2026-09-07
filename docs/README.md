@@ -76,6 +76,7 @@
 - `Architecture/Packages/Workspace.md`
 - `Architecture/Packages/Harness.md`
 - `Architecture/Packages/Workbench.md`
+- `Architecture/Packages/ExWorkbench.md`
 - `Architecture/RuntimeArchitecture.md`：Agent/Executor/Extension runtime topology。
 - `Architecture/Launcher.md`：dev/product process supervisor、instance lock 与 child process lifecycle。
 - `Architecture/WorkspaceComposition.md`：workspace Agent/Workbench composition root。

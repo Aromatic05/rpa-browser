@@ -1,7 +1,7 @@
-import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '../../../execution/program/contracts';
+import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '@rpa/harness/execution';
 import type {DslBreakpoint, DslDebugPort} from '@rpa/executor/debug';
-import type {DslDebugExecutionSession} from '../../../debug/execution/contracts';
-import type {AgentProgramLibrary} from '../../../execution/program/library';
+import type {DslDebugExecutionSession} from '@rpa/harness/debug';
+import type {AgentProgramLibrary} from '@rpa/harness/execution';
 import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';
 import type {RunEventStorage} from '../storage';
 import type {RunLaunchStorage} from './storage';

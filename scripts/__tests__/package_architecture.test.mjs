@@ -16,12 +16,13 @@ const allowedPackageDependencies = Object.freeze({
     workflow: ['script', 'shared'],
     executor: ['script', 'shared', 'snapshot', 'workflow'],
     runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
-    service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workflow', 'workspace'],
+    service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workbench', 'workflow', 'workspace'],
+    workbench: ['executor', 'harness', 'runner', 'script', 'workflow', 'workspace'],
     annotator: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     recording: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'runner', 'script', 'shared'],
     workspace: ['annotator', 'executor', 'mcp', 'recording', 'runner', 'shared', 'workflow'],
-    harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow', 'workspace'],
+    harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     'ex-workbench': [],
 });
 
@@ -41,6 +42,7 @@ const packageNamespaces = Object.freeze({
         {key: 'recording', domain: 'recording'},
         {key: 'runner', domain: 'runner'},
         {key: 'service', domain: 'service'},
+        {key: 'workbench', domain: 'workbench'},
         {key: 'workspace', domain: 'workspace'},
     ]),
     extension: Object.freeze([
@@ -305,14 +307,14 @@ test('production sources use only declared package facades and never deep-import
     }
 });
 
-test('Workbench internal source graph is acyclic', () => {
+test('Extension Workbench internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('ex-workbench'), 'src'),
-        'Workbench',
+        'Extension Workbench',
     );
 });
 
-test('Workbench production subdomains follow the declared internal DAG', () => {
+test('Extension Workbench production subdomains follow the declared internal DAG', () => {
     const workbenchRoot = path.join(packageDirectory('ex-workbench'), 'src');
     const allowed = Object.freeze({
         contracts: [],
@@ -339,6 +341,49 @@ test('Workbench production subdomains follow the declared internal DAG', () => {
                 allowed[sourceDomain].includes(targetDomain),
                 true,
                 `Workbench domain dependency must follow the internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Backend Workbench internal source graph is acyclic', () => {
+    assertRelativeTypeScriptGraphIsAcyclic(
+        path.join(packageDirectory('workbench'), 'src'),
+        'Backend Workbench',
+    );
+});
+
+test('Backend Workbench production subdomains follow the declared internal DAG', () => {
+    const workbenchRoot = path.join(packageDirectory('workbench'), 'src');
+    const allowed = Object.freeze({
+        authoring: [],
+        chat: [],
+        draft: [],
+        run: [],
+        entity: ['presentation'],
+        presentation: ['chat', 'run'],
+        program: ['draft'],
+        resource: ['draft'],
+        facade: ['authoring', 'chat', 'entity', 'program', 'resource', 'run'],
+        public: ['chat', 'entity', 'facade', 'resource', 'run'],
+    });
+    const domainOf = (filePath) => path.relative(workbenchRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(workbenchRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(workbenchRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown backend Workbench source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, workbenchRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Backend Workbench dependency must follow the internal DAG: ${relative} -> ${specifier}`,
             );
         }
     }

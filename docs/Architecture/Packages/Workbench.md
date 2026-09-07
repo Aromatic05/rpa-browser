@@ -1,142 +1,104 @@
-# `@rpa/ex-workbench` Extension Workbench 前端包
+# `@rpa/workbench` Agent Workbench 后端包
 
 ## 定位
 
-`@rpa/ex-workbench` 是 Browser Extension 中 Automation Workbench 的前端 ownership package。它拥有 document shell、前端状态机、CodeMirror/Tree-sitter editor adapter、Chat/Run/Resource/Authoring renderer 与 UI primitives，但不拥有 Agent、Workspace、Runner 或浏览器自动化 authority。
+`@rpa/workbench` 位于 `packages/agent/workbench/`，拥有 Agent 侧 document-centric Workbench runtime：persistent Chat、Program/Resource document、AutomationRun、EntityRef、Build authoring、产品 presentation 与统一 facade。
 
-当前直接 `@rpa/*` 依赖：无。
-
-它与 `packages/agent/harness/src/workbench/` 不是同一 domain：
-
-- `@rpa/ex-workbench`：Extension 前端、document renderer、用户交互状态；
-- `@rpa/harness/workbench`：Agent 进程内的 Chat/Program/Resource/Run/Entity service 与 facade。
-
-二者通过 Product/Workbench transport contract 协作，不允许 frontend package 直接 deep-import harness，也不允许 harness 反向依赖 frontend。
-
-## Public facade
-
-```text
-@rpa/ex-workbench/contracts
-@rpa/ex-workbench/ui
-@rpa/ex-workbench/shell
-@rpa/ex-workbench/editor
-@rpa/ex-workbench/pages
-```
-
-所有 facade 都位于 `packages/extension/workbench/src/public/`，使用显式 named export；不存在 package 根大桶 export 或 wildcard facade。
-
-## 一级子系统
-
-```text
-contracts/  前端可见 Product/Language contract，仅类型与稳定 DTO
-ui/         DOM/UI primitives、icon、locale、menu、clipboard、styles
-shell/      document state、composer、tabs、keybindings、mount、projection、sanitize
-editor/     Browser Tree-sitter language service、Script document renderer
-pages/      Chat/Run/Resource/Authoring document renderer 与 tool renderer
-public/     五个稳定 package facade
-```
+它不是 Extension UI。前端对应 package 是 `@rpa/ex-workbench`，位于 `packages/extension/workbench/`。两者不直接依赖，通过 Service/Product transport contract 协作。
 
 依赖方向：
 
 ```text
-contracts
-   ↓
-  ui
-   ↓
- shell
-  ├──> editor
-  └──> pages
+service -> workbench -> harness
+service -----------> harness
+
+workbench -> executor/runner/script/workflow/workspace
 ```
 
-Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> contracts/ui/shell`、`pages -> contracts/ui/shell`；`public/` 只做五个 facade 的向内汇总。测试 harness 可以组合 editor/pages，但不形成 production 依赖。整个 `packages/extension/workbench/src` 文件图也必须保持无环。
+Harness 不反向依赖 Workbench；Extension Workbench 也不依赖 backend Workbench。
 
-上述是 package 内部 source DAG，不通过额外 workspace package 来表达。包内模块使用相对 import；只有 `app/extension` 通过 public facade 消费它。
+## Public facades
 
-## `contracts`
+```text
+@rpa/workbench/facade
+@rpa/workbench/chat
+@rpa/workbench/run
+@rpa/workbench/entity
+@rpa/workbench/resource
+```
 
-`contracts/product.ts` 定义 Extension 可以理解的 Product projection：Workspace reservation、Task/Interaction/Library/Teach/Annotate view、CommandPort 等。
+只暴露跨 package composition 真正需要的能力，不提供 package 根 barrel，也不把内部 Program/presentation/draft implementation 整体导出。
 
-`contracts/language.ts` 定义 editor 与 browser language service 共享的 diagnostics、symbols、completion、folding、rename/reference contract。
+## 一级子域
 
-这些 contract 不包含 Playwright、SessionStore、Runner、Workflow implementation 或 Agent 私有对象。
+```text
+authoring/      Build authoring adapter
+chat/           persistent Chat/event log/branch/storage
+entity/         opaque EntityRef register/reveal service
+facade/         WorkbenchFacade composition
+presentation/   semantic browser action/value/entity projection
+program/        Script Program document/CAS/draft service
+resource/       Procedure/Recovery/Page Knowledge resource service
+run/            AutomationRun projection/runtime/event storage
+draft/          shared durable draft substrate
+public/         exact package facade
+```
 
-## `ui`
+当前 production DAG：
 
-`ui/` 只提供 presentation primitive：
+```text
+facade -> authoring/chat/entity/program/resource/run
+entity -> presentation -> chat/run
+program -> draft
+resource -> draft
+public -> chat/entity/facade/resource/run
+```
 
-- DOM element/button/icon helpers；
-- reusable status/card/empty-state primitives；
-- context menu/clipboard；
-- locale 文案；
-- Workbench CSS text。
+整个 package source graph 必须无环，门禁位于 `scripts/__tests__/package_architecture.test.mjs`。
 
-它可以理解 frontend Product DTO，但不发 Product command，也不持有 document/runtime lifecycle。
+## Harness boundary
 
-## `shell`
+Workbench 只通过 `@rpa/harness` 精确 facade 消费：
 
-`shell/` 是前端核心状态机与 composition substrate：
+- conversation store/fork；
+- Agent execution/program contracts；
+- model runtime/settings；
+- Session lifecycle/activity；
+- retained debugger contracts。
 
-- `documents.ts`：Script/Chat/Run/Resource document state 与 MRU/pin/reorder/close；
-- `workbenchDocuments.ts`：document service 的 frontend typed projection；
-- `programDocument.ts`：Script draft/dirty/CAS-facing state；
-- `composer.ts` / `chatMachine.ts`：共享 Composer 与 Chat turn FSM；
-- `projection.ts` / `sanitize*.ts`：有限产品状态投影与前端防御边界；
-- `sourceEditor.ts`：persistent CodeMirror editor；
-- `mount.ts`：Workbench DOM composition root；
-- `tabs.ts` / `palette.ts` / `keybindings.ts`：交互 shell。
+这些是向下依赖。Harness 不 import `@rpa/workbench`。
 
-`shell` 不读取 Agent 内部 Session/Debugger 对象；输入必须先成为 frontend contract。
+## Service boundary
 
-## `editor`
+`@rpa/service` 是 Workbench 上层 composition：
 
-`editor/` 把 Tree-sitter DSL language service 与 Script document renderer 组合到 shell：
+- Workspace factory 创建 Workbench facade/run/entity/resource services；
+- Product command 把 transport command 路由到 Workbench facade；
+- HTTP/control/security 仍属于 Service。
 
-- `rpaLanguageService.ts`：diagnostics/symbols/folds/navigation/rename/completion；
-- `browserLanguageService.ts`：浏览器环境 WASM loader/cache；
-- `script.ts`：Script document view。
+Workbench 自己不拥有 Workspace-level service transport。
 
-语法 grammar/WASM 仍由 `app/agent/tree-sitter-rpa-dsl/` 产出；WorkBench 只消费生成物。
+## Frontend boundary
 
-## `pages`
-
-`pages/` 持有 document/overlay renderer：
-
-- Chat + transcript/tool presentation；
-- Run + program overview；
-- Resource editor；
-- Teach/Annotate authoring overlay；
-- HITL interaction cards。
-
-它只组合 `contracts/ui/shell/editor` 能力，不拥有后端 service。
-
-## App composition
-
-`app/extension` 是浏览器应用 composition root：
-
-- content script 决定何时 mount/unmount Workbench；
-- background/content bridge 提供 Action/transport；
-- start/newtab 选择 surface；
-- `app/extension/src/product_ui.ts` 保留应用级 compatibility facade；
-- `app/extension/src/workbenchPages.ts` 把 `@rpa/ex-workbench/pages`/`editor` 组合为 page factories。
-
-Workbench implementation 已从 Extension 应用内部的旧 Product 目录迁出。
+`@rpa/ex-workbench` 只消费 sanitized frontend Product/Workbench contract，经 `app/extension` transport 调用 backend。它不能 deep-import `@rpa/workbench`，backend 也不能依赖 `@rpa/ex-workbench`。
 
 ## 关键不变量
 
-1. package 名保持单词级 `workbench`，不再拆成 `workbench-*` 目录包。
-2. public surface 只有五个显式 facade。
-3. package 内部不 import `@rpa/ex-workbench/*` 绕回自身；内部使用相对依赖。
-4. `@rpa/ex-workbench` 不依赖其它 `@rpa/*` package。
-5. Harness backend 不依赖 frontend package；frontend 不 deep-import Harness。
-6. UI 不直接消费 raw Agent/runtime object、selector、tool args 或 credential。
-7. persistent editor/composer/document identity 不能因 streaming refresh 被 remount。
+1. Chat、Session、Run、Program Document 是不同 identity/lifecycle。
+2. Chat model history 来自 native conversation，不从 UI transcript 重建。
+3. Program/Resource persistence 使用 revision CAS。
+4. Run 使用 frozen source/revision，并以真实 debugger acknowledgement 驱动 pause/step。
+5. EntityRef 不暴露 selector/locator/raw semantic key。
+6. Workbench facade 只组合 document/runtime service，不绕过 Runner/Executor。
+7. Service 可以依赖 Workbench；Harness 不能反向依赖 Workbench。
+8. backend `@rpa/workbench` 与 frontend `@rpa/ex-workbench` 保持 package/runtime 隔离。
 
 ## 相关文档
 
-- `docs/Architecture/Packages.md`
-- `docs/Architecture/WorkbenchFrontend.md`
-- `docs/Architecture/ContentRuntime.md`
-- `docs/Architecture/Extension.md`
-- `docs/Contract/WorkbenchProtocol.md`
 - `docs/Runtime/Workbench.md`
 - `docs/Runtime/ProductProjection.md`
+- `docs/Contract/WorkbenchProtocol.md`
+- `docs/Architecture/WorkbenchInfrastructure.md`
+- `docs/Architecture/Packages/Service.md`
+- `docs/Architecture/Packages/Harness.md`
+- `docs/Architecture/Packages/ExWorkbench.md`

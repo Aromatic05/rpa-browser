@@ -19,6 +19,7 @@
     "@rpa/script": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/workflow": "workspace:*",
+    "@rpa/workbench": "workspace:*",
     "@rpa/workspace": "workspace:*"
   },
   "devDependencies": {

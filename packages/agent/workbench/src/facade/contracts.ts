@@ -1,6 +1,6 @@
 import type {BranchId, ChatAttachmentPayload, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
 import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult, UntitledProgramDraft} from '../program';
-import type {SessionState} from '../../session/types';
+import type {SessionState} from '@rpa/harness/session';
 import type {AutomationRun, RunEvent, RunControlResult} from '../run';
 import type {RestartAutomationRunResult, StartFrozenAutomationRunInput, StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
 import type {EntityRevealMode, EntityRevealResult} from '../entity';

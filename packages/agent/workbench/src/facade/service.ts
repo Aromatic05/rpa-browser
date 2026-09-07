@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import type {SessionManager} from '../../session/manager';
-import type {AgentExecutionMode} from '../../execution/types';
-import type {AgentModelSettings} from '../../model/settings';
-import type {AgentModelRuntime} from '../../model/runtime';
+import type {SessionManager} from '@rpa/harness/session';
+import type {AgentExecutionMode} from '@rpa/harness/execution';
+import type {AgentModelSettings} from '@rpa/harness/model';
+import type {AgentModelRuntime} from '@rpa/harness/model';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {KnowledgeSeamDeps} from '../../execution/knowledge';
+import type {KnowledgeSeamDeps} from '@rpa/harness/execution';
 import {
     MAIN_CHAT_BRANCH_ID,
     createChatService,
@@ -18,7 +18,7 @@ import {
     type ChatService,
     type ToolCallPresentation,
 } from '../chat';
-import type {AgentConversationStore} from '../../conversation';
+import type {AgentConversationStore} from '@rpa/harness/conversation';
 import {createProgramDocumentService, createUntitledProgramDraftService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';

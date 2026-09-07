@@ -14,7 +14,7 @@ import type {SessionInteractionPolicy} from '@rpa/harness/session';
 import type {SessionRetentionPolicy} from '@rpa/harness/session';
 import {createAgentServiceSecurity} from './security';
 import type {AgentServiceSecurityOptions} from './security/contracts';
-import type {WorkbenchFacade} from '@rpa/harness/workbench';
+import type {WorkbenchFacade} from '@rpa/workbench/facade';
 
 export type WorkspaceAgentService = WorkspaceService & {
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;

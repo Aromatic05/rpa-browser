@@ -2,7 +2,7 @@
 
 ## 定位
 
-Workbench 后端位于 `packages/agent/harness/src/workbench/`。它不是 Extension UI 的别名，而是产品级 document/service domain：
+Workbench 后端由 `@rpa/workbench` 持有，位于 `packages/agent/workbench/src/`。它不是 Extension UI 的别名，而是产品级 document/service domain：
 
 ```text
 workbench/
@@ -309,11 +309,11 @@ revealTarget?
 resolvable
 ```
 
-`revealTarget` 只用于 hover/reveal。Harness 只把 opaque handle 映射回内部 semantic key；它不持有 Page/Locator。后端按明确 ownership 链重新解析目标：
+`revealTarget` 只用于 hover/reveal。Workbench Entity service 只把 opaque handle 映射回内部 semantic key；它不持有 Page/Locator。后端按明确 ownership 链重新解析目标：
 
 ```text
 EntityRef / opaque revealTarget
- -> Harness: semantic key lookup
+ -> Workbench: semantic key lookup
  -> Workspace: target tab selection / activation
  -> Executor: PageSession + Entity Rules
  -> canonical entity root
@@ -374,7 +374,7 @@ Workbench                 当前 document-centric 产品模型
 ## 测试入口
 
 ```text
-packages/agent/harness/src/workbench/**/*.test.ts
+packages/agent/workbench/src/**/*.test.ts
 packages/extension/workbench/src/shell/__tests__/workbench.test.ts
 packages/extension/workbench/src/pages/__tests__/chat.test.ts
 packages/extension/workbench/src/pages/__tests__/run.test.ts

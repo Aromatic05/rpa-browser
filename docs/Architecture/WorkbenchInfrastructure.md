@@ -30,10 +30,10 @@ persistent Chat
 
 ## 2. Backend ownership
 
-Workbench backend 位于 `@rpa/harness/workbench`，当前内部边界：
+Workbench backend 由 canonical package `@rpa/workbench` 持有，当前内部边界：
 
 ```text
-packages/agent/harness/src/workbench/
+packages/agent/workbench/src/
 ├── facade/        # WorkbenchFacade 聚合 API
 ├── chat/          # persistent Chat document / event log / branch
 ├── program/       # Script document / draft / validate / save CAS
@@ -55,11 +55,11 @@ packages/extension/workbench/src/
 └── pages/
 ```
 
-Backend Workbench 仍位于 `packages/agent/harness/src/workbench/`。Frontend `@rpa/ex-workbench` 与 backend Workbench 是两个 ownership domain，通过产品 contract/transport 协作，不建立 package 互依。
+Backend `@rpa/workbench` 与 frontend `@rpa/ex-workbench` 是两个独立 package/runtime domain，通过 Service/Product transport contract 协作，不建立 package 互依。
 
 ## 3. WorkbenchFacade
 
-`packages/agent/harness/src/workbench/facade/contracts.ts` 已提供 typed facade，主要能力包括：
+`packages/agent/workbench/src/facade/contracts.ts` 已提供 typed facade，主要能力包括：
 
 ### Chat
 
@@ -97,7 +97,7 @@ resourceList/open/read/updateDraft/validate/save/rename/reload/close
 entityReveal
 ```
 
-UI 不应 deep-import harness session/runtime internal；通过 facade/product transport 获取 sanitized contracts。
+UI 不应 deep-import backend Workbench/Harness internal；通过 facade/product transport 获取 sanitized contracts。
 
 ## 4. Document model
 
@@ -138,7 +138,7 @@ automation
 
 Persistent Chat 已落地，不再把“一次 Agent Session”当完整 Chat document。
 
-Backend：`packages/agent/harness/src/workbench/chat/`。
+Backend：`packages/agent/workbench/src/chat/`。
 
 当前能力：
 
@@ -160,7 +160,7 @@ Backend：`packages/agent/harness/src/workbench/chat/`。
 
 ## 6. Script / Program document
 
-Program document service 已落地：`packages/agent/harness/src/workbench/program/`。
+Program document service 已落地：`packages/agent/workbench/src/program/`。
 
 能力：
 
@@ -232,7 +232,7 @@ completionsAt
 
 ## 8. Resource documents
 
-Resource backend：`packages/agent/harness/src/workbench/resource/`。
+Resource backend：`packages/agent/workbench/src/resource/`。
 
 当前能力：
 
@@ -251,7 +251,7 @@ Quick Open 已替代旧 Library page；资源以 document 打开。
 
 ## 9. Formal Automation Run
 
-Formal Run service 已落地：`packages/agent/harness/src/workbench/run/`。
+Formal Run service 已落地：`packages/agent/workbench/src/run/`。
 
 `AutomationRun` 当前包含：
 
@@ -337,7 +337,7 @@ Composer draft 与 attachment 在 mode/tab/collapse/streaming 变化中保持；
 
 ## 11. Semantic presentation / Entity bridge
 
-`packages/agent/harness/src/workbench/presentation/` 已把低层执行事件投影成 product semantic action/value/entity。
+`packages/agent/workbench/src/presentation/` 已把低层执行事件投影成 product semantic action/value/entity。
 
 Chat/Run 共用 EntityRef 思路：
 
@@ -432,7 +432,7 @@ packages/extension/workbench/src/shell/__tests__/
 packages/extension/workbench/src/editor/__tests__/
 packages/extension/workbench/src/pages/__tests__/
 app/extension/src/content/__tests__/
-packages/agent/harness/src/workbench/**/**/*.test.ts
+packages/agent/workbench/src/**/**/*.test.ts
 app/agent/tests/e2e/product_gui/product_interaction.spec.ts
 ```
 

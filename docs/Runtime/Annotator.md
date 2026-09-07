@@ -296,6 +296,6 @@ Visual geometry 只是编辑显示，不成为持久 selector source of truth。
 ```text
 app/extension/src/annotator/__tests__/
 app/extension/src/content/__tests__/annotator_session_controller.test.ts
-packages/agent/harness/src/workbench/resource/*.test.ts
+packages/agent/workbench/src/resource/*.test.ts
 app/agent/tests/integration/...entity_rules...
 ```

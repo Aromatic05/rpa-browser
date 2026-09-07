@@ -17,8 +17,7 @@
     "./report": "./src/public/report.ts",
     "./session": "./src/public/session.ts",
     "./tools": "./src/public/tools.ts",
-    "./trace": "./src/public/trace.ts",
-    "./workbench": "./src/public/workbench.ts"
+    "./trace": "./src/public/trace.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.83.0",
@@ -31,7 +30,6 @@
     "@rpa/shared": "workspace:*",
     "@rpa/snapshot": "workspace:*",
     "@rpa/workflow": "workspace:*",
-    "@rpa/workspace": "workspace:*",
     "zod": "3.23.8"
   },
   "devDependencies": {

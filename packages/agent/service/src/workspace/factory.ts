@@ -28,10 +28,10 @@ import {createWorkspaceProgramLibrary} from './program_library';
 import {createDslEntityRulesResolver, createDslResolveResolver} from '@rpa/executor/language';
 import {validateDslSource} from '@rpa/executor/language';
 import {validateDslCheckpointGraph} from '@rpa/executor/language';
-import {createWorkbenchFacade} from '@rpa/harness/workbench';
-import {createSavedAutomationRunService} from '@rpa/harness/workbench';
-import {createWorkbenchEntityService} from '@rpa/harness/workbench';
-import {createWorkbenchResourceService} from '@rpa/harness/workbench';
+import {createWorkbenchFacade} from '@rpa/workbench/facade';
+import {createSavedAutomationRunService} from '@rpa/workbench/run';
+import {createWorkbenchEntityService} from '@rpa/workbench/entity';
+import {createWorkbenchResourceService} from '@rpa/workbench/resource';
 import {projectBrowserEffectPresentation} from '@rpa/harness/execution';
 import {createAgentConversationStore} from '@rpa/harness/conversation';
 
