@@ -10,16 +10,12 @@ import {
     flushWorkspacePendingRecordEvents,
     getRecordingBundle,
     getWorkspaceUnsavedRecordingBundle,
-    isWorkspaceRecordingEnabled,
     normalizeRecordingStepOrder,
     resetWorkspaceUnsavedRecording,
-    trackWorkspaceRecordingEvent,
     type RecordingState,
 } from './recording';
-import type {RecorderEvent} from './capture/recorder';
-import { ingestRecordPayload } from './pipeline/input';
 import type {ReplayOptions} from './replay/runtime';
-import type { StepResolve, StepUnion } from '@rpa/script/steps';
+import type {StepResolve} from '@rpa/script/steps';
 import type {WorkflowRecording} from '../workflow';
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
@@ -30,6 +26,7 @@ import {
     startRecordingCapture,
     stopRecordingCapture,
 } from './capture/lifecycle';
+import {createRecordingCaptureControl} from './capture/control';
 import {createCheckpointRecordControl} from './checkpoint/control';
 import {requireWorkspaceName} from './control_input';
 import {listSavedRecordingSummaries} from './artifacts';
@@ -67,6 +64,12 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
         ...(services.emit ? {emit: services.emit} : {}),
         log: services.log,
     });
+    const captureControl = createRecordingCaptureControl({
+        recordingState: services.recordingState,
+        navDedupeWindowMs: services.navDedupeWindowMs,
+        runtime: services.runtime,
+        pageRegistry: services.pageRegistry,
+    });
     return {
     handle: async (input) => {
         const { action, workspace } = input;
@@ -74,6 +77,8 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
         if (checkpointResult) {return checkpointResult;}
         const replayResult = await replayControl.handle(input);
         if (replayResult) {return replayResult;}
+        const captureResult = await captureControl.handle(input);
+        if (captureResult) {return captureResult;}
 
         if (action.type === 'record.start') {
             requireWorkspaceState(workspace, 'idle', action.type);
@@ -204,66 +209,6 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
             const unsaved = getWorkspaceUnsavedRecordingBundle(services.recordingState, workspaceName);
             const recordings = listSavedRecordingSummaries(workspace);
             return { reply: replyAction(action, { recordings, unsaved: { stepCount: unsaved.steps.length } }), events: [] };
-        }
-
-        if (action.type === 'record.event') {
-            return await trackWorkspaceRecordingEvent(services.recordingState, workspace.name, async () => {
-            const recordLog = getLogger('record');
-            const activeTab = workspace.tabs.getActiveTab();
-            const fallbackTabName = activeTab?.name || '';
-            if (!fallbackTabName) {
-                throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'active tab not found');
-            }
-            const payload = action.payload as StepUnion | RecorderEvent | undefined;
-            if (!payload) {
-                throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'missing record.event payload');
-            }
-            const sourceTabName = typeof (payload as RecorderEvent).tabName === 'string'
-                ? ((payload as RecorderEvent).tabName || '').trim()
-                : '';
-            const sourceTab = sourceTabName ? workspace.tabs.getTab(sourceTabName) : null;
-            const targetTab = sourceTab || activeTab;
-            const tabName = targetTab?.name || fallbackTabName;
-            let page = targetTab?.page || null;
-            if (isWorkspaceRecordingEnabled(services.recordingState, workspace.name) && !page) {
-                try {
-                    const binding = await services.runtime.awaitExecutableTab({
-                        workspace,
-                        pageRegistry: services.pageRegistry,
-                        tabName,
-                        timeoutMs: 1500,
-                    });
-                    page = binding.page;
-                } catch (error) {
-                    recordLog('record_event_ensure_page_failed', {
-                        workspaceName: workspace.name,
-                        tabName,
-                        sourceTabName,
-                        message: error instanceof Error ? error.message : String(error),
-                        details: error && typeof error === 'object' && 'details' in error ? (error as { details?: unknown }).details : undefined,
-                    });
-                }
-            }
-            recordLog('record_event_context', {
-                workspaceName: workspace.name,
-                fallbackTabName,
-                sourceTabName,
-                resolvedTabName: tabName,
-                hasPage: Boolean(page),
-                activeHasPage: Boolean(activeTab?.page),
-                sourceHasPage: Boolean(sourceTab?.page),
-            });
-            const result = await ingestRecordPayload({
-                state: services.recordingState,
-                payload,
-                page,
-                tabName,
-                currentUrl: activeTab?.url,
-                workspaceName: workspace.name,
-                navDedupeWindowMs: services.navDedupeWindowMs,
-            });
-            return { reply: replyAction(action, { accepted: result.accepted, mode: result.mode }), events: [] };
-            });
         }
 
         throw new ActionError(ERROR_CODES.ERR_UNSUPPORTED, `unsupported action: ${action.type}`);

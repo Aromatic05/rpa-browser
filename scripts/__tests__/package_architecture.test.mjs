@@ -625,6 +625,22 @@ test('RecordingControl delegates play lifecycle to replay/control and Replay cor
     assert.equal(existsSync(path.join(recordingRoot, 'replay.ts')), false);
 });
 
+test('RecordingControl delegates record.event ingress to capture/control', () => {
+    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
+    const captureControl = readFileSync(path.join(recordingRoot, 'capture', 'control.ts'), 'utf8');
+    assert.match(control, /\.\/capture\/control/u);
+    assert.match(control, /createRecordingCaptureControl/u);
+    assert.doesNotMatch(
+        control,
+        /record\.event|RecorderEvent|ingestRecordPayload|trackWorkspaceRecordingEvent|isWorkspaceRecordingEnabled/u,
+    );
+    assert.match(captureControl, /record\.event/u);
+    assert.match(captureControl, /trackWorkspaceRecordingEvent/u);
+    assert.match(captureControl, /ingestRecordPayload/u);
+    assert.match(captureControl, /awaitExecutableTab/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
