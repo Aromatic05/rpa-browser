@@ -1,9 +1,9 @@
-export {createTaskCheckpointStore} from '../checkpoint_store';
-export type {TaskCheckpointStore} from '../checkpoint_store';
-export {createRunnerControl} from '../control';
-export type {RunnerControl, RunnerControlDeps} from '../control';
-export type {RunStepsDeps, RunStepsHostDeps, Checkpoint, RunStepsExecutionContext, ExecutorFn, StepExecutorRegistryPort} from '../run_steps_types';
-export {bindRunStepsWorkspace, requireRunStepsWorkspace} from '../workspace';
+export {createTaskCheckpointStore} from '../task/checkpoint_store';
+export type {TaskCheckpointStore} from '../task/checkpoint_store';
+export {createRunnerControl} from '../task/control';
+export type {RunnerControl, RunnerControlDeps} from '../task/control';
+export type {RunStepsDeps, RunStepsHostDeps, Checkpoint, RunStepsExecutionContext, ExecutorFn, StepExecutorRegistryPort} from '../runtime/contracts';
+export {bindRunStepsWorkspace, requireRunStepsWorkspace} from '../runtime/workspace';
 export {
     closeStepsQueue,
     createResultPipe,
@@ -13,13 +13,13 @@ export {
     readResultPipe,
     sendSignal,
     waitForResultPipe,
-} from '../run_channels';
+} from '../runtime/channels';
 export {
     MemoryStepSink,
     createConsoleStepSink,
     executeStepWithRuntimeContracts,
     runStepList,
     runSteps,
-} from '../run_steps';
-export {createRunnerScopeRegistry} from '../runner_scope';
-export {summarizeStepArgs} from '../step_event_summary';
+} from '../task/run_steps';
+export {createRunnerScopeRegistry} from '../runtime/scope';
+export {summarizeStepArgs} from '../task/step_event_summary';

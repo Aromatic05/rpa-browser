@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
-import {requireRunStepsWorkspace} from './workspace';
+import {requireRunStepsWorkspace} from '../runtime/workspace';
 import type { StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
 import { resolveStepArgsRefs } from './step_refs';
-import {runCheckpoint} from './recovery';
+import {runCheckpoint} from '../recovery';
 import type {Checkpoint as RunnerCheckpoint, CheckpointProvider} from '@rpa/script/checkpoint';
-import { getFailedCtx } from './failed_ctx';
+import { getFailedCtx } from '../recovery/failed_ctx';
 import { getLogger } from '@rpa/shared/logging';
-import {shouldMarkPageSessionDirtyByStep} from './session';
+import {shouldMarkPageSessionDirtyByStep} from '../session';
 import type {
     Checkpoint,
     ExecuteStepRuntimeOptions,
@@ -21,7 +21,7 @@ import type {
     StepResult,
     StepSink,
     StepsQueue,
-} from './run_steps_types';
+} from '../runtime/contracts';
 import type { StepResolve } from '@rpa/script/steps';
 import {injectStepResolve} from '@rpa/script/steps';
 import type { DslEntityRulesResolver, DslResolveResolver } from '@rpa/executor/language';
@@ -35,7 +35,7 @@ import {
     createStepsQueue,
     pushResultPipe,
     waitForRunInput,
-} from './run_channels';
+} from '../runtime/channels';
 import {resolveRunExecutionClosure, type RunExecutionClosure} from './run_closure';
 
 export type {
@@ -53,7 +53,7 @@ export type {
     StepResult,
     StepSink,
     StepsQueue,
-} from './run_steps_types';
+} from '../runtime/contracts';
 
 const stepLogger = getLogger('step');
 

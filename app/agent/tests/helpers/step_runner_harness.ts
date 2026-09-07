@@ -22,7 +22,7 @@ export const createStep = <TName extends StepName>(name: TName, args: StepArgsMa
 } as StepUnion);
 
 export const createTestPluginHost = async () => {
-    const entryFile = path.resolve(process.cwd(), '../../packages/agent/runner/src/plugin_entry.ts');
+    const entryFile = path.resolve(process.cwd(), '../../packages/agent/runner/src/hotreload/entry.ts');
     const host = new RunnerPluginHost(entryFile);
     await host.load();
     return host;

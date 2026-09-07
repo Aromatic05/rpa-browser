@@ -1,6 +1,6 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import {requireRunStepsWorkspace} from '../../workspace';
-import type { RunStepsDeps } from '../../run_steps_types';
+import {requireRunStepsWorkspace} from '../../runtime/workspace';
+import type { RunStepsDeps } from '../../runtime/contracts';
 import crypto from 'node:crypto';
 import { ACTION_TYPES } from '@rpa/shared/action';
 

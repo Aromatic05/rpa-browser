@@ -1,6 +1,6 @@
 import type {Page} from 'playwright';
-import type {RunStepsDeps, RunStepsHostDeps} from '../run_steps_types';
-import {awaitPageBoundBinding} from '../steps/helpers/runtime_binding';
+import type {RunStepsDeps, RunStepsHostDeps} from '../runtime/contracts';
+import {awaitPageBoundBinding} from '../runtime/binding';
 import {captureControlSnapshot} from '@rpa/snapshot/control';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
 import {buildEntityRuleComponentSnapshots, executeEntityRules} from '@rpa/executor/rules';

@@ -5,7 +5,7 @@ import type {
     SignalChannel,
     StepResult,
     StepsQueue,
-} from './run_steps_types';
+} from './contracts';
 
 const queueWaiters = new WeakMap<StepsQueue, Set<() => void>>();
 const signalWaiters = new WeakMap<SignalChannel, Set<() => void>>();

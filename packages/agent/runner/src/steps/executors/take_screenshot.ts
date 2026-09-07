@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../run_steps_types';
-import { awaitPageBoundBinding } from '../helpers/runtime_binding';
+import type { RunStepsDeps } from '../../runtime/contracts';
+import { awaitPageBoundBinding } from '../../runtime/binding';
 import {resolveAtomicActionTarget} from '@rpa/snapshot/control';
 
 export const executeBrowserTakeScreenshot = async (

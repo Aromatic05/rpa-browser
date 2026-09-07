@@ -11,8 +11,8 @@ const read = (relativePath: string) => fs.readFileSync(path.join(repoRoot, relat
 const stepTypesSource = read('../../packages/core/script/src/steps/types.ts');
 const legacyResolveTargetPath = path.join(repoRoot, '../../packages/agent/runner/src/steps/helpers/resolve_target.ts');
 const serializationSource = read('../../packages/core/script/src/steps/serialization.ts');
-const runStepsTypesSource = read('../../packages/agent/runner/src/run_steps_types.ts');
-const runStepsSource = read('../../packages/agent/runner/src/run_steps.ts');
+const runStepsTypesSource = read('../../packages/agent/runner/src/runtime/contracts.ts');
+const runStepsSource = read('../../packages/agent/runner/src/task/run_steps.ts');
 const captureResolveExecutorSource = read('../../packages/agent/runner/src/steps/executors/capture_resolve.ts');
 const checkpointRuntimeSource = read('../../packages/agent/executor/src/checkpoint/runtime.ts');
 

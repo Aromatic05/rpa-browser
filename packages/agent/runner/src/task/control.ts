@@ -12,7 +12,7 @@ import {
     enqueueSteps,
     readResultPipe,
     sendSignal,
-} from './run_channels';
+} from '../runtime/channels';
 import {launchTaskRun} from './run_launch';
 import type {
     Checkpoint,
@@ -21,7 +21,7 @@ import type {
     SignalChannel,
     StepsQueue,
     RunStepsDeps,
-} from './run_steps_types';
+} from '../runtime/contracts';
 import type { StepResolve, StepUnion } from '@rpa/script/steps';
 import type {Checkpoint as RunnerCheckpoint} from '@rpa/script/checkpoint';
 import type {TaskCheckpointStore} from './checkpoint_store';

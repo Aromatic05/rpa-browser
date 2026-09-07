@@ -1,4 +1,4 @@
-export type {FailedCtx} from '../failed_ctx';
+export type {FailedCtx} from '../recovery/failed_ctx';
 export {visibleTextEvaluation} from '../page/visible_text';
 export {
     createCheckpointCtx,

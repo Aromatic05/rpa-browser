@@ -1,6 +1,6 @@
 import { getLogger } from '@rpa/shared/logging';
 import {createRecoveryBodyExecutor} from '@rpa/executor/language';
-import type { FailedCtx } from '../failed_ctx';
+import type { FailedCtx } from './failed_ctx';
 import { failureContextOf, worldProbeOf } from './match';
 import { enterRecovery, executeRecovery, selectRecovery } from '@rpa/executor/checkpoint';
 import type { CheckpointCtx, CheckpointMainOutput } from './types';

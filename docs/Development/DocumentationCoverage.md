@@ -52,9 +52,11 @@
 | `packages/extension/workbench/src/pages` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 2855 | Chat/Run/Resource/Authoring/HITL renderers 与 tool presentation |
 | `packages/extension/workbench/src/editor` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 744 | Tree-sitter language service、browser loader、Script document view |
 | `packages/extension/workbench/src/contracts` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Contract/WorkbenchProtocol.md` | 414 | Frontend Product/Language stable contracts |
-| `packages/agent/runner/src/steps` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 2228 | physical Step executors / helpers |
+| `packages/agent/runner/src/steps` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 2155 | physical Step executors |
 | `packages/agent/runner/src/session` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Runtime/Snapshot.md` | 1625 | PageSession refresh/query/entity/reveal/projection baseline |
-| `packages/agent/runner/src/recovery` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 485 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
+| `packages/agent/runner/src/runtime` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md`, `docs/Contract/StepProtocol.md` | 402 | RunSteps contracts、Workspace/page binding、queue/result/signal 与 scope substrate |
+| `packages/agent/runner/src/task` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Runner.md` | 1959 | TaskRun control/state/persistence、runSteps orchestration 与 execution closure |
+| `packages/agent/runner/src/recovery` | `docs/Architecture/Packages/Runner.md`, `docs/Runtime/Checkpoint.md`, `docs/Runtime/Runner.md` | 569 | FailedCtx/PageSession/DSL-body adapters for shared recovery service |
 | `packages/agent/authoring/src/annotator` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Annotator.md` | 2667 | Action controller、draft evaluation、canonical materialization、legacy adapter |
 | `packages/agent/authoring/src/recording` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md`, `docs/Runtime/Replay.md` | 7483 | human demonstration recording、Replay、checkpoint teaching 与 capture pipeline |
 | `packages/agent/authoring/src/recording/pipeline` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md` | 1918 | raw event -> Step、pending/order/manifest/snapshot pipeline |

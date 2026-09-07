@@ -1,6 +1,6 @@
 import path from 'node:path';
 import {createTaskCheckpointStore, type TaskCheckpointStore, type TaskRunCheckpoint} from './checkpoint_store';
-import type {Checkpoint} from './run_steps_types';
+import type {Checkpoint} from '../runtime/contracts';
 
 export type RunCheckpointPersistence = Readonly<{
     ensureLoaded: () => Promise<void>;

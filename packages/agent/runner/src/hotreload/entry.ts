@@ -1,6 +1,6 @@
 import { createTraceTools } from '@rpa/executor/trace';
-import type {ExecutorFn} from './run_steps_types';
-import { stepExecutors } from './steps/executors';
+import type {ExecutorFn} from '../runtime/contracts';
+import { stepExecutors } from '../steps/executors';
 
 export type CreateTraceToolsFn = typeof createTraceTools;
 

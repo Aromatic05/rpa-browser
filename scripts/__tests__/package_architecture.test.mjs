@@ -771,11 +771,11 @@ test('Entity Rules core never depends on higher Executor runtime domains', () =>
 
 test('Runner channel infrastructure is owned below run_steps orchestration', () => {
     const runnerRoot = path.join(packageDirectory('runner'), 'src');
-    const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
-    const channels = readFileSync(path.join(runnerRoot, 'run_channels.ts'), 'utf8');
-    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
+    const runSteps = readFileSync(path.join(runnerRoot, 'task', 'run_steps.ts'), 'utf8');
+    const channels = readFileSync(path.join(runnerRoot, 'runtime', 'channels.ts'), 'utf8');
+    const control = readFileSync(path.join(runnerRoot, 'task', 'control.ts'), 'utf8');
     const taskRunner = readFileSync(path.join(runnerRoot, 'dsl', 'task_runner.ts'), 'utf8');
-    assert.match(runSteps, /\.\/run_channels/u);
+    assert.match(runSteps, /\.\.\/runtime\/channels/u);
     assert.doesNotMatch(
         runSteps,
         /queueWaiters|signalWaiters|createResultPipe\s*=|createSignalChannel\s*=|sendSignal\s*=/u,
@@ -784,8 +784,8 @@ test('Runner channel infrastructure is owned below run_steps orchestration', () 
     assert.match(channels, /createResultPipe/u);
     assert.match(channels, /createSignalChannel/u);
     assert.match(channels, /sendSignal/u);
-    assert.match(control, /\.\/run_channels/u);
-    assert.match(taskRunner, /\.\.\/run_channels/u);
+    assert.match(control, /\.\.\/runtime\/channels/u);
+    assert.match(taskRunner, /\.\.\/runtime\/channels/u);
 });
 
 test('Runner step executors depend on run contracts instead of using run_steps as a type barrel', () => {
@@ -796,22 +796,22 @@ test('Runner step executors depend on run contracts instead of using run_steps a
         const relative = path.relative(executorsRoot, filePath);
         const runStepsImports = moduleSpecifiers(source).filter((specifier) => /run_steps$/u.test(specifier));
         if (relative === 'checkpoint.ts') {
-            assert.deepEqual(runStepsImports, ['../../run_steps']);
+            assert.deepEqual(runStepsImports, ['../../task/run_steps']);
             assert.match(source, /executeStepWithRuntimeContracts/u);
             continue;
         }
         assert.deepEqual(
             runStepsImports,
             [],
-            `step executor must import Runner contracts from run_steps_types.ts: ${path.relative(root, filePath)}`,
+            `step executor must import Runner contracts from runtime/contracts.ts: ${path.relative(root, filePath)}`,
         );
     }
 });
 
 test('Runner execution closure owns Workflow and DSL asset freezing outside run_steps', () => {
     const runnerRoot = path.join(packageDirectory('runner'), 'src');
-    const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
-    const closure = readFileSync(path.join(runnerRoot, 'run_closure.ts'), 'utf8');
+    const runSteps = readFileSync(path.join(runnerRoot, 'task', 'run_steps.ts'), 'utf8');
+    const closure = readFileSync(path.join(runnerRoot, 'task', 'run_closure.ts'), 'utf8');
     assert.match(runSteps, /resolveRunExecutionClosure/u);
     assert.doesNotMatch(
         runSteps,
@@ -826,8 +826,8 @@ test('Runner execution closure owns Workflow and DSL asset freezing outside run_
 
 test('RunnerControl delegates in-memory TaskRun state semantics to run_state', () => {
     const runnerRoot = path.join(packageDirectory('runner'), 'src');
-    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
-    const state = readFileSync(path.join(runnerRoot, 'run_state.ts'), 'utf8');
+    const control = readFileSync(path.join(runnerRoot, 'task', 'control.ts'), 'utf8');
+    const state = readFileSync(path.join(runnerRoot, 'task', 'run_state.ts'), 'utf8');
     assert.match(control, /\.\/run_state/u);
     assert.match(control, /createTaskRunState/u);
     assert.doesNotMatch(
@@ -843,8 +843,8 @@ test('RunnerControl delegates in-memory TaskRun state semantics to run_state', (
 
 test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
     const runnerRoot = path.join(packageDirectory('runner'), 'src');
-    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
-    const launch = readFileSync(path.join(runnerRoot, 'run_launch.ts'), 'utf8');
+    const control = readFileSync(path.join(runnerRoot, 'task', 'control.ts'), 'utf8');
+    const launch = readFileSync(path.join(runnerRoot, 'task', 'run_launch.ts'), 'utf8');
     assert.match(control, /\.\/run_launch/u);
     assert.match(control, /launchTaskRun/u);
     assert.doesNotMatch(control, /\brunSteps\s*\(/u);
@@ -855,8 +855,8 @@ test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
 
 test('RunnerControl delegates checkpoint store mechanics to run_persistence', () => {
     const runnerRoot = path.join(packageDirectory('runner'), 'src');
-    const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
-    const persistence = readFileSync(path.join(runnerRoot, 'run_persistence.ts'), 'utf8');
+    const control = readFileSync(path.join(runnerRoot, 'task', 'control.ts'), 'utf8');
+    const persistence = readFileSync(path.join(runnerRoot, 'task', 'run_persistence.ts'), 'utf8');
     assert.match(control, /\.\/run_persistence/u);
     assert.match(control, /createRunCheckpointPersistence/u);
     assert.doesNotMatch(
@@ -1109,6 +1109,41 @@ test('Runner internal source graph is acyclic', () => {
     );
 });
 
+
+test('Runner production subdomains follow runtime-session-recovery-task ownership', () => {
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
+    const allowed = Object.freeze({
+        runtime: [],
+        page: [],
+        session: ['runtime'],
+        recovery: ['page', 'runtime', 'session'],
+        task: ['recovery', 'runtime', 'session'],
+        steps: ['page', 'runtime', 'session', 'task'],
+        dsl: ['runtime', 'task'],
+        hotreload: ['runtime', 'steps'],
+        public: ['dsl', 'hotreload', 'page', 'recovery', 'runtime', 'session', 'steps', 'task'],
+    });
+    const domainOf = (filePath) => path.relative(runnerRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(runnerRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(runnerRoot, filePath);
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Runner source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, runnerRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Runner domain dependency must follow runtime/session/recovery/task hierarchy: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('DSL internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('executor'), 'src', 'dsl'),
@@ -1237,7 +1272,7 @@ test('Harness internal source graph is acyclic', () => {
 });
 
 test('RunSteps execution contract depends on executor registry port, not concrete hotreload host', () => {
-    const source = readFileSync(path.join(packageDirectory('runner'), 'src', 'run_steps_types.ts'), 'utf8');
+    const source = readFileSync(path.join(packageDirectory('runner'), 'src', 'runtime', 'contracts.ts'), 'utf8');
     assert.match(source, /\bStepExecutorRegistryPort\b/u);
     assert.doesNotMatch(source, /\bRunnerPluginHost\b|hotreload\/plugin_host/u);
 });

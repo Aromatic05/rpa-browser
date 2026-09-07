@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type {Checkpoint, RunStatus} from './run_steps_types';
+import type {Checkpoint, RunStatus} from '../runtime/contracts';
 import {
     observeStaleDirectoryLock,
     readDirectoryLockOwner,

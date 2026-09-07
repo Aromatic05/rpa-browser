@@ -1,6 +1,6 @@
 import type {Page} from 'playwright';
 import {resolveExecutableLocator} from '@rpa/snapshot/locator';
-import type {RunStepsDeps} from '../run_steps_types';
+import type {RunStepsDeps} from '../runtime/contracts';
 import {highlightElementFourCorners} from '@rpa/executor/trace';
 import {ensurePageSessionForPage} from './capture';
 import {resolvePageSessionBusinessEntityRoot} from './entity_view';

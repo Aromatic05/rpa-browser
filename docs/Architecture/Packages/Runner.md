@@ -50,21 +50,38 @@ Runner-backed `StepExecutionPort` 与 streamed DSL task adapter。DSL core 仍�
 ## Source structure
 
 ```text
-run_steps*.ts        queue/result/signal + Step execution orchestration
-control.ts           task.run.* control
-run_state.ts         in-memory TaskRun state
-run_launch.ts        runSteps promise lifecycle
-run_persistence.ts   durable task checkpoint adapter
-steps/               physical Step executors
-session/             PageSession behavior
-recovery/            Recovery adapter
-Dsl/                  Runner-backed DSL adapter
-hotreload/            plugin host
-plugin_entry.ts       bundled executor registry entry
-public/               six exact facades
+src/
+├── runtime/      RunSteps contracts、Workspace binding、queue/result/signal、scope、page binding primitive
+├── session/      PageSession behavior
+├── recovery/     FailedCtx + Recovery adapters
+├── task/         TaskRun control/state/persistence、runSteps orchestration、execution closure
+├── steps/        physical Step executors
+├── dsl/          Runner-backed DSL adapters
+├── hotreload/    plugin entry / host
+├── page/         low-level visible-text helper
+└── public/       six exact facades
 ```
 
-Runner production source graph must remain acyclic.
+一级依赖保持单向：
+
+```text
+runtime
+  ↑
+session
+  ↑
+recovery
+  ↑
+task
+  ↑
+steps
+
+Dsl       -> runtime + task
+hotreload -> runtime + steps
+recovery  -> page + runtime + session
+steps     -> page + runtime + session + task
+```
+
+其中 `runtime/binding.ts` 是 Steps 与 PageSession 共享的 Workspace/Page binding primitive，不放在 `steps/helpers`，避免 `session <-> steps` 反向依赖。Runner production source graph 与一级子域 graph 都必须无环。
 
 ## Dependency boundary
 
@@ -102,7 +119,7 @@ PageSession 被明确分成两层：
 Runner plugin source 位于：
 
 ```text
-packages/agent/runner/src/plugin_entry.ts
+packages/agent/runner/src/hotreload/entry.ts
 ```
 
 `app/agent` 仍拥有 `.runner-dist/plugin.mjs` / `.runner-hot/` 这类应用 build output，只把 source entry 指向 Runner package。`chokidar` 与 `esbuild` 依赖归 Runner，而不是 Executor。

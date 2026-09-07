@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import {requireRunStepsWorkspace} from '../../workspace';
-import type { RunStepsDeps } from '../../run_steps_types';
+import {requireRunStepsWorkspace} from './workspace';
+import type { RunStepsDeps } from './contracts';
 import type { ExecutionBinding } from '@rpa/executor/execution';
 import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
 

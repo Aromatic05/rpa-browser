@@ -1,11 +1,11 @@
-import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps_types';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import {
     buildPageSessionEntityView,
     ensureFreshPageSession,
     filterPageSessionEntities,
 } from '../../session';
 import {visibleTextEvaluation} from '../../page/visible_text';
-import {awaitPageBoundBinding} from '../helpers/runtime_binding';
+import {awaitPageBoundBinding} from '../../runtime/binding';
 import type {Step, StepResult} from '@rpa/script/steps';
 
 const assertError = (stepId: string, message: string, details?: unknown): StepResult => ({

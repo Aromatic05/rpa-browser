@@ -1,8 +1,8 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import {requireRunStepsWorkspace} from '../../workspace';
-import type { RunStepsDeps } from '../../run_steps_types';
+import {requireRunStepsWorkspace} from '../../runtime/workspace';
+import type { RunStepsDeps } from '../../runtime/contracts';
 import { mapTraceError } from '../helpers/target';
-import { ensureWorkspaceActiveTab } from '../helpers/runtime_binding';
+import { ensureWorkspaceActiveTab } from '../../runtime/binding';
 
 const findNewWorkspaceTab = async (
     workspace: ReturnType<RunStepsDeps['workspace']>,

@@ -1,5 +1,5 @@
 import type {StepName} from '@rpa/script/steps';
-import type {ExecutorFn} from '../../run_steps_types';
+import type {ExecutorFn} from '../../runtime/contracts';
 import { executeBrowserClick } from './click';
 import { executeBrowserFill } from './fill';
 import { executeBrowserGoto } from './goto';
@@ -18,7 +18,7 @@ import { executeBrowserReadNetwork } from './read_network';
 import { executeBrowserEvaluate } from './evaluate';
 import { executeBrowserTakeScreenshot } from './take_screenshot';
 import { executeBrowserType } from './type';
-import { executeBrowserSelectOption } from './select_option/index';
+import { executeBrowserSelectOption } from './select_option';
 import { executeBrowserHover } from './hover';
 import { executeBrowserScroll } from './scroll';
 import { executeBrowserPressKey } from './press_key';

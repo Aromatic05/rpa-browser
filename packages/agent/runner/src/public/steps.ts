@@ -24,8 +24,8 @@ export {
 } from '../steps/executors/goto';
 export {
     stepExecutors,
-} from '../steps/executors/index';
-export type {ExecutorFn} from '../run_steps_types';
+} from '../steps/executors';
+export type {ExecutorFn} from '../runtime/contracts';
 export {
     executeBrowserMouse,
 } from '../steps/executors/mouse';
@@ -40,4 +40,4 @@ export {
 } from '../steps/executors/snapshot';
 export {
     awaitPageBoundBinding,
-} from '../steps/helpers/runtime_binding';
+} from '../runtime/binding';

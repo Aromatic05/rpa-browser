@@ -8,13 +8,13 @@ import {
     readResultPipe,
     sendSignal,
     waitForResultPipe,
-} from '../run_channels';
-import {runSteps} from '../run_steps';
+} from '../runtime/channels';
+import {runSteps} from '../task/run_steps';
 import type {
     Checkpoint,
     RunStepsDeps,
     StepResult,
-} from '../run_steps_types';
+} from '../runtime/contracts';
 import type {StepResolve, StepResult as ExecutorStepResult, StepUnion} from '@rpa/script/steps';
 import type {StepExecutionPort} from '@rpa/executor/language';
 

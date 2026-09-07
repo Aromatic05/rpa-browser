@@ -10,8 +10,8 @@ import {
     type CheckpointRuntimeSnapshot,
 } from '@rpa/executor/language';
 import type {Workflow} from '@rpa/workflow/storage';
-import {requireRunStepsWorkspace} from './workspace';
-import type {RunStepsDeps, RunStepsRequest} from './run_steps_types';
+import {requireRunStepsWorkspace} from '../runtime/workspace';
+import type {RunStepsDeps, RunStepsRequest} from '../runtime/contracts';
 
 export type RunExecutionClosure = CheckpointRuntimeSnapshot & Readonly<{
     checkpoints: RunnerCheckpoint[];

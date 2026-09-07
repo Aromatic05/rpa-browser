@@ -1,10 +1,10 @@
 import { getLogger } from '@rpa/shared/logging';
-import {requireRunStepsWorkspace} from '../workspace';
+import {requireRunStepsWorkspace} from '../runtime/workspace';
 import { ensureFreshPageSession } from '../session/capture';
 import { buildPageSessionEntityView, filterPageSessionEntities } from '../session/entity_view';
 import type {StepEntityRulesControl} from '@rpa/script/entity';
 import {visibleTextEvaluation} from '../page/visible_text';
-import type { FailedCtx } from '../failed_ctx';
+import type { FailedCtx } from './failed_ctx';
 import type {MatchRule} from '@rpa/script/checkpoint';
 import type {CheckpointCtx} from './types';
 import {

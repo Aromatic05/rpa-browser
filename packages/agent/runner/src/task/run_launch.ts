@@ -1,6 +1,6 @@
 import {runSteps} from './run_steps';
 import {haltedCheckpoint, type TaskRunState} from './run_state';
-import type {Checkpoint, RunStepsDeps} from './run_steps_types';
+import type {Checkpoint, RunStepsDeps} from '../runtime/contracts';
 
 export type LaunchTaskRunOptions = Readonly<{
     state: TaskRunState;

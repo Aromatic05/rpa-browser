@@ -1,6 +1,6 @@
-import { awaitPageBoundBinding } from '../../helpers/runtime_binding';
+import { awaitPageBoundBinding } from '../../../runtime/binding';
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../../run_steps_types';
+import type { RunStepsDeps } from '../../../runtime/contracts';
 import {executeSelectOptionOnPage} from '@rpa/snapshot/control';
 
 export const executeBrowserSelectOption = async (

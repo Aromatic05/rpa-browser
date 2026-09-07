@@ -1,5 +1,5 @@
 import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
-import type {RunStepsDeps, RunStepsHostDeps} from './run_steps_types';
+import type {RunStepsDeps, RunStepsHostDeps} from './contracts';
 
 export const requireRunStepsWorkspace = (
     deps: RunStepsDeps,

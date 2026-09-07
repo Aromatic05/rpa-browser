@@ -176,7 +176,7 @@ Sink 失败使用 `Promise.allSettled` 隔离；observability failure 不能让 
 
 ## Task Runner Control
 
-`packages/agent/runner/src/control.ts` 把 Action `task.run.*` 映射为长期 TaskRunState：
+`packages/agent/runner/src/task/control.ts` 把 Action `task.run.*` 映射为长期 TaskRunState：
 
 ```text
 runId

@@ -8,7 +8,7 @@ import type {
     RunStatus,
     SignalChannel,
     StepsQueue,
-} from './run_steps_types';
+} from '../runtime/contracts';
 
 export type TaskRunState = {
     runId: string;

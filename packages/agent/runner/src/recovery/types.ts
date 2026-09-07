@@ -1,6 +1,6 @@
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
-import type {FailedCtx} from '../failed_ctx';
+import type {FailedCtx} from './failed_ctx';
 import type {CheckpointStopReason} from '@rpa/executor/checkpoint';
 
 export type CheckpointCtx = {

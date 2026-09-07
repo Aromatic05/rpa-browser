@@ -1,4 +1,4 @@
-import type {RunStepsDeps, RunStepsExecutionContext} from '../../run_steps_types';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import {
     ensureFreshPageSession,
     buildPageSessionResolve,

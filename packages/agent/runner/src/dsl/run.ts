@@ -7,7 +7,7 @@ import {
     type RunDslResult,
     type RunDslSourceResult,
 } from '@rpa/executor/language';
-import type {RunStepsDeps} from '../run_steps_types';
+import type {RunStepsDeps} from '../runtime/contracts';
 import {createRunnerDslStepExecutionPort} from './task_runner';
 
 export type RunnerDslContext = Omit<RunDslContext, 'stepExecutionPort'> & {
