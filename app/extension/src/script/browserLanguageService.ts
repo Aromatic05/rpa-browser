@@ -1,4 +1,4 @@
-import type {RpaLanguageService} from '../contracts/language.js';
+import type {RpaLanguageService} from "@rpa/extension-contracts/language";
 import {createRpaLanguageService} from './rpaLanguageService.js';
 
 let browserLanguageService: Promise<RpaLanguageService> | null = null;

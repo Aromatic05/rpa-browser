@@ -1,3 +1,3 @@
-export type * from '../contracts/language.js';
+export type * from "@rpa/extension-contracts/language";
 export {createRpaLanguageService} from './rpaLanguageService.js';
 export type {RpaLanguageAssets} from './rpaLanguageService.js';

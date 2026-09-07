@@ -5,7 +5,7 @@
  * and updated in place: the textarea node, its draft, focus and caret survive
  * streaming, document switches, mode changes, collapse and overlay cycles.
  */
-import type { CommandPort, WorkspaceProductView } from '../contracts/product.js';
+import type { CommandPort, WorkspaceProductView } from "@rpa/extension-contracts/product";
 import { isActiveActivity } from './projection.js';
 import type {WorkbenchActiveTurn, WorkbenchChatAttachmentPayload} from './workbenchDocuments.js';
 import type {ChatTurnMachine} from './chatMachine.js';

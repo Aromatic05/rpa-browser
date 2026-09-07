@@ -15,7 +15,7 @@ import {
     type ProductIconName,
 } from '../ui/common.js';
 import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from '../shell/sourceEditor.js';
-import type {LibraryHealth, WorkspaceProductView} from '../contracts/product.js';
+import type {LibraryHealth, WorkspaceProductView} from "@rpa/extension-contracts/product";
 import {resourceDocumentId, type ResourceKind} from '../shell/documents.js';
 import {isActiveActivity} from '../shell/projection.js';
 import type {WorkbenchResourceDocument} from '../shell/workbenchDocuments.js';

@@ -11,7 +11,7 @@ import type {
     InteractionRequest,
     RecoveryOption,
     TaskResultView,
-} from '../contracts/product.js';
+} from "@rpa/extension-contracts/product";
 import {
     asBoolean,
     asNonEmptyString,

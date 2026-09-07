@@ -28,7 +28,7 @@ import { renderInteractionCard } from './interactions.js';
 import {showContextMenu} from '../ui/contextMenu.js';
 import {renderRunProgramOverview, type RunOverviewViewState} from './runOverview.js';
 import {formatKeybinding} from '../shell/keybindings.js';
-import type { AgentTaskView, TaskOutcome } from '../contracts/product.js';
+import type { AgentTaskView, TaskOutcome } from "@rpa/extension-contracts/product";
 import { isActiveActivity, isTerminalStatus, phaseLabel } from '../shell/projection.js';
 import {
     isWorkbenchRunTerminal,

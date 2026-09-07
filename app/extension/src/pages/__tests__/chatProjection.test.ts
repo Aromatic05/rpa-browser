@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { AgentTaskView } from '../../contracts/product.js';
+import type { AgentTaskView } from "@rpa/extension-contracts/product";
 import { projectChatTranscript } from '../chatProjection.js';
 
 const task = (overrides: Partial<AgentTaskView> = {}): AgentTaskView => ({

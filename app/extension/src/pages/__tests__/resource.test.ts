@@ -13,7 +13,7 @@ import {
     tabLabels,
     typeInto,
 } from '../../shell/__tests__/harness.js';
-import type { WorkspaceProductView } from '../../contracts/product.js';
+import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
 import type {WorkbenchDocumentService, WorkbenchResourceDocument} from '../../shell/workbenchDocuments.js';
 import {createRpaLanguageService} from '../../script/rpaLanguageService.js';
 

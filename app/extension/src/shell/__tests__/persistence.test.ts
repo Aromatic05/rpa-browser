@@ -16,7 +16,7 @@ import {
 import type { MountResult } from './harness.js';
 import type { ProgramDocumentService } from '../programDocument.js';
 import type {WorkbenchTabPreferences} from '../documents.js';
-import type { RpaLanguageService } from '../../contracts/language.js';
+import type { RpaLanguageService } from "@rpa/extension-contracts/language";
 import type {
     WorkbenchChatBlock,
     WorkbenchChatDocument,

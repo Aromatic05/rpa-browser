@@ -27,7 +27,7 @@ import { renderPalette } from './palette.js';
 import { renderTabBar } from './tabs.js';
 import type { DocumentContext, DocumentView, WorkbenchActions, WorkbenchChatState, WorkbenchPageFactories, WorkbenchResourceState } from './context.js';
 import type {SourceEditorInputElement} from './sourceEditor.js';
-import type { CommandPort, ProductSurface, WorkspaceProductView } from '../contracts/product.js';
+import type { CommandPort, ProductSurface, WorkspaceProductView } from "@rpa/extension-contracts/product";
 import {
     CHAT_DOCUMENT_ID,
     closeDocument,
@@ -75,7 +75,7 @@ import {
     type WorkbenchSnapshot,
 } from './workbenchDocuments.js';
 import { productStyles } from '../ui/styles.js';
-import type { RpaLanguageService } from '../contracts/language.js';
+import type { RpaLanguageService } from "@rpa/extension-contracts/language";
 import type {WorkbenchTabPreferenceStore} from './tabPreferences.js';
 import {
     WORKBENCH_KEYBINDING_DEFINITIONS,

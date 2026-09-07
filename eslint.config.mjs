@@ -10,11 +10,11 @@ import importPlugin from "eslint-plugin-import";
 // is an island; shared is the runtime-shared base that imports nothing.
 const extSrc = (p) => `**/app/extension/src/${p}`;
 const EXT = {
-    contracts: extSrc("contracts/**"),
-    ui: extSrc("ui/**"),
-    shell: extSrc("shell/**"),
-    script: extSrc("script/**"),
-    pages: extSrc("pages/**"),
+    contracts: "**/packages/extension-contracts/src/**",
+    ui: "**/packages/workbench-ui/src/**",
+    shell: "**/packages/workbench-shell/src/**",
+    script: "**/packages/workbench-script/src/**",
+    pages: "**/packages/workbench-pages/src/**",
     content: extSrc("content/**"),
     background: extSrc("background/**"),
     actions: extSrc("actions/**"),
@@ -222,7 +222,9 @@ export default tseslint.config(
   // browser extension runtime globals
   {
     files: [
-      "app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}"
+      "app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+      "packages/extension-contracts/src/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+      "packages/workbench-*/src/**/*.{ts,tsx,js,jsx,mjs,cjs}"
     ],
     languageOptions: {
       globals: {
@@ -247,7 +249,11 @@ export default tseslint.config(
   // Workbench package boundaries (see EXT zones above). Tests are exempt:
   // harness wiring intentionally crosses package lines.
   {
-    files: ["app/extension/src/**/*.ts"],
+    files: [
+      "app/extension/src/**/*.ts",
+      "packages/extension-contracts/src/**/*.ts",
+      "packages/workbench-*/src/**/*.ts"
+    ],
     plugins: { import: importPlugin },
     settings: {
       "import/resolver": {
@@ -261,7 +267,11 @@ export default tseslint.config(
   {
     files: [
       "app/extension/src/**/__tests__/**/*.ts",
-      "app/extension/src/**/*.test.ts"
+      "app/extension/src/**/*.test.ts",
+      "packages/extension-contracts/src/**/__tests__/**/*.ts",
+      "packages/extension-contracts/src/**/*.test.ts",
+      "packages/workbench-*/src/**/__tests__/**/*.ts",
+      "packages/workbench-*/src/**/*.test.ts"
     ],
     rules: {
       "import/no-restricted-paths": "off"

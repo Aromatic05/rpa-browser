@@ -172,6 +172,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.10
+      '@rpa/extension-contracts':
+        specifier: workspace:*
+        version: link:../../packages/extension-contracts
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -266,6 +269,8 @@ importers:
       zod:
         specifier: 3.23.8
         version: 3.23.8
+
+  packages/extension-contracts: {}
 
   packages/harness:
     dependencies:

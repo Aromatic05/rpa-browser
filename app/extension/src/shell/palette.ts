@@ -3,7 +3,7 @@
  * over the entire browser viewport, not a Library page and not a stack of
  * authoring buttons.
  */
-import type { WorkspaceProductView } from '../contracts/product.js';
+import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
 import type { ResourceKind } from './documents.js';
 import { isActiveActivity, relativeTimeLabel } from './projection.js';
 import { el, productIcon, type ProductIconName, type UiState } from '../ui/common.js';

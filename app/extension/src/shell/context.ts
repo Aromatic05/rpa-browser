@@ -5,13 +5,13 @@
  * (which the shell maps onto the legacy `CommandPort`) — documents never call
  * backend RPCs directly.
  */
-import type { AgentTaskView, CommandPort, WorkspaceProductView } from '../contracts/product.js';
+import type { AgentTaskView, CommandPort, WorkspaceProductView } from "@rpa/extension-contracts/product";
 import type { ResourceKind, WorkbenchDocumentsState } from './documents.js';
 import type { ProgramDocumentService, ProgramDocumentState } from './programDocument.js';
 import type { WorkbenchActiveTurn, WorkbenchAutomationRun, WorkbenchChatDocument } from './workbenchDocuments.js';
 import type { WorkbenchResourceDocument } from './workbenchDocuments.js';
 import type { UiState } from '../ui/common.js';
-import type { RpaLanguageService } from '../contracts/language.js';
+import type { RpaLanguageService } from "@rpa/extension-contracts/language";
 import type {ChatTurnMachine} from './chatMachine.js';
 import type {WorkbenchKeybindings} from './keybindings.js';
 

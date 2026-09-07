@@ -5,7 +5,7 @@
  * tab and not a product mode. Content is moved verbatim from the former
  * Teach/Annotate surfaces.
  */
-import type { TeachKind } from '../contracts/product.js';
+import type { TeachKind } from "@rpa/extension-contracts/product";
 import { uiText } from '../ui/ui_locale.js';
 import {
     button,

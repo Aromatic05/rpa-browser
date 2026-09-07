@@ -26,7 +26,7 @@ import {
 } from '@codemirror/autocomplete';
 import {el, productIcon} from '../ui/common.js';
 import {showContextMenu} from '../ui/contextMenu.js';
-import type {FoldingRange, LanguageDiagnostic, LanguageSnapshot, RpaLanguageService} from '../contracts/language.js';
+import type {FoldingRange, LanguageDiagnostic, LanguageSnapshot, RpaLanguageService} from "@rpa/extension-contracts/language";
 import {defaultKeybindings, matchesKeybinding, type WorkbenchKeybindings} from './keybindings.js';
 
 export type SourceEditorDiagnostic = Readonly<{

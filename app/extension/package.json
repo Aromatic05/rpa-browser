@@ -30,7 +30,9 @@
         "@codemirror/lint": "^6.9.7",
         "@codemirror/state": "^6.7.2",
         "@codemirror/view": "^6.43.10",
-        "web-tree-sitter": "^0.27.0",
-        "@rpa/shared": "workspace:*"
+        "@rpa/extension-contracts": "workspace:*",
+        "@rpa/shared": "workspace:*",
+        "marked": "18.0.5",
+        "web-tree-sitter": "^0.27.0"
     }
 }

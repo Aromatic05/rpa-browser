@@ -17,7 +17,7 @@ import {copyText} from '../ui/clipboard.js';
 import {readableAttachmentSize} from '../shell/attachments.js';
 import { renderInteractionCard } from './interactions.js';
 import {workbenchToolRenderers} from './toolRenderers.js';
-import type {InteractionRequest} from '../contracts/product.js';
+import type {InteractionRequest} from "@rpa/extension-contracts/product";
 import type { ChatBlock } from './chatProjection.js';
 import { projectChatTranscript } from './chatProjection.js';
 import type { WorkbenchChatAttachment, WorkbenchChatBlock } from '../shell/workbenchDocuments.js';

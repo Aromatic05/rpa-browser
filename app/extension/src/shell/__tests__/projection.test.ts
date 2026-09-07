@@ -6,7 +6,7 @@ import {
     sanitizeWorkspaceView,
     validateClarificationValue,
 } from '../projection.js';
-import type { ClarificationSchema, InteractionRequest } from '../../contracts/product.js';
+import type { ClarificationSchema, InteractionRequest } from "@rpa/extension-contracts/product";
 
 test('deriveTitle takes the first non-empty line and truncates to 64 chars with an ellipsis', () => {
     assert.equal(deriveTitle(''), '');

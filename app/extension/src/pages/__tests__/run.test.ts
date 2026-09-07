@@ -14,7 +14,7 @@ import {
     typeInto,
     waitingView,
 } from '../../shell/__tests__/harness.js';
-import type { WorkspaceProductView } from '../../contracts/product.js';
+import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
 
 /** Start an automation run from the workbench, then deliver the running projection. */
 const startRun = (fixture: ReturnType<typeof mount>): void => {

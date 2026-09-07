@@ -9,7 +9,7 @@ import type {
     TaskControlTransition,
     TeachKind,
     WorkspaceProductView,
-} from '../contracts/product.js';
+} from "@rpa/extension-contracts/product";
 import {uiText} from './ui_locale.js';
 
 export type UiState = {

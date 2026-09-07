@@ -16,7 +16,7 @@ import type {
     TaskPhase,
     WorkspaceProductView,
     WorkspaceReservation,
-} from '../contracts/product.js';
+} from "@rpa/extension-contracts/product";
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);

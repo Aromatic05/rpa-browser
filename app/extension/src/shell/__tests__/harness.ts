@@ -9,10 +9,10 @@ import type {
     InteractionRequest,
     LibrarySummary,
     WorkspaceProductView,
-} from '../../contracts/product.js';
+} from "@rpa/extension-contracts/product";
 import type { ProgramDocumentService } from '../programDocument.js';
 import type { WorkbenchDocumentService } from '../workbenchDocuments.js';
-import type {RpaLanguageService} from '../../contracts/language.js';
+import type {RpaLanguageService} from "@rpa/extension-contracts/language";
 import type {WorkbenchTabPreferenceStore} from '../tabPreferences.js';
 
 export type CommandCall = { name: string; args: unknown[] };

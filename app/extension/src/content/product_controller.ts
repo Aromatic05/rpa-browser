@@ -22,7 +22,7 @@ import type {
     TeachKind,
     TeachView,
     WorkspaceProductView,
-} from '../contracts/product.js';
+} from "@rpa/extension-contracts/product";
 import {
     isTerminalStatus,
     sanitizeActivityEvent,

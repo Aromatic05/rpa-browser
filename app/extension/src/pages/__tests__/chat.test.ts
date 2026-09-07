@@ -11,7 +11,7 @@ import {
     waitingView,
     typeInto,
 } from '../../shell/__tests__/harness.js';
-import type { AgentTaskView, InteractionRequest } from '../../contracts/product.js';
+import type { AgentTaskView, InteractionRequest } from "@rpa/extension-contracts/product";
 
 test('an empty Chat shows a minimal ready state, never a welcome page', () => {
     const fixture = mount(idleView());

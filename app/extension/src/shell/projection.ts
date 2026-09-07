@@ -11,7 +11,7 @@ import type {
     TaskOutcome,
     TaskPhase,
     WorkspaceProductView,
-} from '../contracts/product.js';
+} from "@rpa/extension-contracts/product";
 import { deriveTitle, sanitizeActivityEvent } from './sanitize.js';
 import { sanitizeReservationTeachKind, sanitizeReservationValue, sanitizeWorkspaceView } from './sanitizeWorkspace.js';
 

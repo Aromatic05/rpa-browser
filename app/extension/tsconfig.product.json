@@ -17,7 +17,6 @@
         "skipLibCheck": true
     },
     "include": [
-        "src/contracts/**/*.ts",
         "src/ui/**/*.ts",
         "src/shell/**/*.ts",
         "src/script/**/*.ts",

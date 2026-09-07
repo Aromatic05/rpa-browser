@@ -10,7 +10,7 @@
  * - internal phase changes stay invisible;
  * - consecutive assistant output merges into ONE growing block (spec §10.1).
  */
-import type { AgentTaskView, InteractionRequest } from '../contracts/product.js';
+import type { AgentTaskView, InteractionRequest } from "@rpa/extension-contracts/product";
 import { isTerminalStatus } from '../shell/projection.js';
 
 export type ChatBlock =

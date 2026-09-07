@@ -3,7 +3,7 @@
  * backend-provided data and emit typed product intents; they never invent
  * unsupported actions (no fake `recompute`/`abort`, no raw ids).
  */
-import type { GuidanceMode, InteractionRequest } from '../contracts/product.js';
+import type { GuidanceMode, InteractionRequest } from "@rpa/extension-contracts/product";
 import { validateClarificationValue } from '../shell/projection.js';
 import {uiText} from '../ui/ui_locale.js';
 import {

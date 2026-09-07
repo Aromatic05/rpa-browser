@@ -11,7 +11,7 @@
  * - Closing a dirty Script document is refused; the user must save or
  *   explicitly discard first (spec §3.2).
  */
-import type { TaskLifecycleStatus } from '../contracts/product.js';
+import type { TaskLifecycleStatus } from "@rpa/extension-contracts/product";
 import type { WorkbenchRunStatus } from './workbenchDocuments.js';
 
 export type ResourceKind = 'procedure' | 'recovery' | 'page_knowledge' | 'demonstration' | 'automation';

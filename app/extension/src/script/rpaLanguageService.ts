@@ -11,7 +11,7 @@ import type {
     LanguageSymbolKind,
     RenameEdit,
     RpaLanguageService,
-} from '../contracts/language.js';
+} from "@rpa/extension-contracts/language";
 
 export type RpaLanguageAssets = Readonly<{
     runtimeWasm: string;
