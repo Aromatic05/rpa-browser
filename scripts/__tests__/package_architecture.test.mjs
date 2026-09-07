@@ -822,6 +822,42 @@ test('Executor internal source graph is acyclic', () => {
     );
 });
 
+test('Executor production subdomains follow the declared internal DAG', () => {
+    const executorRoot = path.join(packagesRoot, 'executor', 'src');
+    const allowed = Object.freeze({
+        workflow: [],
+        checkpoint: ['workflow'],
+        rules: ['workflow'],
+        dsl: ['checkpoint', 'rules', 'workflow'],
+        snapshot: ['rules'],
+        runtime: ['checkpoint', 'dsl', 'rules', 'workflow'],
+        runner: ['checkpoint', 'dsl', 'rules', 'runtime', 'snapshot', 'workflow'],
+        recording: ['dsl', 'rules', 'runner', 'runtime', 'snapshot', 'workflow'],
+        mcp: ['runner', 'runtime'],
+        public: ['checkpoint', 'dsl', 'mcp', 'recording', 'rules', 'runner', 'runtime', 'snapshot', 'workflow'],
+    });
+    const domainOf = (filePath) => path.relative(executorRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(executorRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(executorRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Executor source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, executorRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Executor domain dependency must follow the internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('Workspace internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packagesRoot, 'workspace', 'src'),

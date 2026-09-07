@@ -21,13 +21,29 @@ runner/      Step 执行器、run state、trace、failure/recovery adapter
 recording/   录制、增强、回放
 runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
 mcp/         MCP schema/tool catalog/HTTP server
-context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge、frozen execution closure
 snapshot/    PageSession、projection、annotator/performance snapshot adapter
 rules/       Entity Rules provider、matching、page capture、presentation、step selection semantics
 workflow/    artifact persistence/transaction
 checkpoint/  provider/store、recovery service、procedure runtime
+public/      package facade
 ```
+
+一级 production domain 已经形成明确 DAG；`A -> B` 表示 A 依赖 B：
+
+```text
+checkpoint -> workflow
+rules      -> workflow
+dsl        -> checkpoint/rules/workflow
+snapshot   -> rules
+runtime    -> checkpoint/dsl/rules/workflow
+runner     -> checkpoint/dsl/rules/runtime/snapshot/workflow
+recording  -> dsl/rules/runner/runtime/snapshot/workflow
+mcp        -> runner/runtime
+public     -> package 内各实现 domain
+```
+
+`workflow` 是当前 Executor 内部最低层持久化 domain。禁止重新引入 `checkpoint -> dsl`、`runtime -> runner`、`snapshot -> runtime/workflow` 等反向边；整个 Executor 文件图与上述一级 domain 图都由 repo-contract 锁定。
 
 Recording 内部同样按职责分层：`recording/capture/lifecycle.ts` 统一持有跨 tab recorder runtime 的启停、pending event drain、normalization/enhancement quiescence，以及 `recording` workspace state 的 enter/leave；`recording/capture/control.ts` 持有 `record.event` Action ingress（tab/page resolution、binding fallback、pipeline input）；`recording/checkpoint/control.ts` 整体持有 `checkpoint.record.start/stop/get/cancel/save` 的 Procedure/Recovery 人工录制 workflow；`recording/replay/control.ts` 持有 `play.start/stop`、active replay、preflight、`playing` state、progress/failure/cancel event projection 与 finalize，`recording/replay/runtime.ts` 持有 Replay Step 执行核心；`recording/artifacts.ts` 统一 Recording artifact identity/list projection，`recording/control_input.ts` 只放共享 Action 输入校验。总 `recording/control.ts` 只委托 capture/checkpoint/replay，并保留 ordinary `record.start/stop/get/save/load/clear/list` lifecycle/CRUD。
 
@@ -44,9 +60,6 @@ Checkpoint core 不依赖 DSL implementation。`checkpoint.save` 的 Action adap
 `rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `workflow/` 读取持久 Entity Rules artifact；`runtime/entity_rules.ts` 才负责把该能力适配成 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
 
 `checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`runner/recovery` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
-public/      package facade
-```
-
 ## ExecutorWorkspaceContext
 
 `packages/executor/src/runtime/context.ts` 是向上的反转边界。Executor handler 接收：
