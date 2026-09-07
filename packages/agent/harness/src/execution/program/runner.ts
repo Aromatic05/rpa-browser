@@ -232,6 +232,25 @@ export const createProgramFirstAgentRunner = (
             onBeforeTool,
         };
 
+        const createControlLoop = (tools: AgentTool[]): RetainedControlLoop => createRetainedControlLoop({
+            tools,
+            modelRuntime: options.modelRuntime,
+            conversationStore: options.conversationStore,
+            classifyToolCall: classifyProgramToolCall,
+            readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
+            prepareNextTurnWithContext: prepareProgramContext(
+                execution,
+                planningTools,
+                terminalTools,
+                knowledgeTools,
+                request,
+                recoveryContext,
+            ),
+            governance: reactGovernance,
+            signal: options.signal,
+            runControl,
+        });
+
         const composeResult = (loop: RetainedControlLoop) => (result: ProgramFirstAgentRunResult): ProgramFirstAgentRunResult => {
             const base = {
                 ...result,
@@ -261,17 +280,7 @@ export const createProgramFirstAgentRunner = (
         if (restoredStart) {
             const debugTools = execution.readDebugTools();
             if (!debugTools) {throw new Error('restored program has no debugger tools');}
-            const loop = createRetainedControlLoop({
-                tools: [...debugTools, requestInteractionTool],
-                modelRuntime: options.modelRuntime,
-                conversationStore: options.conversationStore,
-                classifyToolCall: classifyProgramToolCall,
-                readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
-                prepareNextTurnWithContext: prepareProgramContext(execution, planningTools, terminalTools, knowledgeTools, request, recoveryContext),
-                governance: reactGovernance,
-                signal: options.signal,
-                runControl,
-            });
+            const loop = createControlLoop([...debugTools, requestInteractionTool]);
             loop.attach(request);
             return composeResult(loop)({
                 provider: request.provider,
@@ -298,24 +307,7 @@ export const createProgramFirstAgentRunner = (
             }
             const debugTools = execution.readDebugTools();
             if (!debugTools) {throw new Error('program paused without debugger tools');}
-            const loop = createRetainedControlLoop({
-                tools: [...debugTools, requestInteractionTool],
-                modelRuntime: options.modelRuntime,
-                conversationStore: options.conversationStore,
-                classifyToolCall: classifyProgramToolCall,
-                readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
-                prepareNextTurnWithContext: prepareProgramContext(
-                    execution,
-                    planningTools,
-                    terminalTools,
-                    knowledgeTools,
-                    request,
-                    recoveryContext,
-                ),
-                governance: reactGovernance,
-                signal: options.signal,
-                runControl,
-            });
+            const loop = createControlLoop([...debugTools, requestInteractionTool]);
             const result = await loop.run({
                 ...request,
                 systemPrompt: controlSystemPrompt(execution, request, recoveryContext),
@@ -323,24 +315,7 @@ export const createProgramFirstAgentRunner = (
             return composeResult(loop)(result);
         }
 
-        const loop = createRetainedControlLoop({
-            tools: planningTools,
-            modelRuntime: options.modelRuntime,
-            conversationStore: options.conversationStore,
-            readWorldRevision: () => readProgramWorldRevision(execution, options.readWorldRevision),
-            classifyToolCall: classifyProgramToolCall,
-            prepareNextTurnWithContext: prepareProgramContext(
-                execution,
-                planningTools,
-                terminalTools,
-                knowledgeTools,
-                request,
-                recoveryContext,
-            ),
-            governance: reactGovernance,
-            signal: options.signal,
-            runControl,
-        });
+        const loop = createControlLoop(planningTools);
         const result = await loop.run({
             ...request,
             systemPrompt: requestSystemPrompt(request),

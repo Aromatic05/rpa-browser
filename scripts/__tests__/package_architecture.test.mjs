@@ -623,6 +623,11 @@ test('Program runner composition delegates retained AgentSession lifecycle', () 
         /createPiAgentSession|createAgentTraceCollector|createAgentContextAccountant|validateModelRequestedInteraction/u,
         'Program runner must remain composition-only',
     );
+    assert.equal(
+        (runner.match(/createRetainedControlLoop\s*\(/gu) ?? []).length,
+        1,
+        'Program runner must have one retained control-loop composition point',
+    );
     assert.match(controlLoop, /createPiAgentSession/u);
     assert.match(controlLoop, /createAgentTraceCollector/u);
     assert.match(controlLoop, /createAgentContextAccountant/u);
