@@ -9,7 +9,7 @@ MCP 是 workspace-scoped HTTP JSON-RPC tool protocol。Schema、tool catalog、H
 - `packages/agent/mcp/src/server/http.ts`
 - `packages/agent/mcp/src/schema/schemas.ts`
 - `packages/agent/mcp/src/tools/catalog.ts`
-- `packages/agent/mcp/src/tools/handlers.ts`
+- `packages/agent/mcp/src/tools/handlers/factory.ts`
 - `packages/agent/mcp/src/runtime/workspace.ts`
 - `packages/agent/mcp/src/runtime/service.ts`
 - `app/agent/src/entrypoints/mcp.ts`
@@ -41,7 +41,7 @@ tools/call
 
 1. `packages/agent/mcp/src/schema/schemas.ts` 输入 schema；
 2. `packages/agent/mcp/src/tools/catalog.ts` tool spec；
-3. `packages/agent/mcp/src/tools/handlers.ts` workspace handler。
+3. `packages/agent/mcp/src/tools/handlers/factory.ts` workspace handler。
 
 不允许因为某 StepName 存在就自动暴露 tool。
 

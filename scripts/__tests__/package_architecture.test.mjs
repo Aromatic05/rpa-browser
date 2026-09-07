@@ -1335,6 +1335,18 @@ test('Executor production subdomains follow the declared internal DAG', () => {
     }
 });
 
+test('MCP workspace tool handlers are owned by capability modules and one factory', () => {
+    const mcpRoot = path.join(packageDirectory('mcp'), 'src');
+    const toolsRoot = path.join(mcpRoot, 'tools');
+    const handlersRoot = path.join(toolsRoot, 'handlers');
+    const runtimeFacade = readFileSync(path.join(mcpRoot, 'public', 'runtime.ts'), 'utf8');
+    assert.equal(existsSync(path.join(toolsRoot, 'handlers.ts')), false);
+    assert.equal(existsSync(path.join(handlersRoot, 'index.ts')), false);
+    assert.match(runtimeFacade, /\.\.\/tools\/handlers\/factory/u);
+    assert.match(runtimeFacade, /\.\.\/tools\/handlers\/contracts/u);
+    assertRelativeTypeScriptGraphIsAcyclic(handlersRoot, 'MCP Workspace Tool Handlers');
+});
+
 test('MCP internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
         path.join(packageDirectory('mcp'), 'src'),

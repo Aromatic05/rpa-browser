@@ -5,6 +5,6 @@ export {createMcpControl} from '../runtime/control';
 export type {McpControl} from '../runtime/control';
 export {createWorkspaceMcpService} from '../runtime/service';
 export type {WorkspaceMcpServiceDeps} from '../runtime/service';
-export {createWorkspaceToolHandlers} from '../tools/handlers';
-export type {WorkspaceMcpToolDeps} from '../tools/handlers';
+export {createWorkspaceToolHandlers} from '../tools/handlers/factory';
+export type {WorkspaceMcpToolDeps} from '../tools/handlers/contracts';
 export {getToolHandlers} from '../tools/registry';

@@ -29,28 +29,28 @@ test('@rpa/mcp/runtime does not export legacy McpToolDeps', () => {
     assert.ok(!/(?<!Workspace)McpToolDeps/.test(content));
 });
 
-test('tool_handlers.ts does not define McpToolDeps', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+test('tool handler contracts do not define legacy McpToolDeps', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers/contracts.ts'), 'utf8');
     assert.ok(!/export type McpToolDeps\b/.test(content));
 });
 
-test('tool_handlers.ts does not import PageRegistry', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+test('tool handler modules do not import PageRegistry', () => {
+    const content = fs.readdirSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers')).filter((name) => name.endsWith('.ts')).map((name) => fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers', name), 'utf8')).join('\n');
     assert.ok(!content.includes('PageRegistry'));
 });
 
-test('tool_handlers.ts does not import WorkspaceRegistry', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+test('tool handler modules do not import WorkspaceRegistry', () => {
+    const content = fs.readdirSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers')).filter((name) => name.endsWith('.ts')).map((name) => fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers', name), 'utf8')).join('\n');
     assert.ok(!/WorkspaceRegistry/.test(content));
 });
 
-test('tool_handlers.ts does not export createToolHandlers', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+test('tool handler factory does not export legacy createToolHandlers', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers/factory.ts'), 'utf8');
     assert.ok(!/export.*createToolHandlers\b/.test(content));
 });
 
-test('tool_handlers.ts exports createWorkspaceToolHandlers', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+test('tool handler factory exports createWorkspaceToolHandlers', () => {
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers/factory.ts'), 'utf8');
     assert.ok(/export.*createWorkspaceToolHandlers/.test(content));
 });
 
@@ -97,7 +97,7 @@ test('mcp_main.ts does not reference startMcpServer', () => {
 });
 
 test('browser.* tool names are preserved in createWorkspaceToolHandlers map', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers/factory.ts'), 'utf8');
     const knownTools = [
         'browser.goto',
         'browser.go_back',
@@ -144,7 +144,7 @@ test('browser.* are not registered as action types', () => {
 });
 
 test('all MCP tool name keys in createWorkspaceToolHandlers start with browser.', () => {
-    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers.ts'), 'utf8');
+    const content = fs.readFileSync(path.join(projectRoot, '../../packages/agent/mcp/src/tools/handlers/factory.ts'), 'utf8');
     const exportBlock = content.slice(content.indexOf('export const createWorkspaceToolHandlers'));
     const toolEntries = exportBlock.match(/'([^']+)'/g) || [];
     const toolNames = toolEntries.map((e) => e.replace(/'/g, '')).filter((n) => n.startsWith('browser.'));

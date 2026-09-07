@@ -49,7 +49,11 @@ src/
 ├── tools/
 │   ├── contracts.ts      handler/result contracts
 │   ├── catalog.ts        tool specs / visibility policy
-│   ├── handlers.ts       workspace tool implementation
+│   ├── handlers/         workspace tool implementation by capability
+│   │   ├── contracts.ts  workspace handler deps
+│   │   ├── invoke.ts     schema parse / workspace scope / single-Step execution
+│   │   ├── navigation.ts / tabs.ts / actions.ts / observe.ts / batch.ts
+│   │   └── factory.ts    tool-name registry + workspace execution wrapping
 │   └── registry.ts       enabled handler registry
 ├── server/
 │   └── http.ts           MCP SDK HTTP/JSON-RPC transport

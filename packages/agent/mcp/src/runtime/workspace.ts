@@ -3,7 +3,7 @@ import type { PortAllocator } from '@rpa/executor/runtime';
 import type {WorkspaceTabsPort as WorkspaceTabs} from '@rpa/executor/context';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { RunnerConfig } from '@rpa/shared/config';
-import { createWorkspaceToolHandlers } from '../tools/handlers';
+import {createWorkspaceToolHandlers} from '../tools/handlers/factory';
 import {resolveEnabledToolNames, getToolSpecs} from '../tools/catalog';
 import {createMcpHttpServer} from '../server/http';
 import type {McpToolHandler} from '../tools/contracts';
