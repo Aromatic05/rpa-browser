@@ -8,10 +8,10 @@ const agentRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const repoRoot = path.resolve(agentRoot, '../..');
 const snapshotRoot = path.join(repoRoot, 'packages/executor/src/snapshot');
 const snapshotCoreRoot = path.join(repoRoot, 'packages/snapshot/src');
+const rulesContractsFile = path.join(repoRoot, 'packages/executor/src/rules/contracts.ts');
 
 const runtimeExpectedBranches: Record<string, readonly string[]> = {
-    '.': ['annotator', 'performance', 'projection', 'rules', 'session'],
-    rules: ['runtime'],
+    '.': ['annotator', 'performance', 'projection', 'session'],
 };
 
 const coreExpectedBranches: Record<string, readonly string[]> = {
@@ -43,11 +43,10 @@ const moduleRanks: Record<string, number> = {
     'components/table/model': 12,
     'components/table/assembly': 13,
     'components/table/capture': 14,
-    'rules/runtime': 15,
-    session: 16,
-    projection: 17,
-    annotator: 18,
-    performance: 19,
+    session: 15,
+    projection: 16,
+    annotator: 17,
+    performance: 18,
 };
 
 const legacyDirectoryNames = new Set([
@@ -88,7 +87,6 @@ const moduleOf = (filePath: string): string | null => {
     const relative = path.relative(root, filePath).split(path.sep);
     if (relative[0] === 'observation' && relative.length >= 3) {return relative.slice(0, 2).join('/');}
     if (relative[0] === 'indexes' && relative.length >= 3) {return relative.slice(0, 2).join('/');}
-    if (relative[0] === 'rules' && relative.length >= 3) {return relative.slice(0, 2).join('/');}
     if (relative[0] === 'session' && relative.length >= 2) {return 'session';}
     if (relative[0] === 'projection' && relative.length >= 2) {return 'projection';}
     if (relative[0] === 'annotator' && relative.length >= 2) {return 'annotator';}
@@ -173,7 +171,11 @@ test('snapshot dependencies point inward and never reverse layer direction', () 
 
             if (!targetFile.startsWith(snapshotRoot + path.sep)
                 && !targetFile.startsWith(snapshotCoreRoot + path.sep)) {
-                assert.equal(sourceModule, 'rules/runtime', `${sourceModule} must not import project code outside snapshot`);
+                assert.equal(
+                    sourceModule === 'session' && targetFile === rulesContractsFile,
+                    true,
+                    `${sourceModule} may import only the stable Entity Rules contract outside snapshot`,
+                );
                 continue;
             }
 

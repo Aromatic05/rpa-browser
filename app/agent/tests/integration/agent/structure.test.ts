@@ -10,6 +10,6 @@ test('agent implementation is grouped by responsibility instead of flat files', 
     assert.equal(entries.some((entry) => entry.isFile()), false);
     assert.deepEqual(
         entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort(),
-        ['continuation', 'conversation', 'debug', 'execution', 'governance', 'guidance', 'interaction', 'library', 'loop', 'model', 'product', 'public', 'report', 'service', 'tools', 'trace', 'workbench', 'workspace', 'worldview'],
+        ['continuation', 'conversation', 'debug', 'execution', 'governance', 'guidance', 'interaction', 'library', 'loop', 'model', 'product', 'public', 'report', 'service', 'session', 'tools', 'trace', 'workbench', 'workspace', 'worldview'],
     );
 });
