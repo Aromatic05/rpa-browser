@@ -8,16 +8,13 @@ import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort
 import { acquireWorkspaceExecution, enterWorkspaceState, getWorkspaceState, leaveWorkspaceState, requireWorkspaceState } from '../runtime/execution/workspace';
 import {
     awaitRecordingEnhancements,
-    awaitWorkspaceRecordingEvents,
     beginReplay,
     cancelReplay,
     clearCheckpointRecording,
     clearWorkspaceUnsavedRecording,
-    enableWorkspaceRecording,
     finishCheckpointRecording,
     flushWorkspacePendingRecordEvents,
     endReplay,
-    ensureRecorder,
     getCheckpointRecordingSession,
     getRecordingBundle,
     getWorkspaceUnsavedRecordingBundle,
@@ -25,13 +22,11 @@ import {
     normalizeRecordingStepOrder,
     resetWorkspaceUnsavedRecording,
     startCheckpointRecording,
-    stopAcceptingWorkspaceRecordingEvents,
     trackWorkspaceRecordingEvent,
     type RecordingState,
 } from './recording';
-import { setRecorderRuntimeEnabled, type RecorderEvent } from './capture/recorder';
+import type {RecorderEvent} from './capture/recorder';
 import { ingestRecordPayload } from './pipeline/input';
-import {disableWorkspaceRecording as disableWorkspaceRecordingState} from './pipeline/state';
 import { replayRecording, type ReplayEvent, type ReplayOptions } from './replay';
 import type { StepResolve, StepUnion } from '@rpa/script/steps';
 import type { WorkflowDummy, WorkflowRecording } from '../workflow';
@@ -45,6 +40,11 @@ import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '../runtime/execution/bindings';
 import type { Logger } from '@rpa/shared/logging';
 import { getLogger } from '@rpa/shared/logging';
+import {
+    listExecutableRecordingTabs,
+    startRecordingCapture,
+    stopRecordingCapture,
+} from './capture/lifecycle';
 
 const RECORDING_DUMMY: WorkflowDummy = { kind: 'recording' };
 
@@ -99,77 +99,6 @@ const toSavedRecordingList = (workspace: ExecutorActionInput['workspace']) =>
             return { recordingName: item.name, stepCount: steps.length };
         });
 
-const listExecutableTabs = (workspace: ExecutorActionInput['workspace']) =>
-    workspace.tabs.listTabs().filter((tab) => Boolean(tab.page) && !tab.page?.isClosed());
-
-const setRecorderRuntimeForTabs = async (
-    tabs: ReturnType<typeof listExecutableTabs>,
-    enabled: boolean,
-): Promise<void> => {
-    await Promise.allSettled(tabs.map(async (tab) => {
-        if (!tab.page || tab.page.isClosed()) {return;}
-        await setRecorderRuntimeEnabled(tab.page, enabled);
-    }));
-};
-
-const quiesceRecordingCapture = async (
-    services: RecordControlServices,
-    workspace: ExecutorActionInput['workspace'],
-    actionType: string,
-): Promise<{pageUrl: string}> => {
-    const activeTab = workspace.tabs.getActiveTab();
-    const tabs = listExecutableTabs(workspace);
-    stopAcceptingWorkspaceRecordingEvents(services.recordingState, workspace.name);
-    await setRecorderRuntimeForTabs(tabs, false);
-    await awaitWorkspaceRecordingEvents(services.recordingState, workspace.name);
-    try {
-        flushWorkspacePendingRecordEvents(
-            services.recordingState,
-            workspace.name,
-            activeTab?.name || '',
-            activeTab?.page || undefined,
-        );
-    } catch (error) {
-        logWarning(services.log, 'record.stop.flush_failed', {
-            workspaceName: workspace.name,
-            message: error instanceof Error ? error.message : String(error),
-        });
-    }
-    disableWorkspaceRecordingState(services.recordingState, workspace.name);
-    await awaitRecordingEnhancements(services.recordingState, workspace.name);
-    leaveWorkspaceState(workspace, 'recording', actionType);
-    return {pageUrl: activeTab?.page?.url() || ''};
-};
-
-const startRecordingCapture = async (
-    services: RecordControlServices,
-    workspace: ExecutorActionInput['workspace'],
-    actionType: string,
-): Promise<{pageUrl: string}> => {
-    const tabs = listExecutableTabs(workspace);
-    enterWorkspaceState(workspace, 'recording', actionType);
-    enableWorkspaceRecording(services.recordingState, workspace.name);
-    try {
-        for (const tab of tabs) {
-            if (!tab.page) {continue;}
-            await ensureRecorder(services.recordingState, workspace.name, tab.page, tab.name, services.navDedupeWindowMs);
-            await setRecorderRuntimeEnabled(tab.page, true);
-        }
-    } catch (error) {
-        await quiesceRecordingCapture(services, workspace, actionType);
-        throw error;
-    }
-    return {pageUrl: workspace.tabs.getActiveTab()?.page?.url() || ''};
-};
-
-const stopRecordingCapture = async (
-    services: RecordControlServices,
-    workspace: ExecutorActionInput['workspace'],
-    actionType: string,
-): Promise<{pageUrl: string}> => {
-    return await quiesceRecordingCapture(services, workspace, actionType);
-};
-
 export const createRecordControl = (services: RecordControlServices): RecordControl => {
     let activeReplay: {tabName: string; completion: Promise<void>; owner: symbol} | null = null;
     return {
@@ -201,7 +130,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                     binding.page.url(),
                     checkpointPayload,
                 );
-                if (!listExecutableTabs(workspace).length) {
+                if (!listExecutableRecordingTabs(workspace).length) {
                     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '当前没有可录制的页面');
                 }
             } finally {
@@ -368,7 +297,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                     tabName: activeTab.name,
                     timeoutMs: 1500,
                 });
-                if (!listExecutableTabs(workspace).length) {
+                if (!listExecutableRecordingTabs(workspace).length) {
                     throw new ActionError(
                         ERROR_CODES.ERR_BAD_ARGS,
                         `record.start requires at least one bound page in workspace: ${workspaceName}`,

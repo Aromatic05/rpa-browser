@@ -569,6 +569,22 @@ test('RunnerControl delegates checkpoint store mechanics to run_persistence', ()
     assert.match(persistence, /const\s+previous\s*=\s*store\.checkpoints\.get/u);
 });
 
+test('RecordingControl delegates browser capture lifecycle to capture/lifecycle', () => {
+    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
+    const lifecycle = readFileSync(path.join(recordingRoot, 'capture', 'lifecycle.ts'), 'utf8');
+    assert.match(control, /\.\/capture\/lifecycle/u);
+    assert.doesNotMatch(
+        control,
+        /setRecorderRuntimeEnabled|stopAcceptingWorkspaceRecordingEvents|awaitWorkspaceRecordingEvents|disableWorkspaceRecordingState|ensureRecorder\s*\(/u,
+    );
+    assert.match(lifecycle, /setRecorderRuntimeEnabled/u);
+    assert.match(lifecycle, /stopAcceptingWorkspaceRecordingEvents/u);
+    assert.match(lifecycle, /awaitWorkspaceRecordingEvents/u);
+    assert.match(lifecycle, /disableWorkspaceRecording/u);
+    assert.match(lifecycle, /ensureRecorder/u);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');

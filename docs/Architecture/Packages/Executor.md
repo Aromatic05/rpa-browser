@@ -21,18 +21,21 @@ runner/      Step 执行器、run state、trace、failure/recovery adapter
 recording/   录制、增强、回放
 runtime/     execution context/ports、Action adapters、Trace tools、Page binding lifecycle
 mcp/         MCP schema/tool catalog/HTTP server
-
-Runner 内部继续分层：`runner/run_steps_types.ts` 只拥有 run/queue/result/signal/execution contracts；`runner/run_channels.ts` 持有 StepsQueue、ResultPipe、SignalChannel 的 waiter、priority 与 wake-up 行为；`runner/run_closure.ts` 把 Workspace/Workflow 中本次 run 可达的 Recovery/Procedure/Entity Rules/resolve assets 物化成 canonical frozen execution closure；`runner/run_steps.ts` 只消费这些 primitives/closure，负责 Step execution、checkpoint/recovery 与 run orchestration。`runner/run_state.ts` 持有 in-memory TaskRun state、status assertions、transition serialization、workspace execution lease settlement 与 halted checkpoint construction；`runner/run_launch.ts` 持有一次 TaskRun 的 `runSteps()` promise lifecycle、terminal projection、failure callback 与最终 lease settlement；`runner/run_persistence.ts` 包装 `checkpoint_store.ts`，持有 lazy load、Checkpoint→TaskRunCheckpoint 转换、flush rollback 与 persisted identity lookup。`runner/control.ts` 只组合这些语义到 Action routing、run registry 与 shutdown coordination。`runner/control.ts` 和 `runner/dsl/task_runner.ts` 直接依赖 channel owner，不再通过 `run_steps.ts` 借道获取运行通道实现。普通 Step executor 也只依赖 `run_steps_types.ts`；只有 checkpoint executor 因 nested procedure execution 需要真实调用 `executeStepWithRuntimeContracts`，保留对 `run_steps.ts` 的 runtime 边。
-
-`runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
-
-DSL 与 Executor integration runtime / Runner 都保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义；`runtime/dsl.ts` 拥有 `dsl.*` Action adapter，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runtime/runner`；允许 `runtime/runner -> dsl`。
 context.ts   Workspace 向 executor 暴露的窄执行上下文
 dsl/         link、emit、runtime、debug bridge、frozen execution closure
 snapshot/    PageSession、projection、annotator/performance snapshot adapter
 rules/       Entity Rules provider、matching、page capture、presentation、step selection semantics
 workflow/    artifact persistence/transaction
 checkpoint/  provider/store、recovery service、procedure runtime
+```
+
+Recording 内部同样按职责分层：`recording/capture/lifecycle.ts` 统一持有跨 tab recorder runtime 的启停、pending event drain、normalization/enhancement quiescence，以及 `recording` workspace state 的 enter/leave；`recording/control.ts` 只消费这套 capture lifecycle，Replay 的 `playing` state 仍由对应控制路径持有。
+
+Runner 内部继续分层：`runner/run_steps_types.ts` 只拥有 run/queue/result/signal/execution contracts；`runner/run_channels.ts` 持有 StepsQueue、ResultPipe、SignalChannel 的 waiter、priority 与 wake-up 行为；`runner/run_closure.ts` 把 Workspace/Workflow 中本次 run 可达的 Recovery/Procedure/Entity Rules/resolve assets 物化成 canonical frozen execution closure；`runner/run_steps.ts` 只消费这些 primitives/closure，负责 Step execution、checkpoint/recovery 与 run orchestration。`runner/run_state.ts` 持有 in-memory TaskRun state、status assertions、transition serialization、workspace execution lease settlement 与 halted checkpoint construction；`runner/run_launch.ts` 持有一次 TaskRun 的 `runSteps()` promise lifecycle、terminal projection、failure callback 与最终 lease settlement；`runner/run_persistence.ts` 包装 `checkpoint_store.ts`，持有 lazy load、Checkpoint→TaskRunCheckpoint 转换、flush rollback 与 persisted identity lookup。`runner/control.ts` 只组合这些语义到 Action routing、run registry 与 shutdown coordination。`runner/control.ts` 和 `runner/dsl/task_runner.ts` 直接依赖 channel owner，不再通过 `run_steps.ts` 借道获取运行通道实现。普通 Step executor 也只依赖 `run_steps_types.ts`；只有 checkpoint executor 因 nested procedure execution 需要真实调用 `executeStepWithRuntimeContracts`，保留对 `run_steps.ts` 的 runtime 边。
+
+`runtime/trace` 提供 Page/Locator/A11y trace tools 与 sinks/hooks；它是 Runner 下层的 execution infrastructure。Runner 可以消费 trace，`runtime` 不反向 import Runner。`runtime/execution/page_mutation.ts` 同样属于 Page lifecycle，而不是 run state。
+
+DSL 与 Executor integration runtime / Runner 都保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义；`runtime/dsl.ts` 拥有 `dsl.*` Action adapter，`runner/dsl` 实现普通 Runner-backed port。禁止 `dsl -> runtime/runner`；允许 `runtime/runner -> dsl`。
 
 Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / serialization validation）属于 `@rpa/script/checkpoint`；Executor 只拥有运行时执行与 Workflow adapter。
 
