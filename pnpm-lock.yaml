@@ -178,6 +178,9 @@ importers:
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@rpa/workbench-pages':
+        specifier: workspace:*
+        version: link:../../packages/workbench-pages
       '@rpa/workbench-script':
         specifier: workspace:*
         version: link:../../packages/workbench-script
@@ -339,6 +342,34 @@ importers:
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
+
+  packages/workbench-pages:
+    dependencies:
+      '@rpa/extension-contracts':
+        specifier: workspace:*
+        version: link:../extension-contracts
+      '@rpa/workbench-shell':
+        specifier: workspace:*
+        version: link:../workbench-shell
+      '@rpa/workbench-ui':
+        specifier: workspace:*
+        version: link:../workbench-ui
+    devDependencies:
+      '@rpa/workbench-script':
+        specifier: workspace:*
+        version: link:../workbench-script
+      '@types/chrome':
+        specifier: ^0.0.279
+        version: 0.0.279
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.1
+      web-tree-sitter:
+        specifier: ^0.27.0
+        version: 0.27.0
 
   packages/workbench-script:
     dependencies:

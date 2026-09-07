@@ -17,8 +17,8 @@ import type { WorkspaceProductView } from "@rpa/extension-contracts/product";
 import type {WorkbenchDocumentService, WorkbenchResourceDocument} from "@rpa/workbench-shell/workbenchDocuments";
 import {createRpaLanguageService} from '@rpa/workbench-script/rpaLanguageService';
 
-const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
-const languageWasm = new URL('../../../../agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
+const runtimeWasm = fileURLToPath(new URL('../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
+const languageWasm = new URL('../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
 const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): WorkbenchDocumentService => {
     let document = initial;

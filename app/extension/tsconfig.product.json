@@ -17,7 +17,6 @@
         "skipLibCheck": true
     },
     "include": [
-        "src/pages/**/*.ts",
         "src/product_ui.ts"
     ],
     "exclude": [

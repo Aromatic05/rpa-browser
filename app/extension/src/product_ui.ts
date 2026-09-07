@@ -30,8 +30,8 @@ export type {
     WorkbenchDocument,
     WorkbenchDocumentsState,
 } from "@rpa/workbench-shell/documents";
-export { projectChatTranscript } from './pages/chatProjection.js';
-export type { ChatBlock, ChatTranscript } from './pages/chatProjection.js';
+export { projectChatTranscript } from '@rpa/workbench-pages/chatProjection';
+export type { ChatBlock, ChatTranscript } from '@rpa/workbench-pages/chatProjection';
 export {
     applySourceEdit,
     createDraftDocument,
