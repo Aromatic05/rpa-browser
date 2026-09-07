@@ -5,8 +5,7 @@
   "exports": {
     "./browser": "./src/public/browser.ts",
     "./runtime": "./src/public/runtime.ts",
-    "./tabs": "./src/public/tabs.ts",
-    "./workflow": "./src/public/workflow.ts"
+    "./tabs": "./src/public/tabs.ts"
   },
   "dependencies": {
     "@rpa/authoring": "workspace:*",

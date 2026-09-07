@@ -7,15 +7,12 @@
 直接依赖：
 
 ```text
-platform
-shared
-workspace
-   ^
-   |
-control
+shared   workflow   workspace
+   \        |          /
+          control
 ```
 
-禁止依赖 executor；Control 若需要停止/检查 Workspace，只能调用 Workspace facade。
+Control 不依赖 Executor。Workspace lifecycle 通过 `@rpa/workspace` facade；Workflow create/open/rename/copy/delete 通过真实 owner `@rpa/workflow/storage`，不再经 Workspace 转发。
 
 ## Public facade
 
@@ -71,7 +68,7 @@ Control 可以选择某个 Workspace 并调用其公开能力，但不能直接 
 ## 关键不变量
 
 1. Control 持有 Workspace 集合；Workspace 不反向知道 Control。
-2. Registry 不 import browser/executor。
+2. Registry 不 import browser/executor；Workflow identity 只使用 `@rpa/workflow/storage` contract。
 3. Action envelope/catalog 不在 Control 复制维护。
 4. global lifecycle 不进入 WorkspaceRouter。
 5. Control package 不直接拥有 MCP tool schema/server；这些是 executor 执行 surface。

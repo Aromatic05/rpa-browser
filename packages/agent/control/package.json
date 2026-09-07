@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@rpa/shared": "workspace:*",
+    "@rpa/workflow": "workspace:*",
     "@rpa/workspace": "workspace:*"
   },
   "scripts": {

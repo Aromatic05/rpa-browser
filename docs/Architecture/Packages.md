@@ -63,7 +63,7 @@ namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extensi
 | `@rpa/authoring` | 人工录制/示教、Annotator、Entity/Page Knowledge authoring control | `executor`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/mcp` | MCP schema/catalog/server、workspace tool runtime/control | `executor`, `runner`, `script`, `shared` |
 | `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 authoring/executor/runner/mcp | `authoring`, `executor`, `mcp`, `runner`, `shared`, `workflow` |
-| `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
+| `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workflow`, `workspace` |
 | `@rpa/harness` | Agent loop/model/debug/conversation/interaction/session runtime substrate | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow` |
 | `@rpa/workbench` | backend Chat/Program/Resource/Run/Entity/Facade document runtime | `executor`, `harness`, `runner`, `script`, `workflow`, `workspace` |
 | `@rpa/service` | Product projection、Agent HTTP/control、安全与 per-Workspace Agent binding | `executor`, `harness`, `mcp`, `runner`, `script`, `shared`, `workbench`, `workflow`, `workspace` |
@@ -104,7 +104,7 @@ runner -> executor/script/snapshot/shared/workflow
 authoring -> executor/runner/script/snapshot/shared/workflow
 mcp -> executor/runner/script/shared
 workspace -> authoring/executor/mcp/runner/shared/workflow
-control -> workspace/shared
+control -> workflow/workspace/shared
 harness -> executor/mcp/runner/script/snapshot/shared/workflow
 workbench -> harness/executor/runner/script/workflow/workspace
 service -> workbench/harness/workspace/executor/mcp/runner/script/shared/workflow

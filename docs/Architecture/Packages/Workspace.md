@@ -49,7 +49,7 @@ Workspace 明确区分 execution 与 human authoring：`Workspace.executor` 只�
 src/
 ├── browser/      BrowserSession / CDP / PageRegistry / profile / reload
 ├── aggregate/    Workspace object / tabs / router / context / Agent binding / entity reveal
-└── public/       browser / runtime / tabs / workflow facades
+└── public/       browser / runtime / tabs facades
 ```
 
 内部依赖只有 `aggregate -> browser`；Browser runtime 不反向认识 Workspace aggregate。小型 tabs/router/context 不再各自制造目录。
@@ -60,7 +60,6 @@ src/
 @rpa/workspace/runtime
 @rpa/workspace/browser
 @rpa/workspace/tabs
-@rpa/workspace/workflow
 ```
 
 ### `runtime`
@@ -76,6 +75,8 @@ src/
 - `createWorkspaceEntityReveal`
 
 `toExecutorWorkspaceContext` 是向下调用 executor 的窄映射；executor 永远不接收 WorkspaceRegistry。
+
+Workflow persistence 不由 Workspace facade 转发；需要 lifecycle/storage 的 consumer 直接依赖 `@rpa/workflow/storage`。
 
 ### `browser`
 

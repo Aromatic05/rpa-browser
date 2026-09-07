@@ -2,7 +2,7 @@ import {
     assertWorkspaceReplaceable,
     type Workspace,
 } from '@rpa/workspace/runtime';
-import type {Workflow} from '@rpa/workspace/workflow';
+import type {Workflow} from '@rpa/workflow/storage';
 
 export type WorkspaceFactory = (workspaceName: string, workflow: Workflow) => Workspace;
 

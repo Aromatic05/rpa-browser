@@ -13,7 +13,7 @@ import {
     listWorkflowNames,
     loadWorkflowFromFs,
     renameWorkflowAfterPreparationOnFs,
-} from '@rpa/workspace/workflow';
+} from '@rpa/workflow/storage';
 import type {WorkspaceRegistry} from './registry';
 
 export type ControlActionResult = {reply: Action; events: Action[]};

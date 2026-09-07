@@ -282,6 +282,9 @@ importers:
       '@rpa/shared':
         specifier: workspace:*
         version: link:../../core/shared
+      '@rpa/workflow':
+        specifier: workspace:*
+        version: link:../../core/workflow
       '@rpa/workspace':
         specifier: workspace:*
         version: link:../workspace

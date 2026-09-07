@@ -10,7 +10,7 @@ const appRoot = path.join(root, 'app');
 
 const allowedPackageDependencies = Object.freeze({
     shared: [],
-    control: ['shared', 'workspace'],
+    control: ['shared', 'workflow', 'workspace'],
     script: ['snapshot'],
     snapshot: [],
     workflow: ['script', 'shared'],
