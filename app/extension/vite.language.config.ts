@@ -7,7 +7,7 @@ export default defineConfig({
     build: {
         target: 'es2022',
         lib: {
-            entry: resolve(__dirname, 'src/script/browserLanguageService.ts'),
+            entry: resolve(__dirname, '../../packages/workbench-script/src/browserLanguageService.ts'),
             formats: ['es'],
             fileName: () => 'browserLanguageService.js',
         },

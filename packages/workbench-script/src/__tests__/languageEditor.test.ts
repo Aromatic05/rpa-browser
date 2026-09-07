@@ -5,8 +5,8 @@ import {createRpaLanguageService} from '../rpaLanguageService.js';
 import type {ProgramDocumentService, ProgramDocumentState} from "@rpa/workbench-shell/programDocument";
 import {clickAction, flush, libraryView, mount, openPanel, typeInto} from "@rpa/workbench-shell/__tests__/harness";
 
-const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
-const languageWasm = new URL('../../../../agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
+const runtimeWasm = fileURLToPath(new URL('../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
+const languageWasm = new URL('../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
 const source = [
     'let title = query page title',

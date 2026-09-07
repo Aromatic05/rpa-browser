@@ -8,7 +8,7 @@ import { renderAnnotateOverlay, renderTeachOverlay } from './pages/authoring.js'
 import { createChatDocumentView } from './pages/chat.js';
 import { createResourceDocumentView } from './pages/resource.js';
 import { createRunDocumentView, createServiceRunDocumentView } from './pages/run.js';
-import { createScriptDocumentView } from './script/script.js';
+import { createScriptDocumentView } from '@rpa/workbench-script/script';
 
 export const workbenchPages: WorkbenchPageFactories = {
     createScriptDocumentView,

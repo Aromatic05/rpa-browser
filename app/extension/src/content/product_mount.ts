@@ -15,7 +15,7 @@ import type { Action } from '@rpa/shared/action';
 import { button, el, muted, sectionTitle } from "@rpa/workbench-ui/common";
 import { mountProductUI, type ProductUIHandle } from "@rpa/workbench-shell/mount";
 import { workbenchPages } from '../workbenchPages.js';
-import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
+import {getBrowserRpaLanguageService} from '@rpa/workbench-script/browserLanguageService';
 import {createChromeWorkbenchTabPreferenceStore} from "@rpa/workbench-shell/tabPreferences";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/workbench-shell/keybindings";
 import type {RpaLanguageService} from "@rpa/extension-contracts/language";

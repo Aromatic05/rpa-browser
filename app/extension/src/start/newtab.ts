@@ -10,7 +10,7 @@ import { createWorkbenchProgramDocuments } from '../content/workbench_program_do
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
 import { mountProductUI } from "@rpa/workbench-shell/mount";
 import { workbenchPages } from '../workbenchPages.js';
-import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
+import {getBrowserRpaLanguageService} from '@rpa/workbench-script/browserLanguageService';
 import {createChromeWorkbenchTabPreferenceStore} from "@rpa/workbench-shell/tabPreferences";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/workbench-shell/keybindings";
 
