@@ -189,3 +189,29 @@ export type {
     AgentRunResult,
     AgentRunner,
 } from '../execution/types';
+export {
+    AgentRequestError,
+    parseAgentRunRequest,
+} from '../execution/request';
+export {
+    projectBrowserEffectPresentation,
+} from '../execution/program/browser_action_activity';
+export type {
+    BrowserEffectPresentation,
+} from '../execution/program/browser_action_activity';
+export type {
+    AgentProgramExecutionStart,
+} from '../execution/program/contracts';
+export type {
+    AgentLoadedProgram,
+    AgentProgramCatalogItem,
+    AgentProgramLibrary,
+    AgentProgramLoadResult,
+} from '../execution/program/library';
+export type {
+    AgentProgramSaveResult,
+    AgentProgramSaver,
+} from '../execution/program/persistence';
+export type {
+    KnowledgeEntityRulesPort,
+} from '../execution/knowledge';

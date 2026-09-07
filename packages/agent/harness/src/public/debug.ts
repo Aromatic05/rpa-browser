@@ -98,3 +98,10 @@ export type {
 export {
     createDebugTransaction,
 } from '../debug/transaction/state';
+export type {
+    DslDebugAdvanceResult,
+    DslDebugTerminalFailure,
+} from '../debug/execution/contracts';
+export type {
+    RetainedRecoverySummary,
+} from '../debug/recovery/types';

@@ -13,3 +13,7 @@ export {
 export type {
     AgentModelSettings,
 } from '../model/settings';
+export type {
+    AgentModelSetupInput,
+    AgentModelSetupStatus,
+} from '../model/settings';

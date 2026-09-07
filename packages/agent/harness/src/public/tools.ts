@@ -25,3 +25,7 @@ export {
     resolveAgentBrowserReadToolNames,
     resolveAgentBrowserToolNames,
 } from '../tools/policy';
+export {
+    createWorkspaceAgentTools,
+    readWorkspaceWorldRevision,
+} from '../tools/adapter';

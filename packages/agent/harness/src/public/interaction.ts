@@ -25,3 +25,10 @@ export {
     isTerminal,
     projectRecord,
 } from '../interaction/state';
+export type {
+    GuidanceMode,
+    InteractionId,
+    InteractionKind,
+    ProductRecoveryOption,
+    TeachKind,
+} from '../interaction/contracts';

@@ -39,3 +39,6 @@ export type {
     SessionSnapshot,
     SessionState,
 } from '../session/types';
+export type {
+    ContinuationRestorer,
+} from '../session/continuation';
