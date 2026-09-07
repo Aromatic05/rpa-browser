@@ -14,6 +14,7 @@ import { MSG } from '../shared/protocol.js';
 import type { Action } from '@rpa/shared/action';
 import { button, el, muted, sectionTitle } from '../ui/common.js';
 import { mountProductUI, type ProductUIHandle } from '../shell/mount.js';
+import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
 import {createChromeWorkbenchTabPreferenceStore} from '../shell/tabPreferences.js';
 import {createChromeWorkbenchKeybindingStore} from '../shell/keybindings.js';
@@ -464,6 +465,7 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
     const uiHandle: ProductUIHandle = mountProductUIImpl({
         view: controller.getView(),
         commands: controller.commands,
+        pages: workbenchPages,
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
         tabPreferences: createChromeWorkbenchTabPreferenceStore(options.workspaceName),

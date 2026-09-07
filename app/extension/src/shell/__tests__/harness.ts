@@ -1,5 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { mountProductUI } from '../mount.js';
+import { workbenchPages } from '../../workbenchPages.js';
 import type { ProductUIHandle, ProductUIOptions } from '../mount.js';
 import type {UiLocale} from '../../ui/ui_locale.js';
 import type {
@@ -173,6 +174,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
     const handle = mountProductUI({
         view,
         commands,
+        pages: workbenchPages,
         initialWidth: opts.initialWidth,
         now: opts.now,
         initialLocale: opts.locale ?? 'en',

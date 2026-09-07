@@ -9,6 +9,7 @@ import { createProductController } from '../content/product_controller.js';
 import { createWorkbenchProgramDocuments } from '../content/workbench_program_documents.js';
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
 import { mountProductUI } from '../shell/mount.js';
+import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '../script/browserLanguageService.js';
 import {createChromeWorkbenchTabPreferenceStore} from '../shell/tabPreferences.js';
 import {createChromeWorkbenchKeybindingStore} from '../shell/keybindings.js';
@@ -253,6 +254,7 @@ const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
     const ui = mountProductUI({
         view: controller.getView(),
         commands: controller.commands,
+        pages: workbenchPages,
         initialLocale: 'en',
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),

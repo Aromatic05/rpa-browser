@@ -153,3 +153,18 @@ export type DocumentView = PersistentDocumentView & (
           update(ctx: DocumentContext, run: WorkbenchAutomationRun | undefined, title: string): void;
       }
 );
+
+/**
+ * Page implementations injected into the shell by the composition root. The
+ * shell owns document lifecycle and layout but must not import any concrete
+ * page package; pages register through this surface instead.
+ */
+export type WorkbenchPageFactories = {
+    createScriptDocumentView(ctx: DocumentContext): DocumentView;
+    createChatDocumentView(): DocumentView;
+    createResourceDocumentView(kind: ResourceKind, name: string): DocumentView;
+    createRunDocumentView(): DocumentView;
+    createServiceRunDocumentView(): DocumentView;
+    renderTeachOverlay(root: HTMLElement, ctx: DocumentContext): void;
+    renderAnnotateOverlay(root: HTMLElement, ctx: DocumentContext): void;
+};

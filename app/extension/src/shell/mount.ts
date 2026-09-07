@@ -25,12 +25,7 @@ import { createComposer, type ComposerContext, type ComposerMode, type ComposerV
 import {fileAttachment, pastedTextAttachment} from './attachments.js';
 import { renderPalette } from './palette.js';
 import { renderTabBar } from './tabs.js';
-import { renderAnnotateOverlay, renderTeachOverlay } from '../pages/authoring.js';
-import { createChatDocumentView } from '../pages/chat.js';
-import type { DocumentContext, DocumentView, WorkbenchActions, WorkbenchChatState, WorkbenchResourceState } from './context.js';
-import { createResourceDocumentView } from '../pages/resource.js';
-import { createRunDocumentView, createServiceRunDocumentView } from '../pages/run.js';
-import { createScriptDocumentView } from '../script/script.js';
+import type { DocumentContext, DocumentView, WorkbenchActions, WorkbenchChatState, WorkbenchPageFactories, WorkbenchResourceState } from './context.js';
 import type {SourceEditorInputElement} from './sourceEditor.js';
 import type { CommandPort, ProductSurface, WorkspaceProductView } from '../contracts/product.js';
 import {
@@ -115,6 +110,9 @@ const clampWidth = (width: number): number => Math.min(MAX_WIDTH, Math.max(MIN_W
 export type ProductUIOptions = {
     view: WorkspaceProductView;
     commands: CommandPort;
+    /** Page implementations wired by the composition root (pages live in
+     *  their own packages; the shell never imports them directly). */
+    pages: WorkbenchPageFactories;
     initialWidth?: number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
     now?: () => number;
@@ -1484,15 +1482,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const createDocumentView = (active: WorkbenchDocument, ctx: DocumentContext): DocumentView => {
         switch (active.kind) {
             case 'script':
-                return createScriptDocumentView(ctx);
+                return opts.pages.createScriptDocumentView(ctx);
             case 'chat':
-                return createChatDocumentView();
+                return opts.pages.createChatDocumentView();
             case 'resource':
-                return createResourceDocumentView(active.resourceKind, active.name);
+                return opts.pages.createResourceDocumentView(active.resourceKind, active.name);
             case 'run':
                 return active.source === 'service'
-                    ? createServiceRunDocumentView()
-                    : createRunDocumentView();
+                    ? opts.pages.createServiceRunDocumentView()
+                    : opts.pages.createRunDocumentView();
         }
     };
 
@@ -1528,7 +1526,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             clearBodyChrome();
             body.innerHTML = '';
             body.dataset.rpaProductDocument = 'teach-overlay';
-            renderTeachOverlay(body, ctx);
+            opts.pages.renderTeachOverlay(body, ctx);
             return;
         }
         if (overlay === 'annotate') {
@@ -1536,7 +1534,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             clearBodyChrome();
             body.innerHTML = '';
             body.dataset.rpaProductDocument = 'annotate-overlay';
-            renderAnnotateOverlay(body, ctx);
+            opts.pages.renderAnnotateOverlay(body, ctx);
             return;
         }
         if (state.ui.devEnabled) {
