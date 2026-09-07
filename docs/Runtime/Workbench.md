@@ -116,6 +116,12 @@ Workbench 启动时会调用 `recoverInterruptedUnboundAssistants()`：没有 Se
 
 有 Session link 的 turn 则通过 SessionManager authoritative state reconciliation 收尾。
 
+## Composer input lifecycle
+
+Composer 文本与 attachment draft 按 `chatId + mode` 隔离，tab/mode/collapse/overlay/streaming 更新都不会重建 textarea 或丢失当前输入。空 Composer 的 `ArrowUp` 恢复该 Chat/mode 最近一次成功提交的文本；Agent mode 在本地 history 为空时会从 durable Chat 的最近 `user_message` / `user_amendment` 恢复，因此重新 mount 后仍能取回最近输入，而不是依赖 DOM history。
+
+提交使用 compare-and-clear 语义，而不是“请求完成就清空整个 draft”：Agent 成功回包只移除本次提交的文本和 attachment ids，请求期间新输入或新 attachment 原样保留；失败时保留现有 Chat projection、文本和附件并显示 Composer error。Build prompt 也只在 `buildCommit` 成功后按相同 source identity 条件清空，`buildPropose` / `buildCommit` failure 或 stale-discard 都保留用户 prompt 供修改/重试。
+
 ## Program Document
 
 `workbench/program` 是 Script editor 的后端文档服务。

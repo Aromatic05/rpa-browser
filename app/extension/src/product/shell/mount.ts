@@ -239,6 +239,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         workbenchChat: WorkbenchChatState;
         workbenchSnapshot: WorkbenchSnapshot | null;
         composerDrafts: Map<string, string>;
+        composerInputHistory: Map<string, string[]>;
         composerAttachmentDrafts: Map<string, WorkbenchChatAttachmentPayload[]>;
         composerAttachmentError: string | null;
         composerAttachmentBusy: boolean;
@@ -249,6 +250,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;
         chatAmendBusy: boolean;
         chatAmendError: string | null;
+        chatSendError: string | null;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runCompareTargets: Map<string, string>;
         runStartError: string | null;
@@ -303,6 +305,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         workbenchChat: opts.workbenchDocuments ? { status: 'loading' } : { status: 'disabled' },
         workbenchSnapshot: null,
         composerDrafts: new Map(),
+        composerInputHistory: new Map(),
         composerAttachmentDrafts: new Map(),
         composerAttachmentError: null,
         composerAttachmentBusy: false,
@@ -313,6 +316,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatControlBusy: null,
         chatAmendBusy: false,
         chatAmendError: null,
+        chatSendError: null,
         serviceRuns: new Map(),
         runCompareTargets: new Map(),
         runStartError: null,
@@ -637,6 +641,38 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     });
 
     const composerDraftKey = (chatId: string, mode: ComposerMode): string => `${chatId}:${mode}`;
+    const rememberComposerInput = (chatId: string, mode: ComposerMode, input: string): void => {
+        const text = input.trim();
+        if (!text) {return;}
+        const key = composerDraftKey(chatId, mode);
+        const history = state.composerInputHistory.get(key) ?? [];
+        if (history.at(-1) === text) {return;}
+        state.composerInputHistory.set(key, [...history, text].slice(-50));
+    };
+    const previousComposerInput = (): string | undefined => {
+        const chatId = state.chatId;
+        if (chatId === null) {return undefined;}
+        const local = state.composerInputHistory.get(composerDraftKey(chatId, state.composerMode))?.at(-1);
+        if (local) {return local;}
+        if (state.composerMode !== 'agent' || state.workbenchChat.status !== 'ready' || state.workbenchChat.chat.chatId !== chatId) {
+            return undefined;
+        }
+        for (let index = state.workbenchChat.chat.blocks.length - 1; index >= 0; index -= 1) {
+            const block = state.workbenchChat.chat.blocks[index];
+            if ((block.kind === 'user_message' || block.kind === 'user_amendment') && block.text.trim()) {
+                return block.text.trim();
+            }
+        }
+        return undefined;
+    };
+    const restorePreviousComposerInput = (): void => {
+        if (state.ui.composer.length !== 0 || state.chatId === null) {return;}
+        const previous = previousComposerInput();
+        if (!previous) {return;}
+        state.ui.composer = previous;
+        state.composerDrafts.set(composerDraftKey(state.chatId, state.composerMode), previous);
+        renderComposerHost();
+    };
     const saveComposerDraft = (): void => {
         if (state.chatId !== null) {
             state.composerDrafts.set(composerDraftKey(state.chatId, state.composerMode), state.ui.composer);
@@ -646,6 +682,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.ui.composer = state.composerDrafts.get(composerDraftKey(chatId, mode)) ?? '';
         state.composerAttachmentError = null;
         state.chatAmendError = null;
+        state.chatSendError = null;
     };
 
     const composerAttachments = (): readonly WorkbenchChatAttachmentPayload[] => {
@@ -1597,6 +1634,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             },
         } : {}),
         amendInstruction: amendCurrentChat,
+        restorePreviousInput: restorePreviousComposerInput,
         sendInstruction: (text, attachments) => {
             if (state.composerMode === 'build') {
                 sendBuildInstruction(text);
@@ -1651,6 +1689,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         if (state.chatAmendError !== null) {
             const error = hint(uiText(state.chatAmendError));
+            error.dataset.rpaComposerHint = 'true';
+            composerHost.append(error);
+        }
+        if (state.chatSendError !== null) {
+            const error = hint(uiText(state.chatSendError));
             error.dataset.rpaComposerHint = 'true';
             composerHost.append(error);
         }
@@ -2759,7 +2802,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.buildBusy = true;
         state.buildError = null;
         state.entityNotice = null;
-        state.ui.composer = '';
         state.documents = {...state.documents, activeId: SCRIPT_DOCUMENT_ID};
         renderAll();
 
@@ -2782,6 +2824,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }
                 const chat = await workbenchDocuments.buildCommit(proposal.proposalId);
                 acceptWorkbenchChat(chat);
+                rememberComposerInput(chatId, 'build', instruction);
+                const buildDraftKey = composerDraftKey(chatId, 'build');
+                const storedBuildDraft = state.composerDrafts.get(buildDraftKey);
+                if (storedBuildDraft?.trim() === instruction) {state.composerDrafts.delete(buildDraftKey);}
+                if (state.chatId === chatId && state.composerMode === 'build' && state.ui.composer.trim() === instruction) {
+                    state.ui.composer = '';
+                }
                 if (proposal.changed) {
                     state.script = applySourceEdit(current, proposal.source);
                     const before = baseSource.split('\n');
@@ -2810,26 +2859,31 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     /** Append a user message to the current persistent Chat document. */
     const appendToChat = (prompt: string, attachments: readonly WorkbenchChatAttachmentPayload[] = []): void => {
-        if (!workbenchDocuments) {
-            return;
-        }
+        if (!workbenchDocuments) {return;}
         const service = workbenchDocuments;
+        const submittedText = prompt.trim();
+        const submittedAttachmentIds = new Set(attachments.map((attachment) => attachment.attachmentId));
+        state.chatSendError = null;
         void resolveChatId()
-            .then((chatId) => service.appendUserMessage(chatId, prompt, attachments))
-            .then((result) => {
-                const draftKey = composerDraftKey(result.chat.chatId, 'agent');
-                state.composerDrafts.delete(draftKey);
-                state.composerAttachmentDrafts.delete(draftKey);
+            .then(async (chatId) => ({chatId, result: await service.appendUserMessage(chatId, prompt, attachments)}))
+            .then(({chatId, result}) => {
+                const draftKey = composerDraftKey(chatId, 'agent');
+                rememberComposerInput(chatId, 'agent', submittedText);
+                const storedDraft = state.composerDrafts.get(draftKey);
+                if (storedDraft?.trim() === submittedText) {state.composerDrafts.delete(draftKey);}
+                const retainedAttachments = (state.composerAttachmentDrafts.get(draftKey) ?? [])
+                    .filter((attachment) => !submittedAttachmentIds.has(attachment.attachmentId));
+                setComposerAttachmentsForKey(draftKey, retainedAttachments);
                 opts.onWorkbenchActivityChange?.(true);
-                if (state.chatId === result.chat.chatId) {
+                if (state.chatId === chatId) {
                     acceptWorkbenchChat(result.chat, true);
-                    if (state.composerMode === 'agent') {state.ui.composer = '';}
+                    if (state.composerMode === 'agent' && state.ui.composer.trim() === submittedText) {state.ui.composer = '';}
                     state.composerAttachmentError = null;
                 }
                 renderAll();
             })
             .catch(() => {
-                state.workbenchChat = { status: 'error', message: 'The message could not be sent.' };
+                state.chatSendError = 'The message could not be sent.';
                 renderAll();
             });
     };
@@ -2855,6 +2909,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }
                 if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
+                rememberComposerInput(chatId, 'agent', text);
                 if (state.composerMode === 'agent' && state.ui.composer.trim() === text) {
                     state.ui.composer = '';
                     state.composerDrafts.delete(composerDraftKey(chatId, 'agent'));

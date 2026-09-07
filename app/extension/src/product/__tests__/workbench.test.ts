@@ -28,6 +28,14 @@ import type {ProgramDocumentState} from '../model/programDocument.js';
 
 type ServiceCall = { name: string; args: unknown[] };
 
+
+const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((complete, fail) => {resolve = complete; reject = fail;});
+    return {promise, resolve, reject};
+};
+
 type MemoryWorkbench = {
     service: WorkbenchDocumentService;
     calls: ServiceCall[];
@@ -656,6 +664,144 @@ test('the shared Composer Agent mode appends to the current Chat through the ser
         assert.match(text, /Fill the order form/);
         assert.match(text, /Working on it\./);
         assert.equal(composerInput(fixture).value, '', 'composer clears after send');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+
+
+test('empty Agent Composer restores the latest durable user input with ArrowUp', async () => {
+    const wb = memoryWorkbench([
+        {kind: 'user_message', blockId: 'u-1', text: 'Inspect the invoice', createdAt: 1},
+        {kind: 'assistant_message', blockId: 'a-1', text: 'Checking.', status: 'complete', startedAt: 2, finishedAt: 3},
+        {kind: 'user_amendment', blockId: 'am-1', turnId: 'turn-1', text: 'Use the archived tab', createdAt: 4},
+    ]);
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const input = composerInput(fixture);
+        assert.equal(input.value, '');
+        input.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true, cancelable: true}));
+        assert.equal(input.value, 'Use the archived tab');
+
+        typeIntoComposer(fixture, 'new draft');
+        input.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true, cancelable: true}));
+        assert.equal(input.value, 'new draft', 'ArrowUp never overwrites a non-empty draft');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('failed Agent send keeps transcript, text and attachment draft', async () => {
+    const wb = memoryWorkbench([
+        {kind: 'assistant_message', blockId: 'existing', text: 'Existing answer', status: 'complete', startedAt: 1, finishedAt: 2},
+    ]);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        appendUserMessage: async (chatId, text, attachments) => {
+            wb.calls.push({name: 'appendUserMessage', args: [chatId, text, attachments]});
+            throw new Error('network down');
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        typeIntoComposer(fixture, 'Retry this request');
+        const paste = new fixture.dom.window.Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, 'clipboardData', {value: {files: [], getData: () => 'failed-send-attachment'.repeat(120)}});
+        composerInput(fixture).dispatchEvent(paste);
+        await flush();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'));
+
+        clickAction(fixture, 'send');
+        await flush();
+        assert.equal(composerInput(fixture).value, 'Retry this request');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), 'failed send keeps attachment draft');
+        assert.match(bodyText(fixture), /Existing answer/u, 'failed send never replaces the existing Chat document');
+        assert.match(fixture.composerHost.textContent, /message could not be sent/iu);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('successful Agent send clears only the submitted draft while preserving input and attachments added in flight', async () => {
+    const wb = memoryWorkbench();
+    const pending = deferred<Awaited<ReturnType<WorkbenchDocumentService['appendUserMessage']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        appendUserMessage: (chatId, text, attachments) => {
+            wb.calls.push({name: 'appendUserMessage', args: [chatId, text, attachments]});
+            return pending.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    const pasteLarge = (value: string): void => {
+        const event = new fixture.dom.window.Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(event, 'clipboardData', {value: {files: [], getData: () => value}});
+        composerInput(fixture).dispatchEvent(event);
+    };
+    try {
+        await flush();
+        openPanel(fixture);
+        typeIntoComposer(fixture, 'first request');
+        pasteLarge('first-attachment'.repeat(160));
+        await flush();
+        clickAction(fixture, 'send');
+
+        typeIntoComposer(fixture, 'second draft');
+        pasteLarge('second-attachment'.repeat(160));
+        await flush();
+        assert.equal(fixture.shadow.querySelectorAll('[data-rpa-composer-attachment]').length, 2);
+
+        pending.resolve({
+            chat: {
+                chatId: 'chat-1', title: 'Chat',
+                blocks: [{kind: 'user_message', blockId: 'sent-user', text: 'first request', createdAt: 10}],
+            },
+            turnId: 'turn-1',
+        });
+        await flush();
+
+        assert.equal(composerInput(fixture).value, 'second draft', 'new text typed during the request is retained');
+        const chips = [...fixture.shadow.querySelectorAll<HTMLElement>('[data-rpa-composer-attachment]')];
+        assert.equal(chips.length, 1, 'only the submitted attachment is removed');
+        assert.match(chips[0]?.textContent ?? '', /Pasted text 2/u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Build failure preserves its prompt and successful Build is recoverable with ArrowUp', async () => {
+    const wb = memoryWorkbench();
+    let fail = true;
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        buildPropose: async (...args) => {
+            if (fail) {throw new Error('authoring unavailable');}
+            return await wb.service.buildPropose(...args);
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
+        typeIntoComposer(fixture, 'Add invoice output');
+        clickAction(fixture, 'send');
+        await flush();
+        assert.equal(composerInput(fixture).value, 'Add invoice output', 'failed Build keeps its prompt');
+        assert.match(fixture.composerHost.textContent, /authoring unavailable/u);
+
+        fail = false;
+        clickAction(fixture, 'send');
+        await flush();
+        await flush();
+        assert.equal(composerInput(fixture).value, '', 'committed Build clears the submitted prompt');
+        composerInput(fixture).dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true, cancelable: true}));
+        assert.equal(composerInput(fixture).value, 'Add invoice output');
     } finally {
         fixture.cleanup();
     }

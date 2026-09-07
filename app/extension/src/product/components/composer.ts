@@ -29,6 +29,7 @@ export type ComposerContext = {
     chatControlBusy?: 'pausing' | 'resuming' | 'stopping' | null;
     sendInstruction(text: string, attachments: readonly ComposerAttachment[]): void;
     amendInstruction?(text: string): void;
+    restorePreviousInput?(): void;
     pauseChatTurn?(): void;
     resumeChatTurn?(): void;
     stopChatTurn?(): void;
@@ -263,6 +264,11 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     });
     textarea.addEventListener('keydown', (event: KeyboardEvent) => {
         if (event.isComposing) {return;}
+        if (event.key === 'ArrowUp' && textarea.value.length === 0 && ctx.restorePreviousInput) {
+            event.preventDefault();
+            ctx.restorePreviousInput();
+            return;
+        }
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
             send();
