@@ -1,10 +1,88 @@
 import { copyFile, mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import vue from '@vitejs/plugin-vue';
+import { build as viteBuild } from 'vite';
 import {buildIdToManifestVersion} from '../../scripts/extension_version.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const distDir = path.join(root, 'dist');
+
+/**
+ * Rollup bundle passes. Each entry is built in isolation (its own vite.build
+ * call) so no cross-entry shared chunks can appear at dist paths that are not
+ * covered by manifest.web_accessible_resources.
+ *
+ * `tsc` runs before this script and emits the lazy ES module graph
+ * (entry/content.js, shared/*.js, content/*.js, ...) that the classic content
+ * script loads via dynamic import(); the bundles below overwrite the tsc emit
+ * at the same paths where bare npm specifiers must not reach Chrome.
+ */
+const entries = [
+    {
+        entry: 'src/entry/sw.ts',
+        fileName: 'sw.js',
+        outDir: 'dist/entry',
+    },
+    {
+        entry: 'src/product_ui.ts',
+        fileName: 'product_ui.js',
+        outDir: 'dist/product',
+    },
+    {
+        entry: '../../packages/workbench-script/src/browserLanguageService.ts',
+        fileName: 'browserLanguageService.js',
+        outDir: 'dist/product/language',
+    },
+    {
+        entry: 'src/content/product_mount.ts',
+        fileName: 'product_mount.js',
+        outDir: 'dist/content',
+    },
+    {
+        entry: 'src/start/newtab.ts',
+        fileName: 'newtab.js',
+        outDir: 'dist/start',
+    },
+    {
+        entry: 'src/annotator/main.ts',
+        fileName: 'annotator.js',
+        outDir: 'dist/annotator',
+        plugins: [vue()],
+        cssCodeSplit: false,
+        assetFileNames: 'annotator.css',
+    },
+];
+
+for (const target of entries) {
+    await viteBuild({
+        configFile: false,
+        root,
+        define: {
+            'process.env.NODE_ENV': JSON.stringify('production'),
+        },
+        plugins: target.plugins ?? [],
+        build: {
+            target: 'es2022',
+            cssCodeSplit: target.cssCodeSplit ?? true,
+            lib: {
+                entry: path.resolve(root, target.entry),
+                formats: ['es'],
+                fileName: () => target.fileName,
+            },
+            rollupOptions: {
+                output: {
+                    entryFileNames: target.fileName,
+                    assetFileNames: target.assetFileNames ?? '[name][extname]',
+                    inlineDynamicImports: true,
+                },
+            },
+            outDir: target.outDir,
+            emptyOutDir: false,
+        },
+    });
+}
+
 const buildId = (process.env.RPA_EXTENSION_BUILD_ID || '').trim() || `direct-${Date.now()}`;
 const manifestVersion = buildIdToManifestVersion(buildId);
 
