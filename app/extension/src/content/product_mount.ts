@@ -23,7 +23,7 @@ import type { BusinessArea } from "@rpa/workbench/contracts";
 import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
 import {createWorkbenchProgramDocuments} from './workbench_program_documents.js';
 import {createWorkbenchDocuments} from './workbench_documents.js';
-import { mountCheckpointRecorderUI, type CheckpointRecorderUIHandle } from './checkpoint_recorder_ui.js';
+import type {CheckpointRecorderUIHandle, CheckpointRecorderUIOptions} from './panels/checkpoint/controller.js';
 import {
     createProductController,
     type AuthoringActionNotice,
@@ -50,6 +50,9 @@ export type ProductMountOptions = {
     } | null) => void | Promise<void>;
     /** Injectable for tests; defaults to the real shell mount + message client. */
     mountProductUIImpl?: typeof mountProductUI;
+    /** Checkpoint recorder mount; supplied by the product bundle entry, faked
+     *  in tests. */
+    mountCheckpointRecorderImpl: (options: CheckpointRecorderUIOptions) => CheckpointRecorderUIHandle;
     client?: ProductBackendClient;
     languageService?: Promise<RpaLanguageService>;
 };
@@ -157,7 +160,7 @@ export const buildAuthoringBridge = (
         const surface = document.createElement('div');
         recorderShadow.appendChild(surface);
         const launchers = document.createElement('div');
-        recorder = mountCheckpointRecorderUI({
+        recorder = options.mountCheckpointRecorderImpl({
             launchers,
             surface,
             sendAction: async (type, payload) => {

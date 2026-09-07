@@ -13,6 +13,31 @@ import {
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
 import {mountProductUI, type ProductUIHandle} from "@rpa/workbench/shell";
+import {createCheckpointRecorderController} from '../../content/panels/checkpoint/controller.js';
+import type {CheckpointRecorderUIHandle, CheckpointRecorderUIOptions} from '../../content/panels/checkpoint/controller.js';
+
+const mountTestRecorder = (options: CheckpointRecorderUIOptions): CheckpointRecorderUIHandle => {
+    const controller = createCheckpointRecorderController(options);
+    return {
+        setVisible: controller.setVisible,
+        onPageChanged: controller.onPageChanged,
+        unmount: controller.unmount,
+        begin: controller.begin,
+        stop: async () => {
+            if (controller.view.phase === 'recording') {await controller.stop();}
+        },
+        save: async () => {
+            if (controller.view.phase === 'review') {return await controller.save();}
+            return false;
+        },
+        cancel: async () => {
+            if (controller.view.phase === 'setup') {controller.close(); return;}
+            if (controller.view.phase === 'recording' || controller.view.phase === 'review') {
+                await controller.cancel();
+            }
+        },
+    };
+};
 
 type CallLog = { name: string; args: unknown[] };
 
@@ -183,6 +208,7 @@ test('mounting the product panel from the content surface is idempotent', async 
         const client = connectedClient();
         const first = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             dispatchAction: () => Promise.resolve({}),
             client,
         });
@@ -193,6 +219,7 @@ test('mounting the product panel from the content surface is idempotent', async 
 
         const second = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             dispatchAction: () => Promise.resolve({}),
             client,
         });
@@ -212,6 +239,7 @@ test('mounting the product panel from the content surface is idempotent', async 
         assert.equal(document.getElementById('rpa-product-panel'), null, 'unmount removes the host');
         const third = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             dispatchAction: () => Promise.resolve({}),
             client,
         });
@@ -228,6 +256,7 @@ test('the ordinary product surface never renders internal identifiers', async ()
         const client = connectedClient();
         const handle: ProductMountHandle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             dispatchAction: () => Promise.resolve({}),
             client,
         });
@@ -306,6 +335,7 @@ test('Developer mode renders bounded session/context/cache diagnostics without r
         const captured: {ui?: ProductUIHandle} = {};
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             dispatchAction: () => Promise.resolve({}),
             client,
             mountProductUIImpl: (options) => {
@@ -360,6 +390,7 @@ test('reconnecting restores the connected surface after an offline window', asyn
         };
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             dispatchAction: () => Promise.resolve({}),
             client,
         });
@@ -490,6 +521,7 @@ test('procedures start with the backend reservation, then open the existing reco
         const reservation = { current: { owner: 'none', humanControl: 'none' } };
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
@@ -544,6 +576,7 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
         const reservation = { current: { owner: 'none', humanControl: 'none' } };
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
@@ -595,6 +628,7 @@ test('Annotate acquires the reservation and opens the existing canvas without du
         let opened: string | undefined;
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
             dispatchAction: (type) => Promise.resolve(recorderReply(type, {})),
             openAnnotator: (profileName) => {
@@ -633,6 +667,7 @@ test('the ordinary authoring surfaces never render checkpoint/entity_rules/Step/
         const reservation = { current: { owner: 'none', humanControl: 'none' } };
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
             dispatchAction: (type) => Promise.resolve(
                 type === 'checkpoint.record.get'

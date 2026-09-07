@@ -85,6 +85,7 @@ export default tseslint.config(
       "app/extension/src/annotator/types.ts",
       "app/extension/src/annotator/visual_ids.ts",
       "app/extension/vite.config.ts",
+      "app/extension/src/content/product_mount_bundle.ts",
       "**/*.bundle.js",
       "**/*.d.ts"
     ]

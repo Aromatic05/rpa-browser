@@ -35,9 +35,16 @@ const entries = [
         outDir: 'dist/product/language',
     },
     {
-        entry: 'src/content/product_mount.ts',
+        entry: 'src/content/product_mount_bundle.ts',
         fileName: 'product_mount.js',
         outDir: 'dist/content',
+        plugins: [vue()],
+    },
+    {
+        entry: 'src/content/panels/floating/mount.ts',
+        fileName: 'floating_ui.js',
+        outDir: 'dist/content',
+        plugins: [vue()],
     },
     {
         entry: 'src/start/newtab.ts',

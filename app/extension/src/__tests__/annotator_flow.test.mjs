@@ -355,14 +355,17 @@ await log('annotator panel drives the session without DOM target recovery', asyn
 });
 
 await log('floating UI exposes a rule browser instead of a detached annotator launcher', async () => {
-    const source = fs.readFileSync(new URL('../content/floating_ui.ts', import.meta.url), 'utf8');
-    const rulesSource = fs.readFileSync(new URL('../content/entity_rules_browser_ui.ts', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../content/panels/floating/controller.ts', import.meta.url), 'utf8');
+    const mountSource = fs.readFileSync(new URL('../content/panels/floating/mount.ts', import.meta.url), 'utf8');
+    const rulesSource = fs.readFileSync(new URL('../content/panels/entity_rules/EntityRulesPanel.vue', import.meta.url), 'utf8');
+    const rulesCss = fs.readFileSync(new URL('../content/panels/entity_rules/panel.css', import.meta.url), 'utf8');
+    const rulesController = fs.readFileSync(new URL('../content/panels/entity_rules/controller.ts', import.meta.url), 'utf8');
     const contentSource = fs.readFileSync(new URL('../entry/content.ts', import.meta.url), 'utf8');
     const manifest = JSON.parse(fs.readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8'));
     const resources = manifest.web_accessible_resources.flatMap((entry) => entry.resources || []);
-    assert.equal(source.includes('mountEntityRulesBrowserUI'), true);
-    assert.equal(rulesSource.includes('.rules-launch'), true);
-    assert.equal(rulesSource.includes("launcher.textContent = '规则'"), true);
+    assert.equal(mountSource.includes('mountEntityRulesBrowserUI'), true);
+    assert.equal(rulesCss.includes('.rules-launch'), true);
+    assert.equal(rulesSource.includes('>规则</button>'), true);
     assert.equal(rulesSource.includes('在页面查看'), true);
     assert.equal(rulesSource.includes('编辑规则'), true);
     assert.equal(source.includes("'ER'"), true);
@@ -373,7 +376,8 @@ await log('floating UI exposes a rule browser instead of a detached annotator la
     assert.equal(contentSource.includes("panel.style.display = 'none'"), false);
     assert.equal(contentSource.includes("document.querySelector('head') ?? document.documentElement"), true);
     assert.equal(contentSource.includes('document.head.appendChild(bridge)'), false);
-    assert.equal(rulesSource.includes('launcher.hidden = !visible'), true);
+    assert.equal(rulesSource.includes(':hidden="!props.view.launcherVisible"'), true);
+    assert.equal(rulesController.includes('view.launcherVisible = visible'), true);
     assert.equal(resources.includes('annotator/*.js'), true);
     assert.equal(resources.includes('content/*.js'), true);
 });

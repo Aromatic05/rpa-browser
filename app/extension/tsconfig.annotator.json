@@ -9,6 +9,13 @@
         "types": ["chrome", "node"],
         "skipLibCheck": true
     },
-    "include": ["src/annotator/**/*.ts", "src/annotator/**/*.vue"],
+    "include": [
+        "src/annotator/**/*.ts",
+        "src/annotator/**/*.vue",
+        "src/content/panels/**/*.ts",
+        "src/content/panels/**/*.vue",
+        "src/content/product_mount_bundle.ts",
+        "src/vite-env.d.ts"
+    ],
     "exclude": ["src/annotator/__tests__/**"]
 }

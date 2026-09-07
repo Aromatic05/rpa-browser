@@ -22,6 +22,8 @@
     "exclude": [
         "src/annotator/App.vue",
         "src/annotator/main.ts",
+        "src/content/panels",
+        "src/content/product_mount_bundle.ts",
         "src/**/*.test.ts",
         "src/**/__tests__/**"
     ]
