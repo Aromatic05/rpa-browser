@@ -56,8 +56,8 @@ export type {
 } from '../recording/recording';
 export {
     replayRecording,
-} from '../recording/replay';
-export type {ReplayOptions} from '../recording/replay';
+} from '../recording/replay/runtime';
+export type {ReplayOptions} from '../recording/replay/runtime';
 export {
     createRecorderEventSinkHandler,
     installRecorderEventSink,

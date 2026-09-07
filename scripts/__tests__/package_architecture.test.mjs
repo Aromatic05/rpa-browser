@@ -606,6 +606,25 @@ test('RecordingControl delegates checkpoint.record workflow to checkpoint/contro
     }
 });
 
+test('RecordingControl delegates play lifecycle to replay/control and Replay core lives under replay/runtime', () => {
+    const recordingRoot = path.join(packagesRoot, 'executor', 'src', 'recording');
+    const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
+    const replayControl = readFileSync(path.join(recordingRoot, 'replay', 'control.ts'), 'utf8');
+    const replayRuntime = path.join(recordingRoot, 'replay', 'runtime.ts');
+    assert.match(control, /\.\/replay\/control/u);
+    assert.match(control, /createReplayControl/u);
+    assert.doesNotMatch(
+        control,
+        /play\.(start|stop)|activeReplay|beginReplay|cancelReplay|endReplay|replayRecording|PLAY_(STARTED|PROGRESS|FAILED|COMPLETED|CANCELED|STEP)/u,
+    );
+    assert.match(replayControl, /play\.start/u);
+    assert.match(replayControl, /play\.stop/u);
+    assert.match(replayControl, /activeReplay/u);
+    assert.match(replayControl, /replayRecording/u);
+    assert.equal(existsSync(replayRuntime), true);
+    assert.equal(existsSync(path.join(recordingRoot, 'replay.ts')), false);
+});
+
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
     const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
