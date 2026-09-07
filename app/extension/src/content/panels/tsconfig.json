@@ -1,0 +1,4 @@
+{
+    "extends": "../../../tsconfig.annotator.json",
+    "include": ["./**/*.ts", "./**/*.vue", "../../vite-env.d.ts"]
+}

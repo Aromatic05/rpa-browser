@@ -1,0 +1,25 @@
+.rules-launch { height:38px; padding:0 14px; border:none; border-radius:999px; background:#0f766e; color:#fff; font-size:12px; font-weight:750; cursor:pointer; box-shadow:0 8px 20px rgba(15,118,110,.24); }
+.rules-launch:hover { background:#115e59; }
+.rules-browser { pointer-events:auto; position:fixed; right:16px; top:68px; z-index:2147483647; width:min(390px,calc(100vw - 24px)); max-height:calc(100vh - 84px); display:flex; flex-direction:column; border:1px solid rgba(148,163,184,.5); border-radius:14px; background:rgba(255,255,255,.99); color:#0f172a; box-shadow:0 18px 50px rgba(15,23,42,.26); overflow:hidden; }
+.rules-browser[hidden] { display:none; }
+.rules-browser header { display:flex; align-items:center; gap:8px; min-height:42px; padding:7px 8px 7px 12px; border-bottom:1px solid #e2e8f0; }
+.rules-browser header strong { flex:1; font-size:13px; }
+.rules-browser button { padding:6px 9px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; color:#334155; font:600 12px/1.2 ui-sans-serif,system-ui,sans-serif; cursor:pointer; }
+.rules-browser button.primary { border-color:#0f766e; background:#0f766e; color:#fff; }
+.rules-browser button.quiet { border-color:transparent; background:transparent; }
+.rules-browser button:disabled { opacity:.55; cursor:default; }
+.rules-body { padding:10px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+.rules-empty,.rules-error,.rules-note { padding:10px; border-radius:9px; background:#f8fafc; color:#64748b; font-size:12px; line-height:1.45; }
+.rules-error { background:#fff1f2; color:#9f1239; }
+.rule-card,.entity-card { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; }
+.rule-card.current { border-color:#5eead4; background:#f0fdfa; }
+.rule-card.invalid { border-color:#fecdd3; background:#fff7f8; }
+.rule-card-head,.entity-card-head { display:flex; align-items:flex-start; gap:8px; }
+.rule-card-head strong,.entity-card-head strong { flex:1; font-size:13px; }
+.rule-meta { display:flex; flex-wrap:wrap; gap:5px; color:#64748b; font-size:11px; }
+.rule-badge { padding:2px 6px; border-radius:999px; background:#e2e8f0; color:#475569; }
+.rule-badge.current { background:#ccfbf1; color:#115e59; }
+.entity-items { display:flex; flex-wrap:wrap; gap:5px; }
+.entity-item { padding:3px 7px; border-radius:7px; background:#f1f5f9; color:#334155; font-size:11px; }
+.entity-card.selected { border-color:#2dd4bf; box-shadow:0 0 0 1px rgba(45,212,191,.18); }
+.rules-actions { display:flex; justify-content:flex-end; gap:7px; }

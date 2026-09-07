@@ -1,0 +1,39 @@
+.checkpoint-launch { height:38px; padding:0 13px; border:none; border-radius:999px; background:#fff7ed; color:#9a3412; font-size:12px; font-weight:750; cursor:pointer; box-shadow:0 8px 20px rgba(154,52,18,.16); }
+.checkpoint-launch:hover { background:#ffedd5; }
+.checkpoint-launch.active { background:#c2410c; color:#fff; }
+.checkpoint-recorder { position:fixed; left:50%; bottom:14px; z-index:2147483647; width:min(640px,calc(100vw - 24px)); max-height:min(620px,calc(100vh - 28px)); overflow:auto; transform:translateX(-50%); border:1px solid rgba(148,163,184,.42); border-radius:14px; background:rgba(255,255,255,.98); color:#0f172a; box-shadow:0 18px 50px rgba(15,23,42,.28); pointer-events:auto; }
+.checkpoint-recorder[hidden] { display:none; }
+.checkpoint-recorder.setup { left:auto; right:16px; top:68px; bottom:auto; width:min(360px,calc(100vw - 24px)); max-height:calc(100vh - 84px); transform:none; }
+.checkpoint-recorder.dragged { transform:none; }
+.checkpoint-recorder header { min-height:38px; display:flex; align-items:center; gap:8px; padding:7px 8px 7px 12px; border-bottom:1px solid #e2e8f0; cursor:move; user-select:none; touch-action:none; }
+.checkpoint-recorder header strong { flex:1; min-width:0; overflow:hidden; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.checkpoint-recorder header small { color:#64748b; font-size:10px; }
+.checkpoint-recorder header button { width:28px; height:28px; padding:0; border:0; border-radius:8px; background:transparent; color:#64748b; font-size:16px; }
+.checkpoint-recorder header button:hover { background:#f1f5f9; }
+.checkpoint-body { display:grid; gap:10px; padding:11px 12px 12px; }
+.checkpoint-status { display:flex; align-items:center; gap:9px; }
+.record-dot { width:9px; height:9px; border-radius:50%; background:#dc2626; box-shadow:0 0 0 4px #fee2e2; animation:checkpoint-pulse 1.4s infinite; }
+.checkpoint-copy { flex:1; min-width:0; color:#334155; font-size:11px; line-height:1.45; }
+.checkpoint-actions { display:flex; justify-content:flex-end; gap:7px; }
+.checkpoint-recorder button { min-height:32px; border:1px solid #cbd5e1; border-radius:9px; padding:0 10px; background:#fff; color:#334155; font-size:11px; font-weight:700; cursor:pointer; }
+.checkpoint-recorder button:hover:not(:disabled) { background:#f8fafc; }
+.checkpoint-recorder button.primary { border-color:#c2410c; background:#c2410c; color:#fff; }
+.checkpoint-recorder button.danger { border-color:#fecaca; background:#fff1f2; color:#b91c1c; }
+.checkpoint-recorder button:disabled { opacity:.45; cursor:default; }
+.checkpoint-recorder label { display:grid; gap:4px; color:#475569; font-size:10px; font-weight:700; }
+.checkpoint-recorder input[type="text"], .checkpoint-recorder select { width:100%; height:34px; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:9px; padding:0 9px; background:#fff; color:#0f172a; font-size:11px; }
+.checkpoint-recorder input:focus-visible, .checkpoint-recorder select:focus-visible, .checkpoint-recorder button:focus-visible, .checkpoint-launch:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.checkpoint-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.checkpoint-section { display:grid; gap:7px; padding-top:2px; }
+.checkpoint-section > strong { font-size:11px; }
+.checkpoint-map-list { display:grid; gap:6px; }
+.checkpoint-map-row { display:grid; grid-template-columns:minmax(130px,1fr) minmax(180px,1.25fr); align-items:center; gap:8px; }
+.checkpoint-map-copy { min-width:0; color:#334155; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.checkpoint-map-copy small { color:#64748b; }
+.checkpoint-check { display:flex; grid-column:1/-1; align-items:center; gap:7px; font-size:11px; font-weight:600; }
+.checkpoint-check input { width:15px; height:15px; margin:0; }
+.checkpoint-note { margin:0; padding:8px 9px; border-radius:9px; background:#f8fafc; color:#475569; font-size:11px; line-height:1.45; }
+.checkpoint-error { margin:0; color:#b91c1c; font-size:11px; }
+.checkpoint-success { color:#047857; font-size:11px; font-weight:700; }
+@keyframes checkpoint-pulse { 0%,100% { opacity:1; } 50% { opacity:.45; } }
+@media (max-width:620px) { .checkpoint-grid, .checkpoint-map-row { grid-template-columns:1fr; } .checkpoint-check { grid-column:auto; } }
