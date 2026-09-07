@@ -25,7 +25,7 @@ workspace.name === workflow.name
 
 ## Workspace aggregate
 
-定义于 `packages/workspace/src/runtime.ts`：
+定义于 `packages/agent/workspace/src/runtime.ts`：
 
 ```text
 Workspace
@@ -51,17 +51,17 @@ Workspace
 
 ## Control ownership
 
-`packages/control/src/workspace/registry.ts` 是多 Workspace 管理面：
+`packages/agent/control/src/workspace/registry.ts` 是多 Workspace 管理面：
 
 - create/get/list/remove/rename；
 - active Workspace；
 - registry change notification。
 
-Registry 只持有 `Workspace`，不直接 import executor/browser implementation。create/close/rename 等全局 lifecycle 位于 `packages/control/src/workspace/control.ts`。
+Registry 只持有 `Workspace`，不直接 import executor/browser implementation。create/close/rename 等全局 lifecycle 位于 `packages/agent/control/src/workspace/control.ts`。
 
 ## Executor ownership
 
-Workspace 显式持有 `executor: WorkspaceExecutor`。需要调用 executor handler 时，`packages/workspace/src/runtime.ts` 用 `toExecutorWorkspaceContext` 产生窄执行上下文。
+Workspace 显式持有 `executor: WorkspaceExecutor`。需要调用 executor handler 时，`packages/agent/workspace/src/runtime.ts` 用 `toExecutorWorkspaceContext` 产生窄执行上下文。
 
 因此：
 
@@ -72,7 +72,7 @@ Workspace 显式持有 `executor: WorkspaceExecutor`。需要调用 executor han
 
 ## BrowserSession ownership
 
-Workspace 内部 `browser` 是 `WorkspaceBrowserSession`，与 `executor` 并列。BrowserSession、BrowserContext、CDP、PageRegistry 与 reload 实现统一位于 `packages/workspace/src/browser/`。
+Workspace 内部 `browser` 是 `WorkspaceBrowserSession`，与 `executor` 并列。BrowserSession、BrowserContext、CDP、PageRegistry 与 reload 实现统一位于 `packages/agent/workspace/src/browser/`。
 
 应用级创建位于 `app/agent/src/host/workspace_factory.ts`：先创建 workspace-specific BrowserSession，再传给 `createWorkspace` 聚合。
 
@@ -90,7 +90,7 @@ BrowserSession 不知道 WorkspaceRegistry。
 
 ## WorkspaceTabs
 
-`packages/workspace/src/tabs.ts` 是单 Workspace 内 tab identity 的 owner。
+`packages/agent/workspace/src/tabs.ts` 是单 Workspace 内 tab identity 的 owner。
 
 一个 `RuntimeTab` 包含：
 
@@ -106,11 +106,11 @@ createdAt / updatedAt
 
 主要操作：create/await/createPage/bind/close/setActive/getActive/resolve/report/ping/reassign/reset。
 
-`packages/workspace/src/tab_control.ts` 处理 `tab.*` Action，并在 recording 状态下把 create/activate/close lifecycle 映射到 recorder。
+`packages/agent/workspace/src/tab_control.ts` 处理 `tab.*` Action，并在 recording 状态下把 create/activate/close lifecycle 映射到 recorder。
 
 ## WorkspaceRouter
 
-`packages/workspace/src/router.ts` 只负责**一个 Workspace 内部**的 prefix forwarding：
+`packages/agent/workspace/src/router.ts` 只负责**一个 Workspace 内部**的 prefix forwarding：
 
 ```text
 tab.*          -> TabsControl

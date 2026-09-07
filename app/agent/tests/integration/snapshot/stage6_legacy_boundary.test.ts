@@ -8,20 +8,20 @@ const agentDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const repositoryDirectory = path.resolve(agentDirectory, '../..');
 const productionRoots = [
     path.join(agentDirectory, 'src'),
-    path.join(repositoryDirectory, 'packages/executor/src'),
-    path.join(repositoryDirectory, 'packages/snapshot/src'),
-    path.join(repositoryDirectory, 'packages/script/src'),
-    path.join(repositoryDirectory, 'packages/shared/src'),
+    path.join(repositoryDirectory, 'packages/agent/executor/src'),
+    path.join(repositoryDirectory, 'packages/core/snapshot/src'),
+    path.join(repositoryDirectory, 'packages/core/script/src'),
+    path.join(repositoryDirectory, 'packages/core/shared/src'),
     path.join(repositoryDirectory, 'app/extension/src'),
     path.join(repositoryDirectory, 'shared'),
 ];
 
 const forbiddenPaths = [
-    'packages/runner/src/steps/executors/snapshot',
-    'packages/runner/src/steps/executors/entity_context.ts',
-    'packages/runner/src/steps/helpers/resolve_target.ts',
-    'packages/runner/src/steps/resolve_builder.ts',
-    'packages/executor/src/runtime/trace/runtime/getRuntimeStateMap.ts',
+    'packages/agent/runner/src/steps/executors/snapshot',
+    'packages/agent/runner/src/steps/executors/entity_context.ts',
+    'packages/agent/runner/src/steps/helpers/resolve_target.ts',
+    'packages/agent/runner/src/steps/resolve_builder.ts',
+    'packages/agent/executor/src/runtime/trace/runtime/getRuntimeStateMap.ts',
 ];
 
 const forbiddenProductionTokens = [

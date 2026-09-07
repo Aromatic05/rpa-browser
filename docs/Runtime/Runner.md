@@ -2,7 +2,7 @@
 
 ## 定位
 
-Runner 位于 `packages/runner/src/`，是所有 Step 的统一执行 ABI。MCP、DSL、Replay、Task runner 最终都依赖同一个 Step executor，而不是各自直接调用 Playwright。
+Runner 位于 `packages/agent/runner/src/`，是所有 Step 的统一执行 ABI。MCP、DSL、Replay、Task runner 最终都依赖同一个 Step executor，而不是各自直接调用 Playwright。
 
 Runner 同时拥有 `runner/dsl/` 的 **Runner-backed DSL adapter**：`createDslTaskRunner` / `createRunnerDslStepExecutionPort` / `runDslWithRunner` / `runDslSourceWithRunner`。这些 adapter 依赖 DSL core；DSL core 本身只看 `StepExecutionPort`，不反向依赖 Runner。
 
@@ -176,7 +176,7 @@ Sink 失败使用 `Promise.allSettled` 隔离；observability failure 不能让 
 
 ## Task Runner Control
 
-`packages/runner/src/control.ts` 把 Action `task.run.*` 映射为长期 TaskRunState：
+`packages/agent/runner/src/control.ts` 把 Action `task.run.*` 映射为长期 TaskRunState：
 
 ```text
 runId

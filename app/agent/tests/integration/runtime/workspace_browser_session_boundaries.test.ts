@@ -9,8 +9,8 @@ const readAgent = (relativePath: string) => fs.readFileSync(path.join(agentRoot,
 const readRepository = (relativePath: string) => fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
 
 test('workspace aggregate owns executor and app host composes the browser session', () => {
-    const workspaceContractSrc = readRepository('packages/workspace/src/contracts.ts');
-    const registrySrc = readRepository('packages/control/src/workspace/registry.ts');
+    const workspaceContractSrc = readRepository('packages/agent/workspace/src/contracts.ts');
+    const registrySrc = readRepository('packages/agent/control/src/workspace/registry.ts');
     const factorySrc = readAgent('src/host/workspace_factory.ts');
     const indexSrc = readAgent('src/entrypoints/agent.ts');
 
@@ -25,15 +25,15 @@ test('workspace aggregate owns executor and app host composes the browser sessio
 });
 
 test('control forwards global and tab activation through the workspace-owned browser', () => {
-    const gatewaySrc = readRepository('packages/control/src/actions/gateway.ts');
-    const controlSrc = readRepository('packages/control/src/workspace/control.ts');
+    const gatewaySrc = readRepository('packages/agent/control/src/actions/gateway.ts');
+    const controlSrc = readRepository('packages/agent/control/src/workspace/control.ts');
 
     assert.match(gatewaySrc, /action\.type === 'tab\.setActive'[\s\S]*workspace\.browser\.emit\(action\)/);
     assert.match(controlSrc, /case 'workspace\.setActive'[\s\S]*target\.browser\.emit\(action\)/);
 });
 
 test('extension session uses profile websocket config without bootstrap reset', () => {
-    const wsServerSrc = readRepository('packages/shared/src/action/server.ts');
+    const wsServerSrc = readRepository('packages/core/shared/src/action/server.ts');
     const cmdRouterSrc = readRepository('app/extension/src/background/cmd_router.ts');
     const lifeSrc = readRepository('app/extension/src/background/life.ts');
 

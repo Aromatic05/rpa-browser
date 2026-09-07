@@ -6,7 +6,7 @@ import type {ProgramDocumentService, ProgramDocumentState} from "../../shell/pro
 import {clickAction, flush, libraryView, mount, openPanel, typeInto} from "../../shell/__tests__/harness";
 
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
-const languageWasm = new URL('../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
+const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
 const source = [
     'let title = query page title',

@@ -2,7 +2,7 @@
 
 ## 定位
 
-`packages/harness/src/governance/` 负责在 Agent execution 外层施加可验证的资源与风险预算。它不是 system prompt 建议，而是 runtime policy。
+`packages/agent/harness/src/governance/` 负责在 Agent execution 外层施加可验证的资源与风险预算。它不是 system prompt 建议，而是 runtime policy。
 
 Governance 读取真实 Agent trace/accounting，并返回：
 

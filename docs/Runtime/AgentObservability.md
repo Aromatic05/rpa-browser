@@ -5,9 +5,9 @@
 Agent-level observability 位于：
 
 ```text
-packages/harness/src/trace/
-packages/harness/src/report/
-packages/harness/src/tools/context/
+packages/agent/harness/src/trace/
+packages/agent/harness/src/report/
+packages/agent/harness/src/tools/context/
 ```
 
 它与 executor `TraceProtocol` 不同：

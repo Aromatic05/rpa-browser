@@ -5,7 +5,7 @@
 仓库采用 `app/` 与 `packages/` 并列的 workspace 结构：
 
 - `app/*` 是最终 composition root / deployment artifact，可以组合多个 package。
-- `packages/*` 是有明确 owner 的可复用模块，只能依赖 DAG 中更低层 package。
+- `packages/{core,agent,extension}/*` 是有明确 owner 的可复用模块，只能依赖 DAG 中更低层 package。
 - package 之间禁止循环依赖、禁止跨 package 相对路径、禁止 deep import `src/`。
 - package public API 必须经过 `src/public/<single-word>.ts` 精确导出，不允许 `export *` 把内部实现整体暴露。
 
@@ -20,22 +20,35 @@ app/
 └── launcher/
 
 packages/
-├── shared/
-├── script/
-├── snapshot/
-├── workflow/
-├── executor/
-├── runner/
-├── annotator/
-├── recording/
-├── mcp/
-├── workspace/
-├── control/
-├── harness/
-└── workbench/
+├── core/
+│   ├── shared/
+│   ├── script/
+│   ├── snapshot/
+│   └── workflow/
+├── agent/
+│   ├── executor/
+│   ├── runner/
+│   ├── annotator/
+│   ├── recording/
+│   ├── mcp/
+│   ├── workspace/
+│   ├── control/
+│   └── harness/
+└── extension/
+    └── workbench/
 ```
 
-所有 package 目录名与 `@rpa/<name>` 均为单个小写单词。
+物理目录使用 domain 单词，不把部署侧写进 domain 名；package identity 按 namespace 统一映射：
+
+```text
+packages/core/<domain>      -> @rpa/<domain>
+packages/agent/<domain>     -> @rpa/<domain>
+packages/extension/<domain> -> @rpa/ex-<domain>
+```
+
+因此 Extension package 无条件使用 `ex-` 前缀，而不是只在与 Agent domain 撞名时临时加前缀。这样未来即使 Agent 与 Extension 同时拥有 `annotator` domain，也会分别使用 `@rpa/annotator` 与 `@rpa/ex-annotator`，无需临时发明新的命名规则。
+
+namespace 也是依赖边界：`core -> core`，`agent -> agent|core`，`extension -> extension|core`；Agent 与 Extension package 之间禁止直接依赖，跨端通信必须通过 core contract/protocol。
 
 ## Package ownership
 
@@ -53,9 +66,9 @@ packages/
 | `@rpa/workspace` | 单 Workspace aggregate、browser、tabs、router；组合 annotator/executor/runner/recording/mcp | `annotator`, `executor`, `mcp`, `recording`, `runner`, `shared`, `workflow` |
 | `@rpa/control` | WorkspaceRegistry、global lifecycle、Action dispatch/projection、Control RPC | `shared`, `workspace` |
 | `@rpa/harness` | Agent loop/model/session/debug/backend Workbench orchestration | `executor`, `mcp`, `runner`, `script`, `shared`, `snapshot`, `workflow`, `workspace` |
-| `@rpa/workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
+| `@rpa/ex-workbench` | Extension Workbench frontend contracts/UI/shell/editor/pages | 无 |
 
-`app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/workbench` 与浏览器 content/background transport。`@rpa/workbench` 不依赖后端 runtime package。
+`app/agent` 是最终后端 domain composition root；`app/launcher` 是外层 process supervisor；`app/extension` 组合 `@rpa/ex-workbench` 与浏览器 content/background transport。`@rpa/ex-workbench` 不依赖后端 runtime package。
 
 ## Package 详细文档
 
@@ -92,10 +105,14 @@ mcp -> executor/runner/script/shared
 workspace -> annotator/executor/mcp/recording/runner/shared/workflow
 control -> workspace/shared
 harness -> workspace/executor/mcp/runner/script/snapshot/shared/workflow
-workbench -> (none)
+ex-workbench -> (none)
 
-packages/* -> app/*      禁止
-app/* -> packages/*      允许（composition root）
+core -> core
+agent -> agent/core
+extension -> extension/core
+agent <-> extension                              禁止
+packages/{core,agent,extension}/* -> app/*      禁止
+app/* -> packages/{core,agent,extension}/*      允许（composition root）
 ```
 
 最关键的 ownership chain：
@@ -113,23 +130,23 @@ control -> WorkspaceRegistry -> Workspace -> executor
 每个 package 的 `package.json#exports` 只能指向 `src/public/*.ts`。例如：
 
 ```text
-@rpa/shared/action     -> packages/shared/src/public/action.ts
-@rpa/snapshot/model    -> packages/snapshot/src/public/model.ts
-@rpa/shared/entity     -> packages/shared/src/public/entity.ts
-@rpa/script/binding    -> packages/script/src/public/binding.ts
-@rpa/workflow/artifact  -> packages/workflow/src/public/artifact.ts
-@rpa/workflow/storage   -> packages/workflow/src/public/storage.ts
-@rpa/runner/runtime     -> packages/runner/src/public/runtime.ts
-@rpa/runner/session     -> packages/runner/src/public/session.ts
-@rpa/annotator/runtime  -> packages/annotator/src/public/runtime.ts
-@rpa/recording/runtime  -> packages/recording/src/public/runtime.ts
-@rpa/mcp/runtime        -> packages/mcp/src/public/runtime.ts
-@rpa/mcp/schema         -> packages/mcp/src/public/schema.ts
-@rpa/workspace/browser -> packages/workspace/src/public/browser.ts
-@rpa/workspace/runtime -> packages/workspace/src/public/runtime.ts
-@rpa/control/workspace -> packages/control/src/public/workspace.ts
-@rpa/harness/workbench -> packages/harness/src/public/workbench.ts
-@rpa/workbench/shell    -> packages/workbench/src/public/shell.ts
+@rpa/shared/action     -> packages/core/shared/src/public/action.ts
+@rpa/snapshot/model    -> packages/core/snapshot/src/public/model.ts
+@rpa/shared/entity     -> packages/core/shared/src/public/entity.ts
+@rpa/script/binding    -> packages/core/script/src/public/binding.ts
+@rpa/workflow/artifact  -> packages/core/workflow/src/public/artifact.ts
+@rpa/workflow/storage   -> packages/core/workflow/src/public/storage.ts
+@rpa/runner/runtime     -> packages/agent/runner/src/public/runtime.ts
+@rpa/runner/session     -> packages/agent/runner/src/public/session.ts
+@rpa/annotator/runtime  -> packages/agent/annotator/src/public/runtime.ts
+@rpa/recording/runtime  -> packages/agent/recording/src/public/runtime.ts
+@rpa/mcp/runtime        -> packages/agent/mcp/src/public/runtime.ts
+@rpa/mcp/schema         -> packages/agent/mcp/src/public/schema.ts
+@rpa/workspace/browser -> packages/agent/workspace/src/public/browser.ts
+@rpa/workspace/runtime -> packages/agent/workspace/src/public/runtime.ts
+@rpa/control/workspace -> packages/agent/control/src/public/workspace.ts
+@rpa/harness/workbench -> packages/agent/harness/src/public/workbench.ts
+@rpa/ex-workbench/shell    -> packages/extension/workbench/src/public/shell.ts
 ```
 
 硬约束：
@@ -181,7 +198,7 @@ app/extension/src/
 └── workbenchPages.ts
 ```
 
-Workbench 实现已经抽到 `packages/workbench/`。`content` 只负责网页宿主、transport 与 mount bridge；前端 document/UI/editor 逻辑不能重新回流到 app。
+Workbench 实现已经抽到 `packages/extension/workbench/`。`content` 只负责网页宿主、transport 与 mount bridge；前端 document/UI/editor 逻辑不能重新回流到 app。
 
 ## 后续拆包规则
 

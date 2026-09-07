@@ -4,7 +4,7 @@ import {
     type ProgramDiagnostic,
     type ProgramDocumentService,
     type ProgramDocumentState,
-} from "@rpa/workbench/shell";
+} from "@rpa/ex-workbench/shell";
 
 const diagnosticsFrom = (
     diagnostics: readonly Readonly<{code: string; message: string; path?: string}>[],

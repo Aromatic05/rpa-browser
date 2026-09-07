@@ -1,14 +1,14 @@
-# `@rpa/workbench` Extension Workbench 前端包
+# `@rpa/ex-workbench` Extension Workbench 前端包
 
 ## 定位
 
-`@rpa/workbench` 是 Browser Extension 中 Automation Workbench 的前端 ownership package。它拥有 document shell、前端状态机、CodeMirror/Tree-sitter editor adapter、Chat/Run/Resource/Authoring renderer 与 UI primitives，但不拥有 Agent、Workspace、Runner 或浏览器自动化 authority。
+`@rpa/ex-workbench` 是 Browser Extension 中 Automation Workbench 的前端 ownership package。它拥有 document shell、前端状态机、CodeMirror/Tree-sitter editor adapter、Chat/Run/Resource/Authoring renderer 与 UI primitives，但不拥有 Agent、Workspace、Runner 或浏览器自动化 authority。
 
 当前直接 `@rpa/*` 依赖：无。
 
-它与 `packages/harness/src/workbench/` 不是同一 domain：
+它与 `packages/agent/harness/src/workbench/` 不是同一 domain：
 
-- `@rpa/workbench`：Extension 前端、document renderer、用户交互状态；
+- `@rpa/ex-workbench`：Extension 前端、document renderer、用户交互状态；
 - `@rpa/harness/workbench`：Agent 进程内的 Chat/Program/Resource/Run/Entity service 与 facade。
 
 二者通过 Product/Workbench transport contract 协作，不允许 frontend package 直接 deep-import harness，也不允许 harness 反向依赖 frontend。
@@ -16,14 +16,14 @@
 ## Public facade
 
 ```text
-@rpa/workbench/contracts
-@rpa/workbench/ui
-@rpa/workbench/shell
-@rpa/workbench/editor
-@rpa/workbench/pages
+@rpa/ex-workbench/contracts
+@rpa/ex-workbench/ui
+@rpa/ex-workbench/shell
+@rpa/ex-workbench/editor
+@rpa/ex-workbench/pages
 ```
 
-所有 facade 都位于 `packages/workbench/src/public/`，使用显式 named export；不存在 package 根大桶 export 或 wildcard facade。
+所有 facade 都位于 `packages/extension/workbench/src/public/`，使用显式 named export；不存在 package 根大桶 export 或 wildcard facade。
 
 ## 一级子系统
 
@@ -48,7 +48,7 @@ contracts
   └──> pages
 ```
 
-Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> contracts/ui/shell`、`pages -> contracts/ui/shell`；`public/` 只做五个 facade 的向内汇总。测试 harness 可以组合 editor/pages，但不形成 production 依赖。整个 `packages/workbench/src` 文件图也必须保持无环。
+Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> contracts/ui/shell`、`pages -> contracts/ui/shell`；`public/` 只做五个 facade 的向内汇总。测试 harness 可以组合 editor/pages，但不形成 production 依赖。整个 `packages/extension/workbench/src` 文件图也必须保持无环。
 
 上述是 package 内部 source DAG，不通过额外 workspace package 来表达。包内模块使用相对 import；只有 `app/extension` 通过 public facade 消费它。
 
@@ -117,7 +117,7 @@ Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> co
 - background/content bridge 提供 Action/transport；
 - start/newtab 选择 surface；
 - `app/extension/src/product_ui.ts` 保留应用级 compatibility facade；
-- `app/extension/src/workbenchPages.ts` 把 `@rpa/workbench/pages`/`editor` 组合为 page factories。
+- `app/extension/src/workbenchPages.ts` 把 `@rpa/ex-workbench/pages`/`editor` 组合为 page factories。
 
 Workbench implementation 已从 Extension 应用内部的旧 Product 目录迁出。
 
@@ -125,8 +125,8 @@ Workbench implementation 已从 Extension 应用内部的旧 Product 目录迁�
 
 1. package 名保持单词级 `workbench`，不再拆成 `workbench-*` 目录包。
 2. public surface 只有五个显式 facade。
-3. package 内部不 import `@rpa/workbench/*` 绕回自身；内部使用相对依赖。
-4. `@rpa/workbench` 不依赖其它 `@rpa/*` package。
+3. package 内部不 import `@rpa/ex-workbench/*` 绕回自身；内部使用相对依赖。
+4. `@rpa/ex-workbench` 不依赖其它 `@rpa/*` package。
 5. Harness backend 不依赖 frontend package；frontend 不 deep-import Harness。
 6. UI 不直接消费 raw Agent/runtime object、selector、tool args 或 credential。
 7. persistent editor/composer/document identity 不能因 streaming refresh 被 remount。

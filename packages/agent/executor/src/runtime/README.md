@@ -1,6 +1,6 @@
 # Executor Runtime Boundary
 
-`packages/executor/src/runtime/` owns executor-local runtime contracts and long-lived execution services. It does not own Workspace lifecycle or browser infrastructure.
+`packages/agent/executor/src/runtime/` owns executor-local runtime contracts and long-lived execution services. It does not own Workspace lifecycle or browser infrastructure.
 
 ## Current layout
 
@@ -24,7 +24,7 @@ Workspace
   -> executor handlers
 ```
 
-Browser access follows the same dependency rule. Executor declares `ExecutorPageRegistryPort` and `WorkspaceBrowserPort`; the concrete BrowserSession/PageRegistry implementation lives in `packages/workspace/src/browser/`.
+Browser access follows the same dependency rule. Executor declares `ExecutorPageRegistryPort` and `WorkspaceBrowserPort`; the concrete BrowserSession/PageRegistry implementation lives in `packages/agent/workspace/src/browser/`.
 
 ## Execution ownership
 

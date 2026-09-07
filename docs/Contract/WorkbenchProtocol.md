@@ -5,8 +5,8 @@
 Workbench 前后端通过 `agent.product` Action 携带 typed command envelope。协议定义在：
 
 ```text
-packages/harness/src/product/command.ts
-packages/harness/src/workbench/facade/contracts.ts
+packages/agent/harness/src/product/command.ts
+packages/agent/harness/src/workbench/facade/contracts.ts
 app/extension/src/shared/product_transport.ts
 ```
 

@@ -50,10 +50,10 @@ Checkpoint core 不依赖 DSL implementation。`checkpoint.save` 的 Action adap
 
 `rules/` 不属于 Snapshot。它消费 `@rpa/snapshot` 的 canonical structural model 与 `@rpa/script` 的 semantic/query model，并通过 `@rpa/workflow/artifact` / `storage` 读取持久 Entity Rules artifact；`runtime/entity_rules.ts` 才负责把该能力适配成 Action handler。PageSession 需要保存 Entity Rules execution result，因此 `snapshot/` 只允许依赖 `rules/contracts.ts`，不允许反向依赖 Rules implementation、Runtime、Runner 或 Workflow。
 
-`checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`packages/runner/src/recovery/` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
+`checkpoint/recovery` 是与 Runner 无关的恢复服务，只消费 `RecoveryWorldProbe` / `RecoveryBodyExecutor` ports；`packages/agent/runner/src/recovery/` 把 `FailedCtx`、PageSession world 与 DSL body runtime 适配给该服务。Checkpoint domain 不反向 import Runner。
 ## ExecutorWorkspaceContext
 
-`packages/executor/src/runtime/context.ts` 是向上的反转边界。Executor handler 接收：
+`packages/agent/executor/src/runtime/context.ts` 是向上的反转边界。Executor handler 接收：
 
 ```text
 ExecutorActionInput

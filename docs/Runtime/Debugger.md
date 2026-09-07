@@ -2,7 +2,7 @@
 
 ## 定位
 
-Debugger 位于 `packages/harness/src/debug/`，建立在 `@rpa/executor/debug` 提供的 DSL debug hook 上。
+Debugger 位于 `packages/agent/harness/src/debug/`，建立在 `@rpa/executor/debug` 提供的 DSL debug hook 上。
 
 它不是 UI 附加功能，而是 Program-first execution 的事务/恢复底座。
 
@@ -247,10 +247,10 @@ Paused debugger 有专用 tool policy。工具只能在当前 pause 上做允许
 ## 相关源码
 
 ```text
-packages/harness/src/debug/
-packages/harness/src/continuation/
-packages/harness/src/worldview/
-packages/executor/src/dsl/debug/
+packages/agent/harness/src/debug/
+packages/agent/harness/src/continuation/
+packages/agent/harness/src/worldview/
+packages/agent/executor/src/dsl/debug/
 ```
 
 ## 进一步阅读

@@ -55,7 +55,7 @@ Extension 的 import-boundary tests 保持以下约束：
 
 ## Product surface
 
-`packages/workbench/` 是右侧 Automation Workbench 的前端实现；`app/extension` 只负责浏览器 composition/mount：
+`packages/extension/workbench/` 是右侧 Automation Workbench 的前端实现；`app/extension` 只负责浏览器 composition/mount：
 
 - Script / Chat persistent documents
 - Run / resource documents

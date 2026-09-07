@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createRpaLanguageService} from './rpaLanguageService.js';
 
 const runtimeWasm = fileURLToPath(new URL('../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
-const languageWasm = new URL('../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
+const languageWasm = new URL('../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
 const withService = async (run: (service: Awaited<ReturnType<typeof createRpaLanguageService>>) => Promise<void>): Promise<void> => {
     const service = await createRpaLanguageService({runtimeWasm, languageWasm});

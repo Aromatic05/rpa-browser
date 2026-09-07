@@ -2,7 +2,7 @@
 
 ## 定位
 
-`packages/harness/src/model/` 把 provider/model 配置解析成 Pi 可消费的 `AgentModelBinding`，并提供产品设置持久化。
+`packages/agent/harness/src/model/` 把 provider/model 配置解析成 Pi 可消费的 `AgentModelBinding`，并提供产品设置持久化。
 
 模型配置不是 Session/Chat 状态；它是 process/workspace composition 共享的运行配置。
 

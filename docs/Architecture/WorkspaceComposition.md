@@ -2,7 +2,7 @@
 
 ## 定位
 
-`packages/harness/src/workspace/factory.ts` 是 Harness 的 workspace-level Agent composition point；最终由 `app/agent` 的 composition root 把它作为 `WorkspaceAgentFactory` 注入 `@rpa/workspace`，而多 Workspace registry 由 `@rpa/control` 持有。
+`packages/agent/harness/src/workspace/factory.ts` 是 Harness 的 workspace-level Agent composition point；最终由 `app/agent` 的 composition root 把它作为 `WorkspaceAgentFactory` 注入 `@rpa/workspace`，而多 Workspace registry 由 `@rpa/control` 持有。
 
 它的职责是 wiring，不是实现业务逻辑。
 

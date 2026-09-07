@@ -50,7 +50,7 @@ MCP client
 
 Workspace MCP runtime 只消费当前 Workspace 的 `{name,tabs}` 与 Executor 窄 ports。Page 获取通过 WorkspaceTabs 完成，不回退到全局 PageRegistry/WorkspaceRegistry。
 
-`mcp.start / mcp.stop / mcp.status` 是 workspace-scoped Action，由 `packages/workspace/src/router.ts` 转交给 `workspace.executor.mcp`。该字段名是兼容 composition slot；实现 owner 为 `@rpa/mcp`。
+`mcp.start / mcp.stop / mcp.status` 是 workspace-scoped Action，由 `packages/agent/workspace/src/router.ts` 转交给 `workspace.executor.mcp`。该字段名是兼容 composition slot；实现 owner 为 `@rpa/mcp`。
 
 ## Tool policy
 

@@ -6,10 +6,10 @@ Action 是 Extension 与 Agent/runtime 之间的消息 envelope。协议与 acti
 
 关键实现：
 
-- `packages/shared/src/action/`：Action 类型、catalog、envelope/classify/result contract。
-- `packages/control/src/actions/`：全局 dispatcher、control/workspace gateway 与 projection。
-- `packages/shared/src/action/server.ts`：Agent 侧 Action WebSocket server。
-- `packages/shared/src/action/client.ts`：Extension 侧 Action WebSocket client。
+- `packages/core/shared/src/action/`：Action 类型、catalog、envelope/classify/result contract。
+- `packages/agent/control/src/actions/`：全局 dispatcher、control/workspace gateway 与 projection。
+- `packages/core/shared/src/action/server.ts`：Agent 侧 Action WebSocket server。
+- `packages/core/shared/src/action/client.ts`：Extension 侧 Action WebSocket client。
 - `app/agent/src/entrypoints/agent.ts`：应用装配。
 - `app/extension/src/actions/`：Extension adapter 侧 envelope/classifier/gateway。
 
@@ -127,7 +127,7 @@ agent.*
 
 ## WorkspaceRouter
 
-`packages/workspace/src/router.ts` 基于 `@rpa/shared/route` 的 longest-prefix snapshot，只做单 Workspace 内 prefix forwarding：
+`packages/agent/workspace/src/router.ts` 基于 `@rpa/shared/route` 的 longest-prefix snapshot，只做单 Workspace 内 prefix forwarding：
 
 ```text
 tab.*                    -> TabsControl

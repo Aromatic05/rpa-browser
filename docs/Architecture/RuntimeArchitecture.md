@@ -32,7 +32,7 @@ Action 单一协议源是 `@rpa/shared/action`：
 
 Extension 与 Agent 不再维护两份 catalog/classifier。
 
-Control 的 `packages/control/src/actions/dispatcher.ts` 消费该 contract：
+Control 的 `packages/agent/control/src/actions/dispatcher.ts` 消费该 contract：
 
 ```text
 Action
@@ -41,11 +41,11 @@ Action
      or workspace route
 ```
 
-Global lifecycle 由 `packages/control/src/workspace/control.ts` 处理；workspace-scoped action 先由 Control 找到 `Workspace`，再调用该 Workspace 的 router。
+Global lifecycle 由 `packages/agent/control/src/workspace/control.ts` 处理；workspace-scoped action 先由 Control 找到 `Workspace`，再调用该 Workspace 的 router。
 
 ## 2. Workspace aggregate
 
-`Workspace` 定义在 `packages/workspace/src/runtime.ts`：
+`Workspace` 定义在 `packages/agent/workspace/src/runtime.ts`：
 
 ```text
 Workspace
@@ -69,7 +69,7 @@ Workspace
 
 ## 3. Control plane
 
-`packages/control/src/workspace/registry.ts` 持有多个 Workspace：
+`packages/agent/control/src/workspace/registry.ts` 持有多个 Workspace：
 
 ```text
 WorkspaceRegistry
@@ -90,7 +90,7 @@ Control 不 import executor；需要 stop/state guard 时只调用 `@rpa/workspa
 
 ## 4. WorkspaceRouter
 
-`packages/workspace/src/router.ts` 是单 Workspace prefix forwarder：
+`packages/agent/workspace/src/router.ts` 是单 Workspace prefix forwarder：
 
 ```text
 tab.*          -> TabsControl
@@ -114,7 +114,7 @@ ExecutorActionInput
 
 ## 5. Browser session
 
-BrowserSession 与底层 BrowserContext/CDP/PageRegistry/reload primitive 都由 `@rpa/workspace` 持有，实现位于 `packages/workspace/src/browser/`。
+BrowserSession 与底层 BrowserContext/CDP/PageRegistry/reload primitive 都由 `@rpa/workspace` 持有，实现位于 `packages/agent/workspace/src/browser/`。
 
 应用级 `app/agent/src/host/workspace_factory.ts` 通过 `@rpa/workspace/browser` 创建 workspace-specific BrowserSession，再交给 `createWorkspace` 聚合。
 
@@ -129,7 +129,7 @@ Action WebSocket transport 归 `@rpa/shared/server`；Extension 对端归 `@rpa/
 MCP schema/tool catalog/HTTP server 与 workspace binding 属于独立 `@rpa/mcp` package：
 
 ```text
-packages/mcp/src/core/
+packages/agent/mcp/src/core/
 ```
 
 调用链：
@@ -151,7 +151,7 @@ Agent loop/model/session/workbench 属于 `@rpa/harness`。`app/agent/src/host/a
 
 ## 8. Execution ownership
 
-`packages/executor/src/runtime/execution/workspace.ts` 是 execution lease primitive。它操作 `ExecutorWorkspaceContext`，统一拒绝同一 Workspace 上不兼容的 record/play/dsl/task side effect。
+`packages/agent/executor/src/runtime/execution/workspace.ts` 是 execution lease primitive。它操作 `ExecutorWorkspaceContext`，统一拒绝同一 Workspace 上不兼容的 record/play/dsl/task side effect。
 
 Control 做 destructive lifecycle 前，通过 Workspace facade 调用这一 ownership 检查。
 

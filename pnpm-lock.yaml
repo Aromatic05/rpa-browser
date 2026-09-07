@@ -64,40 +64,40 @@ importers:
         version: 1.0.0
       '@rpa/annotator':
         specifier: workspace:*
-        version: link:../../packages/annotator
+        version: link:../../packages/agent/annotator
       '@rpa/control':
         specifier: workspace:*
-        version: link:../../packages/control
+        version: link:../../packages/agent/control
       '@rpa/executor':
         specifier: workspace:*
-        version: link:../../packages/executor
+        version: link:../../packages/agent/executor
       '@rpa/harness':
         specifier: workspace:*
-        version: link:../../packages/harness
+        version: link:../../packages/agent/harness
       '@rpa/mcp':
         specifier: workspace:*
-        version: link:../../packages/mcp
+        version: link:../../packages/agent/mcp
       '@rpa/recording':
         specifier: workspace:*
-        version: link:../../packages/recording
+        version: link:../../packages/agent/recording
       '@rpa/runner':
         specifier: workspace:*
-        version: link:../../packages/runner
+        version: link:../../packages/agent/runner
       '@rpa/script':
         specifier: workspace:*
-        version: link:../../packages/script
+        version: link:../../packages/core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../../packages/shared
+        version: link:../../packages/core/shared
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../../packages/snapshot
+        version: link:../../packages/core/snapshot
       '@rpa/workflow':
         specifier: workspace:*
-        version: link:../../packages/workflow
+        version: link:../../packages/core/workflow
       '@rpa/workspace':
         specifier: workspace:*
-        version: link:../../packages/workspace
+        version: link:../../packages/agent/workspace
       chokidar:
         specifier: ^3.6.0
         version: 3.6.0
@@ -187,12 +187,12 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.10
+      '@rpa/ex-workbench':
+        specifier: workspace:*
+        version: link:../../packages/extension/workbench
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../../packages/shared
-      '@rpa/workbench':
-        specifier: workspace:*
-        version: link:../../packages/workbench
+        version: link:../../packages/core/shared
       marked:
         specifier: 18.0.5
         version: 18.0.5
@@ -243,7 +243,7 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
-  packages/annotator:
+  packages/agent/annotator:
     dependencies:
       '@rpa/executor':
         specifier: workspace:*
@@ -253,43 +253,43 @@ importers:
         version: link:../runner
       '@rpa/script':
         specifier: workspace:*
-        version: link:../script
+        version: link:../../core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../snapshot
+        version: link:../../core/snapshot
       '@rpa/workflow':
         specifier: workspace:*
-        version: link:../workflow
+        version: link:../../core/workflow
 
-  packages/control:
+  packages/agent/control:
     dependencies:
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       '@rpa/workspace':
         specifier: workspace:*
         version: link:../workspace
 
-  packages/executor:
+  packages/agent/executor:
     dependencies:
       '@axe-core/playwright':
         specifier: ^4.10.2
         version: 4.11.0(playwright-core@1.58.0)
       '@rpa/script':
         specifier: workspace:*
-        version: link:../script
+        version: link:../../core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../snapshot
+        version: link:../../core/snapshot
       '@rpa/workflow':
         specifier: workspace:*
-        version: link:../workflow
+        version: link:../../core/workflow
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
@@ -297,7 +297,7 @@ importers:
         specifier: 3.23.8
         version: 3.23.8
 
-  packages/harness:
+  packages/agent/harness:
     dependencies:
       '@earendil-works/pi-agent-core':
         specifier: 0.83.0
@@ -319,16 +319,16 @@ importers:
         version: link:../runner
       '@rpa/script':
         specifier: workspace:*
-        version: link:../script
+        version: link:../../core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../snapshot
+        version: link:../../core/snapshot
       '@rpa/workflow':
         specifier: workspace:*
-        version: link:../workflow
+        version: link:../../core/workflow
       '@rpa/workspace':
         specifier: workspace:*
         version: link:../workspace
@@ -340,7 +340,7 @@ importers:
         specifier: ^22.19.19
         version: 22.19.19
 
-  packages/mcp:
+  packages/agent/mcp:
     dependencies:
       '@modelcontextprotocol/sdk':
         specifier: 1.0.0
@@ -353,10 +353,10 @@ importers:
         version: link:../runner
       '@rpa/script':
         specifier: workspace:*
-        version: link:../script
+        version: link:../../core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
@@ -368,7 +368,7 @@ importers:
         specifier: ^22.19.19
         version: 22.19.19
 
-  packages/recording:
+  packages/agent/recording:
     dependencies:
       '@rpa/executor':
         specifier: workspace:*
@@ -378,16 +378,16 @@ importers:
         version: link:../runner
       '@rpa/script':
         specifier: workspace:*
-        version: link:../script
+        version: link:../../core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../snapshot
+        version: link:../../core/snapshot
       '@rpa/workflow':
         specifier: workspace:*
-        version: link:../workflow
+        version: link:../../core/workflow
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
@@ -399,23 +399,23 @@ importers:
         specifier: ^0.25.0
         version: 0.25.12
 
-  packages/runner:
+  packages/agent/runner:
     dependencies:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
       '@rpa/script':
         specifier: workspace:*
-        version: link:../script
+        version: link:../../core/script
       '@rpa/shared':
         specifier: workspace:*
-        version: link:../shared
+        version: link:../../core/shared
       '@rpa/snapshot':
         specifier: workspace:*
-        version: link:../snapshot
+        version: link:../../core/snapshot
       '@rpa/workflow':
         specifier: workspace:*
-        version: link:../workflow
+        version: link:../../core/workflow
       chokidar:
         specifier: ^3.6.0
         version: 3.6.0
@@ -430,7 +430,37 @@ importers:
         specifier: ^22.19.19
         version: 22.19.19
 
-  packages/script:
+  packages/agent/workspace:
+    dependencies:
+      '@rpa/annotator':
+        specifier: workspace:*
+        version: link:../annotator
+      '@rpa/executor':
+        specifier: workspace:*
+        version: link:../executor
+      '@rpa/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@rpa/recording':
+        specifier: workspace:*
+        version: link:../recording
+      '@rpa/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../../core/shared
+      '@rpa/workflow':
+        specifier: workspace:*
+        version: link:../../core/workflow
+      chokidar:
+        specifier: ^3.6.0
+        version: 3.6.0
+      playwright:
+        specifier: ^1.57.0
+        version: 1.58.0
+
+  packages/core/script:
     dependencies:
       '@rpa/snapshot':
         specifier: workspace:*
@@ -439,7 +469,7 @@ importers:
         specifier: 2.8.1
         version: 2.8.1
 
-  packages/shared:
+  packages/core/shared:
     dependencies:
       ws:
         specifier: ^8.19.0
@@ -449,13 +479,29 @@ importers:
         specifier: ^8.5.10
         version: 8.18.1
 
-  packages/snapshot:
+  packages/core/snapshot:
     dependencies:
       playwright:
         specifier: ^1.57.0
         version: 1.58.0
 
-  packages/workbench:
+  packages/core/workflow:
+    dependencies:
+      '@rpa/script':
+        specifier: workspace:*
+        version: link:../script
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../shared
+      yaml:
+        specifier: 2.8.1
+        version: 2.8.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+
+  packages/extension/workbench:
     dependencies:
       '@codemirror/autocomplete':
         specifier: ^6.20.3
@@ -491,52 +537,6 @@ importers:
       tsx:
         specifier: ^4.20.5
         version: 4.21.0
-
-  packages/workflow:
-    dependencies:
-      '@rpa/script':
-        specifier: workspace:*
-        version: link:../script
-      '@rpa/shared':
-        specifier: workspace:*
-        version: link:../shared
-      yaml:
-        specifier: 2.8.1
-        version: 2.8.1
-    devDependencies:
-      '@types/node':
-        specifier: ^22.19.19
-        version: 22.19.19
-
-  packages/workspace:
-    dependencies:
-      '@rpa/annotator':
-        specifier: workspace:*
-        version: link:../annotator
-      '@rpa/executor':
-        specifier: workspace:*
-        version: link:../executor
-      '@rpa/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-      '@rpa/recording':
-        specifier: workspace:*
-        version: link:../recording
-      '@rpa/runner':
-        specifier: workspace:*
-        version: link:../runner
-      '@rpa/shared':
-        specifier: workspace:*
-        version: link:../shared
-      '@rpa/workflow':
-        specifier: workspace:*
-        version: link:../workflow
-      chokidar:
-        specifier: ^3.6.0
-        version: 3.6.0
-      playwright:
-        specifier: ^1.57.0
-        version: 1.58.0
 
 packages:
 

@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const agentRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const repoRoot = path.resolve(agentRoot, '../..');
-const snapshotRoot = path.join(repoRoot, 'packages/executor/src/snapshot');
-const snapshotCoreRoot = path.join(repoRoot, 'packages/snapshot/src');
-const rulesContractsFile = path.join(repoRoot, 'packages/executor/src/rules/contracts.ts');
+const snapshotRoot = path.join(repoRoot, 'packages/agent/executor/src/snapshot');
+const snapshotCoreRoot = path.join(repoRoot, 'packages/core/snapshot/src');
+const rulesContractsFile = path.join(repoRoot, 'packages/agent/executor/src/rules/contracts.ts');
 
 const runtimeExpectedBranches: Record<string, readonly string[]> = {
     '.': ['annotator', 'performance', 'projection', 'session'],

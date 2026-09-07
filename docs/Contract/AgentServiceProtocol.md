@@ -5,7 +5,7 @@
 每个 Workspace aggregate 可以拥有一个 `WorkspaceAgentService`。HTTP server 在：
 
 ```text
-packages/harness/src/service/server.ts
+packages/agent/harness/src/service/server.ts
 ```
 
 默认：

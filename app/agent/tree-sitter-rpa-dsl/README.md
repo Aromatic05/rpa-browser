@@ -7,10 +7,10 @@ Tree-sitter grammar for the current RPA Automation DSL. It is isolated under `ap
 The runtime language authority is split by package:
 
 ```text
-packages/script/src/dsl/
+packages/core/script/src/dsl/
   parser / AST / source-map / normalize / validate
 
-packages/executor/src/dsl/
+packages/agent/executor/src/dsl/
   workflow/entity/resolve link / emit / runtime / debug integration
 ```
 
@@ -46,7 +46,7 @@ Keeping generated CST artifacts and WASM in the repository makes the Extension b
 
 ## Product integration
 
-`packages/workbench/src/editor/` loads the grammar with `web-tree-sitter`; `@rpa/workbench/editor` exposes the browser language service to Extension composition.
+`packages/extension/workbench/src/editor/` loads the grammar with `web-tree-sitter`; `@rpa/ex-workbench/editor` exposes the browser language service to Extension composition.
 
 Script, Procedure and Recovery use the same language service for:
 
@@ -59,7 +59,7 @@ Script, Procedure and Recovery use the same language service for:
 - breadcrumbs;
 - completion.
 
-The persistent editor is CodeMirror 6 (`packages/workbench/src/shell/sourceEditor.ts`). Runtime/backend validation remains a separate authoritative pass.
+The persistent editor is CodeMirror 6 (`packages/extension/workbench/src/shell/sourceEditor.ts`). Runtime/backend validation remains a separate authoritative pass.
 
 See:
 

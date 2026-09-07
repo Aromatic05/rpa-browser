@@ -2,7 +2,7 @@
 
 ## 定位
 
-`WorkspaceBrowserSession` 位于 `packages/workspace/src/browser/session.ts`。它与 BrowserContext、CDP、PageRegistry、Extension reload 一起属于单 Workspace 的 browser subsystem；Executor 只通过自己声明的 browser/PageRegistry port 使用其中需要的执行能力。
+`WorkspaceBrowserSession` 位于 `packages/agent/workspace/src/browser/session.ts`。它与 BrowserContext、CDP、PageRegistry、Extension reload 一起属于单 Workspace 的 browser subsystem；Executor 只通过自己声明的 browser/PageRegistry port 使用其中需要的执行能力。
 
 它负责：
 

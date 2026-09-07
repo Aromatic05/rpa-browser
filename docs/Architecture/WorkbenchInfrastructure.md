@@ -33,7 +33,7 @@ persistent Chat
 Workbench backend 位于 `@rpa/harness/workbench`，当前内部边界：
 
 ```text
-packages/harness/src/workbench/
+packages/agent/harness/src/workbench/
 ├── facade/        # WorkbenchFacade 聚合 API
 ├── chat/          # persistent Chat document / event log / branch
 ├── program/       # Script document / draft / validate / save CAS
@@ -47,7 +47,7 @@ packages/harness/src/workbench/
 Frontend UI 已独立为：
 
 ```text
-packages/workbench/src/
+packages/extension/workbench/src/
 ├── contracts/
 ├── ui/
 ├── shell/
@@ -55,11 +55,11 @@ packages/workbench/src/
 └── pages/
 ```
 
-Backend Workbench 仍位于 `packages/harness/src/workbench/`。Frontend `@rpa/workbench` 与 backend Workbench 是两个 ownership domain，通过产品 contract/transport 协作，不建立 package 互依。
+Backend Workbench 仍位于 `packages/agent/harness/src/workbench/`。Frontend `@rpa/ex-workbench` 与 backend Workbench 是两个 ownership domain，通过产品 contract/transport 协作，不建立 package 互依。
 
 ## 3. WorkbenchFacade
 
-`packages/harness/src/workbench/facade/contracts.ts` 已提供 typed facade，主要能力包括：
+`packages/agent/harness/src/workbench/facade/contracts.ts` 已提供 typed facade，主要能力包括：
 
 ### Chat
 
@@ -132,13 +132,13 @@ automation
 - Run tab close 只关 view，不停止 runtime；
 - resource rename 时 document identity 与 tab preference 同步迁移。
 
-实现：`packages/workbench/src/shell/documents.ts`。
+实现：`packages/extension/workbench/src/shell/documents.ts`。
 
 ## 5. Persistent Chat
 
 Persistent Chat 已落地，不再把“一次 Agent Session”当完整 Chat document。
 
-Backend：`packages/harness/src/workbench/chat/`。
+Backend：`packages/agent/harness/src/workbench/chat/`。
 
 当前能力：
 
@@ -160,7 +160,7 @@ Backend：`packages/harness/src/workbench/chat/`。
 
 ## 6. Script / Program document
 
-Program document service 已落地：`packages/harness/src/workbench/program/`。
+Program document service 已落地：`packages/agent/harness/src/workbench/program/`。
 
 能力：
 
@@ -187,7 +187,7 @@ close/discard
 
 Script/Procedure/Recovery 共用 persistent CodeMirror SourceEditor：
 
-`packages/workbench/src/shell/sourceEditor.ts`
+`packages/extension/workbench/src/shell/sourceEditor.ts`
 
 已具备：
 
@@ -211,7 +211,7 @@ Script/Procedure/Recovery 共用 persistent CodeMirror SourceEditor：
 Tree-sitter language service 已存在：
 
 ```text
-packages/workbench/src/editor/
+packages/extension/workbench/src/editor/
 ```
 
 `LanguageSnapshot` 当前公开：
@@ -232,7 +232,7 @@ completionsAt
 
 ## 8. Resource documents
 
-Resource backend：`packages/harness/src/workbench/resource/`。
+Resource backend：`packages/agent/harness/src/workbench/resource/`。
 
 当前能力：
 
@@ -251,7 +251,7 @@ Quick Open 已替代旧 Library page；资源以 document 打开。
 
 ## 9. Formal Automation Run
 
-Formal Run service 已落地：`packages/harness/src/workbench/run/`。
+Formal Run service 已落地：`packages/agent/harness/src/workbench/run/`。
 
 `AutomationRun` 当前包含：
 
@@ -337,7 +337,7 @@ Composer draft 与 attachment 在 mode/tab/collapse/streaming 变化中保持；
 
 ## 11. Semantic presentation / Entity bridge
 
-`packages/harness/src/workbench/presentation/` 已把低层执行事件投影成 product semantic action/value/entity。
+`packages/agent/harness/src/workbench/presentation/` 已把低层执行事件投影成 product semantic action/value/entity。
 
 Chat/Run 共用 EntityRef 思路：
 
@@ -349,7 +349,7 @@ Chat/Run 共用 EntityRef 思路：
 
 `entityReveal` 支持 hover highlight / explicit reveal；点击 Entity chip 不直接执行业务 action。
 
-Tool renderer registry 位于 `packages/workbench/src/pages/toolRenderers.ts`，不同 tool family 使用不同 renderer class，不直接 JSON dump。
+Tool renderer registry 位于 `packages/extension/workbench/src/pages/toolRenderers.ts`，不同 tool family 使用不同 renderer class，不直接 JSON dump。
 
 ## 12. HITL / state machine
 
@@ -397,7 +397,7 @@ interaction 使用 opaque token/revision；stale token 只触发 authoritative r
 - streaming 不抢 editor/composer focus；
 - Annotate 时自动 collapse，退出后恢复 document。
 
-Product UI 实现已经独立为 `@rpa/workbench`。`app/extension` 仅保留浏览器宿主、transport、surface composition；新增 document/editor/rendering 逻辑不得重新回流到 app。
+Product UI 实现已经独立为 `@rpa/ex-workbench`。`app/extension` 仅保留浏览器宿主、transport、surface composition；新增 document/editor/rendering 逻辑不得重新回流到 app。
 
 ## 14. 当前明确缺口
 
@@ -428,11 +428,11 @@ Workflow Recovery 已经在 ordinary `runSteps` 与 retained Program-first debug
 当前 Workbench 主要由以下测试锁定：
 
 ```text
-packages/workbench/src/shell/__tests__/
-packages/workbench/src/editor/__tests__/
-packages/workbench/src/pages/__tests__/
+packages/extension/workbench/src/shell/__tests__/
+packages/extension/workbench/src/editor/__tests__/
+packages/extension/workbench/src/pages/__tests__/
 app/extension/src/content/__tests__/
-packages/harness/src/workbench/**/**/*.test.ts
+packages/agent/harness/src/workbench/**/**/*.test.ts
 app/agent/tests/e2e/product_gui/product_interaction.spec.ts
 ```
 

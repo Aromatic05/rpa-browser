@@ -2,7 +2,7 @@
 
 ## 概述
 
-Runner 配置归 `@rpa/shared/config`，源码位于 `packages/shared/src/config/`。配置由默认值、配置文件和环境变量合并为 `RunnerConfig`；应用 entrypoint 只消费结果，不重新定义配置 schema。
+Runner 配置归 `@rpa/shared/config`，源码位于 `packages/core/shared/src/config/`。配置由默认值、配置文件和环境变量合并为 `RunnerConfig`；应用 entrypoint 只消费结果，不重新定义配置 schema。
 
 ## 来源与优先级
 
@@ -104,7 +104,7 @@ flushIntervalMs: 1200
 
 ## entityRules
 
-Entity Rules 细节由 `packages/shared/src/config/entity_rules.ts` 的默认配置提供，供 Snapshot/semantic runtime 使用。修改相关字段时必须同时验证 Entity Rules integration。
+Entity Rules 细节由 `packages/core/shared/src/config/entity_rules.ts` 的默认配置提供，供 Snapshot/semantic runtime 使用。修改相关字段时必须同时验证 Entity Rules integration。
 
 ## mcpPolicy
 
@@ -166,9 +166,9 @@ Extension 不直接加载 `RunnerConfig`。它通过 Action/Product transport �
 
 修改配置字段至少同步：
 
-1. `packages/shared/src/config/config_schema.ts`
-2. `packages/shared/src/config/defaults.ts`
-3. `packages/shared/src/config/loader.ts`（若支持 env/file override）
+1. `packages/core/shared/src/config/config_schema.ts`
+2. `packages/core/shared/src/config/defaults.ts`
+3. `packages/core/shared/src/config/loader.ts`（若支持 env/file override）
 4. `app/agent/tests/integration/config/`
 5. 本文和相关 Runtime/Contract 文档
 

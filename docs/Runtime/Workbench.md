@@ -2,7 +2,7 @@
 
 ## 定位
 
-Workbench 后端位于 `packages/harness/src/workbench/`。它不是 Extension UI 的别名，而是产品级 document/service domain：
+Workbench 后端位于 `packages/agent/harness/src/workbench/`。它不是 Extension UI 的别名，而是产品级 document/service domain：
 
 ```text
 workbench/
@@ -351,7 +351,7 @@ Facade 是协调层，不应该重新实现 DSL/runner/browser 逻辑。
 
 ## Workbench 与 legacy Product Task
 
-仓库仍保留 `packages/harness/src/product/` 的 Task projection 兼容层。两者不是同一个 domain：
+仓库仍保留 `packages/agent/harness/src/product/` 的 Task projection 兼容层。两者不是同一个 domain：
 
 ```text
 Product Task projection   兼容 task-centric API
@@ -374,9 +374,9 @@ Workbench                 当前 document-centric 产品模型
 ## 测试入口
 
 ```text
-packages/harness/src/workbench/**/*.test.ts
-packages/workbench/src/shell/__tests__/workbench.test.ts
-packages/workbench/src/pages/__tests__/chat.test.ts
-packages/workbench/src/pages/__tests__/run.test.ts
-packages/workbench/src/pages/__tests__/resource.test.ts
+packages/agent/harness/src/workbench/**/*.test.ts
+packages/extension/workbench/src/shell/__tests__/workbench.test.ts
+packages/extension/workbench/src/pages/__tests__/chat.test.ts
+packages/extension/workbench/src/pages/__tests__/run.test.ts
+packages/extension/workbench/src/pages/__tests__/resource.test.ts
 ```

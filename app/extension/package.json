@@ -9,7 +9,7 @@
         "test": "pnpm build && node --import tsx src/__tests__/cmd_router.test.mjs && node --import tsx src/__tests__/action_flow.test.mjs && node --import tsx src/__tests__/action_resolution.test.mjs && node --import tsx src/__tests__/annotator_flow.test.mjs && node --import tsx src/__tests__/import_boundary.test.mjs && node --import tsx src/__tests__/content_workspace_address.test.mjs && node --import tsx src/__tests__/browser_bundle.test.mjs && node --import tsx src/__tests__/annotator_bundle.test.mjs && pnpm test:content && pnpm test:workbench",
         "test:annotator": "node --import tsx --test \"src/annotator/__tests__/*.test.ts\"",
         "test:content": "node --import tsx --test \"src/content/__tests__/*.test.ts\"",
-        "test:workbench": "pnpm --filter @rpa/workbench test"
+        "test:workbench": "pnpm --filter @rpa/ex-workbench test"
     },
     "devDependencies": {
         "@types/chrome": "^0.0.279",
@@ -31,7 +31,7 @@
         "@codemirror/state": "^6.7.2",
         "@codemirror/view": "^6.43.10",
         "@rpa/shared": "workspace:*",
-        "@rpa/workbench": "workspace:*",
+        "@rpa/ex-workbench": "workspace:*",
         "marked": "18.0.5",
         "web-tree-sitter": "^0.27.0"
     }

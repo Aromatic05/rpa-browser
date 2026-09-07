@@ -9,7 +9,7 @@ app/extension/src/annotator/        Vue Canvas / local editor state
 app/extension/src/content/annotator_session_controller.ts
 @rpa/shared/annotator contracts
 @rpa/annotator/runtime controller/materialize
-packages/executor/src/snapshot/annotator/ projection/picking substrate
+packages/agent/executor/src/snapshot/annotator/ projection/picking substrate
 workflow entity_rules persistence
 ```
 
@@ -178,7 +178,7 @@ Canvas draft 可编辑：
 
 ## Materialize
 
-`packages/annotator/src/core/materialize.ts` 把 Canvas semantic input 绑定到 canonical projection：
+`packages/agent/annotator/src/core/materialize.ts` 把 Canvas semantic input 绑定到 canonical projection：
 
 ```text
 entity target
@@ -296,6 +296,6 @@ Visual geometry 只是编辑显示，不成为持久 selector source of truth。
 ```text
 app/extension/src/annotator/__tests__/
 app/extension/src/content/__tests__/annotator_session_controller.test.ts
-packages/harness/src/workbench/resource/*.test.ts
+packages/agent/harness/src/workbench/resource/*.test.ts
 app/agent/tests/integration/...entity_rules...
 ```

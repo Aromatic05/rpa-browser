@@ -530,7 +530,7 @@ test('WorkspaceRouter does not handle workflow.create', async () => {
 
 test('WorkspaceRouter source has prefix-forwarder discipline comment', () => {
     const src = fs.readFileSync(
-        path.resolve(process.cwd(), '../../packages/workspace/src/router.ts'),
+        path.resolve(process.cwd(), '../../packages/agent/workspace/src/router.ts'),
         'utf-8',
     );
     assert.ok(src.includes('prefix-only forwarder'));

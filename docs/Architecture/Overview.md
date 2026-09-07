@@ -5,7 +5,7 @@
 `rpa-browser` 当前同时有两个结构视角：
 
 1. **部署结构**：`app/agent` 与 `app/extension` 是最终应用。
-2. **领域/运行时结构**：核心能力位于 `packages/*`，通过单向 package DAG 组合。
+2. **领域/运行时结构**：核心能力位于 `packages/{core,agent,extension}/*`，通过单向 package DAG 组合。
 
 Automation 的主执行模型仍是：
 
@@ -35,29 +35,29 @@ app/extension
 app/agent
     └─ agent / mcp / control entrypoints 与 composition
 
-packages/harness
+packages/agent/harness
     └─ Agent loop、model、conversation、session、continuation、debug、workbench
 
-packages/executor
+packages/agent/executor
     └─ DSL linker/runtime、runner/Step、workflow、recording、checkpoint、MCP execution
 
-packages/workspace
+packages/agent/workspace
     └─ 单 Workspace aggregate、BrowserSession、BrowserContext/CDP、PageRegistry、tabs/router
 
-packages/snapshot
+packages/core/snapshot
     └─ canonical observation、relation/locator indexes、control/form/table structural model
 
-packages/script
+packages/core/script
     └─ syntax/AST、QueryPlan、SemanticBindings、Entity Rules control、compute/effect semantics
 
-packages/control
+packages/agent/control
     └─ WorkspaceRegistry、global lifecycle、Action dispatch、Control RPC
 
-packages/shared
+packages/core/shared
     └─ Action/Control contract、route/transport、config、logging、security、storage primitives
 ```
 
-`app/*` 可以组合多个 package；任何 `packages/*` 不得依赖 `app/*`。
+`app/*` 可以组合多个 package；任何 `packages/{core,agent,extension}/*` 不得依赖 `app/*`。
 
 ## Automation 模型
 

@@ -11,7 +11,7 @@ const readAgentFile = async (relativePath: string) => await fs.readFile(path.joi
 const readRepoFile = async (relativePath: string) => await fs.readFile(path.join(repoRoot, relativePath), 'utf-8');
 
 test('StepName guard', async () => {
-    const source = await readAgentFile('../../packages/script/src/steps/types.ts');
+    const source = await readAgentFile('../../packages/core/script/src/steps/types.ts');
 
     for (const forbidden of [
         'browser.query_entity',
@@ -32,7 +32,7 @@ test('StepName guard', async () => {
 });
 
 test('action entity target guard', async () => {
-    const source = await readAgentFile('../../packages/script/src/steps/types.ts');
+    const source = await readAgentFile('../../packages/core/script/src/steps/types.ts');
 
     assert.equal(source.includes('entityTarget'), false);
     assert.match(source, /'browser\.click':\s*\{/);
@@ -80,8 +80,8 @@ test('artifacts guard', async () => {
 });
 
 test('query naming guard', async () => {
-    const queryContractSource = await readRepoFile('packages/script/src/query/contracts.ts');
-    const mcpSchemaSource = await readRepoFile('packages/mcp/src/core/schemas.ts');
+    const queryContractSource = await readRepoFile('packages/core/script/src/query/contracts.ts');
+    const mcpSchemaSource = await readRepoFile('packages/agent/mcp/src/core/schemas.ts');
 
     for (const source of [queryContractSource, mcpSchemaSource]) {
         assert.equal(source.includes('table.hasNextPage'), true);
@@ -92,7 +92,7 @@ test('query naming guard', async () => {
 });
 
 test('checkpoint matching consumes V2 PageSession entities', async () => {
-    const source = await readAgentFile('../../packages/runner/src/recovery/match.ts');
+    const source = await readAgentFile('../../packages/agent/runner/src/recovery/match.ts');
     for (const forbidden of ['executors/snapshot/core', 'executors/snapshot/pipeline', 'finalEntityView']) {
         assert.equal(source.includes(forbidden), false, `checkpoint match must not use ${forbidden}`);
     }
@@ -101,10 +101,10 @@ test('checkpoint matching consumes V2 PageSession entities', async () => {
 });
 
 test('serialization guard', async () => {
-    const stepTypesSource = await readAgentFile('../../packages/script/src/steps/types.ts');
-    const captureResolveSource = await readAgentFile('../../packages/runner/src/steps/executors/capture_resolve.ts');
-    const stepSerializationSource = await readAgentFile('../../packages/script/src/steps/serialization.ts');
-    const checkpointSerializationSource = await readAgentFile('../../packages/script/src/checkpoint/serialization.ts');
+    const stepTypesSource = await readAgentFile('../../packages/core/script/src/steps/types.ts');
+    const captureResolveSource = await readAgentFile('../../packages/agent/runner/src/steps/executors/capture_resolve.ts');
+    const stepSerializationSource = await readAgentFile('../../packages/core/script/src/steps/serialization.ts');
+    const checkpointSerializationSource = await readAgentFile('../../packages/core/script/src/checkpoint/serialization.ts');
     const serializationTestSource = await readAgentFile('tests/integration/runner/serialization/serialization_yaml.test.ts');
 
     assert.equal(stepTypesSource.includes('export type Target'), false);
@@ -135,7 +135,7 @@ test('serialization guard', async () => {
         assert.equal(dragBlock.includes(required), true, `drag_and_drop missing ${required}`);
     }
 
-    await assert.rejects(fs.access(path.join(agentRoot, '../../packages/runner/src/steps/helpers/resolve_target.ts')));
+    await assert.rejects(fs.access(path.join(agentRoot, '../../packages/agent/runner/src/steps/helpers/resolve_target.ts')));
     for (const forbidden of ['ruleEntityOverlay', 'businessEntityOverlay', 'executors/snapshot/core']) {
         assert.equal(captureResolveSource.includes(forbidden), false, `capture_resolve must not use ${forbidden}`);
     }

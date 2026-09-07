@@ -1,5 +1,5 @@
 {
-  "name": "@rpa/workbench",
+  "name": "@rpa/ex-workbench",
   "private": true,
   "type": "module",
   "exports": {

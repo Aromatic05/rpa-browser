@@ -81,7 +81,7 @@ Launcher 只知道 child process，不 import `@rpa/*` domain package。
 Browser/Chrome 的具体 ownership 保持在：
 
 ```text
-packages/workspace/src/browser/cdp.ts
+packages/agent/workspace/src/browser/cdp.ts
 ```
 
 那里负责 Chrome executable discovery、profile lock、CDP readiness 与 Chrome process cleanup。不要为了“统一进程管理”把 Chrome policy 搬到 Launcher。

@@ -197,7 +197,7 @@ Snapshot 的跨包调用只通过精确 facade：
 @rpa/snapshot/table
 ```
 
-禁止 consumer deep-import `packages/snapshot/src/...`。
+禁止 consumer deep-import `packages/core/snapshot/src/...`。
 
 ## 排障
 

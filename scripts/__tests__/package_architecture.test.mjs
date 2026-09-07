@@ -24,22 +24,37 @@ const allowedPackageDependencies = Object.freeze({
     workbench: [],
 });
 
-const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
-const packageDirectories = readdirSync(packagesRoot, {withFileTypes: true})
-    .filter((entry) => entry.isDirectory() && existsSync(path.join(packagesRoot, entry.name, 'package.json')))
-    .map((entry) => entry.name)
-    .sort();
+const packageNamespaces = Object.freeze({
+    core: Object.freeze(['script', 'shared', 'snapshot', 'workflow']),
+    agent: Object.freeze(['annotator', 'control', 'executor', 'harness', 'mcp', 'recording', 'runner', 'workspace']),
+    extension: Object.freeze(['workbench']),
+});
 
-const packages = new Map(packageDirectories.map((name) => {
-    const directory = path.join(packagesRoot, name);
-    return [name, {name, directory, manifest: readJson(path.join(directory, 'package.json'))}];
+const readJson = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
+const packageEntries = Object.entries(packageNamespaces).flatMap(([namespace, names]) => names.map((name) => {
+    const directory = path.join(packagesRoot, namespace, name);
+    return [name, {
+        name,
+        namespace,
+        directory,
+        manifest: readJson(path.join(directory, 'package.json')),
+    }];
 }));
+const packageDirectories = packageEntries.map(([name]) => name).sort();
+const packages = new Map(packageEntries);
+const packagesByManifestName = new Map(packageEntries.map(([name, pkg]) => [pkg.manifest.name, name]));
+const packageDirectory = (name) => {
+    const pkg = packages.get(name);
+    assert.ok(pkg, `unknown package ${name}`);
+    return pkg.directory;
+};
 
 const workspaceDependencies = (manifest) => {
     const names = new Set();
     for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
-        for (const name of Object.keys(manifest[field] ?? {})) {
-            if (name.startsWith('@rpa/')) {names.add(name.slice('@rpa/'.length));}
+        for (const dependency of Object.keys(manifest[field] ?? {})) {
+            if (!dependency.startsWith('@rpa/')) {continue;}
+            names.add(packagesByManifestName.get(dependency) ?? dependency.slice('@rpa/'.length));
         }
     }
     return [...names].sort();
@@ -126,11 +141,43 @@ const declaredRpaDependencies = new Map(workspaceRoots.map((workspace) => [
     new Set(workspaceDependencies(workspace.manifest)),
 ]));
 
-test('package names are single words and match their @rpa scope names', () => {
+test('package namespaces and package identities follow the physical ownership model', () => {
+    assert.deepEqual(
+        readdirSync(packagesRoot, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort(),
+        Object.keys(packageNamespaces).sort(),
+    );
     assert.deepEqual(packageDirectories, Object.keys(allowedPackageDependencies).sort());
+    for (const [namespace, expectedNames] of Object.entries(packageNamespaces)) {
+        const namespaceRoot = path.join(packagesRoot, namespace);
+        const actualNames = readdirSync(namespaceRoot, {withFileTypes: true})
+            .filter((entry) => entry.isDirectory() && existsSync(path.join(namespaceRoot, entry.name, 'package.json')))
+            .map((entry) => entry.name)
+            .sort();
+        assert.deepEqual(actualNames, [...expectedNames].sort(), `${namespace} package set must match the declared namespace`);
+    }
     for (const [name, pkg] of packages) {
         assert.match(name, /^[a-z][a-z0-9]*$/u, `package directory must be one lowercase word: ${name}`);
-        assert.equal(pkg.manifest.name, `@rpa/${name}`);
+        const expectedName = pkg.namespace === 'extension' ? `@rpa/ex-${name}` : `@rpa/${name}`;
+        assert.equal(pkg.manifest.name, expectedName, `${pkg.namespace}/${name} package identity must follow namespace naming`);
+    }
+});
+
+test('package namespace dependencies never cross Agent and Extension runtimes', () => {
+    const allowedNamespaces = Object.freeze({
+        core: new Set(['core']),
+        agent: new Set(['agent', 'core']),
+        extension: new Set(['extension', 'core']),
+    });
+    for (const [name, pkg] of packages) {
+        for (const dependency of workspaceDependencies(pkg.manifest)) {
+            const target = packages.get(dependency);
+            assert.ok(target, `${name} depends on unknown workspace package ${dependency}`);
+            assert.equal(
+                allowedNamespaces[pkg.namespace].has(target.namespace),
+                true,
+                `${pkg.namespace}/${name} must not depend on ${target.namespace}/${dependency}`,
+            );
+        }
     }
 });
 
@@ -196,10 +243,11 @@ test('production sources use only declared package facades and never deep-import
         for (const file of walkSourceFiles(path.join(workspace.directory, 'src'))) {
             const source = readFileSync(file, 'utf8');
             for (const specifier of moduleSpecifiers(source)) {
-                const scoped = /^@rpa\/([a-z][a-z0-9]*)(\/[^/]+)?$/u.exec(specifier);
+                const scoped = /^(@rpa\/[a-z][a-z0-9-]*)(\/[^/]+)?$/u.exec(specifier);
                 if (scoped) {
-                    const [, dependency, suffix = ''] = scoped;
-                    const target = packages.get(dependency);
+                    const [, packageName, suffix = ''] = scoped;
+                    const dependency = packagesByManifestName.get(packageName);
+                    const target = dependency === undefined ? undefined : packages.get(dependency);
                     assert.ok(target, `${path.relative(root, file)} imports unknown ${specifier}`);
                     assert.equal(declared.has(dependency), true, `${path.relative(root, file)} imports undeclared package ${dependency}`);
                     const exportKey = suffix ? `.${suffix}` : '.';
@@ -236,13 +284,13 @@ test('production sources use only declared package facades and never deep-import
 
 test('Workbench internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'workbench', 'src'),
+        path.join(packageDirectory('workbench'), 'src'),
         'Workbench',
     );
 });
 
 test('Workbench production subdomains follow the declared internal DAG', () => {
-    const workbenchRoot = path.join(packagesRoot, 'workbench', 'src');
+    const workbenchRoot = path.join(packageDirectory('workbench'), 'src');
     const allowed = Object.freeze({
         contracts: [],
         ui: ['contracts'],
@@ -274,9 +322,9 @@ test('Workbench production subdomains follow the declared internal DAG', () => {
 });
 
 test('harness orchestration never owns Playwright runtime objects', () => {
-    const harnessManifest = readJson(path.join(packagesRoot, 'harness', 'package.json'));
+    const harnessManifest = readJson(path.join(packageDirectory('harness'), 'package.json'));
     assert.equal(harnessManifest.dependencies?.playwright, undefined, 'harness must not depend directly on playwright');
-    for (const filePath of walkSourceFiles(path.join(packagesRoot, 'harness', 'src'))) {
+    for (const filePath of walkSourceFiles(path.join(packageDirectory('harness'), 'src'))) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
         assert.equal(
@@ -288,7 +336,7 @@ test('harness orchestration never owns Playwright runtime objects', () => {
 });
 
 test('Harness Trace substrate never depends on Execution or Report, and Tools never depend on Trace', () => {
-    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const traceRoot = path.join(harnessRoot, 'trace');
     const toolsRoot = path.join(harnessRoot, 'tools');
     const forbiddenFromTrace = [
@@ -322,7 +370,7 @@ test('Harness Trace substrate never depends on Execution or Report, and Tools ne
 });
 
 test('Workspace activity reservation is owned by Harness Governance', () => {
-    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const governanceReservation = path.join(harnessRoot, 'governance', 'reservation.ts');
     const productReservation = path.join(harnessRoot, 'product', 'reservation.ts');
     const sessionTypes = readFileSync(path.join(harnessRoot, 'session', 'types.ts'), 'utf8');
@@ -334,7 +382,7 @@ test('Workspace activity reservation is owned by Harness Governance', () => {
 });
 
 test('Harness Session lifecycle has its own facade and Service does not re-export it', () => {
-    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const serviceFacade = readFileSync(path.join(harnessRoot, 'public', 'service.ts'), 'utf8');
     const sessionFacade = readFileSync(path.join(harnessRoot, 'public', 'session.ts'), 'utf8');
     assert.match(sessionFacade, /\bcreateSessionManager\b/u);
@@ -344,7 +392,7 @@ test('Harness Session lifecycle has its own facade and Service does not re-expor
 });
 
 test('Session activity buffering is owned by the activity relay, not SessionManager', () => {
-    const sessionRoot = path.join(packagesRoot, 'harness', 'src', 'session');
+    const sessionRoot = path.join(packageDirectory('harness'), 'src', 'session');
     const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const activity = readFileSync(path.join(sessionRoot, 'activity.ts'), 'utf8');
     assert.match(manager, /createSessionActivityRelay/u);
@@ -355,7 +403,7 @@ test('Session activity buffering is owned by the activity relay, not SessionMana
 });
 
 test('Session interaction lifecycle is owned by the interaction coordinator', () => {
-    const sessionRoot = path.join(packagesRoot, 'harness', 'src', 'session');
+    const sessionRoot = path.join(packageDirectory('harness'), 'src', 'session');
     const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const coordinator = readFileSync(path.join(sessionRoot, 'interactions.ts'), 'utf8');
     assert.match(manager, /createSessionInteractionCoordinator/u);
@@ -369,7 +417,7 @@ test('Session interaction lifecycle is owned by the interaction coordinator', ()
 });
 
 test('Session continuation persistence and restart restore are owned by the continuation coordinator', () => {
-    const sessionRoot = path.join(packagesRoot, 'harness', 'src', 'session');
+    const sessionRoot = path.join(packageDirectory('harness'), 'src', 'session');
     const manager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const continuation = readFileSync(path.join(sessionRoot, 'continuation.ts'), 'utf8');
     assert.match(manager, /createSessionContinuationCoordinator/u);
@@ -384,7 +432,7 @@ test('Session continuation persistence and restart restore are owned by the cont
 });
 
 test('Harness Debug core never depends on Continuation or Agent Execution adapters', () => {
-    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const debugRoot = path.join(harnessRoot, 'debug');
     const continuationRoot = path.join(harnessRoot, 'continuation');
     const executionRoot = path.join(harnessRoot, 'execution');
@@ -403,7 +451,7 @@ test('Harness Debug core never depends on Continuation or Agent Execution adapte
 });
 
 test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
-    const harnessRoot = path.join(packagesRoot, 'harness', 'src');
+    const harnessRoot = path.join(packageDirectory('harness'), 'src');
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image_contracts.ts')), true);
     assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image.ts')), true);
     assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug_agent_runner.ts')), true);
@@ -413,7 +461,7 @@ test('durable Debug image and paused-Debug Agent adapter are owned by their impl
 });
 
 test('Program runner composition delegates retained AgentSession lifecycle', () => {
-    const programRoot = path.join(packagesRoot, 'harness', 'src', 'execution', 'program');
+    const programRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'program');
     const runner = readFileSync(path.join(programRoot, 'runner.ts'), 'utf8');
     const controlLoop = readFileSync(path.join(programRoot, 'control_loop.ts'), 'utf8');
     const interactionTool = readFileSync(path.join(programRoot, 'interaction_tool.ts'), 'utf8');
@@ -451,16 +499,16 @@ test('runner and harness do not receive arbitrary Workspace lookup capability', 
 });
 
 test('Step protocol is owned by script rather than executor implementation facade', () => {
-    const scriptSteps = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'steps.ts'), 'utf8');
-    const runnerSteps = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'steps.ts'), 'utf8');
-    const executorManifest = readJson(path.join(packagesRoot, 'executor', 'package.json'));
+    const scriptSteps = readFileSync(path.join(packageDirectory('script'), 'src', 'public', 'steps.ts'), 'utf8');
+    const runnerSteps = readFileSync(path.join(packageDirectory('runner'), 'src', 'public', 'steps.ts'), 'utf8');
+    const executorManifest = readJson(path.join(packageDirectory('executor'), 'package.json'));
     assert.match(scriptSteps, /\bStepUnion\b/u, 'script steps facade must expose the Step protocol');
     assert.doesNotMatch(runnerSteps, /@rpa\/script\/steps/u, 'runner steps facade must not re-export the Script Step protocol');
     assert.equal(executorManifest.exports?.['./serialization'], undefined, 'executor must not restore a generic serialization facade');
 });
 
 test('Workflow package never depends on Executor runtime ownership', () => {
-    const workflowRoot = path.join(packagesRoot, 'workflow');
+    const workflowRoot = packageDirectory('workflow');
     const manifest = readJson(path.join(workflowRoot, 'package.json'));
     assert.equal(manifest.dependencies?.['@rpa/executor'], undefined);
     for (const filePath of walkSourceFiles(path.join(workflowRoot, 'src'))) {
@@ -475,7 +523,7 @@ test('Workflow package never depends on Executor runtime ownership', () => {
 });
 
 test('Executor snapshot adapters depend only on the stable Entity Rules contract', () => {
-    const executorRoot = path.join(packagesRoot, 'executor', 'src');
+    const executorRoot = path.join(packageDirectory('executor'), 'src');
     const snapshotRoot = path.join(executorRoot, 'snapshot');
     const rulesRoot = path.join(executorRoot, 'rules');
     for (const filePath of walkSourceFiles(snapshotRoot)) {
@@ -495,7 +543,7 @@ test('Executor snapshot adapters depend only on the stable Entity Rules contract
 });
 
 test('Entity Rules core never depends on higher Executor runtime domains', () => {
-    const executorRoot = path.join(packagesRoot, 'executor', 'src');
+    const executorRoot = path.join(packageDirectory('executor'), 'src');
     const rulesRoot = path.join(executorRoot, 'rules');
     const forbidden = ['runtime', 'runner', 'dsl', 'checkpoint', 'recording', 'mcp', 'snapshot'];
     for (const filePath of walkSourceFiles(rulesRoot)) {
@@ -513,7 +561,7 @@ test('Entity Rules core never depends on higher Executor runtime domains', () =>
 });
 
 test('Runner channel infrastructure is owned below run_steps orchestration', () => {
-    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
     const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
     const channels = readFileSync(path.join(runnerRoot, 'run_channels.ts'), 'utf8');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
@@ -532,7 +580,7 @@ test('Runner channel infrastructure is owned below run_steps orchestration', () 
 });
 
 test('Runner step executors depend on run contracts instead of using run_steps as a type barrel', () => {
-    const executorsRoot = path.join(packagesRoot, 'runner', 'src', 'steps', 'executors');
+    const executorsRoot = path.join(packageDirectory('runner'), 'src', 'steps', 'executors');
     for (const filePath of walkSourceFiles(executorsRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
@@ -552,7 +600,7 @@ test('Runner step executors depend on run contracts instead of using run_steps a
 });
 
 test('Runner execution closure owns Workflow and DSL asset freezing outside run_steps', () => {
-    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
     const runSteps = readFileSync(path.join(runnerRoot, 'run_steps.ts'), 'utf8');
     const closure = readFileSync(path.join(runnerRoot, 'run_closure.ts'), 'utf8');
     assert.match(runSteps, /resolveRunExecutionClosure/u);
@@ -568,7 +616,7 @@ test('Runner execution closure owns Workflow and DSL asset freezing outside run_
 });
 
 test('RunnerControl delegates in-memory TaskRun state semantics to run_state', () => {
-    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
     const state = readFileSync(path.join(runnerRoot, 'run_state.ts'), 'utf8');
     assert.match(control, /\.\/run_state/u);
@@ -585,7 +633,7 @@ test('RunnerControl delegates in-memory TaskRun state semantics to run_state', (
 });
 
 test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
-    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
     const launch = readFileSync(path.join(runnerRoot, 'run_launch.ts'), 'utf8');
     assert.match(control, /\.\/run_launch/u);
@@ -597,7 +645,7 @@ test('RunnerControl delegates runSteps promise lifecycle to run_launch', () => {
 });
 
 test('RunnerControl delegates checkpoint store mechanics to run_persistence', () => {
-    const runnerRoot = path.join(packagesRoot, 'runner', 'src');
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
     const control = readFileSync(path.join(runnerRoot, 'control.ts'), 'utf8');
     const persistence = readFileSync(path.join(runnerRoot, 'run_persistence.ts'), 'utf8');
     assert.match(control, /\.\/run_persistence/u);
@@ -615,20 +663,20 @@ test('RunnerControl delegates checkpoint store mechanics to run_persistence', ()
 
 test('Annotator internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'annotator', 'src'),
+        path.join(packageDirectory('annotator'), 'src'),
         'Annotator',
     );
 });
 
 test('Recording internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'recording', 'src'),
+        path.join(packageDirectory('recording'), 'src'),
         'Recording',
     );
 });
 
 test('RecordingControl delegates browser capture lifecycle to capture/lifecycle', () => {
-    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
+    const recordingRoot = path.join(packageDirectory('recording'), 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const lifecycle = readFileSync(path.join(recordingRoot, 'capture', 'lifecycle.ts'), 'utf8');
     assert.match(control, /\.\/capture\/lifecycle/u);
@@ -644,7 +692,7 @@ test('RecordingControl delegates browser capture lifecycle to capture/lifecycle'
 });
 
 test('RecordingControl delegates checkpoint.record workflow to checkpoint/control', () => {
-    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
+    const recordingRoot = path.join(packageDirectory('recording'), 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const checkpointControl = readFileSync(path.join(recordingRoot, 'checkpoint', 'control.ts'), 'utf8');
     assert.match(control, /\.\/checkpoint\/control/u);
@@ -665,7 +713,7 @@ test('RecordingControl delegates checkpoint.record workflow to checkpoint/contro
 });
 
 test('RecordingControl delegates play lifecycle to replay/control and Replay core lives under replay/runtime', () => {
-    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
+    const recordingRoot = path.join(packageDirectory('recording'), 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const replayControl = readFileSync(path.join(recordingRoot, 'replay', 'control.ts'), 'utf8');
     const replayRuntime = path.join(recordingRoot, 'replay', 'runtime.ts');
@@ -684,7 +732,7 @@ test('RecordingControl delegates play lifecycle to replay/control and Replay cor
 });
 
 test('RecordingControl delegates record.event ingress to capture/control', () => {
-    const recordingRoot = path.join(packagesRoot, 'recording', 'src');
+    const recordingRoot = path.join(packageDirectory('recording'), 'src');
     const control = readFileSync(path.join(recordingRoot, 'control.ts'), 'utf8');
     const captureControl = readFileSync(path.join(recordingRoot, 'capture', 'control.ts'), 'utf8');
     assert.match(control, /\.\/capture\/control/u);
@@ -701,9 +749,9 @@ test('RecordingControl delegates record.event ingress to capture/control', () =>
 
 
 test('Checkpoint program contract is owned by script rather than executor runtime facade', () => {
-    const scriptCheckpoint = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'checkpoint.ts'), 'utf8');
-    const executorCheckpoint = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'checkpoint.ts'), 'utf8');
-    const executorLanguage = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'language.ts'), 'utf8');
+    const scriptCheckpoint = readFileSync(path.join(packageDirectory('script'), 'src', 'public', 'checkpoint.ts'), 'utf8');
+    const executorCheckpoint = readFileSync(path.join(packageDirectory('executor'), 'src', 'public', 'checkpoint.ts'), 'utf8');
+    const executorLanguage = readFileSync(path.join(packageDirectory('executor'), 'src', 'public', 'language.ts'), 'utf8');
     assert.match(scriptCheckpoint, /\bCheckpointProvider\b/u, 'script checkpoint facade must expose the provider contract');
     assert.match(scriptCheckpoint, /\bCheckpoint\b/u, 'script checkpoint facade must expose the program model');
     assert.doesNotMatch(executorCheckpoint, /\bisAutomaticRecoveryCheckpoint\b|\bCheckpointProvider\b/u, 'executor checkpoint facade must expose runtime behavior only');
@@ -713,8 +761,8 @@ test('Checkpoint program contract is owned by script rather than executor runtim
 });
 
 test('Checkpoint core never depends on DSL implementation', () => {
-    const checkpointRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint');
-    const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    const checkpointRoot = path.join(packageDirectory('executor'), 'src', 'checkpoint');
+    const dslRoot = path.join(packageDirectory('executor'), 'src', 'dsl');
     for (const filePath of walkSourceFiles(checkpointRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
@@ -730,7 +778,7 @@ test('Checkpoint core never depends on DSL implementation', () => {
 });
 
 test('Checkpoint runtime never depends on Runner package', () => {
-    const checkpointRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint');
+    const checkpointRoot = path.join(packageDirectory('executor'), 'src', 'checkpoint');
     for (const filePath of walkSourceFiles(checkpointRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
@@ -744,8 +792,8 @@ test('Checkpoint runtime never depends on Runner package', () => {
 });
 
 test('Checkpoint recovery service never depends on DSL runtime', () => {
-    const recoveryRoot = path.join(packagesRoot, 'executor', 'src', 'checkpoint', 'recovery');
-    const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    const recoveryRoot = path.join(packageDirectory('executor'), 'src', 'checkpoint', 'recovery');
+    const dslRoot = path.join(packageDirectory('executor'), 'src', 'dsl');
     for (const filePath of walkSourceFiles(recoveryRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
@@ -761,7 +809,7 @@ test('Checkpoint recovery service never depends on DSL runtime', () => {
 });
 
 test('Executor runtime infrastructure never depends on Runner package', () => {
-    const runtimeRoot = path.join(packagesRoot, 'executor', 'src', 'runtime');
+    const runtimeRoot = path.join(packageDirectory('executor'), 'src', 'runtime');
     for (const filePath of walkSourceFiles(runtimeRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
@@ -775,10 +823,10 @@ test('Executor runtime infrastructure never depends on Runner package', () => {
 });
 
 test('Step resolve injection and operation classification are Script semantics', () => {
-    const scriptSteps = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'steps.ts'), 'utf8');
-    const scriptEffects = readFileSync(path.join(packagesRoot, 'script', 'src', 'public', 'effects.ts'), 'utf8');
-    const runnerRuntime = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'runtime.ts'), 'utf8');
-    const runnerSteps = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'steps.ts'), 'utf8');
+    const scriptSteps = readFileSync(path.join(packageDirectory('script'), 'src', 'public', 'steps.ts'), 'utf8');
+    const scriptEffects = readFileSync(path.join(packageDirectory('script'), 'src', 'public', 'effects.ts'), 'utf8');
+    const runnerRuntime = readFileSync(path.join(packageDirectory('runner'), 'src', 'public', 'runtime.ts'), 'utf8');
+    const runnerSteps = readFileSync(path.join(packageDirectory('runner'), 'src', 'public', 'steps.ts'), 'utf8');
     assert.match(scriptSteps, /\binjectStepResolve\b/u);
     assert.match(scriptEffects, /\bclassifyBrowserOperation\b/u);
     assert.doesNotMatch(runnerRuntime, /\binjectStepResolve\b/u);
@@ -786,8 +834,8 @@ test('Step resolve injection and operation classification are Script semantics',
 });
 
 test('DSL core never depends on Executor integration runtime or Runner internals', () => {
-    const executorRoot = path.join(packagesRoot, 'executor', 'src');
-    const dslRoot = path.join(packagesRoot, 'executor', 'src', 'dsl');
+    const executorRoot = path.join(packageDirectory('executor'), 'src');
+    const dslRoot = path.join(packageDirectory('executor'), 'src', 'dsl');
     const runtimeRoot = path.join(executorRoot, 'runtime');
     for (const filePath of walkSourceFiles(dslRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
@@ -807,8 +855,8 @@ test('DSL core never depends on Executor integration runtime or Runner internals
 });
 
 test('Runner owns Runner-backed DSL adapters, not the language facade', () => {
-    const language = readFileSync(path.join(packagesRoot, 'executor', 'src', 'public', 'language.ts'), 'utf8');
-    const runnerDsl = readFileSync(path.join(packagesRoot, 'runner', 'src', 'public', 'dsl.ts'), 'utf8');
+    const language = readFileSync(path.join(packageDirectory('executor'), 'src', 'public', 'language.ts'), 'utf8');
+    const runnerDsl = readFileSync(path.join(packageDirectory('runner'), 'src', 'public', 'dsl.ts'), 'utf8');
     assert.doesNotMatch(language, /\bcreateDslTaskRunner\b|\brunDslSourceWithRunner\b|\brunDslWithRunner\b/u);
     assert.match(runnerDsl, /\bcreateRunnerDslStepExecutionPort\b/u);
     assert.match(runnerDsl, /\brunDslSourceWithRunner\b/u);
@@ -817,27 +865,27 @@ test('Runner owns Runner-backed DSL adapters, not the language facade', () => {
 
 test('Runner internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'runner', 'src'),
+        path.join(packageDirectory('runner'), 'src'),
         'Runner',
     );
 });
 
 test('DSL internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'executor', 'src', 'dsl'),
+        path.join(packageDirectory('executor'), 'src', 'dsl'),
         'DSL',
     );
 });
 
 test('Executor internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'executor', 'src'),
+        path.join(packageDirectory('executor'), 'src'),
         'Executor',
     );
 });
 
 test('Executor production subdomains follow the declared internal DAG', () => {
-    const executorRoot = path.join(packagesRoot, 'executor', 'src');
+    const executorRoot = path.join(packageDirectory('executor'), 'src');
     const allowed = Object.freeze({
         checkpoint: [],
         rules: [],
@@ -870,27 +918,27 @@ test('Executor production subdomains follow the declared internal DAG', () => {
 
 test('MCP internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'mcp', 'src'),
+        path.join(packageDirectory('mcp'), 'src'),
         'MCP',
     );
 });
 
 test('Workspace internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'workspace', 'src'),
+        path.join(packageDirectory('workspace'), 'src'),
         'Workspace',
     );
 });
 
 test('Harness internal source graph is acyclic', () => {
     assertRelativeTypeScriptGraphIsAcyclic(
-        path.join(packagesRoot, 'harness', 'src'),
+        path.join(packageDirectory('harness'), 'src'),
         'Harness',
     );
 });
 
 test('RunSteps execution contract depends on executor registry port, not concrete hotreload host', () => {
-    const source = readFileSync(path.join(packagesRoot, 'runner', 'src', 'run_steps_types.ts'), 'utf8');
+    const source = readFileSync(path.join(packageDirectory('runner'), 'src', 'run_steps_types.ts'), 'utf8');
     assert.match(source, /\bStepExecutorRegistryPort\b/u);
     assert.doesNotMatch(source, /\bRunnerPluginHost\b|hotreload\/plugin_host/u);
 });

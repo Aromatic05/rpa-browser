@@ -1,6 +1,6 @@
 # Recording 模块架构
 
-`packages/recording/src/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
+`packages/agent/recording/src/` 负责把真人在真实页面上的交互转换为可持久化、可回放的 Step Recording，并在回放时重新绑定 runtime tab 与 canonical target。
 
 完整运行时说明见：
 

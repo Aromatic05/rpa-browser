@@ -2,7 +2,7 @@
 
 ## 定位
 
-`packages/harness/src/worldview/` 给 Agent debugger/transaction 提供一个很窄的 World abstraction。它不替代 Snapshot；它把当前 PageSession pin 成“某 workspace/tab 在某 capture revision 的世界状态”。
+`packages/agent/harness/src/worldview/` 给 Agent debugger/transaction 提供一个很窄的 World abstraction。它不替代 Snapshot；它把当前 PageSession pin 成“某 workspace/tab 在某 capture revision 的世界状态”。
 
 ## WorldView
 

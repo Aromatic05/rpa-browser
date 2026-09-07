@@ -4,8 +4,8 @@
  * Automation Workbench: document tabs on top, the active document in the
  * middle, and the shared Agent Composer at the bottom.
  */
-export { mountProductUI } from "@rpa/workbench/shell";
-export type { ProductUIOptions, ProductUIHandle } from "@rpa/workbench/shell";
+export { mountProductUI } from "@rpa/ex-workbench/shell";
+export type { ProductUIOptions, ProductUIHandle } from "@rpa/ex-workbench/shell";
 export {
     deriveTitle,
     interactionWaitingKind,
@@ -16,7 +16,7 @@ export {
     sanitizeActivityEvent,
     sanitizeWorkspaceView,
     validateClarificationValue,
-} from "@rpa/workbench/shell";
+} from "@rpa/ex-workbench/shell";
 export {
     CHAT_DOCUMENT_ID,
     closeDocument,
@@ -24,26 +24,26 @@ export {
     openDocument,
     runDocumentId,
     SCRIPT_DOCUMENT_ID,
-} from "@rpa/workbench/shell";
+} from "@rpa/ex-workbench/shell";
 export type {
     ResourceKind,
     WorkbenchDocument,
     WorkbenchDocumentsState,
-} from "@rpa/workbench/shell";
-export { projectChatTranscript } from '@rpa/workbench/pages';
-export type { ChatBlock, ChatTranscript } from '@rpa/workbench/pages';
+} from "@rpa/ex-workbench/shell";
+export { projectChatTranscript } from '@rpa/ex-workbench/pages';
+export type { ChatBlock, ChatTranscript } from '@rpa/ex-workbench/pages';
 export {
     applySourceEdit,
     createDraftDocument,
     isProgramDirty,
     unavailableProgramDocuments,
-} from "@rpa/workbench/shell";
+} from "@rpa/ex-workbench/shell";
 export type {
     ProgramDiagnostic,
     ProgramDocumentService,
     ProgramDocumentState,
-} from "@rpa/workbench/shell";
-export { isWorkbenchRunTerminal } from "@rpa/workbench/shell";
+} from "@rpa/ex-workbench/shell";
+export { isWorkbenchRunTerminal } from "@rpa/ex-workbench/shell";
 export type {
     WorkbenchActiveTurn,
     WorkbenchAutomationRun,
@@ -63,8 +63,8 @@ export type {
     WorkbenchRunStartResult,
     WorkbenchRunStatus,
     WorkbenchSnapshot,
-} from "@rpa/workbench/shell";
-export type { ComposerMode } from "@rpa/workbench/shell";
+} from "@rpa/ex-workbench/shell";
+export type { ComposerMode } from "@rpa/ex-workbench/shell";
 export type {
     ActivityEvent,
     AgentTaskView,
@@ -96,5 +96,5 @@ export type {
     TaskResultView,
     WorkspaceProductView,
     WorkspaceReservation,
-} from '@rpa/workbench/contracts';
-export type { SurfaceContext, UiState } from "@rpa/workbench/ui";
+} from '@rpa/ex-workbench/contracts';
+export type { SurfaceContext, UiState } from "@rpa/ex-workbench/ui";

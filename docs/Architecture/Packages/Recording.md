@@ -90,7 +90,7 @@ Recording 对 Executor 的依赖只能经过已有 facade：
 @rpa/executor/session
 ```
 
-禁止重新 deep-import `packages/executor/src/*`。特别是：
+禁止重新 deep-import `packages/agent/executor/src/*`。特别是：
 
 - Replay 通过 `runStepList`，不实现第二套 Step executor；
 - capture snapshot 通过 Session facade 获取 PageSession；

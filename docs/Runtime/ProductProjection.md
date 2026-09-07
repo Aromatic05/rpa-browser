@@ -5,11 +5,11 @@
 Product projection 分布在：
 
 ```text
-packages/harness/src/product/
-packages/harness/src/workbench/presentation/
-packages/harness/src/workbench/chat/tool_presentation.ts
-packages/workbench/src/shell/sanitize.ts
-packages/workbench/src/shell/sanitizeWorkspace.ts
+packages/agent/harness/src/product/
+packages/agent/harness/src/workbench/presentation/
+packages/agent/harness/src/workbench/chat/tool_presentation.ts
+packages/extension/workbench/src/shell/sanitize.ts
+packages/extension/workbench/src/shell/sanitizeWorkspace.ts
 ```
 
 目标不是“把 runtime JSON 渲染漂亮”，而是建立一条明确的信任边界：**运行时事实先转换成有限产品 contract，UI 只消费该 contract。**
@@ -18,8 +18,8 @@ packages/workbench/src/shell/sanitizeWorkspace.ts
 
 当前仓库有：
 
-1. `packages/harness/src/product/`：legacy Task-centric projection；
-2. `packages/harness/src/workbench/`：document-centric Workbench projection。
+1. `packages/agent/harness/src/product/`：legacy Task-centric projection；
+2. `packages/agent/harness/src/workbench/`：document-centric Workbench projection。
 
 Task compatibility layer 仍提供旧入口/历史 task projection；Chat/Script/Run/Resource 新能力属于 Workbench。
 

@@ -26,7 +26,7 @@ test('root typecheck delegates to package typecheck contracts', () => {
     assert.equal(packageJson.scripts['typecheck:launcher'], 'pnpm --filter ./app/launcher typecheck');
     assert.equal(packageJson.scripts['typecheck:agent'], 'pnpm --filter ./app/agent typecheck');
     assert.equal(packageJson.scripts['typecheck:extension'], 'pnpm --filter ./app/extension typecheck');
-    assert.equal(packageJson.scripts['typecheck:workbench'], 'pnpm --filter @rpa/workbench typecheck');
+    assert.equal(packageJson.scripts['typecheck:workbench'], 'pnpm --filter @rpa/ex-workbench typecheck');
     assert.equal(
         packageJson.scripts.typecheck,
         'pnpm typecheck:launcher && pnpm typecheck:agent && pnpm typecheck:extension && pnpm typecheck:workbench',
@@ -174,20 +174,19 @@ const lineCount = (file) => {
 };
 
 const productionFirstLevelSubsystems = () => {
+    const packagePrefix = `${path.join(root, 'packages')}${path.sep}`;
+    const packageOwners = packageRoots().filter((directory) => directory.startsWith(packagePrefix));
+    const appOwners = ['agent', 'extension', 'launcher'].map((name) => path.join(root, 'app', name));
     const result = [];
-    for (const base of [path.join(root, 'packages'), path.join(root, 'app')]) {
-        if (!existsSync(base)) {continue;}
-        for (const owner of readdirSync(base, {withFileTypes: true})) {
-            if (!owner.isDirectory()) {continue;}
-            const src = path.join(base, owner.name, 'src');
-            if (!existsSync(src)) {continue;}
-            for (const entry of readdirSync(src, {withFileTypes: true})) {
-                if (!entry.isDirectory()) {continue;}
-                const directory = path.join(src, entry.name);
-                const loc = productionSourceFiles(directory).reduce((sum, file) => sum + lineCount(file), 0);
-                if (loc >= 400) {
-                    result.push({directory, loc});
-                }
+    for (const ownerRoot of [...packageOwners, ...appOwners]) {
+        const src = path.join(ownerRoot, 'src');
+        if (!existsSync(src)) {continue;}
+        for (const entry of readdirSync(src, {withFileTypes: true})) {
+            if (!entry.isDirectory()) {continue;}
+            const directory = path.join(src, entry.name);
+            const loc = productionSourceFiles(directory).reduce((sum, file) => sum + lineCount(file), 0);
+            if (loc >= 400) {
+                result.push({directory, loc});
             }
         }
     }

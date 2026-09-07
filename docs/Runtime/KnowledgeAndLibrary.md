@@ -5,8 +5,8 @@
 Harness 中有两个相关但不同层次：
 
 ```text
-packages/harness/src/library/            durable asset metadata/validation
-packages/harness/src/execution/knowledge/ Agent-facing compact discovery seam
+packages/agent/harness/src/library/            durable asset metadata/validation
+packages/agent/harness/src/execution/knowledge/ Agent-facing compact discovery seam
 ```
 
 目标是让 Agent 能发现 Automation/Procedure/Recovery/Page Knowledge/Demonstration，但不在每个模型 turn 中注入整个 workflow。

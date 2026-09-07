@@ -2,7 +2,7 @@
 
 ## 定位
 
-Agent execution 位于 `packages/harness/src/execution/`。当前存在两条明确路线：
+Agent execution 位于 `packages/agent/harness/src/execution/`。当前存在两条明确路线：
 
 ```text
 program          Program-first Agent（默认）
@@ -80,7 +80,7 @@ model -> tool -> observation -> model -> ...
 
 ## Native Pi AgentSession
 
-`packages/harness/src/loop/pi_session.ts` 封装 Pi AgentSession。
+`packages/agent/harness/src/loop/pi_session.ts` 封装 Pi AgentSession。
 
 Agent loop 必须保持真实多轮状态：
 

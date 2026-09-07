@@ -4,16 +4,16 @@
 
 Workflow 是 workspace-scoped artifact persistence boundary，当前实现归属独立 `@rpa/workflow` package：
 
-- artifact facade：`@rpa/workflow/artifact` → `packages/workflow/src/public/artifact.ts`
-- storage facade：`@rpa/workflow/storage` → `packages/workflow/src/public/storage.ts`
-- persistence implementation：`packages/workflow/src/`
-- runtime lifecycle/control：`packages/control/src/workspace/control.ts` 与 `@rpa/workspace` single-workspace controls
+- artifact facade：`@rpa/workflow/artifact` → `packages/core/workflow/src/public/artifact.ts`
+- storage facade：`@rpa/workflow/storage` → `packages/core/workflow/src/public/storage.ts`
+- persistence implementation：`packages/core/workflow/src/`
+- runtime lifecycle/control：`packages/agent/control/src/workspace/control.ts` 与 `@rpa/workspace` single-workspace controls
 
 `workspaceName === workflowName` 是运行时 identity 不变量，但 Workflow artifact 本身不持有 Browser/Page runtime object。
 
 ## 根目录
 
-`packages/workflow/src/fs.ts` 定义 workflow root：
+`packages/core/workflow/src/fs.ts` 定义 workflow root：
 
 1. 若设置 `RPA_WORKFLOW_ROOT`，使用该绝对化目录。
 2. 否则使用 `path.resolve(process.cwd(), '.artifacts', 'workflows')`。

@@ -6,12 +6,12 @@ MCP 是 workspace-scoped HTTP JSON-RPC tool protocol。Schema、tool catalog、H
 
 实现边界：
 
-- `packages/mcp/src/core/server.ts`
-- `packages/mcp/src/core/schemas.ts`
-- `packages/mcp/src/core/tool_catalog.ts`
-- `packages/mcp/src/core/tool_handlers.ts`
-- `packages/mcp/src/core/runtime.ts`
-- `packages/mcp/src/core/service.ts`
+- `packages/agent/mcp/src/core/server.ts`
+- `packages/agent/mcp/src/core/schemas.ts`
+- `packages/agent/mcp/src/core/tool_catalog.ts`
+- `packages/agent/mcp/src/core/tool_handlers.ts`
+- `packages/agent/mcp/src/core/runtime.ts`
+- `packages/agent/mcp/src/core/service.ts`
 - `app/agent/src/entrypoints/mcp.ts`
 
 ## Transport
@@ -39,9 +39,9 @@ tools/call
 
 工具必须同时具有：
 
-1. `packages/mcp/src/core/schemas.ts` 输入 schema；
-2. `packages/mcp/src/core/tool_catalog.ts` tool spec；
-3. `packages/mcp/src/core/tool_handlers.ts` workspace handler。
+1. `packages/agent/mcp/src/core/schemas.ts` 输入 schema；
+2. `packages/agent/mcp/src/core/tool_catalog.ts` tool spec；
+3. `packages/agent/mcp/src/core/tool_handlers.ts` workspace handler。
 
 不允许因为某 StepName 存在就自动暴露 tool。
 

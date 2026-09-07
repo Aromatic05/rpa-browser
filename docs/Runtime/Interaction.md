@@ -2,7 +2,7 @@
 
 ## 定位
 
-Interaction 位于 `packages/harness/src/interaction/`，是 Agent/Run 与用户之间的 typed HITL 协议。它不是普通 assistant 文本，也不是 UI 本地状态。
+Interaction 位于 `packages/agent/harness/src/interaction/`，是 Agent/Run 与用户之间的 typed HITL 协议。它不是普通 assistant 文本，也不是 UI 本地状态。
 
 当前 kind：
 

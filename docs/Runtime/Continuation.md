@@ -2,7 +2,7 @@
 
 ## 定位
 
-Retained DSL debugger 的版本化、JSON-safe execution image 由 `packages/harness/src/debug/execution/` 定义和校验；`packages/harness/src/continuation/` 负责在下一进程/Session resume 时校验 live World、rehydrate 同一语义执行，并封装 Workspace-level continuation image。
+Retained DSL debugger 的版本化、JSON-safe execution image 由 `packages/agent/harness/src/debug/execution/` 定义和校验；`packages/agent/harness/src/continuation/` 负责在下一进程/Session resume 时校验 live World、rehydrate 同一语义执行，并封装 Workspace-level continuation image。
 
 它不是简单保存 DSL cursor。
 

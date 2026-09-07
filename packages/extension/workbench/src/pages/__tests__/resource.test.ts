@@ -18,7 +18,7 @@ import type {WorkbenchDocumentService, WorkbenchResourceDocument} from "../../sh
 import {createRpaLanguageService} from '../../editor/rpaLanguageService';
 
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
-const languageWasm = new URL('../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
+const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
 const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): WorkbenchDocumentService => {
     let document = initial;

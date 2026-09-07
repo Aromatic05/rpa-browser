@@ -25,14 +25,14 @@
         "typecheck:agent": "pnpm --filter ./app/agent typecheck",
         "typecheck:extension": "pnpm --filter ./app/extension typecheck",
         "typecheck": "pnpm typecheck:launcher && pnpm typecheck:agent && pnpm typecheck:extension && pnpm typecheck:workbench",
-        "lint": "pnpm exec eslint \"app/launcher/**/*.ts\" \"app/agent/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"packages/workbench/**/*.{ts,tsx}\" --max-warnings=0",
+        "lint": "pnpm exec eslint \"app/launcher/**/*.ts\" \"app/agent/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"app/extension/**/*.{ts,tsx,js,jsx,mjs,cjs}\" \"packages/extension/workbench/**/*.{ts,tsx}\" --max-warnings=0",
         "format": "npx prettier --write \"**/*.{ts,tsx,js,jsx,css,md,json,html}\"",
         "control": "pnpm --filter ./app/agent control",
         "test:repo-contract": "node --test scripts/__tests__/repository_contract.test.mjs scripts/__tests__/package_architecture.test.mjs",
         "test:agent:snapshot": "pnpm --filter ./app/agent test:snapshot",
         "test:agent:entity-rules": "pnpm --filter ./app/agent test:entity-rules",
         "test": "node scripts/test_gate.mjs",
-        "typecheck:workbench": "pnpm --filter @rpa/workbench typecheck"
+        "typecheck:workbench": "pnpm --filter @rpa/ex-workbench typecheck"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

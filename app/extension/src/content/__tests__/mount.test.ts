@@ -12,7 +12,7 @@ import {
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
-import {mountProductUI, type ProductUIHandle} from "@rpa/workbench/shell";
+import {mountProductUI, type ProductUIHandle} from "@rpa/ex-workbench/shell";
 import {createCheckpointRecorderController} from '../../content/panels/checkpoint/controller.js';
 import type {CheckpointRecorderUIHandle, CheckpointRecorderUIOptions} from '../../content/panels/checkpoint/controller.js';
 

@@ -81,7 +81,7 @@ Runner 只通过 Executor public facade 消费下层能力：
 @rpa/executor/trace
 ```
 
-禁止 deep-import `packages/executor/src/*`。Executor manifest 不声明 `@rpa/runner`，形成硬单向边。
+禁止 deep-import `packages/agent/executor/src/*`。Executor manifest 不声明 `@rpa/runner`，形成硬单向边。
 
 ## PageSession split
 
@@ -102,7 +102,7 @@ PageSession 被明确分成两层：
 Runner plugin source 位于：
 
 ```text
-packages/runner/src/plugin_entry.ts
+packages/agent/runner/src/plugin_entry.ts
 ```
 
 `app/agent` 仍拥有 `.runner-dist/plugin.mjs` / `.runner-hot/` 这类应用 build output，只把 source entry 指向 Runner package。`chokidar` 与 `esbuild` 依赖归 Runner，而不是 Executor。
