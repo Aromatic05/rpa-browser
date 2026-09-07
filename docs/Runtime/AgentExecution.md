@@ -62,6 +62,8 @@ completed | paused | failed | aborted | invalid
 
 暂停时还可以带 `AgentProgramDebugHandle`，指向真实 retained `DslDebugExecutionSession`。
 
+Program-first 的 orchestration 进一步分开：`program/runner.ts` 只组装 tools/governance/route；`program/control_loop.ts` 持有同一 Pi AgentSession 的 retained control state；`program/continuation.ts` 负责把 retained Program pause 转成 lazy `AgentRunContinuation`，包含 durable image export、resume outcome mapping 与 World conflict translation。Runner 不直接实现 continuation 语义。
+
 ## ReAct baseline
 
 ReAct runner 使用同一 model/runtime/tool infrastructure，但允许传统：

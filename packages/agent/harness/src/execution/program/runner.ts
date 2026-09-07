@@ -33,10 +33,10 @@ import type {KnowledgeSeamDeps} from '../knowledge';
 import {createAgentBrowserActionObserver} from './browser_action_activity';
 import type {
     AgentRunControl,
-    AgentRunContinuation,
     AgentRunRequest,
 } from '../types';
 import {createRetainedControlLoop, type RetainedControlLoop} from './control_loop';
+import {withProgramContinuation} from './continuation';
 import {REQUEST_INTERACTION_TOOL, requestInteractionTool} from './interaction_tool';
 import {
     ACTIVE_PROGRAM_CONTROL_PROMPT,
@@ -105,55 +105,6 @@ const readProgramWorldRevision = async (
     if (debugRevision) {return debugRevision;}
     return fallback ? await fallback() : null;
 };
-
-const retainedContinuation = (
-    execution: ProgramExecutionToolController,
-    request: AgentRunRequest,
-): AgentRunContinuation => ({
-    // Export lazily at Session settle time so the image always describes the
-    // current pause. SessionManager owns the durable-storage failure boundary;
-    // swallowing exporter errors here would create a healthy-looking live pause
-    // with no restart image and no diagnostic.
-    exportImage: () => execution.exportContinuationImage(),
-    resume: async () => {
-        const outcome = await execution.continuePaused();
-        const base = {
-            provider: request.provider,
-            model: request.model,
-            text: '',
-            trace: mergeAgentTraceSnapshots([]),
-            executionMode: 'program' as const,
-            programs: execution.readAttempts(),
-        };
-        if (outcome.status === 'completed') {
-            return {...base, text: JSON.stringify(outcome.output)};
-        }
-        if (outcome.status === 'failed') {
-            return {...base, text: outcome.failure.message};
-        }
-        if (outcome.status === 'aborted') {
-            return {...base, text: 'program execution was aborted'};
-        }
-        if (outcome.status === 'conflict') {
-            throw Object.assign(
-                new Error('retained program continuation conflicted with the pinned world'),
-                {code: 'ERR_AGENT_PROGRAM_CONFLICT'},
-            );
-        }
-        return withContinuation(base, execution, request);
-    },
-});
-
-const withContinuation = (
-    base: ProgramFirstAgentRunResult,
-    execution: ProgramExecutionToolController,
-    request: AgentRunRequest,
-): ProgramFirstAgentRunResult => {
-    const pause = execution.readPause();
-    if (!pause || pause.reason === 'failure') {return base;}
-    return {...base, continuation: retainedContinuation(execution, request)};
-};
-
 
 const recoveryActionForTool = (name: string): RecoveryBudgetAction | null => {
     if (name === 'debug.rollback') {return 'rollback';}
@@ -296,7 +247,7 @@ export const createProgramFirstAgentRunner = (
                     },
                 };
             }
-            const resumed = withContinuation(base, execution, request);
+            const resumed = withProgramContinuation(base, execution, request);
             const pause = execution.readPause();
             if (!pause && !result.requestedInteraction) {return resumed;}
             return {

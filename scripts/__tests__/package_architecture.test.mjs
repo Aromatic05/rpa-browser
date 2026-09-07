@@ -616,6 +616,7 @@ test('Program runner composition delegates retained AgentSession lifecycle', () 
     const programRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'program');
     const runner = readFileSync(path.join(programRoot, 'runner.ts'), 'utf8');
     const controlLoop = readFileSync(path.join(programRoot, 'control_loop.ts'), 'utf8');
+    const continuation = readFileSync(path.join(programRoot, 'continuation.ts'), 'utf8');
     const interactionTool = readFileSync(path.join(programRoot, 'interaction_tool.ts'), 'utf8');
     assert.doesNotMatch(
         runner,
@@ -625,6 +626,10 @@ test('Program runner composition delegates retained AgentSession lifecycle', () 
     assert.match(controlLoop, /createPiAgentSession/u);
     assert.match(controlLoop, /createAgentTraceCollector/u);
     assert.match(controlLoop, /createAgentContextAccountant/u);
+    assert.doesNotMatch(runner, /exportContinuationImage|continuePaused|ERR_AGENT_PROGRAM_CONFLICT/u);
+    assert.match(continuation, /exportContinuationImage/u);
+    assert.match(continuation, /continuePaused/u);
+    assert.match(continuation, /ERR_AGENT_PROGRAM_CONFLICT/u);
     assert.match(interactionTool, /validateModelRequestedInteraction/u);
 });
 
