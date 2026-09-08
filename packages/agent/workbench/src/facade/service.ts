@@ -11,18 +11,15 @@ import {
     createChatService,
     createFileSystemChatStorage,
     normalizeChatAttachments,
-    presentToolFinish,
-    presentToolOutput,
-    presentToolStart,
     type BranchId,
     type ChatService,
-    type ToolCallPresentation,
 } from '../chat';
 import type {AgentConversationStore} from '@rpa/harness/conversation';
 import {createProgramDocumentService, createUntitledProgramDraftService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchEntityService} from '../entity';
+import {createWorkbenchSessionRelay} from './session';
 import type {WorkbenchResourceService} from '../resource';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
 import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState} from './contracts';
@@ -114,146 +111,15 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
     const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
     const runList = () => options.runService?.list() ?? fallbackRuns.list();
-    const sessionChats = new Map<string, {chatId: string; branchId: BranchId; messageId: string; turnId: string}>();
-    const actionEntityRefs = new Map<string, ReturnType<NonNullable<WorkbenchFacadeOptions['entityService']>['register']>>();
-    const activeThinkingBlocks = new Map<string, string>();
-    const sessionToolCalls = new Map<string, ToolCallPresentation>();
-    for (const link of chat.sessionLinks()) {
-        if (link.assistantStatus === 'streaming') {
-            sessionChats.set(link.sessionId, {chatId: link.chatId, branchId: link.branchId, messageId: link.assistantMessageId, turnId: link.turnId});
-        }
-    }
-    options.manager.subscribeActivity((sessionId, event) => {
-        const linked = sessionChats.get(sessionId);
-        if (!linked) {return;}
-        if (event.kind === 'assistant_output') {
-            if (event.text) {chat.streamAssistant(linked.chatId, linked.messageId, event.text, linked.branchId);}
-            return;
-        }
-        if (event.kind === 'assistant_thinking_started') {
-            const blockId = `thinking:${sessionId}:${crypto.randomUUID()}`;
-            activeThinkingBlocks.set(sessionId, blockId);
-            chat.beginThinking(linked.chatId, blockId, now(), linked.branchId);
-            return;
-        }
-        if (event.kind === 'assistant_thinking_output') {
-            let blockId = activeThinkingBlocks.get(sessionId);
-            if (!blockId) {
-                blockId = `thinking:${sessionId}:${crypto.randomUUID()}`;
-                activeThinkingBlocks.set(sessionId, blockId);
-                chat.beginThinking(linked.chatId, blockId, now(), linked.branchId);
-            }
-            if (event.text) {chat.streamThinking(linked.chatId, blockId, event.text, linked.branchId);}
-            return;
-        }
-        if (event.kind === 'assistant_thinking_end') {
-            const blockId = activeThinkingBlocks.get(sessionId);
-            if (blockId) {
-                chat.endThinking(linked.chatId, blockId, now(), linked.branchId);
-                activeThinkingBlocks.delete(sessionId);
-            }
-            return;
-        }
-        if (event.kind === 'tool_started') {
-            const key = `${sessionId}:${event.toolCallId}`;
-            const call = presentToolStart(event);
-            sessionToolCalls.set(key, call);
-            chat.addToolCall(linked.chatId, `tool:${key}`, call, event.startedAt, linked.branchId);
-            chat.addToolOutput(
-                linked.chatId,
-                `output:${key}`,
-                presentToolOutput(event.toolCallId, event.toolName, 'pending'),
-                event.startedAt,
-                linked.branchId,
-            );
-            return;
-        }
-        if (event.kind === 'tool_output_update') {
-            const key = `${sessionId}:${event.toolCallId}`;
-            chat.updateToolOutput(
-                linked.chatId,
-                `output:${key}`,
-                presentToolOutput(event.toolCallId, event.toolName, 'streaming'),
-                now(),
-                linked.branchId,
-            );
-            return;
-        }
-        if (event.kind === 'tool_finished') {
-            const key = `${sessionId}:${event.toolCallId}`;
-            const existing = sessionToolCalls.get(key);
-            const call = existing ?? presentToolStart({...event, args: undefined});
-            const finished = presentToolFinish(call, event.isError);
-            if (existing) {
-                chat.updateToolCall(linked.chatId, `tool:${key}`, finished, now(), linked.branchId);
-            } else {
-                chat.addToolCall(linked.chatId, `tool:${key}`, finished, now(), linked.branchId);
-            }
-            chat.updateToolOutput(
-                linked.chatId,
-                `output:${key}`,
-                presentToolOutput(event.toolCallId, event.toolName, event.isError ? 'failed' : 'complete'),
-                now(),
-                linked.branchId,
-            );
-            sessionToolCalls.delete(key);
-            return;
-        }
-        const actionKey = `${sessionId}:${event.action.presentationActionId}`;
-        let entityRef = actionEntityRefs.get(actionKey);
-        if (!entityRef && event.action.entityBinding && options.entityService) {
-            const tabName = options.currentTabName?.();
-            entityRef = options.entityService.register({
-                ...event.action.entityBinding,
-                ...(tabName ? {tabName} : {}),
-            });
-            actionEntityRefs.set(actionKey, entityRef);
-        }
-        const {entityBinding: _entityBinding, ...publicAction} = event.action;
-        chat.upsertBrowserAction(linked.chatId, {
-            ...publicAction,
-            ...(entityRef ? {
-                entityRef: {
-                    entityId: entityRef.entityId,
-                    label: entityRef.label,
-                    kind: entityRef.kind,
-                    ...(entityRef.pageOrTab ? {pageOrTab: entityRef.pageOrTab} : {}),
-                    ...(entityRef.revealTarget ? {revealTarget: entityRef.revealTarget} : {}),
-                    resolvable: entityRef.resolvable,
-                },
-            } : {}),
-            // Step ids are stable only inside one Agent session. Prefix the
-            // session so separate turns never coalesce into one Chat block.
-            presentationActionId: actionKey,
-        }, now(), linked.branchId);
+    const sessionRelay = createWorkbenchSessionRelay({
+        manager: options.manager,
+        chat,
+        ...(options.entityService ? {entityService: options.entityService} : {}),
+        ...(options.currentTabName ? {currentTabName: options.currentTabName} : {}),
+        now,
     });
-
-    /** Reconcile durable Chat turns with the authoritative SessionManager only
-     * when the Workbench is observed or controlled. No per-turn polling timer. */
-    const reconcileSessions = (): void => {
-        for (const [sessionId, linked] of sessionChats) {
-            const status = options.manager.status(sessionId);
-            if (status?.state === 'running' || status?.state === 'paused') {continue;}
-            activeThinkingBlocks.delete(sessionId);
-            for (const key of sessionToolCalls.keys()) {
-                if (key.startsWith(`${sessionId}:`)) {sessionToolCalls.delete(key);}
-            }
-            if (status?.state === 'completed') {
-                chat.endAssistant(linked.chatId, linked.messageId, now(), linked.branchId);
-            } else {
-                chat.failAssistant(linked.chatId, linked.messageId, {
-                    code: status?.error?.code ?? 'ERR_SESSION_NOT_FOUND',
-                    message: status?.error?.message ?? 'linked Agent session is no longer available',
-                }, now(), linked.branchId);
-            }
-            sessionChats.delete(sessionId);
-        }
-    };
-
-    const controlState = (sessionId: string): ChatTurnControlState | null => {
-        const status = options.manager.status(sessionId);
-        return status ? {sessionId, state: status.state, resumable: status.resumable} : null;
-    };
+    const reconcileSessions = sessionRelay.reconcile;
+    const controlState = sessionRelay.controlState;
 
     const requireChat = (chatId: string) => {
         const value = chat.get(chatId);
@@ -262,9 +128,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     };
     const conversationIdFor = (chatId: string, branchId: BranchId): string =>
         branchId === MAIN_CHAT_BRANCH_ID ? chatId : `${chatId}:branch:${branchId}`;
-    const hasActiveAgentTurn = (chatId: string): boolean =>
-        [...sessionChats.entries()].some(([sessionId, linked]) =>
-            linked.chatId === chatId && controlState(sessionId) !== null);
+    const hasActiveAgentTurn = sessionRelay.hasActiveTurn;
     const requireIdleChat = (chatId: string): void => {
         reconcileSessions();
         if (hasActiveAgentTurn(chatId) || activeBuildChats.has(chatId)) {
@@ -364,7 +228,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 sessionId: session.sessionId,
             });
             const assistantMessageId = chat.beginAssistant(input.chatId, now(), turn.assistantMessageId, branchId);
-            sessionChats.set(session.sessionId, {chatId: input.chatId, branchId, messageId: assistantMessageId, turnId: turn.turnId});
+            sessionRelay.bind(session.sessionId, {chatId: input.chatId, branchId, messageId: assistantMessageId, turnId: turn.turnId});
             return {chat: requireChat(input.chatId), turn, assistantMessageId, sessionId: session.sessionId};
         } catch (error) {
             options.manager.cancel(session.sessionId);
@@ -445,10 +309,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 openPrograms: [...openProgramIds].flatMap((id) => {
                     try {return [programService().read(id)];} catch {return [];}
                 }),
-                activeTurns: [...sessionChats.entries()].flatMap(([sessionId, linked]) => {
-                    const state = controlState(sessionId);
-                    return state ? [{...state, chatId: linked.chatId}] : [];
-                }),
+                activeTurns: sessionRelay.activeTurns(),
                 runs: runList(),
                 connection: 'connected',
             });
@@ -459,9 +320,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         chatArchive: (chatId) => {
             reconcileSessions();
             if (chat.list().length <= 1) {return false;}
-            const active = [...sessionChats.entries()].some(([sessionId, linked]) =>
-                linked.chatId === chatId && controlState(sessionId) !== null);
-            if (active) {return false;}
+            if (sessionRelay.hasActiveTurn(chatId)) {return false;}
             chat.archive(chatId);
             return true;
         },
@@ -471,11 +330,9 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             reconcileSessions();
             const text = input.text.trim();
             if (!text) {return {ok: false, reason: 'rejected'};}
-            const active = [...sessionChats.entries()].find(([sessionId, linked]) =>
-                linked.chatId === input.chatId && controlState(sessionId) !== null);
+            const active = sessionRelay.activeTurnForChat(input.chatId);
             if (!active) {return {ok: false, reason: 'no_active_turn'};}
-            const [sessionId, linked] = active;
-            const state = controlState(sessionId);
+            const {sessionId, link: linked, state} = active;
             if (state?.state !== 'running') {return {ok: false, reason: 'not_running'};}
             const accepted = await options.manager.amend(sessionId, text);
             if (!accepted) {return {ok: false, reason: 'rejected'};}

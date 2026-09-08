@@ -413,6 +413,22 @@ test('Backend Workbench internal source graph is acyclic', () => {
     );
 });
 
+test('Workbench facade delegates Agent Session activity projection to its Session relay', () => {
+    const facadeRoot = path.join(packageDirectory('workbench'), 'src', 'facade');
+    const service = readFileSync(path.join(facadeRoot, 'service.ts'), 'utf8');
+    const session = readFileSync(path.join(facadeRoot, 'session.ts'), 'utf8');
+
+    assert.match(service, /createWorkbenchSessionRelay/u);
+    assert.doesNotMatch(service, /subscribeActivity|activeThinkingBlocks|sessionToolCalls|actionEntityRefs|sessionChats/u);
+    assert.match(session, /subscribeActivity/u);
+    assert.match(session, /activeThinkingBlocks/u);
+    assert.match(session, /sessionToolCalls/u);
+    assert.match(session, /actionEntityRefs/u);
+    assert.match(session, /sessionChats/u);
+    assertRelativeTypeScriptGraphIsAcyclic(facadeRoot, 'Backend Workbench Facade');
+});
+
+
 test('Backend Workbench production subdomains follow the declared internal DAG', () => {
     const workbenchRoot = path.join(packageDirectory('workbench'), 'src');
     const allowed = Object.freeze({

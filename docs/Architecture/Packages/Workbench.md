@@ -35,7 +35,7 @@ Harness 不反向依赖 Workbench；Extension Workbench 也不依赖 backend Wor
 authoring/      Build authoring adapter
 chat/           persistent Chat/event log/branch/storage
 entity/         opaque EntityRef register/reveal service
-facade/         WorkbenchFacade composition
+facade/         WorkbenchFacade composition；Session activity -> Chat/Entity relay
 presentation/   semantic browser action/value/entity projection
 program/        Script Program document/CAS/draft service
 resource/       Procedure/Recovery/Page Knowledge resource service
@@ -55,6 +55,8 @@ public -> chat/entity/facade/resource/run
 ```
 
 整个 package source graph 必须无环，门禁位于 `scripts/__tests__/package_architecture.test.mjs`。
+
+`facade/session.ts` 持有 Agent Session 与持久 Chat turn 的绑定、thinking/tool/browser-action activity 投影以及 terminal reconciliation；`facade/service.ts` 只组合 Chat/Run/Program/Resource/Entity/Build service 与 Workbench command。该 relay 留在 Facade 层，因为 BrowserAction 投影同时需要 Chat 与 Entity，不能让基础 `chat/` 反向依赖 `entity/`。
 
 ## Harness boundary
 
