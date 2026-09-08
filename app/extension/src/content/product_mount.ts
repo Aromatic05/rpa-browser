@@ -464,7 +464,6 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             ? getBrowserRpaLanguageService()
             : undefined);
     const modelStatus = client.modelStatus?.bind(client);
-    const configureModel = client.configureModel?.bind(client);
     const uiHandle: ProductUIHandle = mountProductUIImpl({
         view: controller.getView(),
         commands: controller.commands,
@@ -476,10 +475,9 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         pageContextLabel: document.title.trim() || location.hostname,
         ...(languageService ? {languageService} : {}),
-        ...(modelStatus && configureModel ? {
+        ...(modelStatus ? {
             modelSettings: {
                 read: async () => await modelStatus(),
-                save: async (input) => await configureModel(input),
             },
         } : {}),
         now: options.now,

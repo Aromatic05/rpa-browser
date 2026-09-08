@@ -153,7 +153,7 @@ export type ProductUIOptions = {
             baseUrl?: string;
             thinkingLevel?: ModelThinkingLevel;
         }>>;
-        save: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ModelThinkingLevel}>) => Promise<Readonly<{
+        save?: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ModelThinkingLevel}>) => Promise<Readonly<{
             configured: boolean;
             credentialConfigured: boolean;
             provider?: string;
@@ -162,6 +162,8 @@ export type ProductUIOptions = {
             thinkingLevel?: ModelThinkingLevel;
         }>>;
     }>;
+    /** Extension-owned entry points may open the existing Settings surface directly. */
+    initialModelSettingsOpen?: boolean;
 };
 
 export type ProductUIHandle = {
@@ -270,7 +272,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             provider: string;
             model: string;
             baseUrl: string;
-            apiKey: string;
             thinkingLevel: ModelThinkingLevel;
             dirty: boolean;
             error: string | null;
@@ -287,7 +288,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         collapsed: false,
         composerMode: 'agent',
         paletteOpen: false,
-        menuOpen: false,
+        menuOpen: opts.initialModelSettingsOpen === true,
         settingsQuery: '',
         overlayReturnFocus: null,
         overlay: null,
@@ -331,12 +332,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             provider: 'openai-compatible',
             model: '',
             baseUrl: '',
-            apiKey: '',
             thinkingLevel: 'off',
             dirty: false,
             error: null,
         },
     };
+
+    // Credential material exists only on an extension-owned surface that
+    // supplies modelSettings.save. Ordinary content never receives or stores it.
+    let trustedCredentialDraft = '';
 
     let closeOthersQueue: string[] | null = null;
     let continueCloseOthersQueue: () => void = () => undefined;
@@ -389,7 +393,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     host.style.zIndex = '2147483647';
     host.style.pointerEvents = 'none';
 
-    const shadow = host.attachShadow({ mode: 'open' });
+    const shadow = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = productStyles;
     const root = el('div', 'rpa-root');
@@ -865,11 +869,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 provider: status.provider ?? 'openai-compatible',
                 model: status.model ?? '',
                 baseUrl: status.baseUrl ?? '',
-                apiKey: '',
                 thinkingLevel: status.thinkingLevel ?? 'off',
                 dirty: false,
                 error: null,
             };
+            trustedCredentialDraft = '';
             renderGlobalOverlay();
         }).catch((error: unknown) => {
             state.modelSettings.loading = false;
@@ -881,7 +885,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const saveModelSettings = (): void => {
         const service = opts.modelSettings;
         const settings = state.modelSettings;
-        if (!service || settings.saving || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
+        if (!service?.save || settings.saving || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
         settings.saving = true;
         settings.error = null;
         renderGlobalOverlay();
@@ -889,7 +893,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             provider: settings.provider.trim() || 'openai-compatible',
             model: settings.model.trim(),
             baseUrl: settings.baseUrl.trim(),
-            ...(settings.apiKey ? {apiKey: settings.apiKey} : {}),
+            ...(trustedCredentialDraft ? {apiKey: trustedCredentialDraft} : {}),
             thinkingLevel: settings.thinkingLevel,
         }).then((status) => {
             state.modelSettings = {
@@ -901,11 +905,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 provider: status.provider ?? settings.provider,
                 model: status.model ?? settings.model,
                 baseUrl: status.baseUrl ?? settings.baseUrl,
-                apiKey: '',
                 thinkingLevel: status.thinkingLevel ?? settings.thinkingLevel,
                 dirty: false,
                 error: null,
             };
+            trustedCredentialDraft = '';
             renderGlobalOverlay();
         }).catch((error: unknown) => {
             settings.saving = false;
@@ -1050,6 +1054,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             section.append(muted('Model settings are unavailable on this surface.'));
         } else if (state.modelSettings.loading && !state.modelSettings.loaded) {
             section.append(muted('Loading model settings…'));
+        } else if (!opts.modelSettings.save) {
+            const footer = el('div', 'rpa-settings-inline-state');
+            footer.append(el('span', 'rpa-settings-credential-state', [
+                state.modelSettings.credentialConfigured ? 'Credential configured' : 'Credential missing',
+            ]));
+            footer.append(button(
+                'Open Model Settings',
+                () => { commands.openModelSettings(); },
+                'ghost',
+                {dataAction: 'open-model-settings'},
+            ));
+            section.append(footer);
         } else {
             const field = (
                 label: string,
@@ -1102,7 +1118,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 field('Model ID', state.modelSettings.model, 'text', (value) => {state.modelSettings.model = value;}),
                 field('Base URL', state.modelSettings.baseUrl, 'text', (value) => {state.modelSettings.baseUrl = value;}),
                 thinkingField(),
-                field('API Key', state.modelSettings.apiKey, 'password', (value) => {state.modelSettings.apiKey = value;}),
+                field('API Key', trustedCredentialDraft, 'password', (value) => {trustedCredentialDraft = value;}),
             );
             const footer = el('div', 'rpa-settings-inline-state');
             footer.append(el('span', 'rpa-settings-credential-state', [
@@ -3336,6 +3352,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.overlay = opts.view.reservation;
     }
     renderAll();
+    if (state.menuOpen) {loadModelSettings();}
     loadTabPreferences();
     loadKeybindings();
     loadInitialWorkbench();

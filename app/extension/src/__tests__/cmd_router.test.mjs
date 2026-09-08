@@ -50,6 +50,7 @@ const createChromeMock = () => ({
     },
     tabs: {
         query: async ({ windowId }) => [{ id: 11, windowId, url: 'https://example.com' }],
+        create: async ({url, active}) => ({id: 41, windowId: 7, url, active}),
         get: async (tabName) =>
             tabName === 21
                 ? { id: tabName, windowId: 31, url: 'https://example.com/new' }
@@ -79,6 +80,33 @@ const createChromeMock = () => ({
             addListener: () => undefined,
         },
     },
+});
+
+await log('model settings command opens only the extension-owned trusted settings route', async () => {
+    globalThis.chrome = createChromeMock();
+    const opened = [];
+    chrome.tabs.create = async (input) => {
+        opened.push(input);
+        return {id: 41, windowId: 7, ...input};
+    };
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        actionClient: withActionReplies(async () => ({ok: true, data: {}})),
+        onRefresh: () => undefined,
+    });
+    let reply;
+    const asyncReply = router.handleMessage(
+        {type: MSG.OPEN_MODEL_SETTINGS},
+        {tab: {id: 11, windowId: 7, url: 'https://hostile.example'}},
+        (value) => {reply = value;},
+    );
+    assert.equal(asyncReply, true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(opened, [{
+        url: 'chrome-extension://start/newtab.html?rpaModelSettings=1',
+        active: true,
+    }]);
+    assert.deepEqual(reply, {ok: true});
 });
 
 await log('workspace.list action triggers refresh dispatch', async () => {

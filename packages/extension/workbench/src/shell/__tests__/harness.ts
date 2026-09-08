@@ -87,6 +87,7 @@ export type MountOptions = {
     keybindings?: ProductUIOptions['keybindings'];
     pageContextLabel?: string;
     modelSettings?: ProductUIOptions['modelSettings'];
+    initialModelSettingsOpen?: boolean;
 };
 
 export type MountResult = {
@@ -186,24 +187,38 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         });
     }
     const { commands, calls } = createCommandRecorder();
-    const handle = mountProductUI({
-        view,
-        commands,
-        pages: workbenchPages,
-        initialWidth: opts.initialWidth,
-        now: opts.now,
-        initialLocale: opts.locale ?? 'en',
-        renderDeveloperSurface: opts.renderDeveloperSurface,
-        programDocuments: opts.programDocuments,
-        workbenchDocuments: opts.workbenchDocuments,
-        tabPreferences: opts.tabPreferences,
-        keybindings: opts.keybindings,
-        pageContextLabel: opts.pageContextLabel,
-        languageService: opts.languageService,
-        modelSettings: opts.modelSettings,
-    });
+    const nativeAttachShadow = dom.window.Element.prototype.attachShadow;
+    let mountedShadow: ShadowRoot | null = null;
+    dom.window.Element.prototype.attachShadow = function(this: Element, init: ShadowRootInit): ShadowRoot {
+        const created = nativeAttachShadow.call(this, init);
+        if (this instanceof dom.window.HTMLElement && this.id === 'rpa-product-panel') {mountedShadow = created;}
+        return created;
+    };
+    let handle: ProductUIHandle;
+    try {
+        handle = mountProductUI({
+            view,
+            commands,
+            pages: workbenchPages,
+            initialWidth: opts.initialWidth,
+            now: opts.now,
+            initialLocale: opts.locale ?? 'en',
+            renderDeveloperSurface: opts.renderDeveloperSurface,
+            programDocuments: opts.programDocuments,
+            workbenchDocuments: opts.workbenchDocuments,
+            tabPreferences: opts.tabPreferences,
+            keybindings: opts.keybindings,
+            pageContextLabel: opts.pageContextLabel,
+            languageService: opts.languageService,
+            modelSettings: opts.modelSettings,
+            initialModelSettingsOpen: opts.initialModelSettingsOpen,
+        });
+    } finally {
+        dom.window.Element.prototype.attachShadow = nativeAttachShadow;
+    }
     const host = document.getElementById('rpa-product-panel') as HTMLElement;
-    const shadow = host.shadowRoot as ShadowRoot;
+    if (mountedShadow === null) {throw new Error('Workbench ShadowRoot was not created');}
+    const shadow: ShadowRoot = mountedShadow;
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
     const body = shadow.querySelector('.rpa-body') as HTMLElement;

@@ -157,8 +157,15 @@ const connectedClient = (): ProductBackendClient & { live: CallLog[] } => {
     };
 };
 
-const setupDom = (): { dom: JSDOM; restore: () => void } => {
+const setupDom = (): { dom: JSDOM; shadowFor: (host: HTMLElement) => ShadowRoot; restore: () => void } => {
     const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://example.test/orders' });
+    const nativeAttachShadow = dom.window.Element.prototype.attachShadow;
+    const closedRoots = new WeakMap<Element, ShadowRoot>();
+    dom.window.Element.prototype.attachShadow = function(this: Element, init: ShadowRootInit): ShadowRoot {
+        const root = nativeAttachShadow.call(this, init);
+        closedRoots.set(this, root);
+        return root;
+    };
     const previous = {
         window: globalThis.window,
         document: globalThis.document,
@@ -189,7 +196,13 @@ const setupDom = (): { dom: JSDOM; restore: () => void } => {
     });
     return {
         dom,
+        shadowFor: (host) => {
+            const shadow = closedRoots.get(host);
+            if (!shadow) {throw new Error('expected captured ShadowRoot');}
+            return shadow;
+        },
         restore: () => {
+            dom.window.Element.prototype.attachShadow = nativeAttachShadow;
             Object.assign(globalThis, previous);
             dom.window.close();
         },
@@ -251,7 +264,7 @@ test('mounting the product panel from the content surface is idempotent', async 
 });
 
 test('the ordinary product surface never renders internal identifiers', async () => {
-    const { dom, restore } = setupDom();
+    const { dom, shadowFor, restore } = setupDom();
     try {
         const client = connectedClient();
         const handle: ProductMountHandle = mountProductFromContent({
@@ -263,7 +276,7 @@ test('the ordinary product surface never renders internal identifiers', async ()
         try {
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
             launcher.click();
 
@@ -283,8 +296,55 @@ test('the ordinary product surface never renders internal identifiers', async ()
     }
 });
 
+test('ordinary content mount passes only model status into Workbench and keeps configureModel out of the page-side capability graph', async () => {
+    const { shadowFor, restore } = setupDom();
+    try {
+        const client = connectedClient();
+        client.modelStatus = async () => ({
+            configured: true,
+            credentialConfigured: true,
+            provider: 'openai-compatible',
+            model: 'server-model',
+            baseUrl: 'https://server.example/v1',
+            thinkingLevel: 'medium',
+        });
+        const configureCalls: unknown[] = [];
+        client.configureModel = async (input) => {
+            configureCalls.push(input);
+            return {configured: true, credentialConfigured: true};
+        };
+        let mountedOptions: Parameters<typeof mountProductUI>[0] | undefined;
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
+            dispatchAction: () => Promise.resolve({}),
+            client,
+            mountProductUIImpl: (options) => {
+                mountedOptions = options;
+                return mountProductUI(options);
+            },
+        });
+        try {
+            await settle();
+            assert.ok(mountedOptions?.modelSettings, 'content receives the non-secret status reader');
+            assert.equal(mountedOptions.modelSettings.save, undefined, 'configureModel is not reachable from the ordinary page-side shell');
+            const host = document.getElementById('rpa-product-panel') as HTMLElement;
+            assert.equal(host.shadowRoot, null, 'ordinary page world cannot traverse Workbench private DOM');
+            const shadow = shadowFor(host);
+            (shadow.querySelector('[data-rpa-product-action="workbench-menu"]') as HTMLButtonElement).click();
+            await settle();
+            assert.equal(shadow.querySelector('input[type="password"]'), null);
+            assert.deepEqual(configureCalls, []);
+        } finally {
+            handle.unmount();
+        }
+    } finally {
+        restore();
+    }
+});
+
 test('Developer mode renders bounded session/context/cache diagnostics without raw runtime payloads', async () => {
-    const { restore } = setupDom();
+    const { shadowFor, restore } = setupDom();
     try {
         const client = connectedClient();
         client.taskDiagnostics = async (): Promise<BackendTaskDiagnostics> => ({
@@ -350,7 +410,7 @@ test('Developer mode renders bounded session/context/cache diagnostics without r
             captured.ui.setDeveloperEnabled(true);
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
             const text = bodyText(shadow, panel);
             for (const expected of [
@@ -377,7 +437,7 @@ test('Developer mode renders bounded session/context/cache diagnostics without r
 });
 
 test('reconnecting restores the connected surface after an offline window', async () => {
-    const { restore } = setupDom();
+    const { shadowFor, restore } = setupDom();
     try {
         const client = connectedClient();
         const original = client.workspaceView.bind(client);
@@ -399,7 +459,7 @@ test('reconnecting restores the connected surface after an offline window', asyn
             offline = true;
             await handle.refresh();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             const banner = shadow.querySelector('.rpa-connection-banner') as HTMLElement;
             assert.equal(banner.hidden, false, 'disconnected banner appears while offline');
 
@@ -514,7 +574,7 @@ const openAnnotateFromPalette = (shadow: ShadowRoot): void => {
 };
 
 test('procedures start with the backend reservation, then open the existing recorder', async () => {
-    const { restore } = setupDom();
+    const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
         const actions: AuthoringCall[] = [];
@@ -534,7 +594,7 @@ test('procedures start with the backend reservation, then open the existing reco
         try {
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             openTeachSurface(shadow, host);
             await settle();
 
@@ -569,7 +629,7 @@ test('procedures start with the backend reservation, then open the existing reco
 });
 
 test('basic demonstration uses the generic record.* actions, never the checkpoint recorder', async () => {
-    const { restore } = setupDom();
+    const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
         const actions: AuthoringCall[] = [];
@@ -589,7 +649,7 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
         try {
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             openTeachSurface(shadow, host);
             await settle();
 
@@ -621,7 +681,7 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
 });
 
 test('Annotate acquires the reservation and opens the existing canvas without duplicating its UI', async () => {
-    const { restore } = setupDom();
+    const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
         const reservation = { current: { owner: 'none', humanControl: 'none' } };
@@ -639,7 +699,7 @@ test('Annotate acquires the reservation and opens the existing canvas without du
         try {
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             openAnnotateFromPalette(shadow);
             await settle();
 
@@ -661,7 +721,7 @@ test('Annotate acquires the reservation and opens the existing canvas without du
 });
 
 test('the ordinary authoring surfaces never render checkpoint/entity_rules/Step/DSL vocabulary', async () => {
-    const { restore } = setupDom();
+    const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
         const reservation = { current: { owner: 'none', humanControl: 'none' } };
@@ -678,7 +738,7 @@ test('the ordinary authoring surfaces never render checkpoint/entity_rules/Step/
         try {
             await settle();
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
-            const shadow = host.shadowRoot as ShadowRoot;
+            const shadow = shadowFor(host);
             openTeachSurface(shadow, host);
             await settle();
             // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullable per lib.dom

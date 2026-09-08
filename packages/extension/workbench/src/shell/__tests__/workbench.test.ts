@@ -407,6 +407,85 @@ test('Chat renders Thinking, typed Tool Call, and Tool Output as separate statef
     }
 });
 
+test('Workbench host keeps private projection behind a closed ShadowRoot', () => {
+    const fixture = mount(idleView());
+    try {
+        assert.equal(fixture.host.shadowRoot, null, 'page-world DOM cannot traverse the Workbench projection');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-panel]'), 'test harness captures the closed root internally');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('ordinary content Model Settings exposes only credential status and the trusted Settings route', async () => {
+    const fixture = mount(idleView(), {
+        modelSettings: {
+            read: async () => ({
+                configured: true,
+                credentialConfigured: true,
+                provider: 'openai-compatible',
+                model: 'private-model-id',
+                baseUrl: 'https://private.example/v1',
+                thinkingLevel: 'high',
+            }),
+        },
+    });
+    try {
+        openPanel(fixture);
+        clickAction(fixture, 'workbench-menu');
+        await flush();
+        assert.match(fixture.shadow.textContent ?? '', /Credential configured/);
+        assert.equal(fixture.shadow.querySelector('input[type="password"]'), null, 'content surface never creates a credential input');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-model-thinking="true"]'), null, 'content surface does not inline-edit model config');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="apply-model-settings"]'), null, 'content surface has no configureModel path');
+        assert.equal((fixture.shadow.textContent ?? '').includes('private-model-id'), false, 'non-secret config is not projected into ordinary Settings');
+        clickAction(fixture, 'open-model-settings');
+        assert.ok(fixture.calls.some((call) => call.name === 'openModelSettings'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('extension-owned Model Settings opens directly and is the only surface that accepts a credential', async () => {
+    const saves: unknown[] = [];
+    const fixture = mount(idleView(), {
+        initialModelSettingsOpen: true,
+        modelSettings: {
+            read: async () => ({
+                configured: false,
+                credentialConfigured: false,
+                provider: 'openai-compatible',
+                model: 'reasoning-model',
+                baseUrl: 'https://example.test/v1',
+                thinkingLevel: 'medium',
+            }),
+            save: async (input) => {
+                saves.push(input);
+                return {...input, configured: true, credentialConfigured: true};
+            },
+        },
+    });
+    try {
+        await flush();
+        const secret = fixture.shadow.querySelector<HTMLInputElement>('input[type="password"]');
+        assert.ok(secret, 'trusted extension surface owns credential entry');
+        secret.value = 'sk-trusted-only';
+        secret.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        clickAction(fixture, 'apply-model-settings');
+        await flush();
+        assert.deepEqual(saves, [{
+            provider: 'openai-compatible',
+            model: 'reasoning-model',
+            baseUrl: 'https://example.test/v1',
+            apiKey: 'sk-trusted-only',
+            thinkingLevel: 'medium',
+        }]);
+        assert.equal((fixture.shadow.querySelector<HTMLInputElement>('input[type="password"]'))?.value ?? '', '', 'saved credential is cleared from the UI');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Workbench Settings persists the selected Pi Thinking level instead of hard-coding it off', async () => {
     const saves: unknown[] = [];
     const fixture = mount(idleView(), {

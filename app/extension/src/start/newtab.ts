@@ -15,6 +15,10 @@ import {createChromeWorkbenchTabPreferenceStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
 
 type SessionConfig = {workspaceName: string; wsPort: number};
+type WorkbenchMountOptions = Readonly<{
+    bindRuntimeTab?: boolean;
+    initialModelSettingsOpen?: boolean;
+}>;
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;
 type RuntimeTabList = Readonly<{tabs?: readonly Readonly<{tabName?: string; url?: string; active?: boolean}>[]}>;
 type RuntimeTabReport = Readonly<{workspaceName?: string; stale?: boolean}>;
@@ -241,10 +245,10 @@ const navigate = async (raw: string): Promise<void> => {
     await chrome.search.query({text: value, disposition: 'CURRENT_TAB'});
 };
 
-const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
+const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOptions = {}): Promise<() => void> => {
     await chrome.storage.local.set({rpaWorkspaceName: session.workspaceName, rpaWsPort: session.wsPort});
-    const tabName = await bindRuntimeTab(session);
-    await ensureBound(tabName);
+    const tabName = options.bindRuntimeTab === false ? null : await bindRuntimeTab(session);
+    if (tabName !== null) {await ensureBound(tabName);}
 
     const client = createProductMessageClient();
     const controller = createProductController({client, workspace: session.workspaceName});
@@ -262,6 +266,7 @@ const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
         keybindings: createChromeWorkbenchKeybindingStore(),
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),
+        initialModelSettingsOpen: options.initialModelSettingsOpen === true,
         ...(modelStatus && configureModel ? {
             modelSettings: {
                 read: async () => await modelStatus(),
@@ -283,7 +288,7 @@ const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
     });
     controller.start();
     refreshWorkbench();
-    const heartbeatTimer = window.setInterval(() => {
+    const heartbeatTimer = tabName === null ? null : window.setInterval(() => {
         void heartbeat(session, tabName).catch((error: unknown) => {
             window.__rpa_start_error = error instanceof Error ? error.message : String(error);
         });
@@ -291,7 +296,7 @@ const mountWorkbench = async (session: SessionConfig): Promise<() => void> => {
 
     return () => {
         disposed = true;
-        window.clearInterval(heartbeatTimer);
+        if (heartbeatTimer !== null) {window.clearInterval(heartbeatTimer);}
         unsubscribe();
         controller.stop();
         ui.unmount();
@@ -307,7 +312,10 @@ void (async () => {
         return;
     }
     try {
-        disposeWorkbench = await mountWorkbench(session);
+        const trustedModelSettings = new URLSearchParams(location.search).get('rpaModelSettings') === '1';
+        disposeWorkbench = await mountWorkbench(session, trustedModelSettings
+            ? {bindRuntimeTab: false, initialModelSettingsOpen: true}
+            : {});
     } catch (error) {
         if (hint) {
             hint.textContent = error instanceof Error ? error.message : 'Workbench is unavailable';
