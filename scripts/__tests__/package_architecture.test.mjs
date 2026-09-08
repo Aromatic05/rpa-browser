@@ -1194,6 +1194,27 @@ test('Step resolve injection and operation classification are Script semantics',
     assert.doesNotMatch(runnerSteps, /\bclassifyBrowserOperation\b|\bgetBrowserOperationStaticClassification\b/u);
 });
 
+test('DSL statement interpreter delegates runtime contracts and step execution bridge', () => {
+    const runtimeRoot = path.join(packageDirectory('executor'), 'src', 'dsl', 'runtime');
+    const interpreter = readFileSync(path.join(runtimeRoot, 'run_dsl.ts'), 'utf8');
+    const contracts = readFileSync(path.join(runtimeRoot, 'contracts.ts'), 'utf8');
+    const stepExecution = readFileSync(path.join(runtimeRoot, 'step_execution.ts'), 'utf8');
+    const credentialPort = readFileSync(path.join(runtimeRoot, 'credentials', 'step_port.ts'), 'utf8');
+
+    assert.match(contracts, /export type RunDslContext/u);
+    assert.match(contracts, /export type StepExecutionPort/u);
+    assert.match(contracts, /export type ExpectedWorldPrecondition/u);
+    assert.match(stepExecution, /export const emitStepAndWait/u);
+    assert.match(stepExecution, /export const observedRevisionFromMeta/u);
+    assert.doesNotMatch(interpreter, /export type RunDslContext|export type StepExecutionPort|export type ExpectedWorldPrecondition/u);
+    assert.doesNotMatch(interpreter, /classifyBrowserOperation|UNKNOWN_EFFECT_SEMANTICS|export const observedRevisionFromMeta/u);
+    assert.match(interpreter, /from '\.\/contracts'/u);
+    assert.match(interpreter, /from '\.\/step_execution'/u);
+    assert.match(credentialPort, /from '\.\.\/contracts'/u);
+    assert.doesNotMatch(credentialPort, /from '\.\.\/run_dsl'/u);
+});
+
+
 test('DSL core never depends on Executor integration runtime or Runner internals', () => {
     const executorRoot = path.join(packageDirectory('executor'), 'src');
     const dslRoot = path.join(packageDirectory('executor'), 'src', 'dsl');

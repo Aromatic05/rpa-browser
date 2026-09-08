@@ -9,5 +9,7 @@ export {
     type RunDslSourceResult,
     type ValidateDslSourceResult,
 } from './run_dsl_source';
-export { runDsl, type RunDslContext, type RunDslResult, type StepExecutionPort, type ExpectedWorldPrecondition, type ExpectedWorldRevision, observedRevisionFromMeta } from './run_dsl';
+export {runDsl} from './run_dsl';
+export type {ExpectedWorldPrecondition, ExpectedWorldRevision, RunDslContext, RunDslResult, StepExecutionPort} from './contracts';
+export {observedRevisionFromMeta} from './step_execution';
 export { createDslScope, getDslValue, setDslValue, type DslScope } from './scope';

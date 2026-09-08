@@ -1,6 +1,6 @@
 import type {CredentialResolver} from '@rpa/shared/security';
 import type {StepResult, StepUnion} from '@rpa/script/steps';
-import type {StepExecutionPort} from '../run_dsl';
+import type {StepExecutionPort} from '../contracts';
 import {resolveCredentialRefsDeep} from './credential_refs';
 
 export type CredentialResolvingStepExecutorOptions = {

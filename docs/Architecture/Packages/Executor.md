@@ -44,6 +44,8 @@ Runner 的内部执行/TaskRun/PageSession/Recovery adapter 结构见 `docs/Arch
 
 DSL 与 Executor integration runtime / Runner 都保持单向关系：`dsl` 只定义 `StepExecutionPort` 并执行语言语义；`runtime/dsl.ts` 拥有 `dsl.*` Action adapter，`@rpa/runner/dsl` 实现 Runner-backed port。禁止 Executor DSL/runtime 反向依赖 Runner；允许 Runner 消费 `@rpa/executor/language`。
 
+DSL runtime 内部也保持实现与 contract 分离：`dsl/runtime/contracts.ts` 拥有 `RunDslContext`、`StepExecutionPort` 与 expected-world precondition；`step_execution.ts` 拥有 effect/debug/CAS bridge；`run_dsl.ts` 只保留 statement/control-flow/resume interpreter。Credential wrapper 等下层 adapter 只依赖 `contracts.ts`，不反向依赖 interpreter implementation。
+
 Checkpoint 的纯 Program contract（`Checkpoint` / `CheckpointProvider` / serialization validation）属于 `@rpa/script/checkpoint`；Executor 只拥有运行时执行与 Workflow adapter。
 
 Checkpoint core 不依赖 DSL implementation。`checkpoint.save` 的 Action adapter 位于 `runtime/checkpoint.ts`，因为它需要调用 DSL validation；`rpa.dsl-runtime-closure` 的物化、解析与 resolver hydration 位于 `dsl/runtime/closure.ts`。Checkpoint recovery 只消费 `CheckpointRecoveryRuntime` 中冻结的 body/resolve maps 与 `RecoveryBodyExecutor` port。

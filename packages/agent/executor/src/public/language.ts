@@ -50,7 +50,7 @@ export type {
 } from '../dsl/runtime/index';
 export {
     observedRevisionFromMeta,
-} from '../dsl/runtime/run_dsl';
+} from '../dsl/runtime/index';
 export {
     adaptDslQueryResult,
 } from '../dsl/runtime/value_adapter';

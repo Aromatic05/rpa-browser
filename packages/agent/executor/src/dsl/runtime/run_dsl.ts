@@ -1,13 +1,12 @@
 import crypto from 'node:crypto';
-import type { BrowserQueryResult, StepResolve, StepResult as ExecutorStepResult, StepUnion } from '@rpa/script/steps';
+import type {BrowserQueryResult} from '@rpa/script/steps';
 import {evaluateComputeExpression} from '@rpa/script/compute';
 import {runDslCheckpointCall} from '../emit/checkpoint_call';
-import type {CheckpointProvider} from '@rpa/script/checkpoint';
-import { getLogger, type Logger } from '@rpa/shared/logging';
-import { buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep } from '../emit/step_builder';
-import { DslRuntimeError } from '@rpa/script/syntax';
-import type { DslExpr, DslProgram, DslStmt } from '@rpa/script/syntax';
-import { collectDefinitelyAssignedVariables } from '@rpa/script/syntax';
+import {getLogger, type Logger} from '@rpa/shared/logging';
+import {buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep} from '../emit/step_builder';
+import {DslRuntimeError} from '@rpa/script/syntax';
+import type {DslExpr, DslProgram, DslStmt} from '@rpa/script/syntax';
+import {collectDefinitelyAssignedVariables} from '@rpa/script/syntax';
 import {
     createChildDslScope,
     createDslScope,
@@ -15,16 +14,12 @@ import {
     setDslValue,
     type DslScope,
 } from './scope';
-import { resolveDslValue } from './refs';
-import { adaptDslQueryResult } from './value_adapter';
-import type { DslEntityRulesResolver } from '../link';
-import type { DslResolveResolver } from '../link';
+import {resolveDslValue} from './refs';
+import {adaptDslQueryResult} from './value_adapter';
 import {injectStepResolve} from '@rpa/script/steps';
-import {classifyBrowserOperation} from '@rpa/script/effects';
+import {compileBrowserQuery} from '@rpa/script/query';
 import type {
-    DslDebugPort,
     DslExecutionFrameSnapshot,
-    DslEffectDescriptor,
     DslFailureDescriptor,
     DslLoopFrame,
     DslScopeSnapshot,
@@ -33,54 +28,17 @@ import type {
 } from '../debug/contracts';
 import {snapshotDslScope} from '../debug/snapshot';
 import {collectDslExpressionDependencies, collectDslExpressionsDependencies} from '../debug/provenance';
-import type {DslSourceMap} from '@rpa/script/syntax';
-import type {EffectSemantics} from '@rpa/script/effects';
-import {UNKNOWN_EFFECT_SEMANTICS} from '@rpa/script/effects';
-import {compileBrowserQuery} from '@rpa/script/query';
-import type {DslCheckpointSourceExecutor} from './source_executor';
-
-export type RunDslContext = {
-    input?: Record<string, unknown>;
-    failure?: Record<string, unknown>;
-    checkpointProvider?: CheckpointProvider;
-    logger?: Logger;
-    entityRulesResolver?: DslEntityRulesResolver;
-    resolveResolver?: DslResolveResolver;
-    stepResolves?: Record<string, StepResolve>;
-    stepExecutionPort: StepExecutionPort;
-    checkpointCallStack?: string[];
-    checkpointSourceExecutor?: DslCheckpointSourceExecutor;
-    debugPort?: DslDebugPort;
-    debugProgramId?: string;
-    debugSourceMap?: DslSourceMap;
-    debugFrames?: readonly DslExecutionFrameSnapshot[];
-    resume?: Readonly<{
-        scope: DslScopeSnapshot;
-        startIndex?: number;
-        location?: DslStatementLocation;
-        frames?: readonly DslExecutionFrameSnapshot[];
-    }>;
-};
-
-export type ExpectedWorldRevision = Readonly<{
-    pageEpoch: string;
-    captureRevision: number;
-}>;
-
-export type ExpectedWorldPrecondition = Readonly<{
-    kind: 'expected-world';
-    revision: ExpectedWorldRevision;
-}>;
-
-export type StepExecutionPort = {
-    start?: (context: {entityRuleProfiles: readonly string[]}) => Promise<void>;
-    execute(step: StepUnion, precondition?: ExpectedWorldPrecondition): Promise<ExecutorStepResult>;
-    close?: () => Promise<void>;
-};
-
-export type RunDslResult = {
-    scope: DslScope;
-};
+import type {RunDslContext, RunDslResult, StepExecutionPort} from './contracts';
+import {
+    describeEffect,
+    emitStepAndWait,
+    notifyAfterEffect,
+    notifyValue,
+    pauseBeforeEffect,
+    pauseOnFailure,
+    queryObservedAt,
+    targetObservedPrecondition,
+} from './step_execution';
 
 export const runDsl = async (program: DslProgram, ctx: RunDslContext): Promise<RunDslResult> => {
     const scope = ctx.resume ? restoreDslScope(ctx.resume.scope) : createDslScope(ctx.input, ctx.failure);
@@ -654,79 +612,6 @@ const resolveDslBlock = (program: DslProgram, blockPath: string): DslStmt[] => {
     return body;
 };
 
-const emitStepAndWait = async (
-    step: StepUnion,
-    execution: {
-        scope: DslScope;
-        ctx: RunDslContext;
-        port: StepExecutionPort;
-        logger: Logger;
-        stmtIndex: number;
-        location: DslStatementLocation;
-    },
-    semantics?: EffectSemantics,
-    logicalTarget?: DslEffectDescriptor['logicalTarget'],
-    precondition?: ExpectedWorldPrecondition,
-): Promise<unknown> => {
-    const {scope, ctx, port, logger, stmtIndex, location} = execution;
-    safeLog(logger, 'debug', 'dsl.step.emit', {
-        stmtIndex,
-        stepId: step.id,
-        stepName: step.name,
-    });
-    const effect = await pauseBeforeEffect(step, {scope, ctx, location}, semantics, logicalTarget);
-    const runtimeStep = effect ? applyEffectResolution(step, effect) : step;
-    const resolvedAt = effect?.logicalTarget?.resolvedAt;
-    const expected = resolvedAt
-        ? Object.freeze({kind: 'expected-world' as const, revision: resolvedAt})
-        : precondition;
-    const result = await port.execute(runtimeStep, expected);
-    safeLog(logger, 'debug', 'dsl.step.result', {
-        stmtIndex,
-        stepId: runtimeStep.id,
-        ok: result.ok,
-    });
-    if (effect) {await notifyAfterEffect(effect, result, {ctx, location});}
-    if (!result.ok) {
-        const failure = await pauseOnFailure(runtimeStep, result, {scope, ctx, location});
-        throw new DslRuntimeError(
-            failure.message,
-            failure.code,
-            failure.details,
-        );
-    }
-    return result.data;
-};
-
-const pauseOnFailure = async (
-    step: StepUnion,
-    result: ExecutorStepResult,
-    execution: {
-        scope: DslScope;
-        ctx: RunDslContext;
-        location: DslStatementLocation;
-    },
-): Promise<DslFailureDescriptor> => {
-    const failure: DslFailureDescriptor = Object.freeze({
-        kind: 'step' as const,
-        stepId: step.id,
-        stepName: step.name,
-        classification: classifyBrowserOperation(step.name, step.args),
-        args: structuredClone(step.args),
-        code: result.error?.code || 'ERR_DSL_STEP_FAILED',
-        message: result.error?.message || `DSL step failed: ${step.name}`,
-        ...(result.error?.details === undefined
-            ? {}
-            : {details: structuredClone(result.error.details)}),
-    });
-    await execution.ctx.debugPort?.onFailure?.({
-        location: execution.location,
-        scope: snapshotDslScope(execution.scope),
-        failure,
-    });
-    return failure;
-};
-
 const evaluatePureDslExpr = (expr: DslExpr, scope: DslScope): unknown => {
     if (expr.kind === 'compute') {
         return evaluateComputeExpression(expr.expr, {
@@ -758,107 +643,6 @@ const pureExpressionProvenance = (expr: DslExpr): DslValueProvenanceSource => {
     }
     throw new DslRuntimeError(`DSL expression ${expr.kind} cannot produce pure value provenance`, 'ERR_DSL_NOT_NORMALIZED');
 };
-
-export const observedRevisionFromMeta = (
-    meta: unknown,
-): Readonly<{pageEpoch: string; captureRevision: number}> | undefined => {
-    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {return undefined;}
-    const pageEpoch = (meta as Record<string, unknown>).pageEpoch;
-    const captureRevision = (meta as Record<string, unknown>).captureRevision;
-    return typeof pageEpoch === 'string' && typeof captureRevision === 'number'
-        ? Object.freeze({pageEpoch, captureRevision})
-        : undefined;
-};
-
-const targetObservedPrecondition = (target: unknown): ExpectedWorldPrecondition | undefined => {
-    if (!target || typeof target !== 'object') {return undefined;}
-    const observedAt = observedRevisionFromMeta((target as Record<string, unknown>).meta);
-    return observedAt
-        ? Object.freeze({kind: 'expected-world' as const, revision: observedAt})
-        : undefined;
-};
-
-const queryObservedAt = (
-    result: BrowserQueryResult,
-): {observedAt?: Readonly<{pageEpoch: string; captureRevision: number}>} => {
-    const observedAt = observedRevisionFromMeta(result.meta);
-    return observedAt ? {observedAt} : {};
-};
-
-const notifyValue = async (
-    ctx: RunDslContext,
-    target: string,
-    location: DslStatementLocation,
-    source: DslValueProvenanceSource,
-): Promise<void> => {
-    await ctx.debugPort?.onValue?.(Object.freeze({target, location, source}));
-};
-
-const pauseBeforeEffect = async (
-    step: StepUnion,
-    execution: {
-        scope: DslScope;
-        ctx: RunDslContext;
-        location: DslStatementLocation;
-    },
-    semantics?: EffectSemantics,
-    logicalTarget?: DslEffectDescriptor['logicalTarget'],
-): Promise<DslEffectDescriptor | undefined> => {
-    if (classifyBrowserOperation(step.name, step.args) !== 'effect') {return undefined;}
-    const effect = describeEffect(step, semantics, logicalTarget);
-    const resolution = await execution.ctx.debugPort?.beforeEffect?.({
-        location: execution.location,
-        scope: snapshotDslScope(execution.scope),
-        effect,
-    });
-    return resolution?.effect ?? effect;
-};
-
-const notifyAfterEffect = async (
-    effect: DslEffectDescriptor,
-    result: ExecutorStepResult,
-    execution: {
-        ctx: RunDslContext;
-        location: DslStatementLocation;
-    },
-): Promise<void> => {
-    await execution.ctx.debugPort?.afterEffect?.({
-        location: execution.location,
-        effect,
-        outcome: result.ok
-            ? Object.freeze({status: 'succeeded' as const})
-            : Object.freeze({
-                status: 'failed' as const,
-                error: Object.freeze({
-                    code: result.error?.code || 'ERR_DSL_STEP_FAILED',
-                    message: result.error?.message || `DSL step failed: ${effect.stepName}`,
-                    ...(result.error?.details === undefined
-                        ? {}
-                        : {details: structuredClone(result.error.details)}),
-                }),
-            }),
-    });
-};
-
-const describeEffect = (
-    step: StepUnion,
-    semantics?: EffectSemantics,
-    logicalTarget?: DslEffectDescriptor['logicalTarget'],
-): DslEffectDescriptor => Object.freeze({
-    stepId: step.id,
-    stepName: step.name,
-    args: structuredClone(step.args),
-    semantics: semantics ?? UNKNOWN_EFFECT_SEMANTICS,
-    ...(logicalTarget ? {logicalTarget} : {}),
-});
-
-const applyEffectResolution = (step: StepUnion, effect: DslEffectDescriptor): StepUnion => {
-    if (effect.stepId !== step.id || effect.stepName !== step.name) {
-        throw new DslRuntimeError('debugger effect resolution changed step identity', 'ERR_DSL_DEBUG_EFFECT_IDENTITY');
-    }
-    return {...step, args: structuredClone(effect.args)} as StepUnion;
-};
-
 
 const sleep = async (durationMs: number): Promise<void> => {
     await new Promise<void>((resolve) => setTimeout(resolve, durationMs));
