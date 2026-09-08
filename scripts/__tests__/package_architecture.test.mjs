@@ -468,6 +468,26 @@ test('Product command parsing and dispatch have separate owners', () => {
     assertRelativeTypeScriptGraphIsAcyclic(commandRoot, 'Service Product Command');
 });
 
+test('Product event stream projection owns Session synchronization outside ProductController', () => {
+    const productRoot = path.join(packageDirectory('service'), 'src', 'product');
+    const eventsRoot = path.join(productRoot, 'events');
+    const controller = readFileSync(path.join(productRoot, 'controller.ts'), 'utf8');
+    const eventLog = readFileSync(path.join(eventsRoot, 'log.ts'), 'utf8');
+    const eventProjection = readFileSync(path.join(eventsRoot, 'projection.ts'), 'utf8');
+    const publicProduct = readFileSync(path.join(packageDirectory('service'), 'src', 'public', 'product.ts'), 'utf8');
+
+    assert.equal(existsSync(path.join(productRoot, 'events.ts')), false);
+    assert.match(eventLog, /createProductEventLog/u);
+    assert.match(eventProjection, /createProductEventProjection/u);
+    assert.match(eventProjection, /subscribeActivity/u);
+    assert.match(eventProjection, /effectsEmitted/u);
+    assert.match(controller, /createProductEventProjection/u);
+    assert.doesNotMatch(controller, /type TaskTracker|subscribeActivity|effectsEmitted|toolCalls: Map/u);
+    assert.match(publicProduct, /\.\.\/product\/events\/log/u);
+    assertRelativeTypeScriptGraphIsAcyclic(eventsRoot, 'Service Product Events');
+});
+
+
 test('Service production subdomains follow the composition DAG', () => {
     const serviceRoot = path.join(packageDirectory('service'), 'src');
     const allowed = Object.freeze({

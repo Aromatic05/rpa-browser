@@ -3,7 +3,7 @@ export {
 } from '../product/diagnostics';
 export {
     createProductEventLog,
-} from '../product/events';
+} from '../product/events/log';
 export {
     ProductCommandError,
     createProductController,

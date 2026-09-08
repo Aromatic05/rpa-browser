@@ -1,4 +1,4 @@
-import type {ProductEvent, ProductEventsResponse} from './types';
+import type {ProductEvent, ProductEventsResponse} from '../types';
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 

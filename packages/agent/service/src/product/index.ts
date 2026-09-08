@@ -1,6 +1,6 @@
 export {encodeInteractionToken, decodeInteractionToken} from './token';
-export {createProductEventLog} from './events';
-export type {ProductEventSink} from './events';
+export {createProductEventLog} from './events/log';
+export type {ProductEventSink} from './events/log';
 export {
     projectAgentTaskView,
     deriveTaskStatus,
