@@ -40,7 +40,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isBreakpoint = (value: unknown): value is DslBreakpoint => {
     if (!isRecord(value) || typeof value.line !== 'number') {return false;}
-    return value.condition === undefined || typeof value.condition === 'object';
+    return value.condition === undefined || typeof value.condition === 'string';
 };
 
 const parseSpec = (runId: string, value: unknown): FrozenRunLaunchSpec => {

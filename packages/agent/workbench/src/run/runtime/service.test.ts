@@ -693,7 +693,11 @@ test('Run history and frozen launch spec survive service restart and historical 
             createRunId: () => 'run-history-1',
             now: () => 100,
         });
-        const started = await first.start({automationName: 'invoice', input: {value: 9}, breakpoints: [{line: 3}]});
+        const started = await first.start({
+            automationName: 'invoice',
+            input: {value: 9},
+            breakpoints: [{line: 3, condition: 'eq(input.value, 9)'}],
+        });
         assert.equal(started.status, 'started');
         await afterCallbacks();
         assert.equal(first.get('run-history-1')?.status, 'completed');
@@ -731,7 +735,7 @@ test('Run history and frozen launch spec survive service restart and historical 
         assert.equal(loadCalls, 0, 'historical Restart must use the frozen launch spec, not the current saved Automation');
         assert.equal(restartedExecutions[0]?.source, 'output result = input.value');
         assert.deepEqual(restartedExecutions[0]?.input, {value: 9});
-        assert.deepEqual(restartedExecutions[0]?.debug?.breakpoints, [{line: 3}]);
+        assert.deepEqual(restartedExecutions[0]?.debug?.breakpoints, [{line: 3, condition: 'eq(input.value, 9)'}]);
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }
