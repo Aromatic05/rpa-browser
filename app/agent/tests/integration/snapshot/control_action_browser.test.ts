@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import {captureControlSnapshot, executeSelectOptionOnPage, resolveControlRef} from '@rpa/snapshot/control';
+import {captureControlSnapshot, executeAtomicClick, executeSelectOptionOnPage, resolveControlRef} from '@rpa/snapshot/control';
 
 const findControlByDomId = async (page: import('playwright').Page, id: string) => {
     const snapshot = await captureControlSnapshot(page);
@@ -13,6 +13,58 @@ const findControlByDomId = async (page: import('playwright').Page, id: string) =
     assert.ok(control, `control ${id} not found`);
     return { snapshot, nodeId, control };
 };
+
+test('atomic click passes through snapshot-ignore chrome backed by a closed ShadowRoot', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage({viewport: {width: 800, height: 600}});
+        await page.setContent(`
+          <button id="Target" style="position:fixed;right:40px;top:100px;width:160px;height:48px">Target</button>
+          <script>
+            window.__targetClicks = 0;
+            document.querySelector('#Target').addEventListener('click', () => { window.__targetClicks += 1; });
+            const host = document.createElement('div');
+            host.id = 'closed-rpa-chrome';
+            host.setAttribute('data-rpa-snapshot-ignore', 'true');
+            host.style.position = 'fixed';
+            host.style.inset = '0';
+            host.style.zIndex = '2147483647';
+            host.style.pointerEvents = 'none';
+            const root = host.attachShadow({mode: 'closed'});
+            const style = document.createElement('style');
+            style.textContent = '.panel { position: fixed; inset: 0; pointer-events: auto; }';
+            const panel = document.createElement('div');
+            panel.className = 'panel';
+            root.append(style, panel);
+            document.documentElement.append(host);
+          </script>
+        `);
+
+        assert.equal(
+            await page.locator('#Target').evaluate((target) => {
+                const box = target.getBoundingClientRect();
+                return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.id;
+            }),
+            'closed-rpa-chrome',
+            'closed shadow chrome genuinely blocks the target before the atomic action',
+        );
+        const target = await findControlByDomId(page, 'Target');
+        const result = await executeAtomicClick(page, {nodeId: target.nodeId}, {timeoutMs: 500});
+
+        assert.equal(result.ok, true);
+        assert.equal(await page.evaluate(() => (window as Window & {__targetClicks?: number}).__targetClicks), 1);
+        assert.equal(
+            await page.locator('#Target').evaluate((target) => {
+                const box = target.getBoundingClientRect();
+                return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.id;
+            }),
+            'closed-rpa-chrome',
+            'product chrome hit testing is restored after the atomic action',
+        );
+    } finally {
+        await browser.close();
+    }
+});
 
 test('native select, radio and checkbox actions verify state after recapture', async () => {
     const browser = await chromium.launch({ headless: true });

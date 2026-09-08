@@ -11,7 +11,10 @@ let hitTestPassThroughSequence = 0;
 
 const SNAPSHOT_IGNORE_SELECTOR = '[data-rpa-snapshot-ignore]';
 const SNAPSHOT_IGNORE_PASS_THROUGH_CSS = `
-${SNAPSHOT_IGNORE_SELECTOR},
+${SNAPSHOT_IGNORE_SELECTOR} {
+    display: none !important;
+    pointer-events: none !important;
+}
 ${SNAPSHOT_IGNORE_SELECTOR} * {
     pointer-events: none !important;
 }`;
