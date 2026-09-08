@@ -349,6 +349,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     // Credential material exists only on an extension-owned surface that
     // supplies modelSettings.save. Ordinary content never receives or stores it.
     let trustedCredentialDraft = '';
+    let modelSettingsInputGeneration = 0;
+    let trustedCredentialGeneration = 0;
 
     let closeOthersQueue: string[] | null = null;
     let continueCloseOthersQueue: () => void = () => undefined;
@@ -1004,34 +1006,57 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const service = opts.modelSettings;
         const settings = state.modelSettings;
         if (!service?.save || settings.saving || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
-        settings.saving = true;
-        settings.error = null;
-        renderGlobalOverlay();
-        void service.save({
+        const inputGeneration = modelSettingsInputGeneration;
+        const credentialGeneration = trustedCredentialGeneration;
+        const credentialDraft = trustedCredentialDraft;
+        const submitted = {
             provider: settings.provider.trim() || 'openai-compatible',
             model: settings.model.trim(),
             baseUrl: settings.baseUrl.trim(),
-            ...(trustedCredentialDraft ? {apiKey: trustedCredentialDraft} : {}),
+            ...(credentialDraft ? {apiKey: credentialDraft} : {}),
             thinkingLevel: settings.thinkingLevel,
-        }).then((status) => {
-            state.modelSettings = {
-                ...settings,
-                saving: false,
-                loaded: true,
-                configured: status.configured,
-                credentialConfigured: status.credentialConfigured,
-                provider: status.provider ?? settings.provider,
-                model: status.model ?? settings.model,
-                baseUrl: status.baseUrl ?? settings.baseUrl,
-                thinkingLevel: status.thinkingLevel ?? settings.thinkingLevel,
-                dirty: false,
-                error: null,
-            };
-            trustedCredentialDraft = '';
+        };
+        settings.saving = true;
+        settings.error = null;
+        renderGlobalOverlay();
+        void service.save(submitted).then((status) => {
+            const latest = state.modelSettings;
+            if (modelSettingsInputGeneration === inputGeneration) {
+                state.modelSettings = {
+                    ...latest,
+                    saving: false,
+                    loaded: true,
+                    configured: status.configured,
+                    credentialConfigured: status.credentialConfigured,
+                    provider: status.provider ?? submitted.provider,
+                    model: status.model ?? submitted.model,
+                    baseUrl: status.baseUrl ?? submitted.baseUrl,
+                    thinkingLevel: status.thinkingLevel ?? submitted.thinkingLevel,
+                    dirty: false,
+                    error: null,
+                };
+            } else {
+                state.modelSettings = {
+                    ...latest,
+                    saving: false,
+                    loaded: true,
+                    configured: status.configured,
+                    credentialConfigured: status.credentialConfigured,
+                    dirty: true,
+                    error: null,
+                };
+            }
+            if (trustedCredentialGeneration === credentialGeneration) {trustedCredentialDraft = '';}
             renderGlobalOverlay();
         }).catch((error: unknown) => {
-            settings.saving = false;
-            settings.error = error instanceof Error ? error.message : 'Could not save model settings.';
+            const latest = state.modelSettings;
+            latest.saving = false;
+            if (modelSettingsInputGeneration === inputGeneration) {
+                latest.error = error instanceof Error ? error.message : 'Could not save model settings.';
+            } else {
+                latest.dirty = true;
+                latest.error = null;
+            }
             renderGlobalOverlay();
         });
     };
@@ -1201,6 +1226,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 input.spellcheck = false;
                 input.addEventListener('input', () => {
                     onInput(input.value);
+                    modelSettingsInputGeneration += 1;
+                    if (kind === 'password') {trustedCredentialGeneration += 1;}
                     state.modelSettings.dirty = true;
                     const apply = menu.querySelector<HTMLButtonElement>('[data-rpa-product-action="apply-model-settings"]');
                     if (apply) {
@@ -1227,6 +1254,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 select.value = state.modelSettings.thinkingLevel;
                 select.addEventListener('change', () => {
                     state.modelSettings.thinkingLevel = select.value as ModelThinkingLevel;
+                    modelSettingsInputGeneration += 1;
                     state.modelSettings.dirty = true;
                 });
                 wrap.append(select);
