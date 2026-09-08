@@ -3,7 +3,7 @@ import type {
     DslDebugAdvanceResult,
     DslDebugExecutionSession,
     PausedDslDebugExecution,
-} from '../../runtime/contracts';
+} from '../../contracts/execution';
 
 export type RetainedDebugToolState = Readonly<{
     requirePause: () => PausedDslDebugExecution;

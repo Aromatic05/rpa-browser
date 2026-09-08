@@ -7,7 +7,7 @@ import type {WorldViewDescriptor} from '../../../world/contracts';
 import type {DebugStatementHistoryStore} from '../history/contracts';
 import type {DebugValueProvenanceStore} from '../provenance/contracts';
 import type {DebugSavepoint} from '../transaction/contracts';
-import type {DebugExecutionSavepointRecord} from './state';
+import type {DebugExecutionSavepointRecord} from '../contracts/state';
 import {isRewindableStatementLocation} from './rewind_policy';
 
 export type DebugExecutionSavepointStore = Readonly<{

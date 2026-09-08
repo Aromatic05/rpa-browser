@@ -1,5 +1,5 @@
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {PausedDslDebugExecution} from './contracts';
+import type {PausedDslDebugExecution} from '../contracts/execution';
 import type {RecoveryContext} from '../recovery/contracts';
 import {
     nextActionGuidanceForBarrier,

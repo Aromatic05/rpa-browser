@@ -1,7 +1,7 @@
 import type {CheckpointRuntimeSnapshotImage} from '@rpa/executor/language';
 import {parseCheckpointRuntimeSnapshotImage} from '@rpa/executor/language';
 import {parseProgramExecutionImage} from '../debug/runtime/image';
-import type {ProgramContinuationErrorCode, ProgramExecutionImage} from '../debug/runtime/image_contracts';
+import type {ProgramContinuationErrorCode, ProgramExecutionImage} from '../debug/contracts/image';
 
 export const WORKSPACE_CONTINUATION_IMAGE_SCHEMA = 'rpa.workspace-continuation';
 export const WORKSPACE_CONTINUATION_IMAGE_VERSION = 1 as const;

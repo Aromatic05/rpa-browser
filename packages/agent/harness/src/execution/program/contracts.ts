@@ -1,4 +1,4 @@
-import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/runtime/contracts';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/contracts/execution';
 import type {AgentProgramExecutionSummary, AgentProgramPause} from '../runtime/types';
 import type {DslBreakpoint} from '@rpa/executor/debug';
 

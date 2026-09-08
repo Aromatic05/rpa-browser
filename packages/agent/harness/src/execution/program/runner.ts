@@ -3,8 +3,8 @@ import type {createReactAgentRunner, GovernedAgentRunResult} from '../react/runn
 import type {AgentConversationStore} from '../../agent/conversation';
 import type {AgentModelRuntime} from '../../agent/model/runtime';
 import {classifyAgentToolCall} from '../../agent/tools/policy';
-import {classifyPausedDslDebugToolCall} from '../debug/runtime/tool_policy';
-import {compactDebuggerSystemPromptForPause} from '../debug/runtime/agent_surface';
+import {classifyPausedDslDebugToolCall} from '../debug/tools/retained/policy';
+import {compactDebuggerSystemPromptForPause} from '../debug/agent/surface';
 import {mergeAgentTraceSnapshots} from '../../agent/trace/merge';
 import type {AgentWorldRevision} from '../../agent/trace/contracts';
 import {

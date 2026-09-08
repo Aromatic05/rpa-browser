@@ -18,7 +18,7 @@ import type {
     DslDebugRecoveryRunOptions,
     DslDebugRecoveryRunResult,
     PausedDslDebugExecution,
-} from '../runtime/contracts';
+} from '../contracts/execution';
 import {
     buildRecoveryFailureContext,
     canRetryOriginalSafely,

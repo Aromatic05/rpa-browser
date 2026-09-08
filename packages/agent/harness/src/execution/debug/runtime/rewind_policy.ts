@@ -9,7 +9,7 @@ import type {DebugProgramView} from '../program/view';
 import type {
     DebugExecutionSavepoint,
     DslDebugRewindPlanResult,
-} from './contracts';
+} from '../contracts/execution';
 
 export type RewindPlanningSavepoint = Readonly<{
     state: DebugExecutionSavepoint;

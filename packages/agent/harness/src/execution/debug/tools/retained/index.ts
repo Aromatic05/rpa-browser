@@ -1,5 +1,5 @@
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../runtime/contracts';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../../contracts/execution';
 import {createRetainedDebugControlTools} from './control';
 import {createRetainedDebugMutationTools} from './mutation';
 import {createRetainedDebugReadTools, RETAINED_DEBUG_READ_TOOL_NAMES} from './read';

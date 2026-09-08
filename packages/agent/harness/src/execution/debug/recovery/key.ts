@@ -1,4 +1,4 @@
-import type {PausedDslDebugExecution} from '../runtime/contracts';
+import type {PausedDslDebugExecution} from '../contracts/execution';
 import type {RecoveryBudgetAction} from './contracts';
 
 const failureCode = (pause: Extract<PausedDslDebugExecution, {reason: 'failure'}>): string =>

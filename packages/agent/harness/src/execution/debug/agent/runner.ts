@@ -1,20 +1,20 @@
-import type {AgentModelRuntime} from '../../agent/model/runtime';
-import {createReactAgentRunner} from '../react/runner';
-import type {AgentRunRequest, AgentRunResult} from '../runtime/types';
-import {mergeAgentTraceSnapshots} from '../../agent/trace/merge';
-import {createPausedDslDebugAgentTools} from './tools/retained';
-import {debuggerSystemPromptForPause, debuggerToolsForPause} from './runtime/agent_surface';
+import type {AgentModelRuntime} from '../../../agent/model/runtime';
+import {createReactAgentRunner} from '../../react/runner';
+import type {AgentRunRequest, AgentRunResult} from '../../runtime/types';
+import {mergeAgentTraceSnapshots} from '../../../agent/trace/merge';
+import {createPausedDslDebugAgentTools} from '../tools/retained';
+import {debuggerSystemPromptForPause, debuggerToolsForPause} from './surface';
 import {
     createDslDebugExecutionSession,
     type CreateDslDebugExecutionSessionOptions,
-} from './runtime/dsl_session';
+} from '../runtime/dsl_session';
 import type {
     DslDebugAdvanceResult,
     DslDebugExecutionSession,
     DslDebugTerminalFailure,
     PausedDslDebugExecution,
-} from './runtime/contracts';
-import {classifyPausedDslDebugToolCall} from './runtime/tool_policy';
+} from '../contracts/execution';
+import {classifyPausedDslDebugToolCall} from '../tools/retained/policy';
 
 export type PausedDslDebugAgentRunResult = AgentRunResult & {
     execution:

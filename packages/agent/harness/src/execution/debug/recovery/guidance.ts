@@ -1,4 +1,4 @@
-import type {PausedDslDebugExecution} from '../runtime/contracts';
+import type {PausedDslDebugExecution} from '../contracts/execution';
 import type {
     FailureRecoveryAssessment,
     FailureRecoveryGuidance,

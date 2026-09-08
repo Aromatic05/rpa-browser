@@ -22,7 +22,7 @@ import type {
     DebugSavepoint,
     DebugTransactionSnapshot,
 } from '../transaction/contracts';
-import type {ProgramExecutionImageExportResult} from './image_contracts';
+import type {ProgramExecutionImageExportResult} from './image';
 import type {DebugExecutionSavepoint, PausedDslDebugExecution} from './state';
 export type {DebugExecutionSavepoint, PausedDslDebugExecution} from './state';
 

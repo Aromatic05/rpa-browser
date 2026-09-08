@@ -1,4 +1,4 @@
-import type {AgentToolClassification} from '../../../agent/tools/policy';
+import type {AgentToolClassification} from '../../../../agent/tools/policy';
 
 const readTools = new Set([
     'debug.execution',

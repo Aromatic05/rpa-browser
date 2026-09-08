@@ -1,5 +1,5 @@
 import type {DebugRollbackResult} from '../transaction/contracts';
-import type {PausedDslDebugExecution} from '../runtime/contracts';
+import type {PausedDslDebugExecution} from '../contracts/execution';
 import type {
     FailureRecoveryAssessment,
     RecoveryAfterRollback,

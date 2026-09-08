@@ -1,6 +1,6 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {DslDebugExecutionSession} from '../../runtime/contracts';
+import type {DslDebugExecutionSession} from '../../contracts/execution';
 import {debugToolResult, type RetainedDebugToolState} from './state';
 
 export const createRetainedDebugMutationTools = (

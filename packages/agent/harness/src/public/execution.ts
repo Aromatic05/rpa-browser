@@ -3,7 +3,7 @@ export {
 } from '../execution/runtime/attachments';
 export {
     createDebugQueryAgentRunner,
-} from '../execution/debug/query_agent_runner';
+} from '../execution/debug/agent/query_runner';
 export {
     PROGRAM_DSL_EXAMPLES,
 } from '../execution/program/authoring';
@@ -29,7 +29,7 @@ export {
 } from '../execution/react/runner';
 export {
     createPausedDslDebugAgentRunner,
-} from '../execution/debug/agent_runner';
+} from '../execution/debug/agent/runner';
 export type {
     GovernedAgentRunResult,
 } from '../execution/react/runner';

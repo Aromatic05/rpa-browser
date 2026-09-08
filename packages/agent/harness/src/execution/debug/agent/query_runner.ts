@@ -1,10 +1,10 @@
-import {createDebugQuerySession} from './query/session';
-import {createDebugQueryAgentTools} from './tools/adapter';
-import {classifyDebugQueryToolCall} from './tools/policy';
-import type {AgentModelRuntime} from '../../agent/model/runtime';
-import type {WorldViewSource} from '../../world/contracts';
-import {createReactAgentRunner} from '../react/runner';
-import type {AgentRunner} from '../runtime/types';
+import {createDebugQuerySession} from '../query/session';
+import {createDebugQueryAgentTools} from '../tools/adapter';
+import {classifyDebugQueryToolCall} from '../tools/policy';
+import type {AgentModelRuntime} from '../../../agent/model/runtime';
+import type {WorldViewSource} from '../../../world/contracts';
+import {createReactAgentRunner} from '../../react/runner';
+import type {AgentRunner} from '../../runtime/types';
 
 export const DEBUG_QUERY_SYSTEM_PROMPT = [
     'You are inspecting one pinned browser WorldView.',

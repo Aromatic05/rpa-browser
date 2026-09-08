@@ -712,13 +712,10 @@ test('Harness Debug core never depends on Continuation or Agent Execution adapte
     const continuationRoot = path.join(executionRoot, 'continuation');
     const programRoot = path.join(executionRoot, 'program');
     const reactRoot = path.join(executionRoot, 'react');
-    const forbiddenAdapters = new Set([
-        path.join(debugRoot, 'agent_runner'),
-        path.join(debugRoot, 'query_agent_runner'),
-    ]);
+    const agentAdapterRoot = path.join(debugRoot, 'agent');
     for (const filePath of walkSourceFiles(debugRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
-        if (forbiddenAdapters.has(filePath.replace(/\.ts$/u, ''))) {continue;}
+        if (isInside(filePath, agentAdapterRoot)) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
             if (!specifier.startsWith('.')) {continue;}
             const target = path.resolve(path.dirname(filePath), specifier);
@@ -726,7 +723,7 @@ test('Harness Debug core never depends on Continuation or Agent Execution adapte
                 isInside(target, continuationRoot)
                     || isInside(target, programRoot)
                     || isInside(target, reactRoot)
-                    || forbiddenAdapters.has(target),
+                    || isInside(target, agentAdapterRoot),
                 false,
                 `Debug core must stay below Continuation/Execution adapters: ${path.relative(root, filePath)} -> ${specifier}`,
             );
@@ -810,11 +807,17 @@ test('rollback execution is owned by Debug Transaction rather than the live exec
 
 test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'image_contracts.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'contracts', 'execution.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'contracts', 'state.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'contracts', 'image.ts')), true);
     assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'image.ts')), true);
-    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'agent_runner.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'agent', 'runner.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'agent', 'query_runner.ts')), true);
     assert.equal(existsSync(path.join(harnessRoot, 'execution', 'continuation', 'contracts.ts')), false);
     assert.equal(existsSync(path.join(harnessRoot, 'execution', 'continuation', 'image.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'contracts.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'state.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'image_contracts.ts')), false);
     assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'agent_runner.ts')), false);
     const debugFacade = readFileSync(path.join(harnessRoot, 'public', 'debug.ts'), 'utf8');
     const executionFacade = readFileSync(path.join(harnessRoot, 'public', 'execution.ts'), 'utf8');
@@ -1653,6 +1656,43 @@ test('Harness Execution subdomains follow runtime -> react/debug/program/continu
                 allowed[sourceDomain].includes(targetDomain),
                 true,
                 `Harness Execution dependency must follow its internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Harness Debug subdomains follow their declared internal DAG', () => {
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug');
+    const allowed = Object.freeze({
+        effects: [],
+        program: [],
+        query: [],
+        transaction: ['effects'],
+        history: ['program'],
+        provenance: ['query'],
+        contracts: ['effects', 'history', 'program', 'provenance', 'query', 'transaction'],
+        recovery: ['contracts', 'effects', 'transaction'],
+        runtime: ['contracts', 'effects', 'history', 'program', 'provenance', 'query', 'recovery', 'transaction'],
+        tools: ['contracts', 'query'],
+        agent: ['contracts', 'query', 'recovery', 'runtime', 'tools'],
+    });
+    const domainOf = (filePath) => path.relative(debugRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(debugRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(debugRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Harness Debug domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, debugRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Harness Debug dependency must follow its internal DAG: ${relative} -> ${specifier}`,
             );
         }
     }

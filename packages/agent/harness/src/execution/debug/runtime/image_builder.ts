@@ -12,13 +12,13 @@ import {materializeDebugProgramSource} from '../program/materialize';
 import type {DebugProgramPatch} from '../program/patches';
 import {buildDebugProgramView, type DebugProgramView} from '../program/view';
 import type {DebugTransactionState} from '../transaction/contracts';
-import type {DebugExecutionSavepointRecord} from './state';
+import type {DebugExecutionSavepointRecord} from '../contracts/state';
 import {
     PROGRAM_EXECUTION_IMAGE_SCHEMA,
     PROGRAM_EXECUTION_IMAGE_VERSION,
     type ProgramExecutionImage,
     type ProgramExecutionImageExportResult,
-} from './image_contracts';
+} from '../contracts/image';
 import {jsonRoundTripProgramExecutionImage} from './image';
 
 export type DurableProgramExecutionImageInput = Readonly<{

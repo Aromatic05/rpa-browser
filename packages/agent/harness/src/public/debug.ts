@@ -9,14 +9,14 @@ export {
 export {
     compactDebuggerSystemPromptForPause,
     debuggerSystemPromptForPause,
-} from '../execution/debug/runtime/agent_surface';
+} from '../execution/debug/agent/surface';
 export {
     createPausedDslDebugAgentTools,
 } from '../execution/debug/tools/retained';
 export type {
     DslDebugExecutionSession,
     PausedDslDebugExecution,
-} from '../execution/debug/runtime/contracts';
+} from '../execution/debug/contracts/execution';
 export {
     createDslDebugExecutionSession,
 } from '../execution/debug/runtime/dsl_session';
@@ -25,7 +25,7 @@ export {
 } from '../execution/debug/runtime/patch_statement';
 export {
     classifyPausedDslDebugToolCall,
-} from '../execution/debug/runtime/tool_policy';
+} from '../execution/debug/tools/retained/policy';
 export {
     materializeDebugProgramSource,
 } from '../execution/debug/program/materialize';
@@ -98,7 +98,7 @@ export {
 export type {
     DslDebugAdvanceResult,
     DslDebugTerminalFailure,
-} from '../execution/debug/runtime/contracts';
+} from '../execution/debug/contracts/execution';
 export type {
     RetainedRecoverySummary,
 } from '../execution/debug/recovery/types';

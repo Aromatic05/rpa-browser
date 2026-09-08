@@ -51,10 +51,10 @@ import type {
     DslDebugRewindPlanResult,
     DslDebugRewindResult,
     PausedDslDebugExecution,
-} from './contracts';
+} from '../contracts/execution';
 import {createRetainedRecoveryOrchestrator} from '../recovery/retained_orchestrator';
 import {rebindLogicalEffectTarget} from './rebind_effect';
-import type {ProgramExecutionImage} from './image_contracts';
+import type {ProgramExecutionImage} from '../contracts/image';
 import {buildDurableProgramExecutionImage} from './image_builder';
 import {createDebugExecutionSavepointStore} from './savepoints';
 import {createDebugExecutionResumer} from './resume';

@@ -1,9 +1,9 @@
 import {createDslDebugExecutionSession, type CreateDslDebugExecutionSessionOptions} from '../debug/runtime/dsl_session';
-import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/runtime/contracts';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '../debug/contracts/execution';
 import type {WorldViewSource} from '../../world/contracts';
 import {describeWorldView} from '../../world/descriptor';
 import {isSameWorldView} from '../../world/revision';
-import type {ProgramContinuationError, ProgramExecutionImageExportResult} from '../debug/runtime/image_contracts';
+import type {ProgramContinuationError, ProgramExecutionImageExportResult} from '../debug/contracts/image';
 import {parseProgramExecutionImage, jsonRoundTripProgramExecutionImage} from '../debug/runtime/image';
 
 
@@ -15,7 +15,7 @@ export type ProgramExecutionRehydrateResult =
     }>
     | Readonly<{ok: false; error: ProgramContinuationError}>;
 
-export * from '../debug/runtime/image_contracts';
+export * from '../debug/contracts/image';
 export * from '../debug/runtime/image';
 export * from './workspace';
 
