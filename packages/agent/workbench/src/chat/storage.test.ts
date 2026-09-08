@@ -89,14 +89,27 @@ test('filesystem storage append is idempotent and atomic across re-reads', () =>
     }
 });
 
-test('filesystem storage ignores a corrupt log file', () => {
+test('storage rejects a conflicting payload replayed at the same sequence', () => {
+    const storage = createInMemoryChatStorage();
+    storage.append('chat-1', [createdEvent('chat-1'), userEvent('chat-1', 2)]);
+    const conflict = {...userEvent('chat-1', 2), text: 'different payload'};
+    assert.throws(() => storage.append('chat-1', [conflict]), /sequence conflict/u);
+    const retained = storage.load('chat-1');
+    assert.equal(retained.length, 2);
+    assert.equal(retained[1]?.kind === 'user_message_added' ? retained[1].text : '', 'hello 2');
+});
+
+test('filesystem storage fails closed on a corrupt log and never overwrites its bytes', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpa-chat-test-'));
     try {
         const chatsDir = path.join(dir, 'chats');
         fs.mkdirSync(chatsDir, {recursive: true});
-        fs.writeFileSync(path.join(chatsDir, 'broken.json'), '{not json', 'utf8');
+        const filePath = path.join(chatsDir, 'broken.json');
+        fs.writeFileSync(filePath, '{not json', 'utf8');
         const storage = createFileSystemChatStorage({dataDir: dir});
-        assert.deepEqual(storage.load('broken'), []);
+        assert.throws(() => storage.load('broken'));
+        assert.throws(() => storage.append('broken', [createdEvent('broken')]));
+        assert.equal(fs.readFileSync(filePath, 'utf8'), '{not json');
     } finally {
         fs.rmSync(dir, {recursive: true, force: true});
     }

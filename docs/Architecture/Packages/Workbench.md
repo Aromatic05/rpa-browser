@@ -97,6 +97,7 @@ Workbench 自己不拥有 Workspace-level service transport。
 7. Service 可以依赖 Workbench；Harness 不能反向依赖 Workbench。
 8. backend `@rpa/workbench` 与 frontend `@rpa/ex-workbench` 保持 package/runtime 隔离。
 9. Build turn 从 `buildPropose` 开始保持 Chat single-writer ownership，直到 `buildCommit` / `buildDiscard` 终结 streaming assistant；authoring 失败立即释放。Script buffer 的 stale-proposal CAS 属于 frontend editor/document owner，backend commit 只结算 Chat/ProgramChange，不直接覆盖 source。
+10. Chat event log 采用 storage-first commit：candidate projection 先验证，durable append/prune/delete 成功后才推进 in-memory mirror。filesystem Chat storage 只把 `ENOENT` 视为缺失；corrupt/invalid/I/O failure 必须 `ERR_CHAT_STORAGE` fail-closed，禁止把损坏历史当空 Chat 覆盖。
 
 ## 相关文档
 

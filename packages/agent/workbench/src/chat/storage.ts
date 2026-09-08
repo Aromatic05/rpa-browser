@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import type {ChatEvent, ChatId} from './contracts';
 
 /** Bounded persistence policy: how many events (oldest first) to retain. */
@@ -31,19 +32,45 @@ export type CreateFileSystemChatStorageOptions = Readonly<{
     log?: (...args: unknown[]) => void;
 }>;
 
+export class ChatStorageError extends Error {
+    readonly code = 'ERR_CHAT_STORAGE';
+
+    constructor(message: string, options?: ErrorOptions) {
+        super(message, options);
+        this.name = 'ChatStorageError';
+    }
+}
+
+const errorCode = (error: unknown): string | null =>
+    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : null;
+
 const atomicWriteJsonSync = (filePath: string, value: unknown): void => {
     const dir = path.dirname(filePath);
-    fs.mkdirSync(dir, {recursive: true});
     const tmp = path.join(dir, `.tmp-${crypto.randomUUID()}.json`);
-    fs.writeFileSync(tmp, JSON.stringify(value), 'utf8');
-    fs.renameSync(tmp, filePath);
+    try {
+        fs.mkdirSync(dir, {recursive: true});
+        fs.writeFileSync(tmp, JSON.stringify(value), 'utf8');
+        fs.renameSync(tmp, filePath);
+    } catch (error) {
+        try {fs.rmSync(tmp, {force: true});} catch { /* best-effort temp cleanup */ }
+        throw new ChatStorageError(`failed to persist Chat log: ${filePath}`, {cause: error});
+    }
 };
 
-const safeReadJsonSync = (filePath: string): unknown => {
+const readJsonSync = (filePath: string): unknown | null => {
+    let source: string;
     try {
-        return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
-    } catch {
-        return null;
+        source = fs.readFileSync(filePath, 'utf8');
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') {return null;}
+        throw new ChatStorageError(`failed to read Chat log: ${filePath}`, {cause: error});
+    }
+    try {
+        return JSON.parse(source) as unknown;
+    } catch (error) {
+        throw new ChatStorageError(`corrupt Chat log: ${filePath}`, {cause: error});
     }
 };
 
@@ -53,56 +80,87 @@ const isChatEventArray = (value: unknown): value is ReadonlyArray<ChatEvent> =>
         && typeof (item as Record<string, unknown>).seq === 'number'
         && typeof (item as Record<string, unknown>).kind === 'string');
 
+const mergeEvents = (
+    chatId: ChatId,
+    current: ReadonlyArray<ChatEvent>,
+    events: ReadonlyArray<ChatEvent>,
+): ChatEvent[] => {
+    const bySeq = new Map(current.map((event) => [event.seq, event]));
+    for (const event of events) {
+        const previous = bySeq.get(event.seq);
+        if (previous) {
+            if (!isDeepStrictEqual(previous, event)) {
+                throw new ChatStorageError(`Chat event sequence conflict for ${chatId}: ${String(event.seq)}`);
+            }
+            continue;
+        }
+        bySeq.set(event.seq, event);
+    }
+    return Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq);
+};
+
 export const createFileSystemChatStorage = (
     options: CreateFileSystemChatStorageOptions,
 ): ChatStorage => {
     const dataDir = path.resolve(options.dataDir);
     const chatsDir = path.join(dataDir, 'chats');
-    fs.mkdirSync(chatsDir, {recursive: true});
+    try {
+        fs.mkdirSync(chatsDir, {recursive: true});
+    } catch (error) {
+        throw new ChatStorageError(`failed to initialize Chat storage: ${chatsDir}`, {cause: error});
+    }
 
     const filePath = (chatId: ChatId): string => path.join(chatsDir, `${chatId}.json`);
 
     return {
         load: (chatId) => {
-            const raw = safeReadJsonSync(filePath(chatId));
+            const target = filePath(chatId);
+            const raw = readJsonSync(target);
+            if (raw === null) {return [];}
             if (!isChatEventArray(raw)) {
-                if (raw !== null) {
-                    options.log?.('agent chat storage skipping corrupt chat log', chatId);
-                }
-                return [];
+                options.log?.('agent chat storage rejected invalid chat log', chatId);
+                throw new ChatStorageError(`invalid Chat log: ${target}`);
             }
             return raw.slice().sort((a, b) => a.seq - b.seq);
         },
         append: (chatId, events) => {
             if (events.length === 0) {return;}
-            const existing = safeReadJsonSync(filePath(chatId));
-            const current: ChatEvent[] = isChatEventArray(existing) ? [...existing] : [];
-            const bySeq = new Map(current.map((event) => [event.seq, event]));
-            for (const event of events) {
-                if (bySeq.has(event.seq)) {continue;}
-                bySeq.set(event.seq, event);
+            const target = filePath(chatId);
+            const existing = readJsonSync(target);
+            if (existing !== null && !isChatEventArray(existing)) {
+                options.log?.('agent chat storage rejected invalid chat log', chatId);
+                throw new ChatStorageError(`invalid Chat log: ${target}`);
             }
-            const merged = Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq);
-            atomicWriteJsonSync(filePath(chatId), merged);
+            const current: ChatEvent[] = existing === null ? [] : [...existing];
+            const merged = mergeEvents(chatId, current, events);
+            atomicWriteJsonSync(target, merged);
         },
         prune: (chatId, minSeq) => {
-            const raw = safeReadJsonSync(filePath(chatId));
-            if (!isChatEventArray(raw)) {return;}
+            const target = filePath(chatId);
+            const raw = readJsonSync(target);
+            if (raw === null) {return;}
+            if (!isChatEventArray(raw)) {
+                options.log?.('agent chat storage rejected invalid chat log', chatId);
+                throw new ChatStorageError(`invalid Chat log: ${target}`);
+            }
             const retained = raw.filter((event) => event.seq === 1 || event.seq >= minSeq);
             if (retained.length === raw.length) {return;}
-            atomicWriteJsonSync(filePath(chatId), retained);
+            atomicWriteJsonSync(target, retained);
         },
         delete: (chatId) => {
-            try {fs.unlinkSync(filePath(chatId));} catch {
-                // ignore missing
+            const target = filePath(chatId);
+            try {fs.unlinkSync(target);} catch (error) {
+                if (errorCode(error) === 'ENOENT') {return;}
+                throw new ChatStorageError(`failed to delete Chat log: ${target}`, {cause: error});
             }
         },
         list: () => {
             let files: string[];
             try {
                 files = fs.readdirSync(chatsDir);
-            } catch {
-                return [];
+            } catch (error) {
+                if (errorCode(error) === 'ENOENT') {return [];}
+                throw new ChatStorageError(`failed to list Chat logs: ${chatsDir}`, {cause: error});
             }
             return files
                 .filter((file) => file.endsWith('.json'))
@@ -119,12 +177,7 @@ export const createInMemoryChatStorage = (): ChatStorage => {
         append: (chatId, events) => {
             if (events.length === 0) {return;}
             const current = logs.get(chatId) ?? [];
-            const bySeq = new Map(current.map((event) => [event.seq, event]));
-            for (const event of events) {
-                if (bySeq.has(event.seq)) {continue;}
-                bySeq.set(event.seq, event);
-            }
-            logs.set(chatId, Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq));
+            logs.set(chatId, mergeEvents(chatId, current, events));
         },
         prune: (chatId, minSeq) => {
             const current = logs.get(chatId);

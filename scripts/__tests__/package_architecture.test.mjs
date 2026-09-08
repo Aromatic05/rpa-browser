@@ -428,6 +428,28 @@ test('Workbench facade delegates Agent Session activity projection to its Sessio
     assertRelativeTypeScriptGraphIsAcyclic(facadeRoot, 'Backend Workbench Facade');
 });
 
+test('Workbench Chat durability is storage-first and fail-closed', () => {
+    const chatRoot = path.join(packageDirectory('workbench'), 'src', 'chat');
+    const repository = readFileSync(path.join(chatRoot, 'repository.ts'), 'utf8');
+    const storage = readFileSync(path.join(chatRoot, 'storage.ts'), 'utf8');
+
+    assert.match(storage, /class ChatStorageError/u);
+    assert.match(storage, /corrupt Chat log/u);
+    assert.doesNotMatch(storage, /safeReadJsonSync/u);
+
+    const persistStart = repository.indexOf('const persist =');
+    const durableAppend = repository.indexOf('storage.append(chatId, events)', persistStart);
+    const memoryCommit = repository.indexOf('logs.set(chatId, log)', persistStart);
+    assert.ok(persistStart >= 0 && durableAppend > persistStart && memoryCommit > durableAppend,
+        'Chat repository must persist before advancing its in-memory log');
+
+    const createStart = repository.indexOf('create: (input) =>');
+    const createAppend = repository.indexOf('storage.append(chatId, [event])', createStart);
+    const createCommit = repository.indexOf('logs.set(chatId, [event])', createStart);
+    assert.ok(createStart >= 0 && createAppend > createStart && createCommit > createAppend,
+        'Chat creation must persist before exposing the new Chat in memory');
+});
+
 test('native Agent Conversation branch identity is owned by Harness conversation', () => {
     const identity = readFileSync(
         path.join(packageDirectory('harness'), 'src', 'agent', 'conversation', 'identity.ts'),

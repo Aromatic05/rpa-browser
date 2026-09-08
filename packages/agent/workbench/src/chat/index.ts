@@ -27,6 +27,7 @@ export {presentToolStart, presentToolFinish, presentToolOutput, toolTitle} from 
 export {projectChat, applyEvent, emptyChat, assistantTextOf} from './state';
 export type {MutableChat} from './state';
 export {
+    ChatStorageError,
     createFileSystemChatStorage,
     createInMemoryChatStorage,
 } from './storage';

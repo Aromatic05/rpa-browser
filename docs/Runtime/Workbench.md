@@ -70,7 +70,8 @@ Chat identity、Branch identity、Turn identity、Agent Session identity 分开�
 - append 以 `seq` 去重；
 - load 按 seq 排序；
 - prune 永远保留 seq=1 的 `chat_created`；
-- corrupt JSON 不作为正常 Chat 加载。
+- corrupt/invalid JSON 与非 `ENOENT` I/O error 以 `ERR_CHAT_STORAGE` fail-closed，不作为空 Chat 加载，也不能被后续 append 静默覆盖；
+- Repository 先验证 candidate projection，再完成 durable append/prune/delete，最后才更新 in-memory log/cache；storage failure 不得推进 sequence 或制造只存在于当前进程的半提交。
 
 Repository 的 in-memory log 是 projection source；storage 是 durability port。
 

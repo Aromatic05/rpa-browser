@@ -142,17 +142,19 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
         return resolved === MAIN_CHAT_BRANCH_ID ? {} : {branchId: resolved};
     };
 
-    /** Appends a batch of events to the local log, mirrors to storage, then
-     *  re-projects the chat once. */
+    /** Validates the candidate projection, commits it durably, then advances
+     *  the in-memory mirror. A failed storage append must leave memory at the
+     *  last durable sequence. */
     const persist = (chatId: ChatId, events: ReadonlyArray<ChatEvent>): void => {
         const current = loadProjected(chatId);
         if (current === null) {
             throw new ChatError('ERR_CHAT_NOT_FOUND', `chat ${chatId} does not exist`);
         }
         const log = [...(logs.get(chatId) ?? []), ...events];
-        logs.set(chatId, log);
+        const projected = projectChat(log);
         if (storage) {storage.append(chatId, events);}
-        cache.set(chatId, projectChat(log));
+        logs.set(chatId, log);
+        cache.set(chatId, projected);
     };
 
     return {
@@ -169,11 +171,11 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
                 title: input.title,
                 createdAt,
             });
-            logs.set(chatId, [event]);
+            const projected = projectChat([event]);
             if (storage) {storage.append(chatId, [event]);}
-            const chat = projectChat([event]);
-            cache.set(chatId, chat);
-            return chat;
+            logs.set(chatId, [event]);
+            cache.set(chatId, projected);
+            return projected;
         },
         get: loadProjected,
         events: (chatId) => {
@@ -494,17 +496,14 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
             // bounded to maxEventsPerChat - 1 additional events.
             const minSeq = Math.max(2, lastSeq - policy.maxEventsPerChat + 2);
             const log = (logs.get(chatId) ?? []).filter((event) => event.seq === 1 || event.seq >= minSeq);
+            if (storage) {storage.prune(chatId, minSeq);}
             logs.set(chatId, log);
-            if (storage) {
-                storage.prune(chatId, minSeq);
-                refreshLog(chatId);
-            }
             cache.delete(chatId);
         },
         delete: (chatId) => {
+            storage?.delete(chatId);
             cache.delete(chatId);
             logs.delete(chatId);
-            storage?.delete(chatId);
         },
     };
 };

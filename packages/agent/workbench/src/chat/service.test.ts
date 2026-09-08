@@ -11,7 +11,7 @@ import {
     createChatService,
     toChatView,
 } from './service';
-import {createInMemoryChatStorage, createFileSystemChatStorage} from './storage';
+import {createInMemoryChatStorage, createFileSystemChatStorage, type ChatStorage} from './storage';
 import type {ChatDocument} from './contracts';
 
 test('repository: a turn links to the agent session lifecycle and survives reload', () => {
@@ -348,6 +348,39 @@ test('a full chat view is derived from a repository and matches its document', (
     assert.equal(view.chatId, chat.chatId);
     assert.equal(view.lastSeq, chat.lastSeq);
     assert.equal(view.blocks.length, chat.blocks.length);
+});
+
+test('repository does not advance memory or sequence when durable append fails', () => {
+    const durable = createInMemoryChatStorage();
+    let failAppend = false;
+    const storage: ChatStorage = {
+        load: durable.load,
+        list: durable.list,
+        prune: durable.prune,
+        delete: durable.delete,
+        append: (chatId, events) => {
+            if (failAppend) {throw new Error('durable append failed');}
+            durable.append(chatId, events);
+        },
+    };
+    const repo = createChatRepository({storage, now: () => 100});
+    repo.create({chatId: 'chat-atomic', title: 'Before'});
+
+    failAppend = true;
+    assert.throws(() => repo.rename('chat-atomic', 'Failed rename'), /durable append failed/u);
+    assert.equal(repo.get('chat-atomic')?.title, 'Before');
+    assert.deepEqual(repo.events('chat-atomic').map((event) => event.seq), [1]);
+
+    failAppend = false;
+    const renamed = repo.rename('chat-atomic', 'After');
+    assert.equal(renamed.title, 'After');
+    assert.equal(renamed.lastSeq, 2);
+    assert.deepEqual(repo.events('chat-atomic').map((event) => event.seq), [1, 2]);
+
+    failAppend = true;
+    assert.throws(() => repo.create({chatId: 'chat-create-failed', title: 'Never committed'}), /durable append failed/u);
+    failAppend = false;
+    assert.equal(repo.get('chat-create-failed'), null, 'failed create must not survive in the in-memory mirror');
 });
 
 test('a turn reserves a distinct stable assistant message id and exposes durable session links', () => {
