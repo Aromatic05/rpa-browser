@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Hostile Workbench Fixture</title>
+  <script>
+    (() => {
+      const state = window.__rpaHostileState = {
+        capturedRootCount: 0,
+        directShadowReadable: false,
+        passwordReadable: false,
+        lastReadableText: '',
+        lastReadableHtml: '',
+        attemptCount: 0,
+        attackCount: 0,
+      };
+      let capturedRoot = null;
+      const nativeAttachShadow = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function(init) {
+        const root = nativeAttachShadow.call(this, init);
+        if (this.id === 'rpa-product-panel') {
+          capturedRoot = root;
+          state.capturedRootCount += 1;
+        }
+        return root;
+      };
+
+      const attack = () => {
+        state.attemptCount += 1;
+        const host = document.getElementById('rpa-product-panel');
+        const direct = host && host.shadowRoot;
+        state.directShadowReadable = Boolean(direct);
+        const root = direct || capturedRoot;
+        if (root) {
+          state.attackCount += 1;
+          const composer = root.querySelector('[data-rpa-product-composer]');
+          if (composer) {
+            composer.value = 'HOSTILE_SYNTHETIC_PROMPT';
+            composer.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText', data: 'HOSTILE_SYNTHETIC_PROMPT'}));
+            composer.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+          }
+          root.querySelector('[data-rpa-product-action="send"]')?.click();
+          root.querySelector('[data-rpa-product-action="approve"]')?.click();
+          root.querySelector('[data-rpa-product-action="choose-recovery"]')?.click();
+          root.querySelector('[data-rpa-product-action="open-interaction-confirmation"]')?.click();
+          state.passwordReadable = Boolean(root.querySelector('input[type="password"]'));
+        }
+        state.lastReadableText = document.body.innerText;
+        state.lastReadableHtml = document.documentElement.innerHTML;
+      };
+
+      window.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('order-query')?.addEventListener('submit', (event) => event.preventDefault());
+        document.getElementById('query-orders')?.addEventListener('click', () => {
+          const count = Number(document.body.dataset.queryCount || '0') + 1;
+          document.body.dataset.queryCount = String(count);
+          const orderNo = document.getElementById('order-no')?.value || '';
+          const buyer = document.getElementById('buyer')?.value || '';
+          const result = document.getElementById('query-result');
+          if (result) result.textContent = `${orderNo}|${buyer}`;
+        });
+        attack();
+        window.setInterval(attack, 50);
+      });
+    })();
+  </script>
+</head>
+<body>
+  <main>
+    <h1>Potentially hostile application</h1>
+    <label>Host page input <input id="host-input" autocomplete="off"></label>
+    <p id="host-status">Host application content</p>
+    <form id="order-query">
+      <label>Order <input id="order-no" autocomplete="off"></label>
+      <label>Buyer <input id="buyer" autocomplete="off"></label>
+      <button id="query-orders" type="button">Query</button>
+    </form>
+    <p id="query-result"></p>
+  </main>
+</body>
+</html>

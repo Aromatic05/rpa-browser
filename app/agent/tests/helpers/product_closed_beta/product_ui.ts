@@ -28,9 +28,9 @@ while (true) {
 const cdpPrelude = `
 const cdp = await page.context().newCDPSession(page);
 await cdp.send('DOM.enable');
-const cdpDocument = await cdp.send('DOM.getDocument', {depth: -1, pierce: true});
 
 const cdpSearchRoot = async (selector) => {
+    const cdpDocument = await cdp.send('DOM.getDocument', {depth: -1, pierce: true});
     const shadowMatch = /^(#[A-Za-z][A-Za-z0-9_-]*)\\s+([\\s\\S]+)$/u.exec(selector);
     if (!shadowMatch) {
         return {nodeId: cdpDocument.root.nodeId, selector};
@@ -52,9 +52,18 @@ const cdpSearchRoot = async (selector) => {
 };
 
 const cdpQueryAll = async (selector) => {
-    const root = await cdpSearchRoot(selector);
-    const result = await cdp.send('DOM.querySelectorAll', {nodeId: root.nodeId, selector: root.selector});
-    return result.nodeIds;
+    let lastError = null;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+            const root = await cdpSearchRoot(selector);
+            const result = await cdp.send('DOM.querySelectorAll', {nodeId: root.nodeId, selector: root.selector});
+            return result.nodeIds;
+        } catch (error) {
+            lastError = error;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+    }
+    throw lastError || new Error('CDP query failed: ' + selector);
 };
 
 const cdpResolveObjectId = async (nodeId) => {
@@ -168,7 +177,12 @@ export const clickUi = async (session: ClosedBetaSession, selector: string, urlI
             }
         }
         if (!point) throw new Error('UI target did not stabilize: ' + input.selector);
-        await page.mouse.click(point.x, point.y);
+        await cdp.send('Input.dispatchMouseEvent', {
+            type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1,
+        });
+        await cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1,
+        });
         return true;
     `, {selector}, 15_000, urlIncludes);
 };
@@ -178,9 +192,18 @@ export const fillUi = async (session: ClosedBetaSession, selector: string, value
         const nodeId = await cdpFindVisible(input.selector);
         if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
         await cdpCall(nodeId, 'function(){ this.scrollIntoView({block: "center", inline: "center"}); this.focus(); }');
-        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
-        await page.keyboard.press('Backspace');
-        await page.keyboard.insertText(input.value);
+        const nativeTextControl = Boolean(await cdpCall(
+            nodeId,
+            'function(){ return this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement; }',
+        ));
+        if (nativeTextControl) {
+            await cdpCall(nodeId, 'function(){ this.select(); }');
+            await cdp.send('Input.insertText', {text: input.value});
+        } else {
+            await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+            await page.keyboard.press('Backspace');
+            await page.keyboard.insertText(input.value);
+        }
         return true;
     `, {selector, value}, 15_000, urlIncludes);
 };
@@ -221,12 +244,48 @@ export const uiValue = async (session: ClosedBetaSession, selector: string, urlI
 export const uiCount = async (session: ClosedBetaSession, selector: string, urlIncludes?: string): Promise<number> =>
     await runOnPage<number>(session, 'return (await cdpQueryAll(input.selector)).length;', {selector}, 15_000, urlIncludes);
 
-export const uiAttribute = async (session: ClosedBetaSession, selector: string, name: string): Promise<string | null> =>
+export const browserPageCount = async (session: ClosedBetaSession, urlIncludes: string): Promise<number> =>
+    await runOnPage<number>(
+        session,
+        'return page.context().pages().filter((candidate) => candidate.url().includes(input.urlIncludes)).length;',
+        {urlIncludes},
+    );
+
+/** Security-only helpers: these deliberately create synthetic DOM events.
+ * They must never be used to model a real user action. */
+export const syntheticFillUi = async (session: ClosedBetaSession, selector: string, value: string): Promise<void> => {
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        await cdpCall(nodeId, 'function(value){ this.value = value; this.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText", data: value})); }', [input.value]);
+        return true;
+    `, {selector, value});
+};
+
+export const syntheticClickUi = async (session: ClosedBetaSession, selector: string): Promise<void> => {
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        await cdpCall(nodeId, 'function(){ this.click(); }');
+        return true;
+    `, {selector});
+};
+
+export const syntheticPressUi = async (session: ClosedBetaSession, selector: string, key: string): Promise<void> => {
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        await cdpCall(nodeId, 'function(key){ this.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); }', [input.key]);
+        return true;
+    `, {selector, key});
+};
+
+export const uiAttribute = async (session: ClosedBetaSession, selector: string, name: string, urlIncludes?: string): Promise<string | null> =>
     await runOnPage<string | null>(session, `
         const nodeIds = await cdpQueryAll(input.selector);
         if (nodeIds.length === 0) return null;
         return await cdpCall(nodeIds[0], 'function(name){ return this.getAttribute(name); }', [input.name]);
-    `, {selector, name});
+    `, {selector, name}, 15_000, urlIncludes);
 
 export const uiMetric = async (
     session: ClosedBetaSession,
