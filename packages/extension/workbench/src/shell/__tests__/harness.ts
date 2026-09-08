@@ -189,11 +189,12 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         });
     }
     const { commands, calls } = createCommandRecorder();
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- intentionally restored below and invoked with the mounted element via .call().
     const nativeAttachShadow = dom.window.Element.prototype.attachShadow;
-    let mountedShadow: ShadowRoot | null = null;
+    const mountedShadow: {value: ShadowRoot | null} = {value: null};
     dom.window.Element.prototype.attachShadow = function(this: Element, init: ShadowRootInit): ShadowRoot {
         const created = nativeAttachShadow.call(this, init);
-        if (this instanceof dom.window.HTMLElement && this.id === 'rpa-product-panel') {mountedShadow = created;}
+        if (this instanceof dom.window.HTMLElement && this.id === 'rpa-product-panel') {mountedShadow.value = created;}
         return created;
     };
     let handle: ProductUIHandle;
@@ -220,8 +221,8 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         dom.window.Element.prototype.attachShadow = nativeAttachShadow;
     }
     const host = document.getElementById('rpa-product-panel') as HTMLElement;
-    if (mountedShadow === null) {throw new Error('Workbench ShadowRoot was not created');}
-    const shadow: ShadowRoot = mountedShadow;
+    const shadow = mountedShadow.value;
+    if (shadow === null) {throw new Error('Workbench ShadowRoot was not created');}
     const launcher = shadow.querySelector('[data-rpa-product-launcher]') as HTMLButtonElement;
     const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
     const body = shadow.querySelector('.rpa-body') as HTMLElement;

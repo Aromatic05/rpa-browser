@@ -75,7 +75,7 @@ export const browserContentCommandAuthority = (
 ): ContentCommandAuthority => {
     let active = false;
     const onEvent = (event: Event): void => {
-        active = event.isTrusted === true;
+        active = event.isTrusted;
     };
     for (const type of COMMAND_EVENT_TYPES) {
         target.addEventListener(type, onEvent, true);
