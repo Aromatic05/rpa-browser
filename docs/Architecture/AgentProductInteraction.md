@@ -968,8 +968,9 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 2. **Open-document reconstruction**：dirty Program/Procedure/Recovery/Untitled source 已 filesystem durable；尚未把 backend restart 前的“哪些 document 正处于 open、临时 Resource documentId/视图选择”定义成独立恢复 contract。数据安全与 view/session restoration 必须分开描述。
 3. **Structural editing**：Tree-sitter 已有 symbol/navigation/rename/folding/completion，Build proposal 也有 source CAS；更深的 syntax-node structural patch/refactor 仍可继续推进。
 4. **Transaction debugger UI**：retained debugger/rollback/rewind/patch/recompute 后端能力已存在，普通 Developer surface 还没有把完整 effect journal/savepoint/transaction graph 产品化。
-5. **Package boundary**：`harness/workbench`、`extension product/content` 仍是较大的 ownership island，后续要先消除内部循环再拆包。
-6. **Active-turn amendment UX**：SessionManager 已有 Pi `steer/followUp` primitive，但 Workbench Chat 当前仍禁止同一 Chat 并发 append；尚未把“正在运行时发送修正/追加”做成明确 Composer contract。
+5. **Extension internal boundary**：Agent backend 已完成 `@rpa/workbench` / `@rpa/workflow` / `@rpa/authoring` 等 package ownership 收口；`packages/extension/workbench` 与 content/product bridge 的进一步内部整理属于 Extension 侧，不再以“抽 backend package”为目标。
+
+Active-turn amendment 已落地为独立 typed contract：`SessionManager.amend` 使用 Pi steer primitive，Workbench `chatAmend` 只接受当前 running turn，并把接受后的 amendment 追加到同一 durable Chat turn；Product transport 也有独立 `chatAmend` verb，不能退化成新的 `chatAppendUser` turn。
 
 ---
 
@@ -979,7 +980,8 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 2. **Open-document restart semantics**：在现有 durable draft + revision CAS 上，明确是否需要恢复 backend restart 前的 open-document/view identity；不要重复实现 draft journal。
 3. **Structural editing**：从现有 Tree-sitter language service 扩展到稳定 syntax-node patch/refactor。
 4. **Transaction debugger productization**：把现有 retained debugger、WorldView、effect journal、savepoint/rollback 投影到 Developer document。
-5. **Package extraction**：在依赖单向后抽出 workbench / recording / workflow 等 package，而不是制造循环。
+
+Backend package extraction 不再列为后续任务。已有 package 只有在出现新的真实 ownership defect 时才继续调整，不能因为存在一层目录或大文件就再次拆小 package。
 
 ---
 
