@@ -316,7 +316,7 @@ Overlay 关闭后恢复：
 - scroll；
 - Composer draft。
 
-Escape 先关闭最高层 overlay，再考虑 collapse Workbench。
+Escape 只关闭最高层 transient surface / authoring capture；没有 transient owner 时不自动 collapse Workbench。Collapse 由明确 button/command 触发，避免宿主网页或内部 editor 的 Escape 被 shell 抢占。
 
 ## Keybindings
 

@@ -214,7 +214,13 @@ Authorization
 - Authorization header；
 - cookie/token。
 
-Settings 可以让用户输入 API key，但保存后的普通 UI只显示 configured 状态/掩码，不回显真实值。
+这里必须区分 **ordinary content surface** 与 **extension-owned trusted surface**：
+
+- `<all_urls>` content Workbench 所在宿主页面默认 potentially hostile。content surface 不允许创建、持有、显示或 transport API key/token/credential value；这里只能显示 `configured / missing` 等状态，并提供 `Open Model Settings` intent。
+- API key 等 credential value 只能在 `chrome-extension://` extension-owned page/side panel 等 trusted UI surface 输入和保存。保存后任何 ordinary content projection 仍只返回 configured 状态，不回显真实值。
+- page-side Workbench projection 不得依赖 open Shadow DOM 作为 privacy boundary。若显示 Chat/Script/Run/Resource workspace-private 内容，至少使用 page JS 无法遍历内部节点的 closed projection boundary；不得向 page world 暴露内部 node handle。
+- 任何能触发 backend side effect/control-plane mutation 的 content UI command 都必须经过统一 trusted-user authority gate；synthetic DOM event 不能等价于用户命令。
+- interaction token 只证明 HITL 请求仍然当前，不证明用户真实批准。Approval、irreversible Recovery 等高风险最终确认必须同时具备 trusted rendering 与 trusted input，优先放在 extension-owned trusted surface；宿主页面不能读取或改写用户用于授权的 effect/risk/evidence 文案。
 
 ## 关键不变量
 
@@ -225,3 +231,5 @@ Settings 可以让用户输入 API key，但保存后的普通 UI只显示 confi
 5. log/report/product 多层都做 sanitization。
 6. Developer mode 也不能关闭 secret redaction。
 7. auth capability 是 endpoint policy，不在 handler 内散落字符串判断。
+8. hostile page 与 extension UI 的 trust boundary 显式存在；isolated world 不能被误当成 DOM confidentiality/integrity boundary。
+9. trusted event provenance 与 interaction freshness 分离；两者都不能替代 trusted HITL rendering。

@@ -177,7 +177,7 @@ Global Overlay              <- transient focused task
 
 #### Settings panel
 
-Settings 不是 New Tab，也不是窄小弹窗，而是 Browser viewport 级大面板：
+ordinary Workbench Settings 不是窄小弹窗，而是 Browser viewport 级大面板；**credential entry 是例外**，必须跳转 extension-owned trusted Settings surface：
 
 ```text
 ┌──────────────────────────────────────┐
@@ -187,7 +187,7 @@ Settings 不是 New Tab，也不是窄小弹窗，而是 Browser viewport 级大
 │  Model                              │
 │  Model ID        deepseek-…         │
 │  Base URL        https://…          │
-│  API Key         ••••••••           │
+│  Credential      Configured  [Open] │
 │                                      │
 │  Browser                            │
 │  ...                                │
@@ -200,6 +200,7 @@ Settings 不是 New Tab，也不是窄小弹窗，而是 Browser viewport 级大
 - 设置项有搜索；
 - Save-on-change 或明确的 inline apply state，不做页面底部大按钮；
 - 关闭后恢复之前 document、selection、scroll 与 composer draft。
+- ordinary `<all_urls>` content Settings 不创建 API Key/password input，也不持有 credential value；`Open` 进入 `chrome-extension://` trusted Model Settings。credential 保存后这里只显示 configured/missing。
 
 #### Global overlay interaction rules
 
@@ -277,12 +278,11 @@ font-family:
 
 #### Keyboard
 
-尽量沿用成熟 IDE 肌肉记忆：
+尽量沿用成熟 IDE 肌肉记忆，但必须先服从 browser host 能力：
 
 ```text
 Ctrl/Cmd+P        Quick Open
 Ctrl/Cmd+Shift+P  Command Palette
-Ctrl/Cmd+Tab      MRU document switch
 F5                Run / Continue
 F9                Toggle Breakpoint
 F10               Step Over
@@ -292,7 +292,7 @@ Shift+F5          Stop
 Escape            close top transient surface
 ```
 
-平台冲突时允许重新映射，但默认含义不要自创。
+MRU document switch / Close document 仍是 command registry 中的一等命令，但 Chromium 保留的 `Ctrl/Cmd+Tab`、`Ctrl/Cmd+W` 不作为 content Workbench 默认绑定。Settings 录制必须检测已知 browser-reserved binding；没有经过真实 Chromium gate 的组合宁可暂时无默认，也不能展示一个浏览器先截获的假快捷键。平台冲突时允许重新映射，但默认含义不要自创。
 
 #### Pointer targets
 
@@ -370,8 +370,10 @@ Workbench 与 Browser World 同处一个 viewport，必须明确 pointer ownersh
 - Global overlay 的 backdrop 才临时接管整个 viewport；
 - Entity highlight 四角装饰 `pointer-events: none`，绝不能挡网页点击；
 - Teach / Annotate 需要接管网页 pointer 时，进入明确 authoring state，并用 cursor/overlay 提示当前点击会被工具捕获；
-- Escape 优先退出当前 authoring/overlay capture，再处理 Workbench collapse；
+- Escape 优先退出当前 authoring/overlay capture；没有 transient owner 时保持当前 Workbench 展开状态，collapse 只由明确 command/button 触发；
 - overlay 关闭后网页 hover/focus 不应留下透明遮罩或 stale pointer capture。
+
+安全上必须把 Browser World 视为 potentially hostile：ordinary page-side Workbench 是 low-authority surface，不输入 secret；privileged command 需要 trusted-user authority gate；Approval/irreversible Recovery 的最终授权文本与确认控件必须位于 page JS 无法读取/改写的 trusted rendering surface。Shadow DOM 的样式封装不等于 credential/HITL 安全边界。
 
 ### 2.12 Motion / accessibility
 
@@ -1472,7 +1474,7 @@ Developer Mode 不改变普通 Workbench 的 canonical state，也不让 raw JSO
 - `Ctrl/Cmd+2`：Chat；
 - `Ctrl/Cmd+Enter`：从 Script Test Run / 在 Composer Send（按 focus context）；
 - `F12` 或产品定义快捷键：Go to Definition；
-- `Esc`：关闭临时 overlay/popover；再次 Esc 可 collapse Workbench，但绝不 Stop Run/Agent。
+- `Esc`：只关闭最上层临时 overlay/popover/authoring capture，不裸键 collapse Workbench，也绝不 Stop Run/Agent；collapse 使用明确 command/button。
 
 Focus 原则：
 
