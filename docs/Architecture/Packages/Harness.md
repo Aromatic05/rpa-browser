@@ -57,7 +57,7 @@ Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/
 
 ## Session domain
 
-Durable Agent Session lifecycle 属于 Harness 内部一级 domain：`packages/agent/harness/src/session/`。它包含 lifecycle、activity relay、HITL coordinator、continuation restore 与 storage/store；这些职责已经在 Session domain 内部分离，但不足以形成独立 package。
+Durable Agent Session lifecycle 属于 Harness 内部一级 domain：`packages/agent/harness/src/session/`。它包含 lifecycle、activity relay、HITL coordinator、continuation restore 与 storage/store；这些职责已经在 Session domain 内部分离，但不足以形成独立 package。`SessionState` 的 terminal 语义也由这里唯一拥有：`paused` 是 settled/retained 但非 terminal，Service 只能消费 `isTerminalSessionState()`，不能再定义第二套 terminal set。
 
 对外只有一个精确 facade：`@rpa/harness/session`。Service/Workbench 只消费该 facade，不重新导出 Session lifecycle。详见 `Runtime/AgentSession.md`。
 

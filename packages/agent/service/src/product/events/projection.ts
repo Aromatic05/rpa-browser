@@ -1,7 +1,6 @@
 import type {GuidanceMode, InteractionRecord} from '@rpa/harness/interaction';
-import type {SessionManager} from '@rpa/harness/session';
+import {isTerminalSessionState, type SessionManager} from '@rpa/harness/session';
 import {promptSummaryFrom} from '../projection';
-import {isTerminalSessionState} from '../task';
 import type {ProductEventSink} from './log';
 
 const ASSET_REF_KINDS = new Set(['procedure', 'recovery', 'demonstration', 'page_knowledge', 'automation']);

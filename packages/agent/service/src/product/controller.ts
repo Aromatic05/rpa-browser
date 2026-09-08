@@ -2,12 +2,11 @@ import type {AgentExecutionMode, AgentRunRequest} from '@rpa/harness/execution';
 import type {AgentProgramSaver} from '@rpa/harness/execution';
 import type {AgentModelSettings} from '@rpa/harness/model';
 import type {LibraryAssetSummary} from '@rpa/harness/library';
-import type {SessionManager} from '@rpa/harness/session';
+import {isTerminalSessionState, type SessionManager} from '@rpa/harness/session';
 import {projectAgentTaskView} from './projection';
 import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog} from './events/log';
 import {createProductEventProjection} from './events/projection';
-import {isTerminalSessionState} from './task';
 import {librarySummaryFrom} from './library';
 import {decodeInteractionToken} from './token';
 import type {

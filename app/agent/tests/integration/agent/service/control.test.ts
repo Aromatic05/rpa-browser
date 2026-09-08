@@ -215,6 +215,22 @@ const pausedRunResult = (onResume?: () => void): AgentRunResult => ({
 const actionErrorCode = (fn: () => Promise<unknown>, code: string): Promise<void> =>
     assert.rejects(fn, (error: unknown) => error instanceof ActionError && error.code === code);
 
+test('Session retention never prunes a paused task or its pending interaction', async () => {
+    const {control, input} = createHarness({run: async () => pausedRunResult()});
+    await control.handle(input('agent.run', {prompt: 'go', provider: 'p', model: 'm'}));
+    const sessions = await control.handle(input('agent.sessions.list'));
+    const session = ((sessions.reply.payload as any).sessions as Array<any>)[0];
+    assert.equal(session.state, 'paused');
+    assert.equal(session.interactions.length, 1);
+
+    const pruned = await control.handle(input('agent.sessions.prune', {maxCount: 0}));
+    assert.equal((pruned.reply.payload as any).pruned, 0);
+    const retained = await control.handle(input('agent.sessions.status', {sessionId: session.sessionId}));
+    assert.equal((retained.reply.payload as any).state, 'paused');
+    const interactions = await control.handle(input('agent.interactions.list', {sessionId: session.sessionId}));
+    assert.equal(((interactions.reply.payload as any).interactions as unknown[]).length, 1);
+});
+
 test('agent control lists, gets, and approves a session interaction and resumes the retained run', async () => {
     let resumeCalls = 0;
     const {control, input} = createHarness({run: async () => pausedRunResult(() => {resumeCalls += 1;})});

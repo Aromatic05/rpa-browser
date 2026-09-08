@@ -5,6 +5,7 @@ export {
     createInMemorySessionStorage,
     createSessionManager,
     createSessionStore,
+    isTerminalSessionState,
 } from '../session/index';
 export type {
     ContinuationRestorer,
@@ -27,4 +28,5 @@ export type {
     SessionStorage,
     SessionStore,
     StoredSessionMetadata,
+    TerminalSessionState,
 } from '../session/index';

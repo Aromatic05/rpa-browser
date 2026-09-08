@@ -32,6 +32,18 @@ export type SessionInteractionPolicy = 'interactive' | 'headless';
  */
 export type SessionState = 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
+export type TerminalSessionState = Exclude<SessionState, 'running' | 'paused'>;
+
+const TERMINAL_SESSION_STATES: ReadonlySet<SessionState> = new Set([
+    'completed',
+    'failed',
+    'cancelled',
+    'interrupted',
+]);
+
+export const isTerminalSessionState = (state: SessionState): state is TerminalSessionState =>
+    TERMINAL_SESSION_STATES.has(state);
+
 export type SessionRequestSummary = Readonly<{
     prompt: string;
     attachments?: readonly AgentRunAttachment[];

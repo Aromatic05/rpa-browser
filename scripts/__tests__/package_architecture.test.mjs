@@ -706,13 +706,24 @@ test('Harness Session domain owns lifecycle and Service only composes it', () =>
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
     const sessionRoot = path.join(harnessRoot, 'session');
     const sessionFacade = readFileSync(path.join(harnessRoot, 'public', 'session.ts'), 'utf8');
+    const sessionStore = readFileSync(path.join(sessionRoot, 'store.ts'), 'utf8');
+    const sessionManager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
     const harnessManifest = readJson(path.join(packageDirectory('harness'), 'package.json'));
+    const serviceProductRoot = path.join(packageDirectory('service'), 'src', 'product');
     const servicePublicRoot = path.join(packageDirectory('service'), 'src', 'public');
     assert.match(sessionFacade, /\bcreateSessionManager\b/u);
     assert.match(sessionFacade, /\bcreateSessionStore\b/u);
+    assert.match(sessionFacade, /\bisTerminalSessionState\b/u);
     assert.match(sessionFacade, /\bSessionSnapshot\b/u);
     assert.equal(harnessManifest.exports?.['./session'], './src/public/session.ts');
     assert.equal(existsSync(path.join(sessionRoot, 'manager.ts')), true);
+    assert.equal(existsSync(path.join(serviceProductRoot, 'task.ts')), false,
+        'Service must not own a duplicate Session terminal-state helper');
+    assert.match(sessionStore, /isTerminalSessionState/u);
+    assert.doesNotMatch(sessionStore, /record\.state !== 'running'/u,
+        'Session retention must not treat paused as terminal');
+    assert.match(sessionManager, /interactionCoordinator\.deleteSession\(sessionId\)/u);
+    assert.match(sessionManager, /pauseRequests\.delete\(sessionId\)/u);
     for (const filePath of walkSourceFiles(servicePublicRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');

@@ -54,3 +54,15 @@ test('store list preserves creation order', () => {
     const b = store.create(makeRequest({prompt: 'b'}));
     assert.deepEqual(store.list().map((snapshot) => snapshot.sessionId), [a.sessionId, b.sessionId]);
 });
+
+test('retention prunes only terminal Sessions and never deletes paused resumable state', () => {
+    const store = createSessionStore();
+    const paused = store.create(makeRequest({prompt: 'paused'}));
+    const completed = store.create(makeRequest({prompt: 'completed'}));
+    store.settle(paused.sessionId, {state: 'paused', result: makeResult()});
+    store.settle(completed.sessionId, {state: 'completed', result: makeResult()});
+
+    assert.equal(store.prune({maxCount: 0}), 1);
+    assert.equal(store.get(completed.sessionId), null);
+    assert.equal(store.get(paused.sessionId)?.state, 'paused');
+});

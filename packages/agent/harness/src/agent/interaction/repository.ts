@@ -36,6 +36,7 @@ export type InteractionRepository = Readonly<{
     list: () => ReadonlyArray<InteractionRecord>;
     listByRun: (runId: RunId) => ReadonlyArray<InteractionRecord>;
     listBySession: (sessionId: SessionId) => ReadonlyArray<InteractionRecord>;
+    deleteBySession: (sessionId: SessionId) => number;
     decide: (
         id: InteractionId,
         expectedRevision: number,
@@ -129,6 +130,15 @@ export const createInteractionRepository = (options: InteractionRepositoryOption
             Array.from(log.values())
                 .map((events) => projectRecord(events))
                 .filter((record) => record.sessionId === sessionId),
+        deleteBySession: (sessionId) => {
+            let deleted = 0;
+            for (const [id, events] of log) {
+                if (projectRecord(events).sessionId !== sessionId) {continue;}
+                log.delete(id);
+                deleted += 1;
+            }
+            return deleted;
+        },
         decide: (id, expectedRevision, decision) => {
             const events = assertFound(log.get(id), id);
             const record = projectRecord(events);

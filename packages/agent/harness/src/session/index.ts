@@ -1,6 +1,7 @@
 export type {
     SessionId,
     SessionState,
+    TerminalSessionState,
     SessionSnapshot,
     SessionRequestSummary,
     SessionError,
@@ -8,6 +9,7 @@ export type {
     SessionInteractionView,
     SessionInteractionPolicy,
 } from './types';
+export {isTerminalSessionState} from './types';
 export {
     createSessionActivityRelay,
     type CreateSessionActivityRelayOptions,

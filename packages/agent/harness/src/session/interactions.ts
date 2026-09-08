@@ -23,6 +23,7 @@ export type SessionInteractionCoordinator = Readonly<{
     handlePausedResult: (sessionId: SessionId, runId: RunId, result: AgentRunResult) => void;
     restoreApprovalInteractions: (sessionId: SessionId, runId: RunId, result: AgentRunResult) => void;
     cancelPending: (sessionId: SessionId, cancelledBy: string) => void;
+    deleteSession: (sessionId: SessionId) => number;
     list: (sessionId: SessionId) => InteractionRecord[] | null;
     get: (sessionId: SessionId, interactionId: InteractionId) => InteractionRecord | null;
     approve: (
@@ -243,6 +244,7 @@ export const createSessionInteractionCoordinator = (
         handlePausedResult,
         restoreApprovalInteractions: requestPauseInteractions,
         cancelPending,
+        deleteSession: (sessionId) => interactions.deleteBySession(sessionId),
         list: (sessionId) => options.readSession(sessionId) === null
             ? null
             : [...interactions.listBySession(sessionId)],

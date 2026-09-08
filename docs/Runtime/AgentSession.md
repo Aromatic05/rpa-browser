@@ -34,7 +34,7 @@ running
 - `cancelled`：外部停止；
 - `interrupted`：服务重启时发现旧 active session 且没有可用 durable continuation，终态且不可恢复。
 
-终态不会重新变成 running。
+`paused` 是 settled/retained state，但不是 terminal state。terminal 只有 `completed | failed | cancelled | interrupted`，这组语义由 Session domain 的 `isTerminalSessionState()` 唯一定义。终态不会重新变成 running。
 
 ## SessionSnapshot
 
@@ -180,6 +180,12 @@ Session storage 持久化 metadata/report/continuation。启动时 `ready()` 负
 
 每个 settled run 可以构建 `AgentRunReport`。report 与 SessionSnapshot 分离，普通 list 不需要加载完整 trace/report。
 
+## Retention
+
+Session retention 只删除 terminal Session。`paused` 即使 runner 已返回，也仍拥有可恢复 continuation/HITL/reservation，因此 `maxAgeMs` / `maxCount` 不能删除 paused state。
+
+terminal Session 被 retention 删除后，SessionManager 同时清理其内存 auxiliary ownership：run id、live control、pause request、continuation handle、workspace task reservation，以及 Interaction repository 中属于该 Session 的 event history。Interaction 没有独立 retention authority；Session 已删除后不能只在 API 层隐藏而继续永久占用内存。
+
 ## Activity reservation
 
 SessionManager 消费 workspace-level reservation port：
@@ -201,6 +207,8 @@ Task 在 `running` 和 `waiting_for_user` 期间都继续持有 reservation。St
 5. orphan pause 不能投影为健康 waiting state。
 6. restart 后旧 running 不可凭猜测恢复。
 7. activity reservation 覆盖 HITL 等待期。
+8. paused 是 retained/non-terminal，retention 只能删除 terminal Session。
+9. terminal Session prune 必须同步释放 Session-owned auxiliary state；Interaction history 不独立于 Session retention。
 
 ## 相关源码
 

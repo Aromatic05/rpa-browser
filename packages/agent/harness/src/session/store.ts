@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type {AgentRunRequest, AgentRunResult} from '../execution/runtime/types';
 import type {AgentRunReport} from '../execution/report/contracts';
-import type {SessionId, SessionRequestSummary, SessionSnapshot, SessionState} from './types';
+import {isTerminalSessionState, type SessionId, type SessionRequestSummary, type SessionSnapshot, type SessionState} from './types';
 import type {SessionStorage, StoredSessionMetadata} from './storage';
 
 type SessionRecord = {
@@ -228,7 +228,7 @@ export const createSessionStore = (options: SessionStoreOptions = {}): SessionSt
             let removed = 0;
             if (policy.maxAgeMs !== undefined) {
                 for (const [id, record] of records) {
-                    if (record.state === 'running') {continue;}
+                    if (!isTerminalSessionState(record.state)) {continue;}
                     if (record.endedAt !== null && now - record.endedAt > policy.maxAgeMs) {
                         records.delete(id);
                         storage?.delete(id);
@@ -236,13 +236,14 @@ export const createSessionStore = (options: SessionStoreOptions = {}): SessionSt
                     }
                 }
             }
-            if (policy.maxCount !== undefined && records.size > policy.maxCount) {
+            if (policy.maxCount !== undefined) {
                 const terminal = Array.from(records.values())
-                    .filter((record) => record.state !== 'running')
+                    .filter((record) => isTerminalSessionState(record.state))
                     .sort((left, right) => (right.endedAt ?? 0) - (left.endedAt ?? 0));
+                if (terminal.length <= policy.maxCount) {return removed;}
                 const keep = new Set(terminal.slice(0, policy.maxCount).map((record) => record.sessionId));
                 for (const [id, record] of records) {
-                    if (record.state === 'running' || keep.has(id)) {continue;}
+                    if (!isTerminalSessionState(record.state) || keep.has(id)) {continue;}
                     records.delete(id);
                     storage?.delete(id);
                     removed++;

@@ -24,6 +24,7 @@ import type {
     SessionSnapshot,
     SessionState,
 } from './types';
+import {isTerminalSessionState} from './types';
 import type {SessionStorage} from './storage';
 import type {SessionRetentionPolicy} from './store';
 import {
@@ -105,8 +106,6 @@ const failureFromResult = (result: AgentRunResult): SessionSnapshot['error'] => 
     }
     return null;
 };
-
-const TERMINAL_STATES: ReadonlySet<SessionState> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
 
 const abortable = <T>(promise: Promise<T>, signal: AbortSignal, onAbort: () => Error): Promise<T> =>
     new Promise<T>((resolve, reject) => {
@@ -287,7 +286,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         const terminalError = error ?? (state === 'failed' && result !== null ? failureFromResult(result) : null);
         store.settle(sessionId, {state, result, error: terminalError, report});
         continuationCoordinator.persistSettled(sessionId, state, result);
-        if (TERMINAL_STATES.has(state)) {
+        if (isTerminalSessionState(state)) {
             releaseTask(sessionId);
         }
         if (state !== 'paused' || result === null) {return;}
@@ -499,8 +498,13 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
             const removed = store.prune(policy);
             for (const sessionId of before) {
                 if (!store.get(sessionId)) {
+                    controllers.delete(sessionId);
                     runIds.delete(sessionId);
                     liveControls.delete(sessionId);
+                    pauseRequests.delete(sessionId);
+                    interactionCoordinator.deleteSession(sessionId);
+                    continuationCoordinator.clear(sessionId);
+                    releaseTask(sessionId);
                 }
             }
             return removed;

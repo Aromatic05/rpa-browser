@@ -62,6 +62,7 @@ export type InteractionService = Readonly<{
     get: (id: InteractionId) => InteractionRecord | null;
     listByRun: (runId: RunId) => ReadonlyArray<InteractionRecord>;
     listBySession: (sessionId: SessionId) => ReadonlyArray<InteractionRecord>;
+    deleteBySession: (sessionId: SessionId) => number;
 }>;
 
 export type InteractionServiceOptions = Readonly<{
@@ -245,5 +246,6 @@ export const createInteractionService = (options: InteractionServiceOptions): In
         get: (id) => repository.get(id),
         listByRun: (runId) => repository.listByRun(runId),
         listBySession: (sessionId) => repository.listBySession(sessionId),
+        deleteBySession: (sessionId) => repository.deleteBySession(sessionId),
     };
 };

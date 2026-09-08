@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {InteractionConcurrencyError, InteractionStateError, type ModelRequestedInteraction} from '@rpa/harness/interaction';
+import {
+    createInteractionRepository,
+    createInteractionService,
+    InteractionConcurrencyError,
+    InteractionStateError,
+    type ModelRequestedInteraction,
+} from '@rpa/harness/interaction';
 import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
 import type {AgentControlInput, AgentProgramPause, AgentRunResult} from '@rpa/harness/execution';
 import {makeRequest, makeResult} from './helpers';
@@ -31,6 +37,7 @@ const makeHarness = (options: {
 } = {}) => {
     const stats = {runCalls: 0, resumeCalls: 0, controlCalls: 0};
     const controlInputs: AgentControlInput[] = [];
+    const interactions = createInteractionService({repository: createInteractionRepository()});
     const paused = (pause: AgentProgramPause, continuation: boolean): AgentRunResult => {
         const base = makeResult({programs: [pausedProgram(pause)]});
         if (!continuation) {return base;}
@@ -76,9 +83,10 @@ const makeHarness = (options: {
                 return paused(pause, pause.reason !== 'failure' && options.withContinuation !== false);
             },
         },
+        interactions,
         ...(options.interactionPolicy ? {interactionPolicy: options.interactionPolicy} : {}),
     });
-    return {manager, stats, controlInputs};
+    return {manager, stats, controlInputs, interactions};
 };
 
 const controlOnlyPause = (continuationId = 'cont-ctl'): AgentProgramPause => ({
@@ -154,6 +162,20 @@ test('approved interactions survive ordinary session listing and status reads', 
     const fetched = manager.getInteraction(session.sessionId, interaction.id);
     assert.equal(fetched?.status, 'approved');
     assert.equal(fetched?.decision?.kind, 'approve');
+});
+
+test('terminal Session retention deletes its Interaction repository history', async () => {
+    const {manager, interactions} = makeHarness();
+    await manager.run(makeRequest());
+    const [paused] = manager.list();
+    const interaction = onlyPending(manager, paused.sessionId)[0];
+    await manager.approveInteraction(paused.sessionId, interaction.id, interaction.revision, 'ops-1');
+    assert.equal(manager.status(paused.sessionId)?.state, 'completed');
+    assert.equal(interactions.listBySession(paused.sessionId).length, 1);
+
+    assert.equal(manager.prune({maxCount: 0}), 1);
+    assert.equal(manager.status(paused.sessionId), null);
+    assert.equal(interactions.listBySession(paused.sessionId).length, 0);
 });
 
 test('approve with a stale revision is rejected with a concurrency error and resumes nothing', async () => {
