@@ -62,8 +62,8 @@ export type ProductMountOptions = {
     mountCheckpointRecorderImpl: (options: CheckpointRecorderUIOptions) => CheckpointRecorderUIHandle;
     client?: ProductBackendClient;
     languageService?: Promise<RpaLanguageService>;
-    /** Browser user-activation seam. Production reads navigator.userActivation;
-     * tests can inject the exact provenance state without weakening the gate. */
+    /** Test-only command-authority seam. Production derives authority from the
+     * currently dispatching DOM event's isTrusted provenance. */
     isUserActivationActive?: () => boolean;
 };
 
@@ -541,11 +541,24 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             },
         });
         const mount: WorkspaceMount = {controller, uiHandle, unsubscribe: () => undefined, disposed: false};
+        let snapshotInFlight = false;
+        let snapshotPending = false;
         const refreshWorkbench = (): void => {
             if (mount.disposed || !workbenchDocuments) {return;}
+            if (snapshotInFlight) {
+                snapshotPending = true;
+                return;
+            }
+            snapshotInFlight = true;
             void workbenchDocuments.snapshot().then((snapshot) => {
                 if (!mount.disposed) {uiHandle.setWorkbenchSnapshot(snapshot);}
-            }).catch(() => undefined);
+            }).catch(() => undefined).finally(() => {
+                snapshotInFlight = false;
+                if (snapshotPending && !mount.disposed) {
+                    snapshotPending = false;
+                    refreshWorkbench();
+                }
+            });
         };
         mount.unsubscribe = controller.subscribe((view) => {
             uiHandle.setView(view);
@@ -604,6 +617,7 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             unmounted = true;
             teardownWorkspace();
             bridge.dispose();
+            authority.dispose?.();
         },
     };
 };

@@ -506,6 +506,69 @@ test('extension-owned Model Settings opens directly and is the only surface that
     }
 });
 
+test('extension-owned Model Settings never exposes credential input before the authoritative initial read settles', async () => {
+    let resolveRead!: (value: {
+        configured: boolean;
+        credentialConfigured: boolean;
+        provider: string;
+        model: string;
+        baseUrl: string;
+        thinkingLevel: 'medium';
+    }) => void;
+    const pendingRead = new Promise<{
+        configured: boolean;
+        credentialConfigured: boolean;
+        provider: string;
+        model: string;
+        baseUrl: string;
+        thinkingLevel: 'medium';
+    }>((resolve) => {resolveRead = resolve;});
+    const saves: unknown[] = [];
+    const fixture = mount(idleView(), {
+        initialModelSettingsOpen: true,
+        modelSettings: {
+            read: async () => await pendingRead,
+            save: async (input) => {
+                saves.push(input);
+                return {...input, configured: true, credentialConfigured: true};
+            },
+        },
+    });
+    try {
+        assert.match(fixture.shadow.textContent ?? '', /Loading model settings/);
+        assert.equal(
+            fixture.shadow.querySelector('input[type="password"]'),
+            null,
+            'credential field cannot race ahead of the authoritative initial read',
+        );
+
+        resolveRead({
+            configured: false,
+            credentialConfigured: false,
+            provider: 'openai-compatible',
+            model: 'reasoning-model',
+            baseUrl: 'https://example.test/v1',
+            thinkingLevel: 'medium',
+        });
+        await flush();
+        const secret = fixture.shadow.querySelector<HTMLInputElement>('input[type="password"]');
+        assert.ok(secret);
+        secret.value = 'sk-after-authoritative-read';
+        secret.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        clickAction(fixture, 'apply-model-settings');
+        await flush();
+        assert.deepEqual(saves, [{
+            provider: 'openai-compatible',
+            model: 'reasoning-model',
+            baseUrl: 'https://example.test/v1',
+            apiKey: 'sk-after-authoritative-read',
+            thinkingLevel: 'medium',
+        }]);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Workbench Settings persists the selected Pi Thinking level instead of hard-coding it off', async () => {
     const saves: unknown[] = [];
     const fixture = mount(idleView(), {
@@ -1789,6 +1852,90 @@ test('a snapshot from a foreign workspace is rejected before touching shell stat
         });
         await flush();
         assert.match(bodyText(fixture), /First/, 'the current workspace snapshot still applies');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('out-of-order getChat responses for the same chat never roll back the transcript', async () => {
+    const wb = memoryWorkbench();
+    const pendingGetChat: Array<(chat: WorkbenchChatDocument) => void> = [];
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        getChat: (chatId) => {
+            wb.calls.push({name: 'getChat', args: [chatId]});
+            return new Promise<WorkbenchChatDocument>((resolve) => {pendingGetChat.push(resolve);});
+        },
+    };
+    const snap = (): WorkbenchSnapshot => ({
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'], activeTurns: [], runs: [],
+    });
+    const chatWith = (blockId: string, text: string): WorkbenchChatDocument => ({
+        chatId: 'chat-1', title: 'Chat', blocks: [{kind: 'user_message', blockId, text, createdAt: 1}],
+    });
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.equal(pendingGetChat.length, 1, 'initial load requested the chat');
+        pendingGetChat[0]?.(chatWith('b1', 'version one'));
+        await flush();
+        assert.match(bodyText(fixture), /version one/);
+
+        fixture.handle.setWorkbenchSnapshot(snap());
+        fixture.handle.setWorkbenchSnapshot(snap());
+        assert.equal(pendingGetChat.length, 3, 'each pushed snapshot refreshes the chat');
+        pendingGetChat[2]?.(chatWith('b3', 'version three'));
+        await flush();
+        pendingGetChat[1]?.(chatWith('b2', 'version two'));
+        await flush();
+        assert.match(bodyText(fixture), /version three/);
+        assert.doesNotMatch(bodyText(fixture), /version two/, 'the older response can never roll back the newer one');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a stale internal snapshot response never overwrites a newer pushed snapshot', async () => {
+    const wb = memoryWorkbench();
+    let turnState: 'running' | 'paused' = 'running';
+    const snapshot = (): WorkbenchSnapshot => ({
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'],
+        activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}],
+        runs: [],
+    });
+    let deferredSnapshots: Array<(value: WorkbenchSnapshot) => void> | null = null;
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => {
+            wb.calls.push({name: 'snapshot', args: []});
+            if (deferredSnapshots === null) {return Promise.resolve(snapshot());}
+            return new Promise<WorkbenchSnapshot>((resolve) => {deferredSnapshots?.push(resolve);});
+        },
+        pauseChatTurn: (sessionId) => {
+            wb.calls.push({name: 'pauseChatTurn', args: [sessionId]});
+            turnState = 'paused';
+            return Promise.resolve({sessionId, state: 'paused', resumable: true});
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        deferredSnapshots = [];
+        clickAction(fixture, 'pause-chat-turn');
+        await flush();
+        assert.equal(deferredSnapshots.length, 1, 'the pause completion issued one internal snapshot');
+
+        fixture.handle.setWorkbenchSnapshot(snapshot());
+        await flush();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'), 'the pushed snapshot shows the paused turn');
+
+        turnState = 'running';
+        deferredSnapshots[0]?.(snapshot());
+        await flush();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'), 'the stale internal snapshot is dropped');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="pause-chat-turn"]'), null);
     } finally {
         fixture.cleanup();
     }

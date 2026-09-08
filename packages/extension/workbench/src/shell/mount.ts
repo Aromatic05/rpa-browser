@@ -619,6 +619,17 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         );
     };
 
+    // Snapshot freshness: every internal fetch and every external push bumps
+    // the generation; a response that resolves after a newer request/push was
+    // issued is stale and must never reach applyWorkbenchSnapshot.
+    let snapshotRequestGeneration = 0;
+    const fetchWorkbenchSnapshot = async (): Promise<WorkbenchSnapshot | null> => {
+        if (!workbenchDocuments) {return null;}
+        const generation = ++snapshotRequestGeneration;
+        const snapshot = await workbenchDocuments.snapshot();
+        return generation === snapshotRequestGeneration ? snapshot : null;
+    };
+
     const applyWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): boolean => {
         if (snapshot.workspace !== state.view.workspace) {return false;}
         state.workbenchSnapshot = snapshot;
@@ -796,15 +807,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
     });
 
+    const chatLoadGenerations = new Map<string, number>();
     const loadChat = (chatId: string): void => {
         if (!workbenchDocuments) {
             return;
         }
+        const generation = (chatLoadGenerations.get(chatId) ?? 0) + 1;
+        chatLoadGenerations.set(chatId, generation);
         void workbenchDocuments.getChat(chatId).then((chat) => {
+            if (chatLoadGenerations.get(chatId) !== generation) {return;}
             if (state.chatId !== chatId) {return;}
             acceptWorkbenchChat(chat);
             renderAll();
         }).catch(() => {
+            if (chatLoadGenerations.get(chatId) !== generation) {return;}
             if (state.chatId !== chatId) {return;}
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
             renderAll();
@@ -828,7 +844,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!workbenchDocuments) {
             return;
         }
-        void workbenchDocuments.snapshot().then((snapshot) => {
+        void fetchWorkbenchSnapshot().then((snapshot) => {
+            if (snapshot === null) {return;}
             applyWorkbenchSnapshot(snapshot);
             const chatId = snapshotChatId(snapshot);
             state.chatId = chatId;
@@ -1056,7 +1073,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         section.append(el('h3', 'rpa-settings-section-title', ['Model']), muted(`Agent connection: ${connection}`));
         if (!opts.modelSettings) {
             section.append(muted('Model settings are unavailable on this surface.'));
-        } else if (state.modelSettings.loading && !state.modelSettings.loaded) {
+        } else if (!state.modelSettings.loaded) {
             section.append(muted('Loading model settings…'));
         } else if (!opts.modelSettings.save) {
             const footer = el('div', 'rpa-settings-inline-state');
@@ -2608,7 +2625,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             saveComposerDraft();
             void workbenchDocuments.archiveChat(chatId).then(async (archived) => {
                 if (!archived) {return;}
-                const snapshot = await workbenchDocuments.snapshot();
+                const snapshot = await fetchWorkbenchSnapshot();
+                if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 const nextChatId = snapshotChatId(snapshot);
                 state.chatId = nextChatId;
@@ -2651,7 +2669,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || !editUserMessage || chatId === null || !normalized || activeChatTurn() !== undefined) {return;}
             void editUserMessage(chatId, turnId, normalized).then(async (result) => {
                 acceptWorkbenchChat(result.chat, true);
-                applyWorkbenchSnapshot(await workbenchDocuments.snapshot());
+                const snapshot = await fetchWorkbenchSnapshot();
+                if (snapshot !== null) {applyWorkbenchSnapshot(snapshot);}
                 renderAll();
             }).catch(() => undefined);
         },
@@ -2661,7 +2680,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || !regenerateAssistant || chatId === null || activeChatTurn() !== undefined) {return;}
             void regenerateAssistant(chatId, turnId).then(async (result) => {
                 acceptWorkbenchChat(result.chat, true);
-                applyWorkbenchSnapshot(await workbenchDocuments.snapshot());
+                const snapshot = await fetchWorkbenchSnapshot();
+                if (snapshot !== null) {applyWorkbenchSnapshot(snapshot);}
                 renderAll();
             }).catch(() => undefined);
         },
@@ -2670,7 +2690,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || turn?.state !== 'running' || state.chatControlBusy !== null) {return;}
             state.chatControlBusy = 'pausing';
             renderComposerHost();
-            void workbenchDocuments.pauseChatTurn(turn.sessionId).then(() => workbenchDocuments.snapshot()).then((snapshot) => {
+            void workbenchDocuments.pauseChatTurn(turn.sessionId).then(() => fetchWorkbenchSnapshot()).then((snapshot) => {
+                if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 renderAll();
             }).catch(() => {
@@ -2683,7 +2704,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || turn?.state !== 'paused' || !turn.resumable || state.chatControlBusy !== null) {return;}
             state.chatControlBusy = 'resuming';
             renderComposerHost();
-            void workbenchDocuments.resumeChatTurn(turn.sessionId).then(() => workbenchDocuments.snapshot()).then((snapshot) => {
+            void workbenchDocuments.resumeChatTurn(turn.sessionId).then(() => fetchWorkbenchSnapshot()).then((snapshot) => {
+                if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 renderAll();
             }).catch(() => {
@@ -2696,7 +2718,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || turn === undefined || state.chatControlBusy !== null) {return;}
             state.chatControlBusy = 'stopping';
             renderComposerHost();
-            void workbenchDocuments.stopChatTurn(turn.sessionId).then(() => workbenchDocuments.snapshot()).then((snapshot) => {
+            void workbenchDocuments.stopChatTurn(turn.sessionId).then(() => fetchWorkbenchSnapshot()).then((snapshot) => {
+                if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 renderAll();
             }).catch(() => {
@@ -3268,6 +3291,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const setWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): void => {
+        snapshotRequestGeneration += 1;
         if (!applyWorkbenchSnapshot(snapshot)) {return;}
         state.chatId ??= snapshotChatId(snapshot);
         if (state.chatId !== null) {

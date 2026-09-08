@@ -9,8 +9,10 @@ import {
     type BackendTaskDiagnostics,
     type BackendTaskList,
     type BackendTaskView,
+    type BackendWorkbenchSnapshot,
     type BackendWorkspaceView,
     type ProductBackendClient,
+    type WorkbenchBackendClient,
 } from '../../shared/product_transport.js';
 import {mountProductUI, type ProductUIHandle} from "@rpa/ex-workbench/shell";
 import {createCheckpointRecorderController} from '../../content/panels/checkpoint/controller.js';
@@ -316,6 +318,52 @@ test('workspace rebind destroys and remounts the workspace-scoped workbench', as
 
         handle.unmount();
         assert.equal(document.getElementById('rpa-product-panel'), null, 'unmount removes the rebound host');
+    } finally {
+        restore();
+    }
+});
+
+test('workbench snapshot refresh is single-flight and coalesced', async () => {
+    const { restore } = setupDom();
+    try {
+        const pendingSnapshots: Array<(value: BackendWorkbenchSnapshot) => void> = [];
+        const snapshot = (): BackendWorkbenchSnapshot => ({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            chats: [],
+            programs: [],
+            openPrograms: [],
+            activeTurns: [],
+            runs: [],
+            connection: 'connected',
+        });
+        const workbench = {
+            snapshot: () => new Promise<BackendWorkbenchSnapshot>((resolve) => {pendingSnapshots.push(resolve);}),
+        } as unknown as WorkbenchBackendClient;
+        const client = {...connectedClient(), workbench};
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
+            dispatchAction: () => Promise.resolve({}),
+            client,
+        });
+        await settle();
+        const baseline = pendingSnapshots.length;
+        assert.ok(baseline >= 1, 'mount triggers an initial workbench snapshot');
+
+        await handle.refresh();
+        await handle.refresh();
+        await settle();
+        assert.equal(pendingSnapshots.length, baseline, 'an in-flight snapshot is never duplicated');
+
+        for (const resolve of pendingSnapshots.splice(0)) {resolve(snapshot());}
+        await settle();
+        assert.equal(pendingSnapshots.length, 1, 'queued refreshes coalesce into exactly one follow-up snapshot');
+
+        for (const resolve of pendingSnapshots.splice(0)) {resolve(snapshot());}
+        await settle();
+        assert.equal(pendingSnapshots.length, 0, 'no further snapshot without a new view emission');
+        handle.unmount();
     } finally {
         restore();
     }
