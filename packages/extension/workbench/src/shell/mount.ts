@@ -349,6 +349,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const now = opts.now ?? (() => Date.now());
     const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const workbenchDocuments = opts.workbenchDocuments ?? null;
+    let activeChatSelectionGeneration = 0;
+    const nextChatSelectionGeneration = (): number => {
+        activeChatSelectionGeneration += 1;
+        return activeChatSelectionGeneration;
+    };
+    const selectChat = (chatId: string | null): number => {
+        const generation = nextChatSelectionGeneration();
+        state.chatId = chatId;
+        return generation;
+    };
     let scriptDocumentEpoch = 0;
     const replaceScriptDocument = (document: ProgramDocumentState | null): void => {
         scriptDocumentEpoch += 1;
@@ -777,11 +787,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (slot.follow) {slot.newActivity = false;}
     };
     const acceptWorkbenchChat = (chat: WorkbenchChatDocument, forceFollow = false): void => {
+        if (chat.chatId !== state.chatId) {return;}
         const slot = chatScrollSlot(chat.chatId);
         // The first load has no rendered Chat geometry yet. Capturing body
         // scroll at that point would interpret the initial scrollTop=0 as an
         // intentional upward anchor and disable the default bottom-follow.
-        if (chat.chatId === state.chatId && slot.fingerprint.length > 0) {
+        if (slot.fingerprint.length > 0) {
             captureCurrentChatScroll();
         }
         const fingerprint = JSON.stringify(chat.blocks);
@@ -844,11 +855,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!workbenchDocuments) {
             return;
         }
+        const selectionGeneration = nextChatSelectionGeneration();
         void fetchWorkbenchSnapshot().then((snapshot) => {
             if (snapshot === null) {return;}
+            if (state.chatId !== null || activeChatSelectionGeneration !== selectionGeneration) {return;}
             applyWorkbenchSnapshot(snapshot);
             const chatId = snapshotChatId(snapshot);
-            state.chatId = chatId;
+            selectChat(chatId);
             if (chatId === null) {
                 state.workbenchChat = { status: 'error', message: 'No conversation is available yet.' };
                 renderAll();
@@ -856,6 +869,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             loadChat(chatId);
         }).catch(() => {
+            if (state.chatId !== null || activeChatSelectionGeneration !== selectionGeneration) {return;}
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
             renderAll();
         });
@@ -2576,9 +2590,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         createChat: () => {
             if (!workbenchDocuments) {return;}
+            const intentGeneration = nextChatSelectionGeneration();
             saveComposerDraft();
             void workbenchDocuments.createChat().then((chat) => {
-                state.chatId = chat.chatId;
+                if (activeChatSelectionGeneration !== intentGeneration) {return;}
+                selectChat(chat.chatId);
                 mutateTabPreferences((preferences) => rememberActiveChat(preferences, chat.chatId));
                 acceptWorkbenchChat(chat, true);
                 state.workbenchSnapshot = state.workbenchSnapshot === null
@@ -2592,6 +2608,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.documents = {...state.documents, activeId: CHAT_DOCUMENT_ID};
                 renderAll();
             }).catch(() => {
+                if (activeChatSelectionGeneration !== intentGeneration) {return;}
                 state.workbenchChat = {status: 'error', message: 'A new conversation could not be created.'};
                 renderAll();
             });
@@ -2600,7 +2617,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || chatId === state.chatId) {return;}
             saveComposerDraft();
             captureCurrentChatScroll();
-            state.chatId = chatId;
+            selectChat(chatId);
             mutateTabPreferences((preferences) => rememberActiveChat(preferences, chatId));
             state.chatControlBusy = null;
             restoreComposerDraft(chatId, state.composerMode);
@@ -2614,6 +2631,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const normalized = title.trim();
             if (!workbenchDocuments || chatId === null || !normalized) {return;}
             void workbenchDocuments.renameChat(chatId, normalized).then((chat) => {
+                if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(chat);
                 renderAll();
             }).catch(() => undefined);
@@ -2622,14 +2640,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const chatId = state.chatId;
             if (!workbenchDocuments || chatId === null || state.workbenchSnapshot === null) {return;}
             if (state.workbenchSnapshot.chats.length <= 1 || activeChatTurn() !== undefined) {return;}
+            const selectionGeneration = activeChatSelectionGeneration;
             saveComposerDraft();
             void workbenchDocuments.archiveChat(chatId).then(async (archived) => {
-                if (!archived) {return;}
+                if (!archived || activeChatSelectionGeneration !== selectionGeneration) {return;}
                 const snapshot = await fetchWorkbenchSnapshot();
-                if (snapshot === null) {return;}
+                if (snapshot === null || activeChatSelectionGeneration !== selectionGeneration) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 const nextChatId = snapshotChatId(snapshot);
-                state.chatId = nextChatId;
+                selectChat(nextChatId);
                 mutateTabPreferences((preferences) => rememberActiveChat(preferences, nextChatId));
                 state.chatControlBusy = null;
                 if (nextChatId === null) {
@@ -2648,6 +2667,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const branchChat = workbenchDocuments?.branchChat;
             if (!workbenchDocuments || !branchChat || chatId === null || activeChatTurn() !== undefined) {return;}
             void branchChat(chatId, turnId).then((chat) => {
+                if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(chat, true);
                 renderAll();
             }).catch(() => undefined);
@@ -2658,6 +2678,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!workbenchDocuments || !selectBranch || chatId === null || activeChatTurn() !== undefined) {return;}
             captureCurrentChatScroll();
             void selectBranch(chatId, branchId).then((chat) => {
+                if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(chat, true);
                 renderAll();
             }).catch(() => undefined);
@@ -2668,9 +2689,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const normalized = text.trim();
             if (!workbenchDocuments || !editUserMessage || chatId === null || !normalized || activeChatTurn() !== undefined) {return;}
             void editUserMessage(chatId, turnId, normalized).then(async (result) => {
+                if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
                 const snapshot = await fetchWorkbenchSnapshot();
+                if (state.chatId !== chatId) {return;}
                 if (snapshot !== null) {applyWorkbenchSnapshot(snapshot);}
+                if (state.chatId !== chatId) {return;}
                 renderAll();
             }).catch(() => undefined);
         },
@@ -2679,9 +2703,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const regenerateAssistant = workbenchDocuments?.regenerateAssistant;
             if (!workbenchDocuments || !regenerateAssistant || chatId === null || activeChatTurn() !== undefined) {return;}
             void regenerateAssistant(chatId, turnId).then(async (result) => {
+                if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
                 const snapshot = await fetchWorkbenchSnapshot();
+                if (state.chatId !== chatId) {return;}
                 if (snapshot !== null) {applyWorkbenchSnapshot(snapshot);}
+                if (state.chatId !== chatId) {return;}
                 renderAll();
             }).catch(() => undefined);
         },
@@ -2826,10 +2853,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const resolveChatId = async (): Promise<string> => {
         if (!workbenchDocuments) {throw new Error('Workbench document service is unavailable.');}
         if (state.chatId !== null) {return state.chatId;}
+        const selectionGeneration = nextChatSelectionGeneration();
         const snapshot = await workbenchDocuments.snapshot();
+        if (state.chatId !== null) {return state.chatId;}
+        if (activeChatSelectionGeneration !== selectionGeneration) {
+            throw new Error('Chat selection changed while resolving the conversation.');
+        }
         const chatId = snapshotChatId(snapshot);
         if (chatId === null) {throw new Error('No conversation is available.');}
-        state.chatId = chatId;
+        selectChat(chatId);
         return chatId;
     };
 
@@ -2858,7 +2890,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         void resolveChatId()
             .then(async (chatId) => {
                 const proposal = await workbenchDocuments.buildPropose(chatId, baseSource, instruction, baseName);
-                acceptWorkbenchChat(proposal.chat);
+                if (state.chatId === chatId) {acceptWorkbenchChat(proposal.chat);}
                 const current = state.script;
                 const contextMatches = current !== null
                     && current.source === baseSource
@@ -2868,12 +2900,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         proposal.proposalId,
                         'The Script changed while Build was authoring, so the proposed source was not applied.',
                     );
-                    acceptWorkbenchChat(chat);
-                    state.buildError = 'Build did not overwrite your newer Script edit.';
+                    if (state.chatId === chatId) {
+                        acceptWorkbenchChat(chat);
+                        state.buildError = 'Build did not overwrite your newer Script edit.';
+                    }
                     return;
                 }
                 const chat = await workbenchDocuments.buildCommit(proposal.proposalId);
-                acceptWorkbenchChat(chat);
+                if (state.chatId === chatId) {acceptWorkbenchChat(chat);}
                 rememberComposerInput(chatId, 'build', instruction);
                 const buildDraftKey = composerDraftKey(chatId, 'build');
                 const storedBuildDraft = state.composerDrafts.get(buildDraftKey);
@@ -3293,7 +3327,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const setWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): void => {
         snapshotRequestGeneration += 1;
         if (!applyWorkbenchSnapshot(snapshot)) {return;}
-        state.chatId ??= snapshotChatId(snapshot);
+        if (state.chatId === null) {
+            const chatId = snapshotChatId(snapshot);
+            if (chatId !== null) {selectChat(chatId);}
+        }
         if (state.chatId !== null) {
             loadChat(state.chatId);
         }
@@ -3330,7 +3367,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const preferredChatId = snapshot === null ? null : snapshotChatId(snapshot);
             if (preferredChatId !== null && preferredChatId !== state.chatId) {
                 saveComposerDraft();
-                state.chatId = preferredChatId;
+                selectChat(preferredChatId);
                 restoreComposerDraft(preferredChatId, state.composerMode);
                 state.workbenchChat = {status: 'loading'};
                 loadChat(preferredChatId);

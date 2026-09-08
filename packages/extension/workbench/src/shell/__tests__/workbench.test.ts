@@ -301,6 +301,15 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
 const chatCalls = (wb: MemoryWorkbench, name: string): ServiceCall[] =>
     wb.calls.filter((call) => call.name === name);
 
+const chatSnapshot = (defaultChatId: string, chats: readonly string[]): WorkbenchSnapshot => ({
+    workspace: 'ws-1',
+    modelConfigured: true,
+    defaultChatId,
+    chats,
+    activeTurns: [],
+    runs: [],
+});
+
 const startAutomationRun = async (fixture: MountResult): Promise<void> => {
     clickAction(fixture, 'open-palette');
     const automation = fixture.shadow.querySelector(
@@ -2575,6 +2584,353 @@ test('Run Program overview renders the exact backend node-link graph and shares 
             'overview selection is the same Program selection used by the tree');
         assert.match(tree.textContent, /Download invoice/, 'overview selection expands ancestors so the selected node is visible');
         assert.doesNotMatch(bodyText(fixture), /run-overview|graph-child|graph-loop/, 'opaque Run/Program ids stay out of visible overview copy');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a stale Chat rename completion cannot write into another selected Chat', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {
+        chatId: 'chat-a', title: 'Primary', blocks: [{kind: 'assistant_message', blockId: 'a', text: 'Primary answer', status: 'complete', startedAt: 1}],
+    };
+    const secondary: WorkbenchChatDocument = {
+        chatId: 'chat-b', title: 'Secondary', blocks: [{kind: 'assistant_message', blockId: 'b', text: 'Secondary answer', status: 'complete', startedAt: 1}],
+    };
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingRename = deferred<WorkbenchChatDocument>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            return Promise.resolve(chat);
+        },
+        renameChat: (chatId, title) => {
+            wb.calls.push({name: 'renameChat', args: [chatId, title]});
+            return pendingRename.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'rename-chat');
+        const rename = fixture.shadow.querySelector<HTMLInputElement>('.rpa-chat-rename-input');
+        assert.ok(rename);
+        rename.value = 'Primary renamed';
+        rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+
+        pendingRename.resolve({...primary, title: 'Primary renamed'});
+        await flush();
+
+        assert.equal(select.value, 'chat-b');
+        assert.match(bodyText(fixture), /Secondary answer/u);
+        assert.doesNotMatch(bodyText(fixture), /Primary renamed/u, 'the old Chat rename never replaces the current Chat');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('stale Chat edit and regenerate completions cannot write into another selected Chat', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {
+        chatId: 'chat-a',
+        title: 'Primary',
+        turns: [{turnId: 'turn-a', userMessageId: 'user-a', assistantMessageId: 'assistant-a'}],
+        blocks: [
+            {kind: 'user_message', blockId: 'user-a', text: 'Original A', createdAt: 1},
+            {kind: 'assistant_message', blockId: 'assistant-a', text: 'Primary answer', status: 'complete', startedAt: 2},
+        ],
+    };
+    const secondary: WorkbenchChatDocument = {
+        chatId: 'chat-b', title: 'Secondary', blocks: [{kind: 'assistant_message', blockId: 'b', text: 'Secondary answer', status: 'complete', startedAt: 1}],
+    };
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingEdit = deferred<Awaited<ReturnType<NonNullable<WorkbenchDocumentService['editUserMessage']>>>>();
+    const pendingRegenerate = deferred<Awaited<ReturnType<NonNullable<WorkbenchDocumentService['regenerateAssistant']>>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            return Promise.resolve(chat);
+        },
+        editUserMessage: (chatId, turnId, text) => {
+            wb.calls.push({name: 'editUserMessage', args: [chatId, turnId, text]});
+            return pendingEdit.promise;
+        },
+        regenerateAssistant: (chatId, turnId) => {
+            wb.calls.push({name: 'regenerateAssistant', args: [chatId, turnId]});
+            return pendingRegenerate.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'edit-user:user-a');
+        const editor = fixture.shadow.querySelector<HTMLTextAreaElement>('.rpa-chat-message-editor');
+        assert.ok(editor);
+        editor.value = 'Edited A';
+        clickAction(fixture, 'save-edit-user:user-a');
+
+        let select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        pendingEdit.resolve({chat: {...primary, blocks: [{kind: 'user_message', blockId: 'edited-a', text: 'Edited A', createdAt: 1}]}, turnId: 'turn-edit'});
+        await flush();
+        assert.equal(select.value, 'chat-b');
+        assert.match(bodyText(fixture), /Secondary answer/u);
+        assert.doesNotMatch(bodyText(fixture), /Edited A/u, 'the old edit never replaces the current Chat');
+
+        select.value = 'chat-a';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        clickAction(fixture, 'regenerate-assistant:assistant-a');
+        select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        pendingRegenerate.resolve({chat: {...primary, blocks: [{kind: 'assistant_message', blockId: 'regenerated-a', text: 'Regenerated A', status: 'complete', startedAt: 2}]}, turnId: 'turn-regenerated'});
+        await flush();
+        assert.equal(select.value, 'chat-b');
+        assert.match(bodyText(fixture), /Secondary answer/u);
+        assert.doesNotMatch(bodyText(fixture), /Regenerated A/u, 'the old regeneration never replaces the current Chat');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a pending New Chat does not reclaim selection after the user switches Chat', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: []};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: [{kind: 'assistant_message', blockId: 'b', text: 'Secondary answer', status: 'complete', startedAt: 1}]};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingCreate = deferred<WorkbenchChatDocument>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            return Promise.resolve(chat);
+        },
+        createChat: () => {
+            wb.calls.push({name: 'createChat', args: [undefined]});
+            return pendingCreate.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'new-chat');
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+
+        pendingCreate.resolve({chatId: 'chat-c', title: 'Created Chat', blocks: []});
+        await flush();
+
+        assert.equal(select.value, 'chat-b');
+        assert.match(bodyText(fixture), /Secondary answer/u);
+        assert.doesNotMatch(bodyText(fixture), /Created Chat/u, 'an old create intent never reclaims the current Chat');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('rapid New Chat completions honor intent order rather than resolve order', async () => {
+    const wb = memoryWorkbench();
+    const firstCreate = deferred<WorkbenchChatDocument>();
+    const secondCreate = deferred<WorkbenchChatDocument>();
+    const pendingCreates = [firstCreate, secondCreate];
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a'])),
+        createChat: () => {
+            wb.calls.push({name: 'createChat', args: [undefined]});
+            const pending = pendingCreates.shift();
+            assert.ok(pending);
+            return pending.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'new-chat');
+        clickAction(fixture, 'new-chat');
+        assert.equal(chatCalls(wb, 'createChat').length, 2);
+
+        secondCreate.resolve({chatId: 'chat-d', title: 'Fourth Chat', blocks: []});
+        await flush();
+        firstCreate.resolve({chatId: 'chat-c', title: 'Third Chat', blocks: []});
+        await flush();
+
+        assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).value, 'chat-d');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('archive completion cannot replace a Chat selected during its two awaits', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: []};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: [{kind: 'assistant_message', blockId: 'b', text: 'Secondary answer', status: 'complete', startedAt: 1}]};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingArchive = deferred<boolean>();
+    const pendingSnapshot = deferred<WorkbenchSnapshot>();
+    const snapshots = [Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])), pendingSnapshot.promise];
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => {
+            wb.calls.push({name: 'snapshot', args: []});
+            const next = snapshots.shift();
+            assert.ok(next);
+            return next;
+        },
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            return Promise.resolve(chat);
+        },
+        archiveChat: (chatId) => {
+            wb.calls.push({name: 'archiveChat', args: [chatId]});
+            return pendingArchive.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'archive-chat');
+        pendingArchive.resolve(true);
+        await flush();
+        assert.equal(chatCalls(wb, 'snapshot').length, 2, 'archive completion waits for its replacement snapshot');
+
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+
+        pendingSnapshot.resolve(chatSnapshot('chat-a', ['chat-a']));
+        await flush();
+
+        assert.equal(select.value, 'chat-b');
+        assert.match(bodyText(fixture), /Secondary answer/u);
+        assert.doesNotMatch(bodyText(fixture), /Primary/u, 'archive fallback cannot reclaim a Chat selected during either await');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('resolveChatId routes a message to the Chat selected while its snapshot is pending', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: []};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: []};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const initialSnapshot = deferred<WorkbenchSnapshot>();
+    const sendSnapshot = deferred<WorkbenchSnapshot>();
+    const snapshots = [initialSnapshot.promise, sendSnapshot.promise];
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => {
+            wb.calls.push({name: 'snapshot', args: []});
+            const next = snapshots.shift();
+            assert.ok(next);
+            return next;
+        },
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            return Promise.resolve(chat);
+        },
+        appendUserMessage: (chatId, text, attachments) => {
+            if (attachments?.length) {wb.calls.push({name: 'appendUserMessage', args: [chatId, text, attachments]});}
+            else {wb.calls.push({name: 'appendUserMessage', args: [chatId, text]});}
+            return Promise.resolve({chat: chats.get(chatId) as WorkbenchChatDocument, turnId: 'turn-send'});
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        openPanel(fixture);
+        typeIntoComposer(fixture, 'Send to the selected Chat');
+        clickAction(fixture, 'send');
+        await flush();
+
+        fixture.handle.setWorkbenchSnapshot(chatSnapshot('chat-b', ['chat-a', 'chat-b']));
+        await flush();
+        sendSnapshot.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b']));
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'appendUserMessage').map((call) => call.args), [['chat-b', 'Send to the selected Chat']]);
+        assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).value, 'chat-b');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('stale Build transcript completions cannot write into another selected Chat', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: [{kind: 'assistant_message', blockId: 'a', text: 'A transcript', status: 'complete', startedAt: 1}]};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: [{kind: 'assistant_message', blockId: 'b', text: 'B transcript', status: 'complete', startedAt: 1}]};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingProposal = deferred<Awaited<ReturnType<WorkbenchDocumentService['buildPropose']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            if (!chat) {return Promise.reject(new Error('missing chat'));}
+            return Promise.resolve(chat);
+        },
+        buildPropose: (chatId, source, instruction, programName) => {
+            wb.calls.push({name: 'buildPropose', args: [chatId, source, instruction, programName]});
+            return pendingProposal.promise;
+        },
+        buildCommit: (proposalId) => {
+            wb.calls.push({name: 'buildCommit', args: [proposalId]});
+            return Promise.resolve({...primary, blocks: [{kind: 'assistant_message', blockId: 'committed-a', text: 'A committed transcript', status: 'complete', startedAt: 1}]});
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
+        typeIntoComposer(fixture, 'Build for A');
+        clickAction(fixture, 'send');
+        await flush();
+
+        clickTab(fixture, 'chat');
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        pendingProposal.resolve({
+            proposalId: 'proposal-a',
+            chat: primary,
+            source: 'output = input',
+            semanticChangeSummary: 'Build A.',
+            changed: true,
+        });
+        await flush();
+        await flush();
+
+        assert.equal(select.value, 'chat-b');
+        assert.match(bodyText(fixture), /B transcript/u);
+        assert.doesNotMatch(bodyText(fixture), /A transcript|A committed transcript/u, 'Build transcript results keep their original Chat ownership');
     } finally {
         fixture.cleanup();
     }
