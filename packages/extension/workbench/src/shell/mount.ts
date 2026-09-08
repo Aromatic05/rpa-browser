@@ -343,9 +343,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const now = opts.now ?? (() => Date.now());
     const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const workbenchDocuments = opts.workbenchDocuments ?? null;
+    let scriptDocumentEpoch = 0;
+    const replaceScriptDocument = (document: ProgramDocumentState | null): void => {
+        scriptDocumentEpoch += 1;
+        state.script = document;
+    };
     if (programDocuments.available && state.script === null) {
-        state.script = programDocuments.createDraft();
-        const hydrationTarget = state.script;
+        const hydrationTarget = programDocuments.createDraft();
+        replaceScriptDocument(hydrationTarget);
         if (hydrationTarget.automationName === undefined) {
             void programDocuments.loadDraft().then((document) => {
                 if (state.script !== hydrationTarget) {return;}
@@ -1394,6 +1399,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         rerender: renderAll,
         documents: state.documents,
         script: state.script,
+        scriptDocumentEpoch,
         keybindings: currentKeybindings(),
         scriptDebug: (() => {
             const scriptName = state.script?.automationName ?? 'Untitled draft';
@@ -2099,7 +2105,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.scriptError = null;
         renderAll();
         void programDocuments.openProgram(automationName).then((document) => {
-            state.script = document;
+            replaceScriptDocument(document);
             state.ui.automationName = '';
             state.scriptBusy = null;
             syncScriptTab();
@@ -2149,7 +2155,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.scriptBusy = null;
             state.scriptError = null;
             void programDocuments.openProgram(name).then((document) => {
-                state.script = document;
+                replaceScriptDocument(document);
                 state.ui.automationName = '';
                 syncScriptTab();
                 state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
@@ -2389,7 +2395,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.scriptBusy = 'reloading';
             renderAll();
             void programDocuments.openProgram(name).then((document) => {
-                state.script = document;
+                replaceScriptDocument(document);
                 state.ui.automationName = '';
                 state.scriptBusy = null;
                 syncScriptTab();
@@ -2407,7 +2413,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 void programDocuments.discardDraft().then(() => {
                     if (state.script !== current) {return;}
-                    state.script = null;
+                    replaceScriptDocument(null);
                     state.scriptBusy = null;
                     state.scriptError = null;
                     syncScriptTab();
@@ -2420,14 +2426,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 });
                 return;
             }
-            state.script = null;
+            replaceScriptDocument(null);
             state.scriptError = null;
             syncScriptTab();
             renderAll();
         },
         createDraft: () => {
             const local = programDocuments.createDraft();
-            state.script = local;
+            replaceScriptDocument(local);
             state.scriptError = null;
             syncScriptTab();
             state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
@@ -2791,12 +2797,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderComposerHost();
             return;
         }
-        if (state.script === null) {
-            state.script = programDocuments.createDraft();
+        let script = state.script;
+        if (script === null) {
+            script = programDocuments.createDraft();
+            replaceScriptDocument(script);
             syncScriptTab();
         }
-        const baseSource = state.script.source;
-        const baseName = state.script.automationName;
+        const baseSource = script.source;
+        const baseName = script.automationName;
         state.buildBusy = true;
         state.buildError = null;
         state.entityNotice = null;

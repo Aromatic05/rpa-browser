@@ -101,6 +101,12 @@ export type DocumentContext = {
     documents: WorkbenchDocumentsState;
     /** The open Script editor buffer, if any. */
     script: ProgramDocumentState | null;
+    /**
+     * Monotonic identity of the Script editor model. It changes only when the
+     * shell explicitly replaces/discards/reloads the document, never when the
+     * same document is saved, validated, edited, or acquires a persisted name.
+     */
+    scriptDocumentEpoch: number;
     keybindings: WorkbenchKeybindings;
     scriptDebug: Readonly<{
         currentLine?: number;

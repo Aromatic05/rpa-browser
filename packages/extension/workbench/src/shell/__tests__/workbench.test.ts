@@ -989,6 +989,102 @@ test('Chat message Edit, Regenerate, Branch and branch navigation invoke the typ
     }
 });
 
+test('an inline Chat edit stays mounted across snapshot refreshes', async () => {
+    const wb = memoryWorkbench();
+    let chat: WorkbenchChatDocument = {
+        chatId: 'chat-1',
+        title: 'Chat',
+        turns: [{turnId: 'turn-1', userMessageId: 'user-1', assistantMessageId: 'assistant-1'}],
+        blocks: [
+            {kind: 'user_message', blockId: 'user-1', text: 'Remember 42.', createdAt: 1},
+            {kind: 'assistant_message', blockId: 'assistant-1', text: 'Remembered.', status: 'complete', startedAt: 2, finishedAt: 3},
+        ],
+    };
+    const snapshot: WorkbenchSnapshot = {
+        workspace: 'ws-1',
+        modelConfigured: true,
+        defaultChatId: 'chat-1',
+        chats: ['chat-1'],
+        activeTurns: [],
+        runs: [],
+    };
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(snapshot),
+        getChat: () => Promise.resolve(chat),
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'edit-user:user-1');
+        const editor = fixture.shadow.querySelector<HTMLTextAreaElement>('.rpa-chat-message-editor');
+        assert.ok(editor);
+        editor.value = 'Keep 42 instead.';
+        editor.setSelectionRange(5, 7);
+        editor.focus();
+
+        chat = {
+            ...chat,
+            blocks: [
+                chat.blocks[0],
+                {kind: 'assistant_message', blockId: 'assistant-1', text: 'Streaming update', status: 'streaming', startedAt: 2},
+            ],
+        };
+        fixture.handle.setWorkbenchSnapshot(snapshot);
+        await flush();
+        await flush();
+
+        const refreshed = fixture.shadow.querySelector<HTMLTextAreaElement>('.rpa-chat-message-editor');
+        assert.equal(refreshed, editor, 'poll/stream refresh keeps the active message editor mounted');
+        assert.equal(refreshed.value, 'Keep 42 instead.');
+        assert.deepEqual([refreshed.selectionStart, refreshed.selectionEnd], [5, 7]);
+        assert.equal(fixture.shadow.activeElement, editor, 'refresh does not steal message-edit focus');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat rename input stays mounted across snapshot refreshes', async () => {
+    const wb = memoryWorkbench([
+        {kind: 'assistant_message', blockId: 'assistant-1', text: 'Initial answer', status: 'complete', startedAt: 1, finishedAt: 2},
+    ]);
+    const snapshot: WorkbenchSnapshot = {
+        workspace: 'ws-1',
+        modelConfigured: true,
+        defaultChatId: 'chat-1',
+        chats: ['chat-1'],
+        activeTurns: [],
+        runs: [],
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'rename-chat');
+        const input = fixture.shadow.querySelector<HTMLInputElement>('.rpa-chat-rename-input');
+        assert.ok(input);
+        input.value = 'Partially renamed';
+        input.setSelectionRange(3, 9);
+        input.focus();
+
+        wb.setChat([
+            {kind: 'assistant_message', blockId: 'assistant-1', text: 'Streaming answer', status: 'streaming', startedAt: 1},
+        ]);
+        fixture.handle.setWorkbenchSnapshot(snapshot);
+        await flush();
+        await flush();
+
+        const refreshed = fixture.shadow.querySelector<HTMLInputElement>('.rpa-chat-rename-input');
+        assert.equal(refreshed, input, 'poll/stream refresh keeps the active Chat rename input mounted');
+        assert.equal(refreshed.value, 'Partially renamed');
+        assert.deepEqual([refreshed.selectionStart, refreshed.selectionEnd], [3, 9]);
+        assert.equal(fixture.shadow.activeElement, input, 'refresh does not steal Chat rename focus');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('an active Chat turn drives Pause and the Composer Stop/Continue slot through the typed service', async () => {
     const wb = memoryWorkbench();
     let turnState: 'running' | 'paused' | null = 'running';

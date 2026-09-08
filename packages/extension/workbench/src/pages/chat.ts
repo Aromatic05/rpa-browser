@@ -67,23 +67,31 @@ const beginUserMessageEdit = (
     input.value = block.text;
     input.rows = Math.max(2, Math.min(10, block.text.split('\n').length + 1));
     input.setAttribute('aria-label', 'Edit message');
+    const close = (): void => {
+        // Poll updates preserve a node only while it owns an active editor.
+        // Save/Cancel are explicit lifecycle transitions, so clear that marker
+        // before rerendering instead of relying on an incidental full remount.
+        input.classList.remove('rpa-chat-message-editor');
+        ctx.rerender();
+    };
     const save = (): void => {
         const text = input.value.trim();
         if (!text) {return;}
         if (text === block.text.trim()) {
-            ctx.rerender();
+            close();
             return;
         }
+        close();
         ctx.actions.editChatTurn(turnId, text);
     };
     const controls = messageActions([
-        {label: 'Cancel', icon: 'close', action: `cancel-edit-user:${block.blockId}`, run: () => {ctx.rerender();}},
+        {label: 'Cancel', icon: 'close', action: `cancel-edit-user:${block.blockId}`, run: close},
         {label: 'Send', icon: 'send', action: `save-edit-user:${block.blockId}`, run: save},
     ], true);
     input.addEventListener('keydown', (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
             event.preventDefault();
-            ctx.rerender();
+            close();
         } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
             save();
@@ -178,27 +186,87 @@ const directInteraction = (root: HTMLElement): HTMLElement | null =>
     Array.from(root.children).find((child): child is HTMLElement =>
         child instanceof HTMLElement && child.classList.contains('rpa-chat-interaction')) ?? null;
 
+const directChildWithClass = (root: HTMLElement, className: string): HTMLElement | null =>
+    Array.from(root.children).find((child): child is HTMLElement =>
+        child instanceof HTMLElement && child.classList.contains(className)) ?? null;
+
+const patchChildSequence = (
+    root: HTMLElement,
+    desired: readonly ChildNode[],
+    preserved: ReadonlySet<ChildNode>,
+): void => {
+    for (const child of Array.from(root.childNodes)) {
+        if (!preserved.has(child)) {child.remove();}
+    }
+    let cursor = root.firstChild;
+    for (const child of desired) {
+        if (child === cursor) {
+            cursor = cursor.nextSibling;
+            continue;
+        }
+        root.insertBefore(child, cursor);
+        cursor = child.nextSibling;
+    }
+};
+
+/** Update a transcript without ever disconnecting the block that owns an
+ * active inline message editor. Keeping that exact DOM subtree connected is
+ * what preserves focus, selection and browser IME composition state. */
+const patchTranscript = (current: HTMLElement, next: HTMLElement): void => {
+    const input = current.querySelector<HTMLTextAreaElement>('.rpa-chat-message-editor');
+    const editing = input?.closest<HTMLElement>('[data-rpa-chat-block-id]') ?? null;
+    if (editing?.parentElement !== current) {
+        current.replaceChildren(...Array.from(next.childNodes));
+        return;
+    }
+    const blockId = editing.dataset.rpaChatBlockId;
+    if (!blockId) {
+        current.replaceChildren(...Array.from(next.childNodes));
+        return;
+    }
+    const nextEditing = Array.from(next.children).find((child): child is HTMLElement =>
+        child instanceof HTMLElement && child.dataset.rpaChatBlockId === blockId);
+    if (!nextEditing) {
+        current.replaceChildren(...Array.from(next.childNodes));
+        return;
+    }
+    const desired = Array.from(next.childNodes).map((child) => child === nextEditing ? editing : child);
+    patchChildSequence(current, desired, new Set([editing]));
+};
+
 /** Keep an unchanged HITL card attached while poll/stream updates rebuild the transcript. */
 const replaceChatContent = (root: HTMLElement, staging: HTMLElement): void => {
+    const replacements = new Map<ChildNode, ChildNode>();
+    const preserved = new Set<ChildNode>();
+
+    const currentTranscript = directChildWithClass(root, 'rpa-chat-transcript');
+    const nextTranscript = directChildWithClass(staging, 'rpa-chat-transcript');
+    if (currentTranscript && nextTranscript) {
+        patchTranscript(currentTranscript, nextTranscript);
+        replacements.set(nextTranscript, currentTranscript);
+        preserved.add(currentTranscript);
+    }
+
+    const currentHeader = directChildWithClass(root, 'rpa-chat-header');
+    const nextHeader = directChildWithClass(staging, 'rpa-chat-header');
+    const renameInput = currentHeader?.querySelector<HTMLInputElement>('.rpa-chat-rename-input') ?? null;
+    if (currentHeader && nextHeader && renameInput && !renameInput.hidden) {
+        replacements.set(nextHeader, currentHeader);
+        preserved.add(currentHeader);
+    }
+
     const currentInteraction = directInteraction(root);
     const nextInteraction = directInteraction(staging);
     const sameInteraction = currentInteraction !== null
         && nextInteraction !== null
         && currentInteraction.dataset.rpaInteractionRenderKey === nextInteraction.dataset.rpaInteractionRenderKey;
-    if (!sameInteraction) {
-        root.replaceChildren(...Array.from(staging.childNodes));
-        return;
+    if (sameInteraction) {
+        replacements.set(nextInteraction, currentInteraction);
+        preserved.add(currentInteraction);
     }
 
-    const stagedChildren = Array.from(staging.childNodes);
-    const interactionIndex = stagedChildren.indexOf(nextInteraction);
-    const before = stagedChildren.slice(0, interactionIndex);
-    const after = stagedChildren.slice(interactionIndex + 1);
-    for (const child of Array.from(root.childNodes)) {
-        if (child !== currentInteraction) {child.remove();}
-    }
-    for (const child of before) {root.insertBefore(child, currentInteraction);}
-    root.append(...after);
+    const desired = Array.from(staging.childNodes).map((child) => replacements.get(child) ?? child);
+    patchChildSequence(root, desired, preserved);
 };
 
 const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
@@ -463,6 +531,7 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
 
 const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
     const header = el('div', 'rpa-chat-header');
+    header.dataset.rpaChatHeader = 'true';
     const select = window.document.createElement('select');
     select.className = 'rpa-chat-select';
     select.setAttribute('aria-label', 'Conversation');
@@ -608,7 +677,9 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
             turnByBlockId.set(turn.assistantMessageId, turn.turnId);
         }
         for (const block of state.chat.blocks) {
-            list.append(renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId)));
+            const rendered = renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId));
+            rendered.dataset.rpaChatBlockId = block.blockId;
+            list.append(rendered);
         }
         root.append(list);
     }

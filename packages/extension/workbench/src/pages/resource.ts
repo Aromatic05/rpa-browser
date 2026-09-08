@@ -295,6 +295,7 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
     let revisionNode: HTMLElement | null = null;
 
     const clearChrome = (): void => {
+        editor?.destroy();
         root.replaceChildren();
         root.classList.remove('rpa-editor-document', 'rpa-resource-editor-document', 'rpa-resource-inspector-document');
         editor = null;
@@ -392,6 +393,12 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
     };
 
     const update = (ctx: DocumentContext, resourceKind: ResourceKind, currentName: string): void => {
+        const sameResource = boundKind === resourceKind && boundName === currentName;
+        if (sameResource && root.querySelector('[data-rpa-product-field="resource-rename"]')) {
+            // Keep the active rename input connected across unrelated product
+            // refreshes so focus, selection and IME composition are not lost.
+            return;
+        }
         boundKind = resourceKind;
         boundName = currentName;
         boundId = resourceDocumentId(boundKind, boundName);

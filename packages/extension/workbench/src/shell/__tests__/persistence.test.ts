@@ -114,6 +114,37 @@ test('Script textarea identity, cursor, selection and scroll survive streaming r
     }
 });
 
+test('Script replaces the editor model only for a real document switch, not save', async () => {
+    const fixture = mount(libraryView(), {programDocuments: memoryProgramService()});
+    try {
+        const draftEditor = openScriptEditor(fixture);
+        clickAction(fixture, 'open-palette');
+        const automation = fixture.shadow.querySelector<HTMLButtonElement>(
+            '[data-rpa-product-palette-item="automation:Submit weekly report"]',
+        );
+        assert.ok(automation);
+        automation.click();
+        await flush();
+
+        const namedEditor = fixture.shadow.querySelector<HTMLTextAreaElement>('[data-rpa-product-field="script-source"]');
+        assert.ok(namedEditor);
+        assert.notEqual(namedEditor, draftEditor, 'opening another Automation creates a new editor model');
+        namedEditor.setSelectionRange(2, 7);
+        namedEditor.scrollTop = 19;
+        namedEditor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 's', ctrlKey: true, bubbles: true, cancelable: true,
+        }));
+        await flush();
+
+        const afterSave = fixture.shadow.querySelector<HTMLTextAreaElement>('[data-rpa-product-field="script-source"]');
+        assert.equal(afterSave, namedEditor, 'saving metadata/source state never replaces the editor model');
+        assert.deepEqual([afterSave.selectionStart, afterSave.selectionEnd], [2, 7]);
+        assert.equal(afterSave.scrollTop, 19);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Script undo and redo history survive streaming, tab switches and collapse', () => {
     const fixture = mount(libraryView(), {programDocuments: memoryProgramService()});
     try {

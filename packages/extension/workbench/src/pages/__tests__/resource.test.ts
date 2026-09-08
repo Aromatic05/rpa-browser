@@ -331,6 +331,16 @@ test('resource rename preserves the persistent editor while migrating tab identi
         clickAction(fixture, 'rename-resource');
         const rename = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="resource-rename"]');
         assert.ok(rename, 'Rename uses a document-local input instead of a browser prompt');
+        rename.value = 'sign';
+        rename.setSelectionRange(1, 3);
+        rename.focus();
+        fixture.handle.setWorkbenchSnapshot(await service.snapshot());
+        await flush();
+        const refreshedRename = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="resource-rename"]');
+        assert.equal(refreshedRename, rename, 'Workbench refresh keeps the active Resource rename input mounted');
+        assert.equal(refreshedRename.value, 'sign');
+        assert.deepEqual([refreshedRename.selectionStart, refreshedRename.selectionEnd], [1, 3]);
+        assert.equal(fixture.shadow.activeElement, rename);
         rename.value = 'sign-in';
         rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
         await flush();

@@ -53,9 +53,9 @@ const buildDiffLines = (beforeSource: string, afterSource: string): readonly Bui
 export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => {
     const root = el('div', 'rpa-document-view');
     let editor: SourceEditorHandle | null = null;
-    // The editor is rebuilt only when the automation identity changes (opening
-    // a different program, naming a draft); normal edits never recreate it.
-    let editorName: string | undefined = ctx.script?.automationName;
+    // Document identity is owned by the shell. A title/name change is metadata
+    // on the same Script and must not destroy CodeMirror state.
+    let editorEpoch = ctx.scriptDocumentEpoch;
     let latestContext = ctx;
     let buildDiffExpanded = false;
     const buildReview = el('section', 'rpa-build-review');
@@ -200,13 +200,13 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
         root.classList.add('rpa-editor-document');
         const script = next.script;
         const source = script?.source ?? '';
-        const name = script?.automationName;
-        if (editor && editorName !== name) {
+        if (editor && editorEpoch !== next.scriptDocumentEpoch) {
+            editor.destroy();
             editor.root.remove();
             editor = null;
         }
         if (!editor) {
-            editorName = name;
+            editorEpoch = next.scriptDocumentEpoch;
             editor = createSourceEditor({
                 source,
                 diagnostics: editorDiagnostics(script?.diagnostics ?? []),
@@ -236,10 +236,11 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
                         run.setAttribute('title', 'Run current buffer');
                     }
                 },
-                ...(name !== undefined ? {
+                ...(next.programDocuments.available ? {
                     onSave: () => {
+                        if (latestContext.script?.automationName === undefined) {return;}
                         editor?.setNotice('Saving…', 'info');
-                        next.actions.saveScript();
+                        latestContext.actions.saveScript();
                     },
                 } : {}),
             });
