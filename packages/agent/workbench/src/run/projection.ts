@@ -1,11 +1,24 @@
 import type {DslBeforeEffectEvent, DslBeforeStatementEvent, DslDebugPort, DslFailureEvent, DslAfterEffectEvent, PausedDslExecution} from '@rpa/executor/debug';
-import type {RunEventInput, DslRunDebugPort, DslRunProjectionOptions, RunPause} from './contracts';
+import type {RunEventInput, DslRunDebugPort, DslRunProjectionOptions, RunLocation, RunPause} from './contracts';
 
 type RunPauseProjectionInput =
     | Pick<Extract<PausedDslExecution, {reason: 'statement'}>, 'continuationId' | 'reason' | 'location'>
     | Pick<Extract<PausedDslExecution, {reason: 'effect'}>, 'continuationId' | 'reason' | 'location' | 'effect'>
     | Pick<Extract<PausedDslExecution, {reason: 'barrier'}>, 'continuationId' | 'reason' | 'location' | 'effect'>
     | Pick<Extract<PausedDslExecution, {reason: 'failure'}>, 'continuationId' | 'reason' | 'location' | 'failure'>;
+
+type RunLocationProjectionInput = Pick<
+    DslBeforeStatementEvent['location'],
+    'programId' | 'path' | 'kind' | 'source' | 'callStack'
+>;
+
+export const toRunLocation = (location: RunLocationProjectionInput): RunLocation => ({
+    programId: location.programId,
+    path: location.path,
+    kind: location.kind,
+    ...(location.source ? {source: location.source} : {}),
+    callStack: [...location.callStack],
+});
 
 const verbFor = (stepName: string): string => {
     const verbs: Record<string, string> = {
@@ -48,13 +61,7 @@ const emitStatement = (options: DslRunProjectionOptions, event: DslBeforeStateme
 export const toRunPause = (pause: RunPauseProjectionInput): RunPause => ({
     continuationId: pause.continuationId,
     reason: pause.reason,
-    location: {
-        programId: pause.location.programId,
-        path: pause.location.path,
-        kind: pause.location.kind,
-        ...(pause.location.source ? {source: pause.location.source} : {}),
-        callStack: [...pause.location.callStack],
-    },
+    location: toRunLocation(pause.location),
     ...(pause.reason === 'effect' || pause.reason === 'barrier' ? {risk: pause.effect.semantics.reversibility} : {}),
     ...(pause.reason === 'failure' ? {failure: {kind: pause.failure.kind, code: pause.failure.code, message: pause.failure.message}} : {}),
 });

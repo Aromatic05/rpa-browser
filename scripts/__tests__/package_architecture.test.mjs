@@ -453,6 +453,7 @@ test('Workbench saved Run service delegates live debugger execution state', () =
     const runtimeRoot = path.join(packageDirectory('workbench'), 'src', 'run', 'runtime');
     const service = readFileSync(path.join(runtimeRoot, 'service.ts'), 'utf8');
     const execution = readFileSync(path.join(runtimeRoot, 'execution.ts'), 'utf8');
+    const reducer = readFileSync(path.join(packageDirectory('workbench'), 'src', 'run', 'reducer.ts'), 'utf8');
 
     assert.match(service, /createSavedAutomationExecutionRuntime/u);
     assert.match(service, /launchStorage\.load\(runId\)/u);
@@ -464,6 +465,8 @@ test('Workbench saved Run service delegates live debugger execution state', () =
     assert.match(execution, /RunExecutionPort/u);
     assert.match(execution, /toRunPause/u);
     assert.doesNotMatch(execution, /const runPauseFrom/u);
+    assert.match(reducer, /toRunLocation/u);
+    assert.doesNotMatch(reducer, /programId: location\.programId/u);
     assertRelativeTypeScriptGraphIsAcyclic(runtimeRoot, 'Backend Workbench Run Runtime');
 });
 

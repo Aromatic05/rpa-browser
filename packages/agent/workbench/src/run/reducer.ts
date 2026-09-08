@@ -10,6 +10,7 @@ import type {
 } from './contracts';
 import type {DslStatementLocation, DslExecutionFrameSnapshot, DslProgramEvent} from '@rpa/executor/debug';
 import type {DslStmt} from '@rpa/script/syntax';
+import {toRunLocation} from './projection';
 
 const unsupportedControls: AutomationRunControls = Object.freeze({
     pause: Object.freeze({supported: false, reason: 'no execution control port configured'}),
@@ -29,13 +30,8 @@ const freeze = <T>(value: T): T => {
 
 const clone = <T>(value: T): T => freeze(structuredClone(value));
 
-const locationOf = (location: Pick<DslStatementLocation, 'programId' | 'path' | 'kind' | 'source' | 'callStack'>): RunLocation => clone({
-    programId: location.programId,
-    path: location.path,
-    kind: location.kind,
-    ...(location.source ? {source: location.source} : {}),
-    callStack: [...location.callStack],
-});
+const locationOf = (location: Pick<DslStatementLocation, 'programId' | 'path' | 'kind' | 'source' | 'callStack'>): RunLocation =>
+    clone(toRunLocation(location));
 
 // Kept separate from location loops because only a `for` execution frame has a
 // trustworthy denominator. A DSL location alone must never produce fake %.
