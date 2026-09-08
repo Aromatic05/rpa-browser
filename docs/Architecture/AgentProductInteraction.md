@@ -906,7 +906,7 @@ Extension/panel reload 后：
 - **Workbench Chat**：已有 filesystem event-log durability，可重放 branch/turn/block。
 - **Workflow Source / Procedure / Recovery / Page Knowledge**：由 Workflow artifact 持久化。
 - **Workbench-native AutomationRun**：ordered event log 与 frozen launch spec 已 filesystem 持久化；backend restart 后可重建历史 Run。旧进程的 live debugger execution 不可伪恢复，非终态 Run 会追加 `RUN_RUNTIME_INTERRUPTED` 后进入失败历史；historical Restart 使用原 frozen source/input/breakpoints 创建新 runId。
-- **Program/Resource open draft state**：在 backend process 存活、Extension/panel remount 时可重连；它不是独立跨进程 draft journal。
+- **Program/Resource dirty draft**：Program、Procedure/Recovery 与 Untitled Script 已使用 Workspace-scoped filesystem `WorkbenchDraftStorage`；dirty source、原 persisted revision/source 与必要 resolve metadata 可跨 backend restart 恢复，之后 Save 仍以原 CAS base 检测外部 artifact 修改。具体哪些 document 当前处于 open、Resource 的临时 documentId 属于 runtime/view state，不等于 draft 数据本身。
 
 ### 15.3 Remaining durability target
 
@@ -965,7 +965,7 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 当前明确剩余差距：
 
 1. **Run retention**：Workbench-native `AutomationRun` event log / frozen launch spec / reload 已持久化；尚缺明确 max-age/max-count/cleanup policy，不能在未定义产品策略时自动删历史。
-2. **Draft durability**：Program/Resource dirty draft 可跨前端 remount 复用 backend open document，但还没有独立跨 backend restart 的 draft journal。
+2. **Open-document reconstruction**：dirty Program/Procedure/Recovery/Untitled source 已 filesystem durable；尚未把 backend restart 前的“哪些 document 正处于 open、临时 Resource documentId/视图选择”定义成独立恢复 contract。数据安全与 view/session restoration 必须分开描述。
 3. **Structural editing**：Tree-sitter 已有 symbol/navigation/rename/folding/completion，Build proposal 也有 source CAS；更深的 syntax-node structural patch/refactor 仍可继续推进。
 4. **Transaction debugger UI**：retained debugger/rollback/rewind/patch/recompute 后端能力已存在，普通 Developer surface 还没有把完整 effect journal/savepoint/transaction graph 产品化。
 5. **Package boundary**：`harness/workbench`、`extension product/content` 仍是较大的 ownership island，后续要先消除内部循环再拆包。
@@ -976,7 +976,7 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 ## 19. 后续实施顺序
 
 1. **Run history retention**：在现有 durable event/launch storage 与 reload/provenance 之上定义 retention/cleanup policy。
-2. **Draft/restart durability**：明确 Program/Resource draft 与 open document 的跨进程策略。
+2. **Open-document restart semantics**：在现有 durable draft + revision CAS 上，明确是否需要恢复 backend restart 前的 open-document/view identity；不要重复实现 draft journal。
 3. **Structural editing**：从现有 Tree-sitter language service 扩展到稳定 syntax-node patch/refactor。
 4. **Transaction debugger productization**：把现有 retained debugger、WorldView、effect journal、savepoint/rollback 投影到 Developer document。
 5. **Package extraction**：在依赖单向后抽出 workbench / recording / workflow 等 package，而不是制造循环。

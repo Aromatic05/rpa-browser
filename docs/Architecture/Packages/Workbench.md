@@ -90,7 +90,7 @@ Workbench 自己不拥有 Workspace-level service transport。
 
 1. Chat、Session、Run、Program Document 是不同 identity/lifecycle。
 2. Chat model history 来自 native conversation，不从 UI transcript 重建。
-3. Program/Resource persistence 使用 revision CAS。
+3. Program/Resource persistence 使用 revision CAS；dirty Program、Procedure/Recovery 与 Untitled Script draft 通过共享 `WorkbenchDraftStorage` 跨 backend reconstruction 持久化，并保留原 CAS base。
 4. Run 使用 frozen source/revision，并以真实 debugger acknowledgement 驱动 pause/step。
 5. EntityRef 不暴露 selector/locator/raw semantic key。
 6. Workbench facade 只组合 document/runtime service，不绕过 Runner/Executor。

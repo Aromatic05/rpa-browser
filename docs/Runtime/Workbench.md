@@ -367,6 +367,7 @@ Workbench                 当前 document-centric 产品模型
 1. Chat、Session、Run、Program Document 是不同 identity/lifecycle。
 2. Chat 的 model history 来自 native conversation，不来自 UI transcript。
 3. Program/Resource save 使用 revision CAS。
+   Dirty Program、Procedure/Recovery 与 Untitled Script source 使用 Workspace filesystem draft storage；跨 backend reconstruction 恢复时保留原 persisted revision/source，因此外部 artifact 更新只能形成可见 conflict，不能覆盖用户 draft。
 4. Run 使用 frozen source/revision。
 5. Run pause 由真实 debugger acknowledgement 决定。
 6. EntityRef 不暴露 physical selector/ref。
