@@ -94,6 +94,12 @@ import {
 
 type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
+type ChatControlOperation = 'pausing' | 'resuming' | 'stopping';
+type ChatControlPending = Readonly<{
+    operation: ChatControlOperation;
+    chatId: string;
+    sessionId: string;
+}>;
 import {
     setUiLocale,
     uiText,
@@ -243,16 +249,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerDrafts: Map<string, string>;
         composerInputHistory: Map<string, string[]>;
         composerAttachmentDrafts: Map<string, WorkbenchChatAttachmentPayload[]>;
-        composerAttachmentError: string | null;
-        composerAttachmentBusy: boolean;
+        composerAttachmentError: Map<string, string>;
+        composerAttachmentBusy: Set<string>;
         chatScroll: Map<string, ChatScrollSlot>;
         resourceDocuments: Map<string, WorkbenchResourceState>;
         resourceClosePrompt: string | null;
         chatId: string | null;
-        chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;
-        chatAmendBusy: boolean;
-        chatAmendError: string | null;
-        chatSendError: string | null;
+        chatControlBusy: ChatControlPending | null;
+        chatAmendBusy: Set<string>;
+        chatAmendError: Map<string, string>;
+        chatSendError: Map<string, string>;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runCompareTargets: Map<string, string>;
         runStartError: string | null;
@@ -308,16 +314,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerDrafts: new Map(),
         composerInputHistory: new Map(),
         composerAttachmentDrafts: new Map(),
-        composerAttachmentError: null,
-        composerAttachmentBusy: false,
+        composerAttachmentError: new Map(),
+        composerAttachmentBusy: new Set(),
         chatScroll: new Map(),
         resourceDocuments: new Map(),
         resourceClosePrompt: null,
         chatId: null,
         chatControlBusy: null,
-        chatAmendBusy: false,
-        chatAmendError: null,
-        chatSendError: null,
+        chatAmendBusy: new Set(),
+        chatAmendError: new Map(),
+        chatSendError: new Map(),
         serviceRuns: new Map(),
         runCompareTargets: new Map(),
         runStartError: null,
@@ -640,10 +646,24 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return generation === snapshotRequestGeneration ? snapshot : null;
     };
 
+    const currentChatControlBusy = (): ChatControlOperation | null =>
+        state.chatControlBusy?.chatId === state.chatId ? state.chatControlBusy.operation : null;
+    const chatControlConfirmedBySnapshot = (snapshot: WorkbenchSnapshot, pending: ChatControlPending): boolean => {
+        const turn = snapshot.activeTurns.find((candidate) =>
+            candidate.chatId === pending.chatId && candidate.sessionId === pending.sessionId,
+        );
+        if (turn === undefined) {return true;}
+        return (pending.operation === 'pausing' && turn.state === 'paused')
+            || (pending.operation === 'resuming' && turn.state === 'running')
+            || (pending.operation === 'stopping' && turn.state === 'cancelled');
+    };
+
     const applyWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): boolean => {
         if (snapshot.workspace !== state.view.workspace) {return false;}
         state.workbenchSnapshot = snapshot;
-        state.chatControlBusy = null;
+        if (state.chatControlBusy !== null && chatControlConfirmedBySnapshot(snapshot, state.chatControlBusy)) {
+            state.chatControlBusy = null;
+        }
         for (const run of snapshot.runs) {
             if (state.serviceRuns.has(run.runId)) {
                 updateServiceRun(run);
@@ -668,11 +688,33 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const activeChatTurnMachine = () => projectChatTurnMachine({
         ...(activeChatTurn() === undefined ? {} : {activeTurn: activeChatTurn()}),
         waitingForUser: activeChatTask()?.status === 'waiting_for_user',
-        controlBusy: state.chatControlBusy,
+        controlBusy: currentChatControlBusy(),
         blocks: state.workbenchChat.status === 'ready' ? state.workbenchChat.chat.blocks : [],
     });
 
     const composerDraftKey = (chatId: string, mode: ComposerMode): string => `${chatId}:${mode}`;
+    const currentComposerDraftKey = (): string | null =>
+        state.chatId === null ? null : composerDraftKey(state.chatId, state.composerMode);
+    const currentComposerAttachmentBusy = (): boolean => {
+        const key = currentComposerDraftKey();
+        return key !== null && state.composerAttachmentBusy.has(key);
+    };
+    const currentComposerAttachmentError = (): string | null => {
+        const key = currentComposerDraftKey();
+        return key === null ? null : state.composerAttachmentError.get(key) ?? null;
+    };
+    const currentChatAmendBusy = (): boolean => {
+        const key = currentComposerDraftKey();
+        return key !== null && state.chatAmendBusy.has(key);
+    };
+    const currentChatAmendError = (): string | null => {
+        const key = currentComposerDraftKey();
+        return key === null ? null : state.chatAmendError.get(key) ?? null;
+    };
+    const currentChatSendError = (): string | null => {
+        const key = currentComposerDraftKey();
+        return key === null ? null : state.chatSendError.get(key) ?? null;
+    };
     const rememberComposerInput = (chatId: string, mode: ComposerMode, input: string): void => {
         const text = input.trim();
         if (!text) {return;}
@@ -712,9 +754,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
     const restoreComposerDraft = (chatId: string, mode: ComposerMode): void => {
         state.ui.composer = state.composerDrafts.get(composerDraftKey(chatId, mode)) ?? '';
-        state.composerAttachmentError = null;
-        state.chatAmendError = null;
-        state.chatSendError = null;
+        const key = composerDraftKey(chatId, mode);
+        state.composerAttachmentError.delete(key);
+        state.chatAmendError.delete(key);
+        state.chatSendError.delete(key);
     };
 
     const composerAttachments = (): readonly WorkbenchChatAttachmentPayload[] => {
@@ -737,35 +780,41 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         try {
             const ordinal = current.filter((attachment) => attachment.kind === 'text' && attachment.name.startsWith('Pasted text ')).length + 1;
             setComposerAttachments([...current, pastedTextAttachment(content, ordinal, current)]);
-            state.composerAttachmentError = null;
+            const key = currentComposerDraftKey();
+            if (key !== null) {state.composerAttachmentError.delete(key);}
         } catch (error) {
-            state.composerAttachmentError = error instanceof Error ? error.message : 'The pasted text could not be attached.';
+            const key = currentComposerDraftKey();
+            if (key !== null) {
+                state.composerAttachmentError.set(key, error instanceof Error ? error.message : 'The pasted text could not be attached.');
+            }
         }
         renderComposerHost();
     };
 
     const addComposerFiles = (files: readonly File[]): void => {
-        if (state.composerAttachmentBusy || files.length === 0 || state.chatId === null) {return;}
+        if (files.length === 0 || state.chatId === null) {return;}
         const draftKey = composerDraftKey(state.chatId, state.composerMode);
+        if (state.composerAttachmentBusy.has(draftKey)) {return;}
         const initial = [...(state.composerAttachmentDrafts.get(draftKey) ?? [])];
-        state.composerAttachmentBusy = true;
-        state.composerAttachmentError = null;
+        state.composerAttachmentBusy.add(draftKey);
+        state.composerAttachmentError.delete(draftKey);
         renderComposerHost();
         void (async () => {
             const next = [...initial];
             for (const file of files) {next.push(await fileAttachment(file, next));}
             setComposerAttachmentsForKey(draftKey, next);
         })().catch((error: unknown) => {
-            state.composerAttachmentError = error instanceof Error ? error.message : 'The attachment could not be read.';
+            state.composerAttachmentError.set(draftKey, error instanceof Error ? error.message : 'The attachment could not be read.');
         }).finally(() => {
-            state.composerAttachmentBusy = false;
+            state.composerAttachmentBusy.delete(draftKey);
             renderComposerHost();
         });
     };
 
     const removeComposerAttachment = (attachmentId: string): void => {
         setComposerAttachments(composerAttachments().filter((attachment) => attachment.attachmentId !== attachmentId));
-        state.composerAttachmentError = null;
+        const key = currentComposerDraftKey();
+        if (key !== null) {state.composerAttachmentError.delete(key);}
         renderComposerHost();
     };
 
@@ -1495,7 +1544,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatIds: state.workbenchSnapshot?.chats ?? [],
         ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
         chatTurnMachine: activeChatTurnMachine(),
-        chatControlBusy: state.chatControlBusy,
+        chatControlBusy: currentChatControlBusy(),
         chatNewActivity: state.chatId === null ? false : chatScrollSlot(state.chatId).newActivity,
         resourceDocuments: state.resourceDocuments,
         serviceRuns: [...state.serviceRuns.values()],
@@ -1670,22 +1719,23 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         commands,
         ui: state.ui,
         mode: state.composerMode,
-        busy: (state.composerMode === 'build' && state.buildBusy) || state.composerAttachmentBusy || state.chatAmendBusy,
+        busy: (state.composerMode === 'build' && state.buildBusy) || currentComposerAttachmentBusy() || currentChatAmendBusy(),
         ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
         chatTurnMachine: activeChatTurnMachine(),
-        chatControlBusy: state.chatControlBusy,
+        chatControlBusy: currentChatControlBusy(),
         pauseChatTurn: () => {workbenchActions.pauseChatTurn();},
         resumeChatTurn: () => {workbenchActions.resumeChatTurn();},
         stopChatTurn: () => {workbenchActions.stopChatTurn();},
         contextTokens: composerContextTokens(),
         ...(workbenchDocuments && state.chatId !== null ? {
             attachments: composerAttachments(),
-            attachmentError: state.composerAttachmentBusy ? 'Reading attachment…' : state.composerAttachmentError,
+            attachmentError: currentComposerAttachmentBusy() ? 'Reading attachment…' : currentComposerAttachmentError(),
             addTextAttachment: addComposerPastedText,
             addAttachmentFiles: addComposerFiles,
             removeAttachment: removeComposerAttachment,
             clearAttachmentError: () => {
-                state.composerAttachmentError = null;
+                const key = currentComposerDraftKey();
+                if (key !== null) {state.composerAttachmentError.delete(key);}
                 renderComposerHost();
             },
         } : {}),
@@ -1743,13 +1793,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             error.dataset.rpaComposerHint = 'true';
             composerHost.append(error);
         }
-        if (state.chatAmendError !== null) {
-            const error = hint(uiText(state.chatAmendError));
+        const chatAmendError = currentChatAmendError();
+        if (chatAmendError !== null) {
+            const error = hint(uiText(chatAmendError));
             error.dataset.rpaComposerHint = 'true';
             composerHost.append(error);
         }
-        if (state.chatSendError !== null) {
-            const error = hint(uiText(state.chatSendError));
+        const chatSendError = currentChatSendError();
+        if (chatSendError !== null) {
+            const error = hint(uiText(chatSendError));
             error.dataset.rpaComposerHint = 'true';
             composerHost.append(error);
         }
@@ -1799,6 +1851,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderGlobalOverlay();
         renderLauncher();
         applyPanelWidth();
+    };
+
+    const clearChatControl = (pending: ChatControlPending): void => {
+        if (state.chatControlBusy !== pending) {return;}
+        state.chatControlBusy = null;
+        renderAll();
     };
 
     const focusComposer = (): void => {
@@ -2619,7 +2677,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             captureCurrentChatScroll();
             selectChat(chatId);
             mutateTabPreferences((preferences) => rememberActiveChat(preferences, chatId));
-            state.chatControlBusy = null;
             restoreComposerDraft(chatId, state.composerMode);
             state.workbenchChat = {status: 'loading'};
             state.documents = {...state.documents, activeId: CHAT_DOCUMENT_ID};
@@ -2650,7 +2707,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 const nextChatId = snapshotChatId(snapshot);
                 selectChat(nextChatId);
                 mutateTabPreferences((preferences) => rememberActiveChat(preferences, nextChatId));
-                state.chatControlBusy = null;
                 if (nextChatId === null) {
                     state.workbenchChat = {status: 'error', message: 'No conversation is available yet.'};
                     renderAll();
@@ -2714,44 +2770,53 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         pauseChatTurn: () => {
             const turn = activeChatTurn();
-            if (!workbenchDocuments || turn?.state !== 'running' || state.chatControlBusy !== null) {return;}
-            state.chatControlBusy = 'pausing';
+            if (!workbenchDocuments || turn?.state !== 'running' || currentChatControlBusy() !== null) {return;}
+            const pending: ChatControlPending = {operation: 'pausing', chatId: turn.chatId, sessionId: turn.sessionId};
+            state.chatControlBusy = pending;
             renderComposerHost();
-            void workbenchDocuments.pauseChatTurn(turn.sessionId).then(() => fetchWorkbenchSnapshot()).then((snapshot) => {
+            void workbenchDocuments.pauseChatTurn(turn.sessionId).then(() => {
+                clearChatControl(pending);
+                return fetchWorkbenchSnapshot();
+            }).then((snapshot) => {
                 if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 renderAll();
             }).catch(() => {
-                state.chatControlBusy = null;
-                renderComposerHost();
+                clearChatControl(pending);
             });
         },
         resumeChatTurn: () => {
             const turn = activeChatTurn();
-            if (!workbenchDocuments || turn?.state !== 'paused' || !turn.resumable || state.chatControlBusy !== null) {return;}
-            state.chatControlBusy = 'resuming';
+            if (!workbenchDocuments || turn?.state !== 'paused' || !turn.resumable || currentChatControlBusy() !== null) {return;}
+            const pending: ChatControlPending = {operation: 'resuming', chatId: turn.chatId, sessionId: turn.sessionId};
+            state.chatControlBusy = pending;
             renderComposerHost();
-            void workbenchDocuments.resumeChatTurn(turn.sessionId).then(() => fetchWorkbenchSnapshot()).then((snapshot) => {
+            void workbenchDocuments.resumeChatTurn(turn.sessionId).then(() => {
+                clearChatControl(pending);
+                return fetchWorkbenchSnapshot();
+            }).then((snapshot) => {
                 if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 renderAll();
             }).catch(() => {
-                state.chatControlBusy = null;
-                renderComposerHost();
+                clearChatControl(pending);
             });
         },
         stopChatTurn: () => {
             const turn = activeChatTurn();
-            if (!workbenchDocuments || turn === undefined || state.chatControlBusy !== null) {return;}
-            state.chatControlBusy = 'stopping';
+            if (!workbenchDocuments || turn === undefined || currentChatControlBusy() !== null) {return;}
+            const pending: ChatControlPending = {operation: 'stopping', chatId: turn.chatId, sessionId: turn.sessionId};
+            state.chatControlBusy = pending;
             renderComposerHost();
-            void workbenchDocuments.stopChatTurn(turn.sessionId).then(() => fetchWorkbenchSnapshot()).then((snapshot) => {
+            void workbenchDocuments.stopChatTurn(turn.sessionId).then(() => {
+                clearChatControl(pending);
+                return fetchWorkbenchSnapshot();
+            }).then((snapshot) => {
                 if (snapshot === null) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 renderAll();
             }).catch(() => {
-                state.chatControlBusy = null;
-                renderComposerHost();
+                clearChatControl(pending);
             });
         },
         followChat: () => {
@@ -2855,6 +2920,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (state.chatId !== null) {return state.chatId;}
         const selectionGeneration = nextChatSelectionGeneration();
         const snapshot = await workbenchDocuments.snapshot();
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- another async completion can select a Chat while snapshot() is pending.
         if (state.chatId !== null) {return state.chatId;}
         if (activeChatSelectionGeneration !== selectionGeneration) {
             throw new Error('Chat selection changed while resolving the conversation.');
@@ -2946,28 +3012,36 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!workbenchDocuments) {return;}
         const service = workbenchDocuments;
         const submittedText = prompt.trim();
+        const submittedMode = state.composerMode;
         const submittedAttachmentIds = new Set(attachments.map((attachment) => attachment.attachmentId));
-        state.chatSendError = null;
+        let requestChatId = state.chatId;
+        if (requestChatId !== null) {state.chatSendError.delete(composerDraftKey(requestChatId, submittedMode));}
         void resolveChatId()
-            .then(async (chatId) => ({chatId, result: await service.appendUserMessage(chatId, prompt, attachments)}))
+            .then(async (chatId) => {
+                requestChatId = chatId;
+                return {chatId, result: await service.appendUserMessage(chatId, prompt, attachments)};
+            })
             .then(({chatId, result}) => {
-                const draftKey = composerDraftKey(chatId, 'agent');
-                rememberComposerInput(chatId, 'agent', submittedText);
+                const draftKey = composerDraftKey(chatId, submittedMode);
+                rememberComposerInput(chatId, submittedMode, submittedText);
                 const storedDraft = state.composerDrafts.get(draftKey);
                 if (storedDraft?.trim() === submittedText) {state.composerDrafts.delete(draftKey);}
                 const retainedAttachments = (state.composerAttachmentDrafts.get(draftKey) ?? [])
                     .filter((attachment) => !submittedAttachmentIds.has(attachment.attachmentId));
                 setComposerAttachmentsForKey(draftKey, retainedAttachments);
+                state.composerAttachmentError.delete(draftKey);
+                state.chatSendError.delete(draftKey);
                 opts.onWorkbenchActivityChange?.(true);
                 if (state.chatId === chatId) {
                     acceptWorkbenchChat(result.chat, true);
-                    if (state.composerMode === 'agent' && state.ui.composer.trim() === submittedText) {state.ui.composer = '';}
-                    state.composerAttachmentError = null;
+                    if (state.composerMode === submittedMode && state.ui.composer.trim() === submittedText) {state.ui.composer = '';}
                 }
                 renderAll();
             })
             .catch(() => {
-                state.chatSendError = 'The message could not be sent.';
+                if (requestChatId !== null) {
+                    state.chatSendError.set(composerDraftKey(requestChatId, submittedMode), 'The message could not be sent.');
+                }
                 renderAll();
             });
     };
@@ -2977,36 +3051,37 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const service = workbenchDocuments;
         const chatId = state.chatId;
         const text = prompt.trim();
-        if (!service || chatId === null || !text || state.chatAmendBusy) {return;}
-        state.chatAmendBusy = true;
-        state.chatAmendError = null;
+        if (!service || chatId === null || !text) {return;}
+        const amendMode = state.composerMode;
+        const amendKey = composerDraftKey(chatId, amendMode);
+        if (state.chatAmendBusy.has(amendKey)) {return;}
+        state.chatAmendBusy.add(amendKey);
+        state.chatAmendError.delete(amendKey);
         renderComposerHost();
         void service.amendChatTurn(chatId, text)
             .then((result) => {
                 if (!result.ok) {
-                    state.chatAmendError = result.reason === 'no_active_turn'
+                    state.chatAmendError.set(amendKey, result.reason === 'no_active_turn'
                         ? 'The current turn has already finished.'
                         : result.reason === 'not_running'
                             ? 'Additional instructions are available only while the Agent is running.'
-                            : 'The Agent could not accept this instruction.';
+                            : 'The Agent could not accept this instruction.');
                     return;
                 }
                 if (state.chatId !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
-                rememberComposerInput(chatId, 'agent', text);
-                if (state.composerMode === 'agent' && state.ui.composer.trim() === text) {
+                rememberComposerInput(chatId, amendMode, text);
+                if (state.composerMode === amendMode && state.ui.composer.trim() === text) {
                     state.ui.composer = '';
-                    state.composerDrafts.delete(composerDraftKey(chatId, 'agent'));
+                    state.composerDrafts.delete(amendKey);
                 }
                 opts.onWorkbenchActivityChange?.(true);
             })
             .catch(() => {
-                if (state.chatId === chatId) {
-                    state.chatAmendError = 'The instruction could not be added to the current turn.';
-                }
+                state.chatAmendError.set(amendKey, 'The instruction could not be added to the current turn.');
             })
             .finally(() => {
-                state.chatAmendBusy = false;
+                state.chatAmendBusy.delete(amendKey);
                 renderAll();
             });
     };

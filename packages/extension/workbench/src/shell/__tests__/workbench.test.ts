@@ -463,11 +463,11 @@ test('ordinary content Model Settings exposes only credential status and the tru
         openPanel(fixture);
         clickAction(fixture, 'workbench-menu');
         await flush();
-        assert.match(fixture.shadow.textContent ?? '', /Credential configured/);
+        assert.match(fixture.shadow.textContent, /Credential configured/);
         assert.equal(fixture.shadow.querySelector('input[type="password"]'), null, 'content surface never creates a credential input');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-model-thinking="true"]'), null, 'content surface does not inline-edit model config');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="apply-model-settings"]'), null, 'content surface has no configureModel path');
-        assert.equal((fixture.shadow.textContent ?? '').includes('private-model-id'), false, 'non-secret config is not projected into ordinary Settings');
+        assert.equal(fixture.shadow.textContent.includes('private-model-id'), false, 'non-secret config is not projected into ordinary Settings');
         clickAction(fixture, 'open-model-settings');
         assert.ok(fixture.calls.some((call) => call.name === 'openModelSettings'));
     } finally {
@@ -544,7 +544,7 @@ test('extension-owned Model Settings never exposes credential input before the a
         },
     });
     try {
-        assert.match(fixture.shadow.textContent ?? '', /Loading model settings/);
+        assert.match(fixture.shadow.textContent, /Loading model settings/);
         assert.equal(
             fixture.shadow.querySelector('input[type="password"]'),
             null,
@@ -1049,6 +1049,145 @@ test('attachment draft survives mode switches and remove deletes it before send'
     }
 });
 
+test('an attachment failure from Chat A never appears in Chat B or blocks its Composer', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: []};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: []};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            assert.ok(chat);
+            return Promise.resolve(chat);
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    const pendingReader: {value: FileReader | null} = {value: null};
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- restored verbatim in finally; the replacement intercepts calls instead of invoking this method.
+    const originalReadAsText = fixture.dom.window.FileReader.prototype.readAsText;
+    fixture.dom.window.FileReader.prototype.readAsText = function(this: FileReader): void {
+        pendingReader.value = this;
+    };
+    try {
+        await flush();
+        openPanel(fixture);
+        const file = new fixture.dom.window.File(['delayed'], 'notes.md', {type: 'text/markdown'});
+        const drop = new fixture.dom.window.Event('drop', {bubbles: true, cancelable: true});
+        Object.defineProperty(drop, 'dataTransfer', {value: {files: [file]}});
+        composerInput(fixture).dispatchEvent(drop);
+        assert.match(composerText(fixture), /Reading attachment/u);
+
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        assert.doesNotMatch(composerText(fixture), /Reading attachment/u, 'Chat B does not inherit Chat A attachment busy state');
+        typeIntoComposer(fixture, 'Chat B draft');
+        assert.equal(
+            (fixture.shadow.querySelector('[data-rpa-product-action="send"]') as HTMLButtonElement).disabled,
+            false,
+            'Chat B Composer remains usable while Chat A reads a file',
+        );
+
+        const reader = pendingReader.value;
+        assert.ok(reader);
+        reader.dispatchEvent(new fixture.dom.window.Event('error'));
+        await flush();
+        assert.doesNotMatch(composerText(fixture), /could not be read/u, 'Chat A attachment failure stays with Chat A');
+    } finally {
+        fixture.dom.window.FileReader.prototype.readAsText = originalReadAsText;
+        fixture.cleanup();
+    }
+});
+
+test('Chat A amend pending does not block Chat B Composer', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: []};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: []};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingAmend = deferred<Awaited<ReturnType<WorkbenchDocumentService['amendChatTurn']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve({
+            ...chatSnapshot('chat-a', ['chat-a', 'chat-b']),
+            activeTurns: [{chatId: 'chat-a', sessionId: 'session-a', state: 'running', resumable: false}],
+        }),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            assert.ok(chat);
+            return Promise.resolve(chat);
+        },
+        amendChatTurn: (chatId, text) => {
+            wb.calls.push({name: 'amendChatTurn', args: [chatId, text]});
+            return pendingAmend.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        typeIntoComposer(fixture, 'Amend Chat A');
+        clickAction(fixture, 'amend-chat-turn');
+
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+        typeIntoComposer(fixture, 'Chat B draft');
+        assert.equal(
+            (fixture.shadow.querySelector('[data-rpa-product-action="send"]') as HTMLButtonElement).disabled,
+            false,
+            'Chat B Composer is not blocked by Chat A amend',
+        );
+
+        pendingAmend.resolve({ok: true, sessionId: 'session-a', chat: primary});
+        await flush();
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a late Chat A send failure never appears in Chat B', async () => {
+    const wb = memoryWorkbench();
+    const primary: WorkbenchChatDocument = {chatId: 'chat-a', title: 'Primary', blocks: []};
+    const secondary: WorkbenchChatDocument = {chatId: 'chat-b', title: 'Secondary', blocks: []};
+    const chats = new Map([[primary.chatId, primary], [secondary.chatId, secondary]]);
+    const pendingSend = deferred<Awaited<ReturnType<WorkbenchDocumentService['appendUserMessage']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(chatSnapshot('chat-a', ['chat-a', 'chat-b'])),
+        getChat: (chatId) => {
+            const chat = chats.get(chatId);
+            assert.ok(chat);
+            return Promise.resolve(chat);
+        },
+        appendUserMessage: (chatId, text, attachments) => {
+            wb.calls.push({name: 'appendUserMessage', args: [chatId, text, attachments]});
+            return pendingSend.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        typeIntoComposer(fixture, 'Send from Chat A');
+        clickAction(fixture, 'send');
+
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        select.value = 'chat-b';
+        select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+
+        pendingSend.reject(new Error('network down'));
+        await flush();
+        assert.doesNotMatch(composerText(fixture), /message could not be sent/u, 'Chat A send failure stays with Chat A');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('dropped text and image files become typed attachments while unsupported binary files fail closed', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(idleView(), {workbenchDocuments: wb.service});
@@ -1318,6 +1457,83 @@ test('an active Chat turn drives Pause and the Composer Stop/Continue slot throu
     }
 });
 
+test('an unrelated snapshot never clears a pending Chat pause', async () => {
+    const wb = memoryWorkbench();
+    let turnState: 'running' | 'paused' = 'running';
+    const snapshot = (): WorkbenchSnapshot => ({
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'],
+        activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}], runs: [],
+    });
+    const pendingPause = deferred<Awaited<ReturnType<WorkbenchDocumentService['pauseChatTurn']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(snapshot()),
+        pauseChatTurn: (sessionId) => {
+            wb.calls.push({name: 'pauseChatTurn', args: [sessionId]});
+            return pendingPause.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'pause-chat-turn');
+        assert.equal(
+            (fixture.shadow.querySelector('[data-rpa-product-action="stop-chat-turn"]') as HTMLButtonElement).disabled,
+            true,
+        );
+
+        fixture.handle.setWorkbenchSnapshot(snapshot());
+        await flush();
+        assert.equal(
+            (fixture.shadow.querySelector('[data-rpa-product-action="stop-chat-turn"]') as HTMLButtonElement).disabled,
+            true,
+            'a snapshot that still reports running does not clear the pause request',
+        );
+
+        turnState = 'paused';
+        pendingPause.resolve({sessionId: 'session-1', state: 'paused', resumable: true});
+        await flush();
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a confirming paused snapshot clears only the matching Chat pause', async () => {
+    const wb = memoryWorkbench();
+    let turnState: 'running' | 'paused' = 'running';
+    const snapshot = (): WorkbenchSnapshot => ({
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'],
+        activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}], runs: [],
+    });
+    const pendingPause = deferred<Awaited<ReturnType<WorkbenchDocumentService['pauseChatTurn']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: () => Promise.resolve(snapshot()),
+        pauseChatTurn: (sessionId) => {
+            wb.calls.push({name: 'pauseChatTurn', args: [sessionId]});
+            return pendingPause.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'pause-chat-turn');
+        turnState = 'paused';
+        fixture.handle.setWorkbenchSnapshot(snapshot());
+        await flush();
+
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="pausing-chat-turn"]'), null);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'));
+
+        pendingPause.resolve({sessionId: 'session-1', state: 'paused', resumable: true});
+        await flush();
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 
 
 test('running Chat Composer sends Enter as a same-turn amendment while Stop stays in the primary slot', async () => {
@@ -1420,7 +1636,7 @@ test('a persistent content Chat waiting for approval renders trusted confirmatio
         const confirmAfterRefresh = fixture.shadow.querySelector('[data-rpa-product-action="open-interaction-confirmation"]');
         assert.equal(confirmAfterRefresh, confirm,
             'an unchanged approval interaction keeps the same trusted-navigation button across refreshes');
-        assert.equal(confirmAfterRefresh?.isConnected, true);
+        assert.equal(confirmAfterRefresh.isConnected, true);
     } finally {
         fixture.cleanup();
     }
