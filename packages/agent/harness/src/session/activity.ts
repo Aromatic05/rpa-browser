@@ -14,6 +14,7 @@ export type SessionActivityRelay = Readonly<{
     subscribe: (listener: SessionActivityListener) => () => void;
     forward: (sessionId: SessionId, event: AgentRunActivityEvent) => void;
     flushOutput: (sessionId: SessionId) => void;
+    flush: (sessionId: SessionId) => void;
 }>;
 
 export type CreateSessionActivityRelayOptions = Readonly<{
@@ -30,6 +31,7 @@ export const createSessionActivityRelay = (
     const textFlushTimers = new Map<SessionId, ReturnType<typeof setTimeout>>();
     const thinkingBuffers = new Map<SessionId, string>();
     const thinkingFlushTimers = new Map<SessionId, ReturnType<typeof setTimeout>>();
+    const thinkingActive = new Set<SessionId>();
     const flushDelayMs = options.flushDelayMs ?? 120;
     const flushChars = options.flushChars ?? 2048;
 
@@ -67,21 +69,34 @@ export const createSessionActivityRelay = (
         thinkingFlushTimers.set(sessionId, setTimeout(() => {flushThinking(sessionId);}, flushDelayMs));
     };
 
+    const finishThinking = (sessionId: SessionId): void => {
+        flushThinking(sessionId);
+        if (!thinkingActive.delete(sessionId)) {return;}
+        publish(sessionId, {kind: 'assistant_thinking_end'});
+    };
+
+    const flush = (sessionId: SessionId): void => {
+        flushOutput(sessionId);
+        finishThinking(sessionId);
+    };
+
     const forward = (sessionId: SessionId, event: AgentRunActivityEvent): void => {
         if (event.kind === 'assistant_text_delta') {
-            flushThinking(sessionId);
+            finishThinking(sessionId);
             const next = `${textBuffers.get(sessionId) ?? ''}${event.delta}`;
             textBuffers.set(sessionId, next);
             if (next.length >= flushChars) {flushOutput(sessionId);} else {scheduleOutputFlush(sessionId);}
             return;
         }
         if (event.kind === 'assistant_text_end') {
+            finishThinking(sessionId);
             flushOutput(sessionId);
             return;
         }
         if (event.kind === 'assistant_thinking_started') {
             flushOutput(sessionId);
-            flushThinking(sessionId);
+            finishThinking(sessionId);
+            thinkingActive.add(sessionId);
             publish(sessionId, event);
             return;
         }
@@ -94,11 +109,11 @@ export const createSessionActivityRelay = (
         }
         if (event.kind === 'assistant_thinking_end') {
             flushThinking(sessionId);
-            publish(sessionId, event);
+            if (thinkingActive.delete(sessionId)) {publish(sessionId, event);}
             return;
         }
         flushOutput(sessionId);
-        flushThinking(sessionId);
+        finishThinking(sessionId);
         publish(sessionId, event);
     };
 
@@ -109,5 +124,6 @@ export const createSessionActivityRelay = (
         },
         forward,
         flushOutput,
+        flush,
     });
 };

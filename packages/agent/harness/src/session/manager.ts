@@ -373,12 +373,12 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 controller.signal,
                 () => new SessionCancelledError(sessionId),
             );
-            activity.flushOutput(sessionId);
+            activity.flush(sessionId);
             const state = deriveState(result);
             settle(sessionId, state, result, null);
             return result;
         } catch (error) {
-            activity.flushOutput(sessionId);
+            activity.flush(sessionId);
             if (error instanceof SessionCancelledError) {
                 settle(sessionId, 'cancelled', null, {code: error.code, message: error.message});
             } else {

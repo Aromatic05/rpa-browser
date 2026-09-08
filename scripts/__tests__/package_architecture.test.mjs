@@ -743,7 +743,12 @@ test('Session activity buffering is owned by the activity relay, not SessionMana
     assert.doesNotMatch(manager, /textBuffers|thinkingBuffers|FlushTimers|setTimeout\s*\(/u);
     assert.match(activity, /textBuffers/u);
     assert.match(activity, /thinkingBuffers/u);
+    assert.match(activity, /thinkingActive/u);
+    assert.match(activity, /const flush = \(sessionId/u);
     assert.match(activity, /setTimeout\s*\(/u);
+    assert.match(manager, /activity\.flush\(sessionId\)/u);
+    assert.doesNotMatch(manager, /activity\.flushOutput\(sessionId\)/u,
+        'Session settlement must drain the complete Activity relay, not only assistant text');
 });
 
 test('Session interaction lifecycle is owned by the interaction coordinator', () => {

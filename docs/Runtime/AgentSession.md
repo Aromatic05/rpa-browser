@@ -100,6 +100,12 @@ abort()
 
 这解决了“每条消息重新创建 Session/Agent loop”的错误模型。
 
+## Activity ordering
+
+Session activity relay 持有 assistant text/thinking 的 debounce buffer 与 thinking FSM。`SessionManager` 不直接管理这些 buffer；runner 成功、失败或取消进入 settled state 之前，必须先调用 relay 的完整 `flush(sessionId)`：同步 drain assistant text/thinking，取消 pending timer，并在 upstream 遗漏 `assistant_thinking_end` 时闭合仍 active 的 thinking block。
+
+因此 terminal/paused Session 一旦对外可见，就不能再由旧 debounce timer 发布迟到 activity；thinking 切换到 text/tool action 时也先由 relay 闭合旧 thinking FSM。自然收到的 `assistant_thinking_end` 仍只投影一次。
+
 ## Session 与 Conversation
 
 `AgentRunRequest` 可以携带：
@@ -209,6 +215,7 @@ Task 在 `running` 和 `waiting_for_user` 期间都继续持有 reservation。St
 7. activity reservation 覆盖 HITL 等待期。
 8. paused 是 retained/non-terminal，retention 只能删除 terminal Session。
 9. terminal Session prune 必须同步释放 Session-owned auxiliary state；Interaction history 不独立于 Session retention。
+10. Session settle 前必须完整 flush Activity relay；settled Session 后不能再出现旧 text/thinking timer 的迟到 activity。
 
 ## 相关源码
 

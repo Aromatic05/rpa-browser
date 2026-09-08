@@ -147,6 +147,52 @@ test('Session activity preserves Pi thinking boundaries while coalescing streami
     ]);
 });
 
+test('Session settlement closes buffered thinking before terminal state and leaves no delayed activity', async () => {
+    const manager = createSessionManager({
+        runner: {
+            run: async (_request, control) => {
+                control?.onActivity?.({kind: 'assistant_thinking_started'});
+                control?.onActivity?.({kind: 'assistant_thinking_delta', delta: 'unfinished thought'});
+                return makeResult();
+            },
+        },
+    });
+    const events: unknown[] = [];
+    manager.subscribeActivity((_sessionId, event) => {events.push(event);});
+
+    await manager.run(makeRequest());
+    assert.deepEqual(events, [
+        {kind: 'assistant_thinking_started'},
+        {kind: 'assistant_thinking_output', text: 'unfinished thought'},
+        {kind: 'assistant_thinking_end'},
+    ]);
+
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(events.length, 3, 'settlement must cancel the buffered thinking timer');
+});
+
+test('Session failure closes buffered thinking before publishing the failed terminal state', async () => {
+    const manager = createSessionManager({
+        runner: {
+            run: async (_request, control) => {
+                control?.onActivity?.({kind: 'assistant_thinking_started'});
+                control?.onActivity?.({kind: 'assistant_thinking_delta', delta: 'failed thought'});
+                throw Object.assign(new Error('runner failed'), {code: 'ERR_RUNNER_FAILED'});
+            },
+        },
+    });
+    const events: unknown[] = [];
+    manager.subscribeActivity((_sessionId, event) => {events.push(event);});
+
+    await assert.rejects(() => manager.run(makeRequest()), /runner failed/u);
+    assert.deepEqual(events, [
+        {kind: 'assistant_thinking_started'},
+        {kind: 'assistant_thinking_output', text: 'failed thought'},
+        {kind: 'assistant_thinking_end'},
+    ]);
+    assert.equal(manager.list()[0]?.state, 'failed');
+});
+
 test('Amend and Follow-up are queued through the retained Pi live control without a second runner', async () => {
     const pending = deferred<AgentRunResult>();
     const steered: string[] = [];
