@@ -74,7 +74,7 @@ Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation
 - human-taught recovery；
 - continuation image。
 
-Retained recovery 的 probe/risk/selection adapter 位于 `execution/debug/recovery/retained_policy.ts`；rewind 的 frame eligibility、candidate/history plan 与 next-statement resume 规则位于 `execution/debug/runtime/rewind_policy.ts`；rollback 的 effect filtering、compensation 与 residual diff 位于 `execution/debug/transaction/rollback.ts`。`execution/debug/runtime/dsl_session.ts` 只保留必须共享 live execution mutable state 的 continuation、savepoint capture、abort/replay、barrier 与 active World 刷新。
+Retained recovery 的 probe/risk 判定位于 `execution/debug/recovery/retained_policy.ts`，checkpoint selection、attempt state、approval barrier 与 recovery body 驱动由 `execution/debug/recovery/retained_orchestrator.ts` 持有；rewind 的 frame eligibility、candidate/history plan 与 next-statement resume 规则位于 `execution/debug/runtime/rewind_policy.ts`；rollback 的 effect filtering、compensation 与 residual diff 位于 `execution/debug/transaction/rollback.ts`。`execution/debug/runtime/dsl_session.ts` 只保留必须共享 live execution mutable state 的 continuation、savepoint capture、abort/replay、barrier 与 active World 刷新。
 
 详见 `Runtime/Debugger.md`。
 

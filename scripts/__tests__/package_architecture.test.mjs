@@ -770,6 +770,21 @@ test('retained recovery policy is owned by Debug Recovery rather than the execut
     assert.match(policySource, /executedEffectsSince/u);
 });
 
+test('retained checkpoint recovery orchestration is owned by Debug Recovery', () => {
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug');
+    const sessionSource = readFileSync(path.join(debugRoot, 'runtime', 'dsl_session.ts'), 'utf8');
+    const orchestratorSource = readFileSync(path.join(debugRoot, 'recovery', 'retained_orchestrator.ts'), 'utf8');
+    assert.match(sessionSource, /createRetainedRecoveryOrchestrator/u);
+    assert.doesNotMatch(
+        sessionSource,
+        /runCheckpointRecovery|selectRecovery|recoveryAttemptsByPoint|(?:const|let)\s+pendingRecovery\b|createRecoveryBodyExecutor/u,
+    );
+    assert.match(orchestratorSource, /runCheckpointRecovery/u);
+    assert.match(orchestratorSource, /selectRecovery/u);
+    assert.match(orchestratorSource, /attemptsByPoint/u);
+    assert.match(orchestratorSource, /createRecoveryBodyExecutor/u);
+});
+
 test('rewind candidate planning is owned outside the live execution session', () => {
     const executionRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug', 'runtime');
     const sessionSource = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');

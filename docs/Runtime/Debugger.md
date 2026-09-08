@@ -68,7 +68,7 @@ Session 保持活的 DSL execution image，并提供：
 
 调用方必须通过当前 `continuationId` 操作，旧 id 不能控制新 pause。
 
-`dsl_session.ts` 只保留 live execution、continuation、savepoint capture、replay 与 active World 刷新等需要同一 mutable retained state 的编排。failure context、frozen World probe、retry-original 风险判定和 checkpoint barrier 驱动属于 `execution/debug/recovery/retained_policy.ts`；rewindability、candidate ranking、history projection 和 skip-resume location 属于 `execution/debug/runtime/rewind_policy.ts`；savepoint lookup、effect filtering、physical compensation 与 residual World diff 属于 `execution/debug/transaction/rollback.ts`。这些 operation 通过显式输入工作，不反向读取整个 execution session。
+`dsl_session.ts` 只保留 live execution、continuation、savepoint capture、replay 与 active World 刷新等需要同一 mutable retained state 的编排。failure context、frozen World probe 与 retry-original 风险判定属于 `execution/debug/recovery/retained_policy.ts`；checkpoint selection、attempt state、approval barrier 和 recovery body 驱动属于 `execution/debug/recovery/retained_orchestrator.ts`；rewindability、candidate ranking、history projection 和 skip-resume location 属于 `execution/debug/runtime/rewind_policy.ts`；savepoint lookup、effect filtering、physical compensation 与 residual World diff 属于 `execution/debug/transaction/rollback.ts`。这些 operation 通过显式输入工作，不反向读取整个 execution session。
 
 ## WorldView
 
