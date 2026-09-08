@@ -325,7 +325,7 @@ test('debug.rollback exposes physical compensation as control and refreshes the 
         },
         compensationPort: port,
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpoints: [{line: 3}]},
     });
     const beforeEffect = await execution.waitForPause();
     const tools = createPausedDslDebugAgentTools(execution, beforeEffect);
@@ -533,7 +533,7 @@ test('debug.explain recursively traces a derived value back through query proven
             },
         },
         worldViewSource: {pin: async () => view},
-        debug: {breakpointPaths: ['body.3']},
+        debug: {breakpoints: [{line: 8}]},
     });
 
     const pause = await execution.waitForPause();

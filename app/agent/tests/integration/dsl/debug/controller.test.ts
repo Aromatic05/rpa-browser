@@ -80,7 +80,7 @@ test('DSL debugger uses nested program paths and loop frames', async () => {
 });
 
 test('DSL breakpoint pause does not replay already executed effects', async () => {
-    const controller = createDslDebugController({breakpointPaths: ['body.1']});
+    const controller = createDslDebugController({breakpoints: [{line: 3}]});
     let snapshotCalls = 0;
     const run = runDslSource(`
         snapshot
@@ -150,6 +150,36 @@ test('DSL debugger steps into checkpoint DSL bodies with an independent program 
     assert.deepEqual(body.scope.input, {value: 5});
     controller.continue(body.continuationId);
 
+    await run;
+});
+
+test('source-line breakpoint stays scoped to the root program when a checkpoint uses the same line number', async () => {
+    const controller = createDslDebugController({breakpoints: [{line: 2}]});
+    const checkpoint = {
+        id: 'ensure',
+        kind: 'procedure' as const,
+        input: {value: true},
+        body: {language: 'dsl' as const, source: 'body.dsl' as const},
+    };
+    const run = runDslSource('use checkpoint "ensure"\noutput done = input.done', {
+        input: {done: true},
+        stepExecutionPort: noopPort,
+        checkpointProvider: {
+            getCheckpoint: (id) => id === checkpoint.id ? checkpoint : null,
+            getCheckpointResolves: () => ({}),
+            getCheckpointBody: () => ({
+                source: 'output first = input.value\noutput second = input.value',
+                stepResolves: {},
+            }),
+        },
+        debugPort: controller.port,
+    });
+
+    const paused = await controller.waitForPause();
+    assert.equal(paused.location.programId, 'main');
+    assert.equal(paused.location.source?.line, 2);
+    assert.equal(paused.location.path, 'body.1');
+    controller.continue(paused.continuationId);
     await run;
 });
 

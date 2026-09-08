@@ -107,12 +107,12 @@ test('debug.program follows the active checkpoint program and retains the parent
             },
         },
         worldViewSource: {pin: async () => view},
-        debug: {breakpointPaths: ['body.0']},
+        debug: {initialMode: 'step'},
     });
 
     const mainPause = await execution.waitForPause();
     assert.equal(mainPause.location.programId, 'main');
-    const entered = await execution.advance(mainPause.continuationId, 'continue');
+    const entered = await execution.advance(mainPause.continuationId, 'step');
     assert.equal(entered.status, 'paused');
     if (entered.status !== 'paused') {throw new Error('expected checkpoint pause');}
     const childPause = entered.pause;

@@ -26,8 +26,10 @@ export type DslScopeSnapshot = Readonly<{
     output: Readonly<Record<string, unknown>>;
 }>;
 
-/** Source-line breakpoint. `condition` is a pure DSL compute expression
- * evaluated against the frozen before-statement scope. */
+/** Source-line breakpoint for the current Run's root DSL source (`main`).
+ * Nested checkpoint programs have independent source coordinates and do not
+ * inherit the root editor's breakpoints. `condition` is a pure DSL compute
+ * expression evaluated against the frozen before-statement scope. */
 export type DslBreakpoint = Readonly<{
     line: number;
     condition?: string;

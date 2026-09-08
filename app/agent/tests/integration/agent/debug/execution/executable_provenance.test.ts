@@ -95,7 +95,7 @@ test('debug.recompute recursively re-evaluates query, ref and compute lineage wi
             },
         },
         worldViewSource: {pin: async () => live},
-        debug: {breakpointPaths: ['body.3']},
+        debug: {breakpoints: [{line: 8}]},
     });
 
     const pause = await execution.waitForPause();

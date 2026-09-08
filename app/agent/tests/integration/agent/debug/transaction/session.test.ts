@@ -51,7 +51,7 @@ test('retained execution transaction spans effects and exposes savepoint-relativ
             },
         },
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpoints: [{line: 3}]},
     });
 
     const effectPause = await execution.waitForPause();
@@ -221,7 +221,7 @@ test('commit moves the transaction baseline forward while preserving effect audi
             },
         },
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpoints: [{line: 3}]},
     });
 
     const effect = await execution.waitForPause();

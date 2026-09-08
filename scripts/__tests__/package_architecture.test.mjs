@@ -1399,6 +1399,20 @@ test('DSL statement interpreter delegates runtime contracts and step execution b
     assert.doesNotMatch(credentialPort, /from '\.\.\/run_dsl'/u);
 });
 
+test('DSL debugger has one root source-line breakpoint identity', () => {
+    const debugRoot = path.join(packageDirectory('executor'), 'src', 'dsl', 'debug');
+    const breakpointSource = readFileSync(path.join(debugRoot, 'breakpoints.ts'), 'utf8');
+    assert.match(breakpointSource, /event\.location\.programId !== 'main'/u);
+    for (const filePath of walkSourceFiles(path.join(packageDirectory('executor'), 'src'))) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        assert.doesNotMatch(
+            readFileSync(filePath, 'utf8'),
+            /\bbreakpointPaths\b/u,
+            `Executor production code must use source-line DslBreakpoint only: ${path.relative(root, filePath)}`,
+        );
+    }
+});
+
 
 test('DSL core never depends on Executor integration runtime or Runner internals', () => {
     const executorRoot = path.join(packageDirectory('executor'), 'src');

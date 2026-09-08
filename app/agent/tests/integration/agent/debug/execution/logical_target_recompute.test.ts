@@ -119,7 +119,7 @@ const runCase = async (barrier: boolean): Promise<void> => {
         worldViewSource: {pin: async () => current},
         debug: {
             ...(barrier ? {barrierOn: ['irreversible' as const]} : {breakBeforeEffects: true}),
-            breakpointPaths: ['body.1'],
+            breakpoints: [{line: 4}],
         },
     });
 
@@ -213,7 +213,7 @@ test('Agent tools refresh, recompute and cross a stale logical barrier without a
             },
         },
         worldViewSource: {pin: async () => current},
-        debug: {barrierOn: ['irreversible'], breakpointPaths: ['body.1']},
+        debug: {barrierOn: ['irreversible'], breakpoints: [{line: 4}]},
     });
     const first = await execution.waitForPause();
     assert.equal(first.reason, 'barrier');
@@ -276,7 +276,7 @@ test('query revision prevents executing a target that went stale before the effe
             },
         },
         worldViewSource: {pin: async () => current},
-        debug: {breakBeforeEffects: true, breakpointPaths: ['body.1']},
+        debug: {breakBeforeEffects: true, breakpoints: [{line: 4}]},
     });
 
     const pause = await execution.waitForPause();

@@ -45,6 +45,7 @@ export const matchesDslBreakpoint = (
     breakpoint: CompiledDslBreakpoint,
     event: DslBeforeStatementEvent,
 ): boolean => {
+    if (event.location.programId !== 'main') {return false;}
     if (event.location.source?.line !== breakpoint.line) {return false;}
     if (!breakpoint.condition) {return true;}
     return evaluateComputeExpression(breakpoint.condition.expression, breakpointScope(event.scope)) === true;

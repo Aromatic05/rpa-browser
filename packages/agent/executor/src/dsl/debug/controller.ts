@@ -14,7 +14,6 @@ import type {EffectReversibility} from '@rpa/script/effects';
 
 export type CreateDslDebugControllerOptions = {
     initialMode?: 'continue' | 'step';
-    breakpointPaths?: readonly string[];
     breakpoints?: readonly DslBreakpoint[];
     breakBeforeEffects?: boolean;
     breakOnFailure?: boolean;
@@ -36,7 +35,6 @@ type StepPlan =
 export const createDslDebugController = (
     options: CreateDslDebugControllerOptions = {},
 ): DslDebugController => {
-    const breakpointPaths = new Set(options.breakpointPaths ?? []);
     const breakpoints = compileDslBreakpoints(options.breakpoints ?? []);
     const barrierOn = new Set(options.barrierOn ?? []);
     const queued: PausedDslExecution[] = [];
@@ -116,8 +114,7 @@ export const createDslDebugController = (
                 abortAtBoundary();
                 const requested = pauseRequested;
                 const planned = shouldPauseForPlan(event);
-                const breakpoint = breakpointPaths.has(event.location.path)
-                    || breakpoints.some((candidate) => matchesDslBreakpoint(candidate, event));
+                const breakpoint = breakpoints.some((candidate) => matchesDslBreakpoint(candidate, event));
                 if (!requested && !planned && !breakpoint) {return undefined;}
                 pauseRequested = false;
                 stepPlan = null;

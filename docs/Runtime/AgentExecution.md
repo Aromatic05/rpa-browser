@@ -60,6 +60,8 @@ Program execution 返回：
 completed | paused | failed | aborted | invalid
 ```
 
+`debug.breakpoints` 只有一种 identity：当前 Run root source（runtime `programId = main`）中的 source line，可附带 pure compute condition。嵌套 checkpoint/procedure 是独立 program/source coordinate，不继承 root editor 的同号行 breakpoint；需要进入子程序时使用 Step Into，而不是 AST path breakpoint。
+
 暂停时还可以带 `AgentProgramDebugHandle`，指向真实 retained `DslDebugExecutionSession`。
 
 Program-first 的 orchestration 进一步分开：`program/runner.ts` 只组装 tools/governance/route；`program/control_loop.ts` 持有同一 Pi AgentSession 的 retained control state；`program/continuation.ts` 负责把 retained Program pause 转成 lazy `AgentRunContinuation`，包含 durable image export、resume outcome mapping 与 World conflict translation。Runner 不直接实现 continuation 语义。
