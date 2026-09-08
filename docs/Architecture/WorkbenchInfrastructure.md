@@ -23,10 +23,10 @@ persistent Chat
 当前主要工程问题已经从“有没有这些能力”变成：
 
 1. package 继续拆分与依赖收敛；
-2. Run durability / long-lived history 进一步产品化；
+2. Run history retention / provenance policy 进一步产品化；
 3. 更深的 structural editing / transaction debugger；
 4. Extension app 内 `content <-> product` 循环继续解开；
-5. Workbench-native Run event/history 的跨进程 durability。
+5. Workbench-native Run history 的 retention / cleanup policy。
 
 ## 2. Backend ownership
 
@@ -308,14 +308,17 @@ UI 只显示 backend capability 标记为 supported 的控制项。
 
 ### 当前 durability 限制
 
-Run coordinator/event store 当前主要是进程内 `Map`。Task/session history 已有 durable infrastructure，但 Workbench-native `AutomationRun` event log 还没有像 Chat 那样形成独立 filesystem persistence contract。
+Workbench-native `AutomationRun` 已有独立 filesystem durability：ordered Run event log 与 frozen launch spec 都按 Workspace 写入 Workbench data directory；新 service/coordinator 从 event log 重新 reducer 出历史 Run，并从 frozen launch spec 支持 historical Restart。正式 Agent composition 总是提供 `dataDir`；未提供 `dataDir` 时才退化为 in-memory storage，主要用于 embedded/test composition。
+
+backend restart 无法继续持有旧进程的 live debugger execution，因此任何 durable 非终态 Run 都会追加 `RUN_RUNTIME_INTERRUPTED` failure 后再作为历史读取，禁止继续伪装 running。
 
 因此：
 
 - **live Run runtime/projection：Ready**
-- **跨进程 durable Workbench Run history：Partial**
+- **跨进程 durable Workbench Run history + frozen Restart provenance：Ready**
+- **Run history retention / cleanup policy：Partial**
 
-这是当前明确缺口之一。
+当前缺口不是 event/history storage 本体，而是 max-age/max-count/cleanup 等 retention policy 尚未形成明确产品 contract。
 
 ## 10. Composer
 
@@ -401,9 +404,9 @@ Product UI 实现已经独立为 `@rpa/ex-workbench`。`app/extension` 仅保留
 
 ## 14. 当前明确缺口
 
-### 14.1 Workbench package 抽取
+### 14.1 Workbench package boundary
 
-Backend `harness/src/workbench` 已形成清晰子域，但仍与 harness 同包。后续应在内部 dependency 单向后直接抽成单独 package，不能先建立 harness <-> workbench 循环。
+Backend Workbench 已独立为 `@rpa/workbench`，Harness 不反向依赖它；这里不再是待抽取 package。后续只在出现真实 ownership defect 时继续收窄内部 facade/run/chat/resource 边界，不为了目录层级继续拆小 package。
 
 ### 14.2 Content / Workbench composition 边界
 
@@ -411,7 +414,7 @@ Frontend package 抽取已经完成。剩余工作是继续收窄 `app/extension
 
 ### 14.3 Durable Run history
 
-AutomationRun event store 需要独立 durable storage/retention/reload contract，达到 Chat storage 同等级别；不能把 legacy Task history 当成 Workbench Run persistence 的替代品。
+AutomationRun event storage、frozen launch storage、reload/reducer 与 backend-restart terminalization 已落地，并有跨 service reconstruction 回归。剩余工作是明确 retention/cleanup policy；不能把 legacy Task history 当成 Workbench Run persistence 的替代品，也不能在没有产品策略时擅自删除历史 Run。
 
 ### 14.4 Recovery semantics status
 

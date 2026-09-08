@@ -369,7 +369,7 @@ Workbench                 当前 document-centric 产品模型
 5. Run pause 由真实 debugger acknowledgement 决定。
 6. EntityRef 不暴露 physical selector/ref。
 7. Workbench facade 只组合，不绕过 executor。
-8. 当前 Run event store 的持久化能力必须如实描述为进程内。
+8. 正式 composition 的 Run event log + frozen launch spec 使用 filesystem `dataDir` 持久化；未提供 `dataDir` 时才是 in-memory fallback。backend restart 的非终态 Run 必须 truthful terminalize，不能伪恢复 live execution。
 
 ## 测试入口
 

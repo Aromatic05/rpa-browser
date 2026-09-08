@@ -905,14 +905,14 @@ Extension/panel reload 后：
 - **Agent retained Program continuation**：已有版本化 WorkspaceContinuation image，可在 restart 后校验 live World 再 rehydrate；没有合法 image 的旧 running Session 必须变成 `interrupted`，不能伪 Resume。
 - **Workbench Chat**：已有 filesystem event-log durability，可重放 branch/turn/block。
 - **Workflow Source / Procedure / Recovery / Page Knowledge**：由 Workflow artifact 持久化。
-- **Workbench-native AutomationRun**：当前 coordinator/event store 仍是进程内 `Map`，backend restart 后不能宣称完整 Run instance/history 已恢复。
+- **Workbench-native AutomationRun**：ordered event log 与 frozen launch spec 已 filesystem 持久化；backend restart 后可重建历史 Run。旧进程的 live debugger execution 不可伪恢复，非终态 Run 会追加 `RUN_RUNTIME_INTERRUPTED` 后进入失败历史；historical Restart 使用原 frozen source/input/breakpoints 创建新 runId。
 - **Program/Resource open draft state**：在 backend process 存活、Extension/panel remount 时可重连；它不是独立跨进程 draft journal。
 
 ### 15.3 Remaining durability target
 
-仍需要继续持久化/收敛：
+仍需要继续收敛：
 
-- Workbench-native AutomationRun event/history store；
+- Workbench-native AutomationRun history retention / cleanup policy；
 - Run pending interaction/control state 与 retained execution 的统一 reload contract；
 - activity reservation 的跨进程恢复策略；
 - open Workbench document/draft 的明确跨进程 retention policy。
@@ -930,7 +930,7 @@ History 是 reopen 能力，不是主页面。
 | Procedure/Recovery | yes（current artifact） | Resource document |
 | Page Knowledge | yes（current artifact） | Resource document |
 | Agent native conversation / Chat | yes（Pi session tree + Chat event log，按 retention） | Chat document/recent |
-| Formal Workbench Run Instance | process-local today | Run document while backend lives |
+| Formal Workbench Run Instance | yes（filesystem event log + frozen launch spec；非终态 restart 后 truthful terminalization） | Run document / history / Restart |
 | Test Run evidence | process/debug scoped | Build evidence |
 | Agent raw report | policy/session storage | Developer Mode |
 
@@ -964,7 +964,7 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 
 当前明确剩余差距：
 
-1. **Run durability**：Workbench-native `AutomationRun` event store 仍是进程内对象，需要 filesystem/storage/retention/reload contract。
+1. **Run retention**：Workbench-native `AutomationRun` event log / frozen launch spec / reload 已持久化；尚缺明确 max-age/max-count/cleanup policy，不能在未定义产品策略时自动删历史。
 2. **Draft durability**：Program/Resource dirty draft 可跨前端 remount 复用 backend open document，但还没有独立跨 backend restart 的 draft journal。
 3. **Structural editing**：Tree-sitter 已有 symbol/navigation/rename/folding/completion，Build proposal 也有 source CAS；更深的 syntax-node structural patch/refactor 仍可继续推进。
 4. **Transaction debugger UI**：retained debugger/rollback/rewind/patch/recompute 后端能力已存在，普通 Developer surface 还没有把完整 effect journal/savepoint/transaction graph 产品化。
@@ -975,7 +975,7 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 
 ## 19. 后续实施顺序
 
-1. **Durable Run history**：AutomationRun event storage、reload、retention、Run/history provenance。
+1. **Run history retention**：在现有 durable event/launch storage 与 reload/provenance 之上定义 retention/cleanup policy。
 2. **Draft/restart durability**：明确 Program/Resource draft 与 open document 的跨进程策略。
 3. **Structural editing**：从现有 Tree-sitter language service 扩展到稳定 syntax-node patch/refactor。
 4. **Transaction debugger productization**：把现有 retained debugger、WorldView、effect journal、savepoint/rollback 投影到 Developer document。
