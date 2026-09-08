@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {serializeAgentRunReport, parseAgentRunReport} from '../report/serialization';
-import type {AgentRunReport} from '../report/contracts';
+import {serializeAgentRunReport, parseAgentRunReport} from '../execution/report/serialization';
+import type {AgentRunReport} from '../execution/report/contracts';
 import type {SessionError, SessionId, SessionRequestSummary, SessionState} from './types';
 
 export type StoredSessionMetadata = Readonly<{

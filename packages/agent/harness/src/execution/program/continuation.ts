@@ -1,5 +1,5 @@
-import {mergeAgentTraceSnapshots} from '../../trace/merge';
-import type {AgentRunContinuation, AgentRunRequest, AgentRunResult} from '../types';
+import {mergeAgentTraceSnapshots} from '../../agent/trace/merge';
+import type {AgentRunContinuation, AgentRunRequest, AgentRunResult} from '../runtime/types';
 import type {ProgramExecutionToolController} from './tool';
 
 const retainedProgramContinuation = (

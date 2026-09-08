@@ -82,7 +82,7 @@ model -> tool -> observation -> model -> ...
 
 ## Native Pi AgentSession
 
-`packages/agent/harness/src/loop/pi_session.ts` 封装 Pi AgentSession。
+`packages/agent/harness/src/agent/loop/pi_session.ts` 封装 Pi AgentSession。
 
 Agent loop 必须保持真实多轮状态：
 
@@ -135,7 +135,7 @@ effect
 
 ## Context accounting
 
-`tools/context/` 负责：
+`agent/tools/context/` 负责：
 
 - provider-visible chars/bytes；
 - per-turn budget；
@@ -147,7 +147,7 @@ Context budget exceeded 是显式 runtime 事件/错误，不通过静默截断�
 
 ## Knowledge seam
 
-`execution/knowledge/` 为 Agent 提供 compact catalog + explicit inspect：
+`knowledge/discovery/` 为 Agent 提供 compact catalog + explicit inspect：
 
 ```text
 catalog -> 只给轻量 metadata

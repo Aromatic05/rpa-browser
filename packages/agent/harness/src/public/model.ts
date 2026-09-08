@@ -3,17 +3,17 @@ export {
     createEnvironmentAgentModelRuntime,
     createOpenAICompatibleAgentModelRuntime,
     createOpenAICompatibleAgentModelRuntimeWithCredential,
-} from '../model/runtime';
+} from '../agent/model/runtime';
 export type {
     AgentModelRuntime,
-} from '../model/runtime';
+} from '../agent/model/runtime';
 export {
     createAgentModelSettings,
-} from '../model/settings';
+} from '../agent/model/settings';
 export type {
     AgentModelSettings,
-} from '../model/settings';
+} from '../agent/model/settings';
 export type {
     AgentModelSetupInput,
     AgentModelSetupStatus,
-} from '../model/settings';
+} from '../agent/model/settings';

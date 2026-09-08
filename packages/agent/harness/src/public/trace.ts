@@ -1,12 +1,12 @@
 export {
     createAgentTraceCollector,
-} from '../trace/collector';
+} from '../agent/trace/collector';
 export type {
     AgentToolActivityEvent,
     AgentToolTrace,
     AgentTraceSnapshot,
     AgentWorldRevision,
-} from '../trace/contracts';
+} from '../agent/trace/contracts';
 export {
     mergeAgentTraceSnapshots,
-} from '../trace/merge';
+} from '../agent/trace/merge';

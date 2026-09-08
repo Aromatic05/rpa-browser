@@ -2,11 +2,12 @@
 
 ## 定位
 
-Harness 中有两个相关但不同层次：
+Harness 的 Knowledge 大域内部有三个相关层次：
 
 ```text
-packages/agent/harness/src/library/            durable asset metadata/validation
-packages/agent/harness/src/execution/knowledge/ Agent-facing compact discovery seam
+packages/agent/harness/src/knowledge/library/   durable asset metadata/validation
+packages/agent/harness/src/knowledge/guidance/  reusable guidance catalog
+packages/agent/harness/src/knowledge/discovery/ Agent-facing compact discovery seam
 ```
 
 Knowledge seam 的公开入口是 `@rpa/harness/knowledge`；运行时 `@rpa/harness/execution` 不再顺带暴露 catalog/inspect/tool contract。

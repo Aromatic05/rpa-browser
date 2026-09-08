@@ -1,6 +1,6 @@
 export {
     createGuidanceCatalog,
-} from '../guidance/catalog';
+} from '../knowledge/guidance/catalog';
 export type {
     CatalogEntry,
-} from '../guidance/contracts';
+} from '../knowledge/guidance/contracts';

@@ -1,9 +1,9 @@
 export {
     materializeAgentUserInput,
-} from '../execution/attachments';
+} from '../execution/runtime/attachments';
 export {
     createDebugQueryAgentRunner,
-} from '../execution/debug_query_runner';
+} from '../execution/debug/query_agent_runner';
 export {
     PROGRAM_DSL_EXAMPLES,
 } from '../execution/program/authoring';
@@ -26,16 +26,16 @@ export {
 } from '../execution/program/interaction_tool';
 export {
     createReactAgentRunner,
-} from '../execution/react_runner';
+} from '../execution/react/runner';
 export {
     createPausedDslDebugAgentRunner,
-} from '../execution/debug_agent_runner';
+} from '../execution/debug/agent_runner';
 export type {
     GovernedAgentRunResult,
-} from '../execution/react_runner';
+} from '../execution/react/runner';
 export {
     createAgentExecutionRouter,
-} from '../execution/router';
+} from '../execution/runtime/router';
 export type {
     AgentControlInput,
     AgentExecutionMode,
@@ -47,11 +47,11 @@ export type {
     AgentRunRequest,
     AgentRunResult,
     AgentRunner,
-} from '../execution/types';
+} from '../execution/runtime/types';
 export {
     AgentRequestError,
     parseAgentRunRequest,
-} from '../execution/request';
+} from '../execution/runtime/request';
 export {
     projectBrowserEffectPresentation,
 } from '../execution/program/browser_action_activity';
@@ -76,4 +76,4 @@ export {
 } from '../execution/program/authoring';
 export type {
     AgentRunAttachment,
-} from '../execution/types';
+} from '../execution/runtime/types';

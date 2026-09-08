@@ -1,4 +1,4 @@
-import {KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../knowledge';
+import {KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../../knowledge/discovery';
 import {PROGRAM_DSL_AUTHORING_GUIDE} from './authoring';
 import {LIST_PROGRAMS_TOOL, LOAD_PROGRAM_TOOL} from './library_tools';
 import {SAVE_PROGRAM_TOOL} from './save_tool';

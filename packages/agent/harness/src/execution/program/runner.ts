@@ -1,26 +1,26 @@
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {createReactAgentRunner, GovernedAgentRunResult} from '../react_runner';
-import type {AgentConversationStore} from '../../conversation';
-import type {AgentModelRuntime} from '../../model/runtime';
-import {classifyAgentToolCall} from '../../tools/policy';
-import {classifyPausedDslDebugToolCall} from '../../debug/execution/tool_policy';
-import {compactDebuggerSystemPromptForPause} from '../../debug/execution/agent_surface';
-import {mergeAgentTraceSnapshots} from '../../trace/merge';
-import type {AgentWorldRevision} from '../../trace/contracts';
+import type {createReactAgentRunner, GovernedAgentRunResult} from '../react/runner';
+import type {AgentConversationStore} from '../../agent/conversation';
+import type {AgentModelRuntime} from '../../agent/model/runtime';
+import {classifyAgentToolCall} from '../../agent/tools/policy';
+import {classifyPausedDslDebugToolCall} from '../debug/runtime/tool_policy';
+import {compactDebuggerSystemPromptForPause} from '../debug/runtime/agent_surface';
+import {mergeAgentTraceSnapshots} from '../../agent/trace/merge';
+import type {AgentWorldRevision} from '../../agent/trace/contracts';
 import {
     createGovernanceController,
     SAFE_UNATTENDED_POLICY,
     type EffectObservation,
     type GovernanceController,
     type GovernancePolicy,
-} from '../../governance';
-import {createRecoveryBudgetStore} from '../../debug/recovery/budget';
-import {recoveryBudgetKey} from '../../debug/recovery/key';
+} from '../../agent/governance';
+import {createRecoveryBudgetStore} from '../debug/recovery/budget';
+import {recoveryBudgetKey} from '../debug/recovery/key';
 import type {
     RecoveryBudgetAction,
     RecoveryBudgetLimits,
     RecoveryContext,
-} from '../../debug/recovery/contracts';
+} from '../debug/recovery/contracts';
 import type {AgentProgramExecutor, AgentProgramExecutionStart} from './contracts';
 import {createProgramExecutionTool, EXECUTE_PROGRAM_TOOL, type ProgramExecutionToolController} from './tool';
 import type {AgentProgramSaver} from './persistence';
@@ -28,13 +28,13 @@ import {createProgramSaveTool, SAVE_PROGRAM_TOOL} from './save_tool';
 import type {AgentProgramLibrary} from './library';
 import {createProgramLibraryTools, LIST_PROGRAMS_TOOL, LOAD_PROGRAM_TOOL} from './library_tools';
 import {PROGRAM_DSL_AUTHORING_GUIDE} from './authoring';
-import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../knowledge';
-import type {KnowledgeSeamDeps} from '../knowledge';
+import {createKnowledgeTools, KNOWLEDGE_CATALOG_TOOL, KNOWLEDGE_INSPECT_TOOL} from '../../knowledge/discovery';
+import type {KnowledgeSeamDeps} from '../../knowledge/discovery';
 import {createAgentBrowserActionObserver} from './browser_action_activity';
 import type {
     AgentRunControl,
     AgentRunRequest,
-} from '../types';
+} from '../runtime/types';
 import {createRetainedControlLoop, type RetainedControlLoop} from './control_loop';
 import {withProgramContinuation} from './continuation';
 import {REQUEST_INTERACTION_TOOL, requestInteractionTool} from './interaction_tool';

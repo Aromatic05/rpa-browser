@@ -15,25 +15,20 @@ executor   mcp   runner   script   snapshot   shared   workflow
 `app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。
 
 
-Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。纯协议放在具体实现之下：`worldview/contracts.ts` 拥有 observed World revision；`trace/contracts.ts` 拥有 Agent trace model 与 tool lifecycle activity；`execution/activity_contracts.ts` 在其上组合 assistant/browser activity，Trace 不反向 import Execution/Report。Retained Debug execution 自己拥有 pause/savepoint 与 JSON-safe execution image（`debug/execution/state.ts`、`image_contracts.ts`、`image.ts`）；`continuation/` 只做跨进程 rehydrate/workspace envelope，`execution/debug_agent_runner.ts` 则是用通用 Agent runner 驱动 Debug 的上层 adapter。因此 Debug core 不反向依赖 Continuation 或 Agent Execution。
+Harness 内部同样保持 DAG，而不是靠拆 package 规避循环。当前物理层次直接表达依赖方向：`world / knowledge -> agent -> execution -> session`，`public/` 只是稳定 facade。`world/contracts.ts` 拥有 observed World revision；`agent/trace/contracts.ts` 拥有 Agent trace model 与 tool lifecycle activity；`execution/runtime/activity_contracts.ts` 在其上组合 assistant/browser activity。Retained Debug execution 位于 `execution/debug/`，自己拥有 pause/savepoint 与 JSON-safe execution image；`execution/continuation/` 只做跨进程 rehydrate/workspace envelope，`execution/debug/agent_runner.ts` 则是用通用 ReAct runner 驱动 Debug 的上层 adapter。
 
-## 一级子系统
+## 内部层次
 
 ```text
-execution/      Program-first / ReAct runner、Debug Agent adapter；内部实现含 knowledge/evaluation
-interaction/    typed HITL event-sourced state machine
-debug/          retained DSL debugger、transaction、recovery、provenance、durable execution image
-continuation/   durable rehydrate orchestration、Workspace continuation envelope
-conversation/   native model conversation persistence
-model/          model runtime + setup/settings
-loop/           Pi AgentSession adapter
-tools/          Agent browser tools + context accounting
-library/        user-facing Automation resource summaries
-worldview/      WorldView pin/describe/diff abstraction
-governance/     tool/effect budgets、approval policy、workspace activity reservation
-report/trace/   durable sanitized observability
-guidance/       guidance catalog
+world/          WorldView pin/describe/diff；最低层 observed-world contract
+knowledge/      library / guidance / Agent discovery seam
+agent/          model / conversation / loop / tools / trace / governance / interaction
+execution/      runtime / Program / ReAct / debug / continuation / evaluation / report
+session/        durable Agent Session lifecycle
+public/         对外稳定 facade，不承载实现 ownership
 ```
+
+顶层依赖只允许：`agent -> world`、`execution -> agent|knowledge|world`、`session -> agent|execution`。`world` 与 `knowledge` 不反向依赖更高层；`agent` 不依赖 Execution/Session；Execution 不依赖 Session。这条关系由 repo-contract 直接检查。
 
 ## Agent execution
 
@@ -46,7 +41,9 @@ react-baseline   对照/评估路线
 
 `createAgentExecutionRouter` 根据 `AgentExecutionMode` 选择 runner。两者共享 model runtime、conversation store、tool infrastructure，但执行语义不同。
 
-Public surface 不再把运行时、Knowledge 与 Eval 混成一个 facade：`@rpa/harness/execution` 只暴露运行时/Program/ReAct contract，`@rpa/harness/knowledge` 暴露 Agent asset discovery seam，`@rpa/harness/evaluation` 暴露 benchmark/corpus/fault/analysis API。内部实现目前仍位于 `execution/knowledge` 与 `execution/eval`，但 consumer 不通过 execution facade 偶然获得它们。
+Execution 内部进一步保持一层明确 DAG：`runtime` 是共享 contract/router/activity/input substrate；`react` 只依赖 runtime；`debug` 可依赖 react/runtime；`program` 可依赖 debug/react/runtime；`continuation` 只建立在 debug 上；`evaluation` 与 `report` 只消费 runtime contract。`execution/` 根目录不再平铺实现文件。
+
+Public surface 不再把运行时、Knowledge 与 Evaluation 混成一个 facade：`@rpa/harness/execution` 只暴露运行时/Program/ReAct contract，`@rpa/harness/knowledge` 暴露 `knowledge/discovery` 的 Agent asset discovery seam，`@rpa/harness/evaluation` 暴露 `execution/evaluation` 的 benchmark/corpus/fault/analysis API。consumer 不通过 execution facade 偶然获得 Knowledge/Evaluation API。
 
 Program-first 内部继续分层：`program/runner.ts` 只做 Program/Knowledge/Save/Recovery 工具装配与执行路线选择；`program/control_loop.ts` 持有同一 Pi AgentSession 的 retained control loop（trace、governance、context budget、steer/follow-up/control re-entry）；`program/continuation.ts` 把 retained Program pause 映射成 lazy `AgentRunContinuation`（export/resume/conflict）；`program/interaction_tool.ts` 单独拥有模型可见的 typed interaction request schema/tool；共享 prompt 位于 `program/prompts.ts`。Runner composition 不直接持有 Pi AgentSession lifecycle 或 Program continuation semantics。
 
@@ -64,7 +61,7 @@ Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation
 
 ## Retained debugger
 
-`debug/` 构建在 executor 的 DSL debug port 上，提供：
+`execution/debug/` 构建在 executor 的 DSL debug port 上，提供：
 
 - pause at statement/effect/barrier/failure；
 - effect journal；
@@ -77,7 +74,7 @@ Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation
 - human-taught recovery；
 - continuation image。
 
-Retained recovery 的 probe/risk/selection adapter 位于 `debug/recovery/retained_policy.ts`；rewind 的 frame eligibility、candidate/history plan 与 next-statement resume 规则位于 `debug/execution/rewind_policy.ts`；rollback 的 effect filtering、compensation 与 residual diff 位于 `debug/transaction/rollback.ts`。`debug/execution/dsl_session.ts` 只保留必须共享 live execution mutable state 的 continuation、savepoint capture、abort/replay、barrier 与 active World 刷新。
+Retained recovery 的 probe/risk/selection adapter 位于 `execution/debug/recovery/retained_policy.ts`；rewind 的 frame eligibility、candidate/history plan 与 next-statement resume 规则位于 `execution/debug/runtime/rewind_policy.ts`；rollback 的 effect filtering、compensation 与 residual diff 位于 `execution/debug/transaction/rollback.ts`。`execution/debug/runtime/dsl_session.ts` 只保留必须共享 live execution mutable state 的 continuation、savepoint capture、abort/replay、barrier 与 active World 刷新。
 
 详见 `Runtime/Debugger.md`。
 

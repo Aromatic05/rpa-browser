@@ -4,7 +4,7 @@ export {
     InteractionValidationError,
     validateInteractionPayload,
     validateModelRequestedInteraction,
-} from '../interaction/contracts';
+} from '../agent/interaction/contracts';
 export type {
     InteractionCreatedEvent,
     InteractionDecidedEvent,
@@ -12,30 +12,30 @@ export type {
     InteractionPayload,
     InteractionRecord,
     ModelRequestedInteraction,
-} from '../interaction/contracts';
+} from '../agent/interaction/contracts';
 export {
     createInteractionRepository,
-} from '../interaction/repository';
+} from '../agent/interaction/repository';
 export {
     createInteractionService,
-} from '../interaction/service';
+} from '../agent/interaction/service';
 export {
     TERMINAL_STATUSES,
     applyEvent,
     isTerminal,
     projectRecord,
-} from '../interaction/state';
+} from '../agent/interaction/state';
 export type {
     GuidanceMode,
     InteractionId,
     InteractionKind,
     ProductRecoveryOption,
     TeachKind,
-} from '../interaction/contracts';
+} from '../agent/interaction/contracts';
 export type {
     RunId,
     InteractionStatus,
-} from '../interaction/contracts';
+} from '../agent/interaction/contracts';
 export type {
     InteractionService,
-} from '../interaction/service';
+} from '../agent/interaction/service';

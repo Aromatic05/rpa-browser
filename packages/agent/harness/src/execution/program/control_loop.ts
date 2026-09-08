@@ -7,14 +7,14 @@ import type {
     PrepareNextTurnContext,
 } from '@earendil-works/pi-agent-core';
 import {contentText, type ToolResultMessage} from '@earendil-works/pi-ai';
-import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../../loop/pi_session';
-import type {AgentConversation, AgentConversationStore} from '../../conversation';
-import type {ModelRequestedInteraction} from '../../interaction';
-import type {AgentModelRuntime} from '../../model/runtime';
-import {getDefaultAgentModelRuntime} from '../../model/runtime';
-import {throwIfAgentModelRequestFailed} from '../../model/failure';
-import type {AgentToolClassification} from '../../tools/policy';
-import {createAgentTraceCollector} from '../../trace/collector';
+import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../../agent/loop/pi_session';
+import type {AgentConversation, AgentConversationStore} from '../../agent/conversation';
+import type {ModelRequestedInteraction} from '../../agent/interaction';
+import type {AgentModelRuntime} from '../../agent/model/runtime';
+import {getDefaultAgentModelRuntime} from '../../agent/model/runtime';
+import {throwIfAgentModelRequestFailed} from '../../agent/model/failure';
+import type {AgentToolClassification} from '../../agent/tools/policy';
+import {createAgentTraceCollector} from '../../agent/trace/collector';
 import {
     createGovernanceController,
     SAFE_UNATTENDED_POLICY,
@@ -22,19 +22,19 @@ import {
     type GovernanceController,
     type GovernancePolicy,
     type GovernanceStopReason,
-} from '../../governance';
+} from '../../agent/governance';
 import {
     AgentContextBudgetExceededError,
     createAgentContextAccountant,
     type RunnerContextBudget,
-} from '../../tools/context/budget';
-import {measureProviderVisibleContext} from '../../tools/context/measure';
-import {emitVisibleAgentActivity} from '../activity';
-import {createAgentPauseBoundary} from '../pause_boundary';
-import {materializeAgentUserInput} from '../attachments';
-import type {GovernedAgentRunResult} from '../react_runner';
-import type {AgentControlInput, AgentRunControl, AgentRunRequest} from '../types';
-import type {AgentWorldRevision} from '../../trace/contracts';
+} from '../../agent/tools/context/budget';
+import {measureProviderVisibleContext} from '../../agent/tools/context/measure';
+import {emitVisibleAgentActivity} from '../runtime/activity';
+import {createAgentPauseBoundary} from '../runtime/pause_boundary';
+import {materializeAgentUserInput} from '../runtime/attachments';
+import type {GovernedAgentRunResult} from '../react/runner';
+import type {AgentControlInput, AgentRunControl, AgentRunRequest} from '../runtime/types';
+import type {AgentWorldRevision} from '../../agent/trace/contracts';
 import {REQUEST_INTERACTION_TOOL, tryValidateInteractionRequest} from './interaction_tool';
 import {ACTIVE_PROGRAM_CONTROL_PROMPT} from './prompts';
 

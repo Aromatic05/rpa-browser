@@ -1,104 +1,104 @@
 export type {
     DebugEffectJournalEntry,
     DebugEffectRecord,
-} from '../debug/effects/contracts';
+} from '../execution/debug/effects/contracts';
 export {
     proveTransactionLocalWorldLineage,
     worldConflictStepResult,
-} from '../debug/effects/lineage';
+} from '../execution/debug/effects/lineage';
 export {
     compactDebuggerSystemPromptForPause,
     debuggerSystemPromptForPause,
-} from '../debug/execution/agent_surface';
+} from '../execution/debug/runtime/agent_surface';
 export {
     createPausedDslDebugAgentTools,
-} from '../debug/execution/agent_tools';
+} from '../execution/debug/runtime/agent_tools';
 export type {
     DslDebugExecutionSession,
     PausedDslDebugExecution,
-} from '../debug/execution/contracts';
+} from '../execution/debug/runtime/contracts';
 export {
     createDslDebugExecutionSession,
-} from '../debug/execution/dsl_session';
+} from '../execution/debug/runtime/dsl_session';
 export {
     compileStatementPatch,
-} from '../debug/execution/patch_statement';
+} from '../execution/debug/runtime/patch_statement';
 export {
     classifyPausedDslDebugToolCall,
-} from '../debug/execution/tool_policy';
+} from '../execution/debug/runtime/tool_policy';
 export {
     materializeDebugProgramSource,
-} from '../debug/program/materialize';
+} from '../execution/debug/program/materialize';
 export type {
     DebugProgramPatch,
-} from '../debug/program/patches';
+} from '../execution/debug/program/patches';
 export {
     buildDebugProgramView,
-} from '../debug/program/view';
+} from '../execution/debug/program/view';
 export {
     recomputeDebugValue,
-} from '../debug/provenance/recompute';
+} from '../execution/debug/provenance/recompute';
 export {
     createDebugValueProvenanceStore,
-} from '../debug/provenance/store';
+} from '../execution/debug/provenance/store';
 export type {
     DebugQuerySession,
-} from '../debug/query/contracts';
+} from '../execution/debug/query/contracts';
 export {
     createDebugQuerySession,
-} from '../debug/query/session';
+} from '../execution/debug/query/session';
 export {
     DEFAULT_RECOVERY_BUDGET_LIMITS,
     createRecoveryBudgetStore,
-} from '../debug/recovery/budget';
+} from '../execution/debug/recovery/budget';
 export type {
     RecoveryOption,
-} from '../debug/recovery/contracts';
+} from '../execution/debug/recovery/contracts';
 export {
     nextActionGuidanceForBarrier,
     nextActionGuidanceForFailure,
     renderBarrierRecoveryGuidance,
     renderFailureRecoveryGuidance,
-} from '../debug/recovery/guidance';
+} from '../execution/debug/recovery/guidance';
 export {
     recoveryBudgetKey,
-} from '../debug/recovery/key';
+} from '../execution/debug/recovery/key';
 export {
     assessFailureRecovery,
     recommendRecoveryAfterRollback,
-} from '../debug/recovery/options';
+} from '../execution/debug/recovery/options';
 export {
     tryRetainedRecovery,
-} from '../debug/recovery/retained_recovery';
+} from '../execution/debug/recovery/retained_recovery';
 export {
     aggregateEffectRisk,
     classifyFailure,
     compensatedEffectSequences,
     effectsToUndoSince,
-} from '../debug/recovery/semantics';
+} from '../execution/debug/recovery/semantics';
 export {
     createDebugQueryAgentTools,
-} from '../debug/tools/adapter';
+} from '../execution/debug/tools/adapter';
 export {
     debugQueryJsonSchema,
-} from '../debug/tools/schemas';
+} from '../execution/debug/tools/schemas';
 export {
     planPhysicalCompensation,
-} from '../debug/transaction/compensation/planner';
+} from '../execution/debug/transaction/compensation/planner';
 export {
     classifyEffectSemanticRisk,
-} from '../debug/transaction/compensation/semantics';
+} from '../execution/debug/transaction/compensation/semantics';
 export type {
     DebugRollbackResult,
     DebugSavepoint,
-} from '../debug/transaction/contracts';
+} from '../execution/debug/transaction/contracts';
 export {
     createDebugTransaction,
-} from '../debug/transaction/state';
+} from '../execution/debug/transaction/state';
 export type {
     DslDebugAdvanceResult,
     DslDebugTerminalFailure,
-} from '../debug/execution/contracts';
+} from '../execution/debug/runtime/contracts';
 export type {
     RetainedRecoverySummary,
-} from '../debug/recovery/types';
+} from '../execution/debug/recovery/types';

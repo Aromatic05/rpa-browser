@@ -206,8 +206,8 @@ Task 在 `running` 和 `waiting_for_user` 期间都继续持有 reservation。St
 
 ```text
 packages/agent/harness/src/session/
-packages/agent/harness/src/conversation/
-packages/agent/harness/src/continuation/
+packages/agent/harness/src/agent/conversation/
+packages/agent/harness/src/execution/continuation/
 packages/agent/service/src/product/projection.ts
 ```
 

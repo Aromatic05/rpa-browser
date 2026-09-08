@@ -1,0 +1,1537 @@
+import {createDslDebugController, type CreateDslDebugControllerOptions} from '@rpa/executor/debug';
+import type {DslBeforeStatementEvent, DslDebugPort, DslEffectDescriptor, DslExecutionFrameSnapshot, DslScopeSnapshot, DslStatementLocation, PausedDslExecution} from '@rpa/executor/debug';
+import {DslDebugAbortError} from '@rpa/executor/debug';
+import {runCheckpointRecovery, selectRecovery, enterRecovery} from '@rpa/executor/checkpoint';
+import {type RunStepsDeps} from '@rpa/runner/runtime';
+import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
+import type {RunCheckpointRecoveryOutcome} from '@rpa/executor/checkpoint';
+import type {Checkpoint} from '@rpa/script/checkpoint';
+import {classifyBrowserOperation} from '@rpa/script/effects';
+import {injectStepResolve} from '@rpa/script/steps';
+import type {StepResolve} from '@rpa/script/steps';
+import type {StepResult, StepUnion} from '@rpa/script/steps';
+import {compileDslSource, createRecoveryBodyExecutor, runDslSource, type RunDslContext, type RunDslSourceResult, type StepExecutionPort} from '@rpa/executor/language';
+import type {ComputeEvalScope} from '@rpa/script/compute';
+import type {ComputeExpr} from '@rpa/script/compute';
+import type {QueryIR} from '@rpa/script/query';
+import type {WorldView, WorldViewDescriptor, WorldViewSource} from '../../../world/contracts';
+import {describeWorldView} from '../../../world/descriptor';
+import {buildWorldCatalog} from '../../../world/catalog';
+import {diffWorldViews} from '../../../world/diff';
+import {isSameWorldView} from '../../../world/revision';
+import {diffDebugEffect} from '../effects/diff';
+import {createDebugEffectJournal} from '../effects/journal';
+import {proveTransactionLocalWorldLineage, worldConflictStepResult} from '../effects/lineage';
+import {createDebugQuerySession} from '../query/session';
+import type {DebugQuerySession} from '../query/contracts';
+import {createDebugValueProvenanceStore} from '../provenance/store';
+import {recomputeDebugValue} from '../provenance/recompute';
+import {buildDebugProgramView, type DebugProgramView} from '../program/view';
+import {createDebugProgramPatchStore, isDurableProgramPatchStatement} from '../program/patches';
+import {buildDebugProgramOverlay} from '../program/overlay';
+import {materializeDebugProgramSource} from '../program/materialize';
+import {collectAvailableVariablesAtPath} from '@rpa/script/syntax';
+import {createDebugStatementHistoryStore} from '../history/store';
+import {buildDebugExecutionHistory} from '../history/view';
+import {compileStatementPatch} from './patch_statement';
+import {
+    isRewindableStatementLocation,
+    nextStatementResumeLocation,
+    planDslDebugRewind,
+} from './rewind_policy';
+import type {DebugCompensationPort} from '../transaction/compensation/contracts';
+import {createDebugTransaction} from '../transaction/state';
+import {executeDebugRollback} from '../transaction/rollback';
+import type {
+    DebugSavepoint,
+    DebugRollbackOptions,
+    DebugRollbackResult,
+    DebugTransaction,
+} from '../transaction/contracts';
+import type {
+    DebugExecutionSavepoint,
+    DslDebugAdvanceResult,
+    DslDebugCommitResult,
+    DslDebugExecutionSession,
+    DslDebugPatchProgramResult,
+    DslDebugUnpatchProgramResult,
+    DslDebugRecomputeEffectResult,
+    DslDebugRecoveryRunOptions,
+    DslDebugRecoveryRunResult,
+    DslDebugRewindPlanResult,
+    DslDebugRewindResult,
+    PausedDslDebugExecution,
+} from './contracts';
+import {
+    buildRecoveryFailureContext,
+    canRetryOriginalSafely,
+    createRecoveryWorldProbe,
+    describeRecoveryEffect,
+    driveCheckpointRecovery,
+    recoveryFailureCode,
+} from '../recovery/retained_policy';
+import {rebindLogicalEffectTarget} from './rebind_effect';
+import type {ProgramExecutionImage} from './image_contracts';
+import {buildDurableProgramExecutionImage} from './image_builder';
+import {createDebugExecutionSavepointStore} from './savepoints';
+import {createDebugExecutionResumer} from './resume';
+
+export type DslDebugExecutionContext = Omit<RunDslContext, 'debugPort'> & {
+    workspaceName: string;
+    deps: RunStepsDeps;
+};
+
+export type CreateDslDebugExecutionSessionOptions = {
+    source: string;
+    context: DslDebugExecutionContext;
+    worldViewSource: WorldViewSource;
+    compensationPort?: DebugCompensationPort;
+    debug?: CreateDslDebugControllerOptions;
+    restore?: Readonly<{image: ProgramExecutionImage; liveView: WorldView}>;
+    /** Read-only best-effort observer for product/debug projections. Its return
+     * values are ignored and observer failures never affect execution. */
+    observer?: DslDebugPort;
+};
+
+type ActivePause = {
+    pause: PausedDslExecution;
+    view: WorldView;
+    debug: DebugQuerySession;
+    effectResolvedAt?: WorldViewDescriptor;
+    automaticSavepointId?: string;
+    rollbackSavepointId?: string;
+};
+
+type PendingRecoveryRun = {
+    checkpoint: Checkpoint;
+    retryOriginal: boolean;
+    safeToRetryOriginal: boolean;
+    failurePause: Extract<PausedDslExecution, {reason: 'failure'}>;
+    failureContinuationId: string;
+    controller: ReturnType<typeof createDslDebugController>;
+    completion: Promise<RunCheckpointRecoveryOutcome>;
+    barrierContinuationId: string;
+};
+
+export const createDslDebugExecutionSession = (
+    options: CreateDslDebugExecutionSessionOptions,
+): DslDebugExecutionSession => {
+    let controller: ReturnType<typeof createDslDebugController>;
+    const restored = options.restore?.image;
+    const journal = createDebugEffectJournal(restored?.journal);
+    const provenance = createDebugValueProvenanceStore();
+    if (restored) {provenance.restore(restored.provenance);}
+    const statementHistory = createDebugStatementHistoryStore(restored?.statementHistory);
+    const programs = new Map<string, DebugProgramView>(
+        restored?.programs.map((program) => [program.programId, structuredClone(program)]) ?? [],
+    );
+    const programPatches = createDebugProgramPatchStore();
+    const pendingEffectOverrides = new Map<string, DslEffectDescriptor>();
+    const savepoints = createDebugExecutionSavepointStore({
+        history: statementHistory,
+        provenance,
+        seed: restored?.executionSavepoints,
+        currentStatementEvent: restored?.active.statementEvent ?? null,
+    });
+    let transaction: DebugTransaction | null = null;
+    let transactionEffectStartSequence = restored?.transactionEffectStartSequence ?? 0;
+    let latestEffectRollbackSavepointId: string | undefined = restored?.latestEffectRollbackSavepointId;
+    const observe = async (notify: (() => void | Promise<void>) | undefined): Promise<void> => {
+        if (!notify) {return;}
+        try {await notify();} catch { /* observation must never affect execution */ }
+    };
+    /** Per-checkpoint recovery attempt counts keyed by failure point, durable
+     *  across recovery re-entries inside one retained task (maxAttempts). */
+    const recoveryAttemptsByPoint = new Map<string, Record<string, number>>(
+        Object.entries(restored?.recoveryAttempts ?? {}).map(([failurePoint, attempts]) => [
+            failurePoint,
+            structuredClone(attempts),
+        ]),
+    );
+    /** In-flight recovery body paused at an irreversible approval barrier. */
+    let pendingRecovery: PendingRecoveryRun | null = null;
+    const initializeTransaction = (view: WorldView): DebugTransaction => {
+        if (!transaction) {
+            transaction = createDebugTransaction(
+                restored?.transaction.baseline ?? view,
+                restored?.transaction,
+            );
+            if (!restored) {transactionEffectStartSequence = journal.list().length;}
+        }
+        return transaction;
+    };
+    const ensureTransaction = async (): Promise<DebugTransaction> => {
+        return initializeTransaction(await options.worldViewSource.pin());
+    };
+    const requireTransaction = (): DebugTransaction => {
+        if (!transaction) {throw new Error('DSL debug transaction is not initialized');}
+        return transaction;
+    };
+    const ensureEffectRollbackAnchor = (
+        location: DslStatementLocation,
+        view: WorldView,
+    ): DebugSavepoint => {
+        const currentWorld = describeWorldView(view);
+        const existing = latestEffectRollbackSavepointId
+            ? requireTransaction().readSavepoint(latestEffectRollbackSavepointId)
+            : null;
+        const savepoint = existing?.savepoint.effectSequence === journal.list().length
+            && isSameWorldView(existing.savepoint.world, currentWorld)
+            ? existing.savepoint
+            : requireTransaction().internalSavepoint(view, journal.list().length);
+        latestEffectRollbackSavepointId = savepoint.id;
+        savepoints.captureCurrentStatementAt(location, currentWorld, savepoint);
+        return savepoint;
+    };
+    const captureFailureStatementPoint = (
+        location: DslStatementLocation,
+        view: WorldView,
+    ): DebugSavepoint | null => {
+        const event = savepoints.rewindableCurrentStatementAt(location);
+        if (!event) {return null;}
+        const rollbackRuntime = latestEffectRollbackSavepointId
+            ? savepoints.get(latestEffectRollbackSavepointId)
+            : null;
+        if (rollbackRuntime
+            && rollbackRuntime.state.location.programId === location.programId
+            && rollbackRuntime.state.location.path === location.path) {
+            return null;
+        }
+        const savepoint = requireTransaction().internalSavepoint(view, journal.list().length);
+        savepoints.captureStatement(event, describeWorldView(view), savepoint, 'automatic');
+        return savepoint;
+    };
+    const debugPort: DslDebugPort = {
+        beforeStatement: async (event) => {
+            const patch = programPatches.get(event.location.programId, event.location.path);
+            const effectiveEvent = patch
+                ? Object.freeze({
+                    ...event,
+                    location: Object.freeze({...event.location, kind: patch.statement.kind}),
+                    statement: structuredClone(patch.statement),
+                })
+                : event;
+            savepoints.setCurrentStatementEvent(effectiveEvent);
+            const resolution = await controller.port.beforeStatement(effectiveEvent);
+            if (resolution?.statement) {
+                savepoints.setCurrentStatementEvent(Object.freeze({
+                    ...effectiveEvent,
+                    location: Object.freeze({...effectiveEvent.location, kind: resolution.statement.kind}),
+                    statement: structuredClone(resolution.statement),
+                }));
+            }
+            const observedEvent = savepoints.currentStatementEvent()!;
+            const observerBeforeStatement = options.observer?.beforeStatement;
+            await observe(observerBeforeStatement
+                ? async () => {await observerBeforeStatement(observedEvent);}
+                : undefined);
+            return patch
+                ? resolution ?? Object.freeze({statement: structuredClone(patch.statement)})
+                : resolution;
+        },
+        afterStatement: (event) => {
+            statementHistory.record(event);
+            savepoints.clearCurrentStatementEventAt(event.location);
+            const observerAfterStatement = options.observer?.afterStatement;
+            if (observerAfterStatement) {void observe(async () => {await observerAfterStatement(event);});}
+        },
+        beforeEffect: async (event) => {
+            await ensureTransaction();
+            pendingEffectOverrides.delete(event.effect.stepId);
+            await controller.port.beforeEffect?.(event);
+            const effect = pendingEffectOverrides.get(event.effect.stepId) ?? event.effect;
+            pendingEffectOverrides.delete(event.effect.stepId);
+            const observedEvent = effect === event.effect ? event : Object.freeze({...event, effect});
+            const observerBeforeEffect = options.observer?.beforeEffect;
+            await observe(observerBeforeEffect
+                ? async () => {await observerBeforeEffect(observedEvent);}
+                : undefined);
+            const worldBefore = await options.worldViewSource.pin();
+            ensureEffectRollbackAnchor(event.location, worldBefore);
+            journal.begin(Object.freeze({...event, effect}), worldBefore);
+            return effect === event.effect ? undefined : Object.freeze({effect});
+        },
+        afterEffect: async (event) => {
+            journal.finish(event, await options.worldViewSource.pin());
+            await controller.port.afterEffect?.(event);
+            const observerAfterEffect = options.observer?.afterEffect;
+            await observe(observerAfterEffect
+                ? async () => {await observerAfterEffect(event);}
+                : undefined);
+        },
+        onFailure: async (event) => {
+            await controller.port.onFailure?.(event);
+            const observerFailure = options.observer?.onFailure;
+            await observe(observerFailure
+                ? async () => {await observerFailure(event);}
+                : undefined);
+        },
+        onValue: (event) => {
+            provenance.record(event);
+            const observerValue = options.observer?.onValue;
+            if (observerValue) {void observe(async () => {await observerValue(event);});}
+        },
+        onProgram: (event) => {
+            programs.set(event.programId, buildDebugProgramView(event));
+            const observerProgram = options.observer?.onProgram;
+            if (observerProgram) {void observe(async () => {await observerProgram(event);});}
+        },
+    };
+    const {workspaceName: _workspaceName, deps: _deps, ...dslContext} = options.context;
+    const rawStepExecutionPort = dslContext.stepExecutionPort;
+    const stepExecutionPort: StepExecutionPort = {
+        ...(rawStepExecutionPort.start ? {start: async (context) => {await rawStepExecutionPort.start!(context);}} : {}),
+        execute: async (step, precondition) => {
+            if (precondition) {
+                const pinned = await options.worldViewSource.pin();
+                const retained = journal.list().slice(transactionEffectStartSequence);
+                const verification = proveTransactionLocalWorldLineage(precondition.revision, pinned, retained);
+                if (!verification.ok) {
+                    return worldConflictStepResult(step, precondition, pinned.revision);
+                }
+            }
+            return await rawStepExecutionPort.execute(step, precondition);
+        },
+        ...(rawStepExecutionPort.close ? {close: async () => {await rawStepExecutionPort.close!();}} : {}),
+    };
+    const runContext: Omit<RunDslContext, 'debugPort'> = {
+        ...dslContext,
+        stepExecutionPort,
+    };
+    let completion!: Promise<RunDslSourceResult>;
+    let active: ActivePause | null = null;
+    const resetController = (forceStep: boolean, override?: CreateDslDebugControllerOptions): void => {
+        controller = createDslDebugController(
+            forceStep ? {...options.debug, initialMode: 'step'} : (override ?? options.debug),
+        );
+    };
+    const startExecution = (
+        resume?: RunDslContext['resume'],
+        forceStep = false,
+    ): void => {
+        resetController(forceStep);
+        completion = runDslSource(options.source, {
+            ...runContext,
+            ...(resume ? {resume} : {}),
+            debugPort,
+        });
+    };
+
+    const resumer = createDebugExecutionResumer({
+        mainSource: options.source,
+        context: runContext,
+        debugPort,
+        programs,
+        history: statementHistory,
+        provenance,
+    });
+
+    const startExecutionSavepoint = (saved: DebugExecutionSavepoint, forceStep = true): void => {
+        resetController(forceStep);
+        completion = resumer.runFromSavedState({
+            programId: saved.location.programId,
+            scope: saved.scope,
+            location: saved.location,
+            frames: saved.frames,
+        });
+    };
+    let restoredAwaitingApproval = Boolean(restored);
+    if (restored) {
+        initializeTransaction(options.restore!.liveView);
+        const saved = restored.active;
+        const pause: PausedDslExecution = Object.freeze({
+            continuationId: saved.continuationId,
+            reason: 'barrier' as const,
+            location: structuredClone(saved.location),
+            scope: structuredClone(saved.scope),
+            effect: structuredClone(saved.effect),
+        });
+        const debug = createDebugQuerySession(options.restore!.liveView);
+        active = {
+            pause,
+            view: options.restore!.liveView,
+            debug,
+            ...(saved.effectResolvedAt ? {effectResolvedAt: saved.effectResolvedAt} : {}),
+            ...(saved.automaticSavepointId ? {automaticSavepointId: saved.automaticSavepointId} : {}),
+            ...(saved.rollbackSavepointId ? {rollbackSavepointId: saved.rollbackSavepointId} : {}),
+        };
+        resetController(false);
+        completion = new Promise<RunDslSourceResult>(() => undefined);
+    } else {
+        startExecution(options.context.resume);
+    }
+
+    const requireActive = (continuationId: string): ActivePause => {
+        if (active?.pause.continuationId !== continuationId) {
+            throw new Error(`DSL debug continuation is not active: ${continuationId}`);
+        }
+        return active;
+    };
+
+    const exposePause = (value: ActivePause): PausedDslDebugExecution => {
+        const {pause, debug} = value;
+        const rollbackAnchor = value.rollbackSavepointId
+            ? requireTransaction().readSavepoint(value.rollbackSavepointId)?.savepoint
+            : undefined;
+        const base = {
+            continuationId: pause.continuationId,
+            reason: pause.reason,
+            location: pause.location,
+            scope: pause.scope,
+            world: debug.world,
+            ...(rollbackAnchor ? {rollbackAnchor} : {}),
+        } as const;
+        return pause.reason === 'effect'
+            ? Object.freeze({...base, reason: 'effect' as const, effect: pause.effect})
+            : pause.reason === 'barrier'
+                ? Object.freeze({...base, reason: 'barrier' as const, effect: pause.effect})
+                : pause.reason === 'failure'
+                    ? Object.freeze({...base, reason: 'failure' as const, failure: pause.failure})
+                    : Object.freeze({...base, reason: 'statement' as const, statement: pause.statement});
+    };
+
+    const release = (
+        continuationId: string,
+        mode: 'continue' | 'step' | 'step-over' | 'step-out' | 'abort',
+    ): void => {
+        requireActive(continuationId);
+        active = null;
+        if (mode === 'abort') {
+            if (pendingRecovery) {
+                try {pendingRecovery.controller.abort(pendingRecovery.barrierContinuationId);} catch { /* ignore */ }
+                pendingRecovery = null;
+            }
+            controller.abort(continuationId);
+            return;
+        }
+        if (mode === 'step') {controller.step(continuationId); return;}
+        if (mode === 'step-over') {controller.stepOver(continuationId); return;}
+        if (mode === 'step-out') {controller.stepOut(continuationId); return;}
+        controller.continue(continuationId);
+    };
+
+    const waitForPause = async (): Promise<PausedDslDebugExecution> => {
+        if (active && restoredAwaitingApproval) {
+            restoredAwaitingApproval = false;
+            return exposePause(active);
+        }
+        if (active) {throw new Error('DSL debug execution is already paused');}
+        const pause = await controller.waitForPause();
+        const view = await options.worldViewSource.pin();
+        initializeTransaction(view);
+        const debug = createDebugQuerySession(view);
+        const effectResolvedAt = (pause.reason === 'effect' || pause.reason === 'barrier')
+            && pause.effect.logicalTarget
+            ? Object.freeze({
+                ...debug.world,
+                revision: pause.effect.logicalTarget.resolvedAt ?? debug.world.revision,
+            })
+            : undefined;
+        active = {
+            pause,
+            view,
+            debug,
+            ...(effectResolvedAt ? {effectResolvedAt} : {}),
+            ...(latestEffectRollbackSavepointId
+                ? {rollbackSavepointId: latestEffectRollbackSavepointId}
+                : {}),
+        };
+        if (pause.reason === 'statement' && isRewindableStatementLocation(pause.location, pause.frames)) {
+            const savepoint = requireTransaction().internalSavepoint(view, journal.list().length);
+            savepoints.capturePause(active.pause, active.debug.world, savepoint, 'automatic');
+            active = {...active, automaticSavepointId: savepoint.id};
+        } else if (pause.reason === 'effect' || pause.reason === 'barrier') {
+            const savepoint = ensureEffectRollbackAnchor(pause.location, view);
+            active = {
+                ...active,
+                automaticSavepointId: savepoint.id,
+                rollbackSavepointId: savepoint.id,
+            };
+        } else if (pause.reason === 'failure') {
+            const savepoint = captureFailureStatementPoint(pause.location, view);
+            if (savepoint) {active = {...active, automaticSavepointId: savepoint.id};}
+        }
+        return exposePause(active);
+    };
+
+    const refresh = async (continuationId: string): Promise<PausedDslDebugExecution> => {
+        const current = requireActive(continuationId);
+        const view = await options.worldViewSource.pin();
+        const previousEffectSavepointId = latestEffectRollbackSavepointId;
+        const refreshedEffectSavepoint = current.pause.reason === 'effect' || current.pause.reason === 'barrier'
+            ? ensureEffectRollbackAnchor(current.pause.location, view)
+            : null;
+        if (refreshedEffectSavepoint
+            && previousEffectSavepointId
+            && previousEffectSavepointId !== refreshedEffectSavepoint.id) {
+            savepoints.delete(previousEffectSavepointId);
+        }
+        active = {
+            pause: current.pause,
+            view,
+            debug: createDebugQuerySession(view),
+            ...(current.effectResolvedAt ? {effectResolvedAt: current.effectResolvedAt} : {}),
+            ...(refreshedEffectSavepoint
+                ? {
+                    automaticSavepointId: refreshedEffectSavepoint.id,
+                    rollbackSavepointId: refreshedEffectSavepoint.id,
+                }
+                : {
+                    ...(current.automaticSavepointId ? {automaticSavepointId: current.automaticSavepointId} : {}),
+                    ...(current.rollbackSavepointId ? {rollbackSavepointId: current.rollbackSavepointId} : {}),
+                }),
+        };
+        return exposePause(active);
+    };
+
+    const patchStatement = (
+        continuationId: string,
+        source: string,
+        target: Readonly<{programId?: string; path?: string}> = {},
+    ) => {
+        const current = requireActive(continuationId);
+        const explicitTarget = target.programId !== undefined || target.path !== undefined;
+        if (!explicitTarget && current.pause.reason !== 'statement') {
+            return Object.freeze({
+                status: 'unavailable' as const,
+                reason: 'not_statement_pause' as const,
+                pause: exposePause(current),
+            });
+        }
+        const targetProgramId = target.programId ?? current.pause.location.programId;
+        const targetPath = target.path ?? current.pause.location.path;
+        const program = programs.get(targetProgramId);
+        if (!program) {
+            return Object.freeze({
+                status: 'unknown_program' as const,
+                target: Object.freeze({programId: targetProgramId, path: targetPath}),
+                pause: exposePause(current),
+            });
+        }
+        const currentPath = current.pause.reason === 'statement'
+            && current.pause.location.programId === targetProgramId
+            ? current.pause.location.path
+            : undefined;
+        const point = buildDebugExecutionHistory(
+            program,
+            statementHistory.list(targetProgramId),
+            currentPath,
+        ).points.find((entry) => entry.path === targetPath);
+        if (!point) {
+            return Object.freeze({
+                status: 'unknown_path' as const,
+                target: Object.freeze({programId: targetProgramId, path: targetPath}),
+                pause: exposePause(current),
+            });
+        }
+        const isCurrent = current.pause.reason === 'statement'
+            && current.pause.location.programId === targetProgramId
+            && current.pause.location.path === targetPath;
+        if (!isCurrent) {
+            return point.executions > 0
+                ? Object.freeze({
+                    status: 'rewind_required' as const,
+                    target: Object.freeze({
+                        programId: targetProgramId,
+                        path: targetPath,
+                        executions: point.executions,
+                    }),
+                    rewind: rewindPlan(continuationId, {
+                        programId: targetProgramId,
+                        path: targetPath,
+                    }),
+                    pause: exposePause(current),
+                })
+                : Object.freeze({
+                    status: 'not_current' as const,
+                    target: Object.freeze({programId: targetProgramId, path: targetPath, executions: 0 as const}),
+                    pause: exposePause(current),
+                });
+        }
+        const compiled = compileStatementPatch(
+            program.source,
+            source,
+            options.context.entityRulesResolver,
+            options.context.resolveResolver,
+            {
+                initialVars: Object.keys(current.pause.scope.vars),
+                allowFailureRoot: options.context.failure !== undefined,
+            },
+        );
+        if (!compiled.ok) {
+            return Object.freeze({
+                status: 'invalid' as const,
+                error: compiled.error,
+                pause: exposePause(current) as Extract<PausedDslDebugExecution, {reason: 'statement'}>,
+            });
+        }
+        controller.patchStatement(continuationId, compiled.statement);
+        const pause = Object.freeze({
+            ...current.pause,
+            location: Object.freeze({...current.pause.location, kind: compiled.statement.kind}),
+            statement: compiled.statement,
+        });
+        active = {...current, pause};
+        return Object.freeze({
+            status: 'patched' as const,
+            pause: exposePause(active) as Extract<PausedDslDebugExecution, {reason: 'statement'}>,
+        });
+    };
+
+    const patchProgram = (
+        continuationId: string,
+        programId: string,
+        path: string,
+        source: string,
+    ): DslDebugPatchProgramResult => {
+        const current = requireActive(continuationId);
+        const program = programs.get(programId);
+        if (!program) {
+            return Object.freeze({
+                status: 'unknown_program' as const,
+                target: Object.freeze({programId, path}),
+                pause: exposePause(current),
+            });
+        }
+        const original = program.statements.find((entry) => entry.path === path);
+        if (!original) {
+            return Object.freeze({
+                status: 'unknown_path' as const,
+                target: Object.freeze({programId, path}),
+                pause: exposePause(current),
+            });
+        }
+        const overlay = buildDebugProgramOverlay(program, programPatches.list(programId));
+        const initialVars = collectAvailableVariablesAtPath(overlay, path);
+        if (!initialVars) {throw new Error(`DSL debug program path disappeared: ${programId}/${path}`);}
+        const compiled = compileStatementPatch(
+            program.source,
+            source,
+            options.context.entityRulesResolver,
+            options.context.resolveResolver,
+            {initialVars, allowFailureRoot: options.context.failure !== undefined},
+        );
+        if (!compiled.ok) {
+            return Object.freeze({status: 'invalid' as const, error: compiled.error, pause: exposePause(current)});
+        }
+        if (!isDurableProgramPatchStatement(original.statement)
+            || !isDurableProgramPatchStatement(compiled.statement)) {
+            return Object.freeze({
+                status: 'invalid' as const,
+                error: Object.freeze({
+                    code: 'ERR_DSL_PATCH_UNSUPPORTED' as const,
+                    message: 'durable program patches cannot replace structural if/for/checkpoint statements',
+                }),
+                pause: exposePause(current),
+            });
+        }
+        const patch = programPatches.set(Object.freeze({programId, path, source, statement: compiled.statement}));
+        const isCurrent = current.pause.reason === 'statement'
+            && current.pause.location.programId === programId
+            && current.pause.location.path === path;
+        if (isCurrent) {
+            controller.patchStatement(continuationId, compiled.statement);
+            const pause = Object.freeze({
+                ...current.pause,
+                location: Object.freeze({...current.pause.location, kind: compiled.statement.kind}),
+                statement: structuredClone(compiled.statement),
+            });
+            active = {...current, pause};
+            return Object.freeze({
+                status: 'patched' as const,
+                patch,
+                target: Object.freeze({programId, path, state: 'current' as const}),
+                pause: exposePause(active),
+            });
+        }
+        const point = buildDebugExecutionHistory(
+            program,
+            statementHistory.list(programId),
+            undefined,
+        ).points.find((entry) => entry.path === path);
+        const executions = point?.executions ?? 0;
+        if (executions > 0) {
+            return Object.freeze({
+                status: 'rewind_required' as const,
+                patch,
+                target: Object.freeze({programId, path, executions}),
+                rewind: rewindPlan(continuationId, {programId, path}),
+                pause: exposePause(current),
+            });
+        }
+        return Object.freeze({
+            status: 'patched' as const,
+            patch,
+            target: Object.freeze({programId, path, state: 'future' as const}),
+            pause: exposePause(current),
+        });
+    };
+
+    const unpatchProgram = (
+        continuationId: string,
+        programId: string,
+        path: string,
+    ): DslDebugUnpatchProgramResult => {
+        const current = requireActive(continuationId);
+        const removed = programPatches.remove(programId, path);
+        if (!removed) {
+            return Object.freeze({
+                status: 'not_found' as const,
+                target: Object.freeze({programId, path}),
+                pause: exposePause(current),
+            });
+        }
+        if (current.pause.reason === 'statement'
+            && current.pause.location.programId === programId
+            && current.pause.location.path === path) {
+            const original = programs.get(programId)?.statements.find((entry) => entry.path === path)?.statement;
+            if (!original) {throw new Error(`DSL debug program path disappeared: ${programId}/${path}`);}
+            controller.patchStatement(continuationId, original);
+            const pause = Object.freeze({
+                ...current.pause,
+                location: Object.freeze({...current.pause.location, kind: original.kind}),
+                statement: structuredClone(original),
+            });
+            active = {...current, pause};
+        }
+        return Object.freeze({
+            status: 'removed' as const,
+            patch: removed,
+            target: Object.freeze({programId, path}),
+            pause: exposePause(active ?? current),
+        });
+    };
+
+    const recomputeEffect = (continuationId: string): DslDebugRecomputeEffectResult => {
+        const current = requireActive(continuationId);
+        if (current.pause.reason !== 'effect' && current.pause.reason !== 'barrier') {
+            return Object.freeze({
+                status: 'unavailable' as const,
+                reason: 'not_effect_pause' as const,
+                pause: exposePause(current),
+            });
+        }
+        const effect = current.pause.effect;
+        if (!effect.logicalTarget) {
+            return Object.freeze({
+                status: 'unavailable' as const,
+                reason: 'no_logical_target' as const,
+                pause: exposePause(current),
+            });
+        }
+        const queried = current.debug.query(effect.logicalTarget.query);
+        if (!queried.ok) {
+            return Object.freeze({
+                status: 'failed' as const,
+                error: queried.error,
+                pause: exposePause(current) as Extract<PausedDslDebugExecution, {reason: 'effect' | 'barrier'}>,
+            });
+        }
+        const rebound = rebindLogicalEffectTarget(effect, queried.result);
+        if (!rebound.ok) {
+            return Object.freeze({
+                status: 'unavailable' as const,
+                reason: 'unsupported_effect' as const,
+                pause: exposePause(current),
+            });
+        }
+        pendingEffectOverrides.set(effect.stepId, rebound.effect);
+        const pause = Object.freeze({...current.pause, effect: rebound.effect});
+        active = {
+            ...current,
+            pause,
+            effectResolvedAt: current.debug.world,
+        };
+        return Object.freeze({
+            status: 'recomputed' as const,
+            pause: exposePause(active) as Extract<PausedDslDebugExecution, {reason: 'effect' | 'barrier'}>,
+        });
+    };
+
+    const recomputeRequired = (current: ActivePause): Extract<DslDebugAdvanceResult, {status: 'recompute_required'}> | null => {
+        if ((current.pause.reason !== 'effect' && current.pause.reason !== 'barrier')
+            || !current.effectResolvedAt
+            || isSameWorldView(current.effectResolvedAt, current.debug.world)) {
+            return null;
+        }
+        return Object.freeze({
+            status: 'recompute_required' as const,
+            pause: exposePause(current) as Extract<PausedDslDebugExecution, {reason: 'effect' | 'barrier'}>,
+            target: Object.freeze({resolvedAt: current.effectResolvedAt, current: current.debug.world}),
+        });
+    };
+
+    const rollback = async (
+        continuationId: string,
+        savepointId: string,
+        rollbackOptions: DebugRollbackOptions = {},
+    ): Promise<DebugRollbackResult> => {
+        const current = requireActive(continuationId);
+        const execution = await executeDebugRollback({
+            transaction: requireTransaction(),
+            savepointId,
+            rollback: rollbackOptions,
+            journal,
+            expectedWorld: current.debug.world,
+            currentView: current.view,
+            worldViewSource: options.worldViewSource,
+            ...(options.compensationPort ? {compensationPort: options.compensationPort} : {}),
+            location: current.pause.location,
+            scope: current.pause.scope,
+        });
+        if (execution.refreshedView) {
+            active = {
+                pause: current.pause,
+                view: execution.refreshedView,
+                debug: createDebugQuerySession(execution.refreshedView),
+                ...(current.rollbackSavepointId ? {rollbackSavepointId: current.rollbackSavepointId} : {}),
+            };
+        }
+        return execution.result;
+    };
+
+    const advance = async (
+        continuationId: string,
+        mode: 'continue' | 'step' | 'step-over' | 'step-out' | 'abort',
+    ): Promise<DslDebugAdvanceResult> => {
+        if (pendingRecovery?.barrierContinuationId === continuationId) {
+            if (mode !== 'abort') {
+                throw new Error(`DSL recovery barrier requires approval via debug.cross_barrier: ${continuationId}`);
+            }
+            const failureLocation = pendingRecovery.failurePause.location;
+            try {pendingRecovery.controller.abort(continuationId);} catch { /* ignore */ }
+            pendingRecovery = null;
+            const mainFailure = active;
+            if (mainFailure) {
+                return Object.freeze({status: 'paused' as const, pause: exposePause(mainFailure)});
+            }
+            return Object.freeze({status: 'aborted' as const, at: {reason: 'barrier' as const, location: failureLocation}});
+        }
+        const current = requireActive(continuationId);
+        if (mode !== 'abort') {
+            const stale = recomputeRequired(current);
+            if (stale) {return stale;}
+        }
+        if (current.pause.reason === 'barrier' && mode !== 'abort') {
+            return Object.freeze({
+                status: 'barrier' as const,
+                pause: exposePause(current) as Extract<PausedDslDebugExecution, {reason: 'barrier'}>,
+            });
+        }
+        const pausedFailure = current.pause.reason === 'failure' ? current.pause.failure : undefined;
+        const abortedAt = Object.freeze({
+            reason: current.pause.reason,
+            location: current.pause.location,
+        });
+        if (mode !== 'abort' && current.pause.reason !== 'failure') {
+            const actual = describeWorldView(await options.worldViewSource.pin());
+            if (!isSameWorldView(current.debug.world, actual)) {
+                return Object.freeze({
+                    status: 'conflict' as const,
+                    conflict: Object.freeze({expected: current.debug.world, actual}),
+                });
+            }
+        }
+        release(continuationId, mode);
+        return await Promise.race([
+            waitForPause().then((pause) => ({status: 'paused' as const, pause})),
+            completion.then((result) => ({
+                status: 'completed' as const,
+                output: structuredClone(result.scope.output),
+            }), (error) => error instanceof DslDebugAbortError
+                ? {status: 'aborted' as const, at: abortedAt}
+                : {
+                    status: 'failed' as const,
+                    failure: pausedFailure ?? normalizeTerminalFailure(error),
+                }),
+        ]);
+    };
+
+    const crossBarrier = async (continuationId: string): Promise<DslDebugAdvanceResult> => {
+        if (pendingRecovery?.barrierContinuationId === continuationId) {
+            return await resumeRecoveryAfterApproval(continuationId);
+        }
+        const current = requireActive(continuationId);
+        if (current.pause.reason !== 'barrier') {
+            throw new Error(`DSL debug continuation is not paused at a commit barrier: ${continuationId}`);
+        }
+        const stale = recomputeRequired(current);
+        if (stale) {return stale;}
+        const actual = describeWorldView(await options.worldViewSource.pin());
+        if (!isSameWorldView(current.debug.world, actual)) {
+            return Object.freeze({
+                status: 'conflict' as const,
+                conflict: Object.freeze({expected: current.debug.world, actual}),
+            });
+        }
+        if (restoredAwaitingApproval || restored?.active.continuationId === continuationId) {
+            restoredAwaitingApproval = false;
+            active = null;
+            const saved = restored!.active;
+            const barrierOn = new Set(options.debug?.barrierOn ?? restored!.debug.barrierOn ?? []);
+            barrierOn.add(saved.effect.semantics.reversibility);
+            resetController(false, {
+                ...restored!.debug,
+                initialMode: 'continue',
+                barrierOn: [...barrierOn],
+                barrierResumeMode: 'continue',
+            });
+            completion = resumer.runFromSavedState({
+                programId: saved.location.programId,
+                scope: saved.scope,
+                location: saved.location,
+                frames: saved.frames,
+            });
+            const driven = await Promise.race([
+                waitForPause().then((pause) => ({status: 'paused' as const, pause})),
+                completion.then((result) => ({status: 'completed' as const, output: structuredClone(result.scope.output)}), (error) => ({status: 'failed' as const, failure: normalizeTerminalFailure(error)})),
+            ]);
+            if (driven.status !== 'paused' || driven.pause.reason !== 'barrier') {
+                return driven;
+            }
+            const equivalent = sameBarrierEffect(saved, driven.pause);
+            if (!equivalent) {
+                return Object.freeze({status: 'barrier' as const, pause: driven.pause});
+            }
+            return await crossBarrier(driven.pause.continuationId);
+        }
+        active = null;
+        controller.crossBarrier(continuationId);
+        return await Promise.race([
+            waitForPause().then((pause) => ({status: 'paused' as const, pause})),
+            completion.then((result) => ({
+                status: 'completed' as const,
+                output: structuredClone(result.scope.output),
+            }), (error) => ({
+                status: 'failed' as const,
+                failure: normalizeTerminalFailure(error),
+            })),
+        ]);
+    };
+
+
+    const commit = async (continuationId: string): Promise<DslDebugCommitResult> => {
+        const current = requireActive(continuationId);
+        if (current.pause.reason === 'failure') {
+            return Object.freeze({
+                status: 'unavailable' as const,
+                reason: 'failure_pause' as const,
+                pause: exposePause(current),
+            });
+        }
+        const actualView = await options.worldViewSource.pin();
+        const actual = describeWorldView(actualView);
+        if (!isSameWorldView(current.debug.world, actual)) {
+            return Object.freeze({
+                status: 'conflict' as const,
+                conflict: Object.freeze({expected: current.debug.world, actual}),
+            });
+        }
+        const journalSequence = journal.list().length;
+        const previous = requireTransaction().snapshot(
+            current.view,
+            journalSequence - transactionEffectStartSequence,
+        );
+        transaction = createDebugTransaction(actualView);
+        transactionEffectStartSequence = journalSequence;
+        latestEffectRollbackSavepointId = undefined;
+        savepoints.clear();
+        active = {
+            pause: current.pause,
+            view: actualView,
+            debug: createDebugQuerySession(actualView),
+            ...(current.effectResolvedAt ? {effectResolvedAt: current.effectResolvedAt} : {}),
+        };
+        if (current.pause.reason === 'statement'
+            && isRewindableStatementLocation(current.pause.location, current.pause.frames)) {
+            const savepoint = requireTransaction().internalSavepoint(actualView, journalSequence);
+            savepoints.capturePause(active.pause, active.debug.world, savepoint, 'automatic');
+            active = {...active, automaticSavepointId: savepoint.id};
+        }
+        return Object.freeze({
+            status: 'committed' as const,
+            previous,
+            transaction: requireTransaction().snapshot(actualView, 0),
+            world: actual,
+        });
+    };
+
+    const rewind = async (
+        continuationId: string,
+        savepointId: string,
+        rewindOptions: DebugRollbackOptions = {},
+    ): Promise<DslDebugRewindResult> => {
+        requireActive(continuationId);
+        const savedRuntime = savepoints.get(savepointId);
+        if (!savedRuntime) {
+            return Object.freeze({
+                status: 'not_found' as const,
+                error: Object.freeze({
+                    code: 'ERR_NOT_FOUND' as const,
+                    message: `execution savepoint not found: ${savepointId}`,
+                }),
+            });
+        }
+        const saved = savedRuntime.state;
+        if (saved.reason !== 'statement') {
+            return Object.freeze({
+                status: 'unsupported_target' as const,
+                reason: 'not_statement_savepoint' as const,
+                savepoint: structuredClone(saved),
+            });
+        }
+        if (!isRewindableStatementLocation(saved.location, saved.frames)) {
+            return Object.freeze({
+                status: 'unsupported_target' as const,
+                reason: 'not_main_top_level' as const,
+                savepoint: structuredClone(saved),
+            });
+        }
+        const rollbackResult = await rollback(continuationId, savepointId, rewindOptions);
+        if (rollbackResult.status !== 'restored') {
+            return Object.freeze({
+                status: 'blocked' as const,
+                reason: 'world_not_restored' as const,
+                savepoint: structuredClone(saved),
+                rollback: rollbackResult,
+            });
+        }
+
+        const oldCompletion = completion;
+        active = null;
+        controller.abort(continuationId);
+        try {
+            await oldCompletion;
+        } catch (error) {
+            if (!(error instanceof DslDebugAbortError)) {throw error;}
+        }
+
+        statementHistory.truncate(saved.historySequence);
+        provenance.restore(savedRuntime.provenance);
+        pendingEffectOverrides.clear();
+        requireTransaction().truncateSavepoints(savepointId);
+        latestEffectRollbackSavepointId = undefined;
+        for (const savedRecord of savepoints.list()) {
+            const id = savedRecord.state.savepoint.id;
+            if (!requireTransaction().readSavepoint(id)) {savepoints.delete(id);}
+        }
+
+        startExecutionSavepoint(saved);
+        const pause = await waitForPause();
+        if (pause.reason !== 'statement'
+            || pause.location.programId !== saved.location.programId
+            || pause.location.path !== saved.location.path) {
+            throw new Error(`rewind resumed at unexpected DSL location: ${pause.location.programId}/${pause.location.path}`);
+        }
+        if (!isSameWorldView(rollbackResult.world, pause.world)) {
+            return Object.freeze({
+                status: 'conflict' as const,
+                savepoint: structuredClone(saved),
+                pause,
+                conflict: Object.freeze({expected: rollbackResult.world, actual: pause.world}),
+            });
+        }
+        return Object.freeze({
+            status: 'rewound' as const,
+            savepoint: structuredClone(saved),
+            pause,
+        });
+    };
+
+    const rewindPlan = (
+        continuationId: string,
+        target: Readonly<{programId?: string; path?: string}> = {},
+    ): DslDebugRewindPlanResult => {
+        const current = requireActive(continuationId);
+        const programId = target.programId ?? current.pause.location.programId;
+        const path = target.path ?? current.pause.location.path;
+        return planDslDebugRewind({
+            programId,
+            path,
+            current: current.pause,
+            program: programs.get(programId),
+            history: statementHistory.list(programId),
+            savepoints: savepoints.list(),
+        });
+    };
+
+    const exposeRecoveryBarrier = async (
+        pause: Extract<PausedDslExecution, {reason: 'barrier'}>,
+    ): Promise<Extract<PausedDslDebugExecution, {reason: 'barrier'}>> => {
+        const world = describeWorldView(await options.worldViewSource.pin());
+        const rollbackAnchor = latestEffectRollbackSavepointId
+            ? requireTransaction().readSavepoint(latestEffectRollbackSavepointId)?.savepoint
+            : undefined;
+        return Object.freeze({
+            continuationId: pause.continuationId,
+            reason: 'barrier' as const,
+            location: pause.location,
+            scope: pause.scope,
+            effect: pause.effect,
+            world,
+            ...(rollbackAnchor ? {rollbackAnchor} : {}),
+        });
+    };
+
+    const replayAfterRecovery = async (
+        continuationId: string,
+        mode: 'retry' | 'skip',
+    ): Promise<DslDebugAdvanceResult | null> => {
+        const savepointId = active?.automaticSavepointId;
+        if (!savepointId) {return null;}
+        const savedRuntime = savepoints.get(savepointId);
+        if (savedRuntime?.state.reason !== 'statement') {return null;}
+        const saved = savedRuntime.state;
+        if (!isRewindableStatementLocation(saved.location, saved.frames)) {return null;}
+
+        const resumeLocation = mode === 'skip'
+            ? nextStatementResumeLocation(saved)
+            : saved.location;
+        if (!resumeLocation) {return null;}
+
+        const oldCompletion = completion;
+        active = null;
+        controller.abort(continuationId);
+        try {
+            await oldCompletion;
+        } catch (error) {
+            if (!(error instanceof DslDebugAbortError)) {throw error;}
+        }
+        pendingEffectOverrides.clear();
+        startExecutionSavepoint(Object.freeze({
+            ...saved,
+            location: resumeLocation,
+        }), mode === 'retry');
+        return await Promise.race([
+            waitForPause().then(async (pause) => {
+                if (pause.reason === 'failure') {
+                    const activeFailure = active;
+                    if (!activeFailure) {throw new Error('recovery failure pause lost its active continuation');}
+                    return Object.freeze({
+                        status: 'paused' as const,
+                        pause: exposePause(activeFailure),
+                    });
+                }
+                if (mode === 'skip') {
+                    return Object.freeze({status: 'paused' as const, pause});
+                }
+                if (pause.reason !== 'statement'
+                    || pause.location.programId !== saved.location.programId
+                    || pause.location.path !== resumeLocation.path) {
+                    throw new Error(`recovery resume at unexpected DSL location: ${pause.location.programId}/${pause.location.path}`);
+                }
+                return await advance(pause.continuationId, 'continue');
+            }),
+            completion.then(
+                (result) => Object.freeze({status: 'completed' as const, output: structuredClone(result.scope.output)}),
+                (error) => error instanceof DslDebugAbortError
+                    ? Object.freeze({status: 'aborted' as const, at: {reason: saved.reason, location: saved.location}})
+                    : Object.freeze({status: 'failed' as const, failure: normalizeTerminalFailure(error)}),
+            ),
+        ]);
+    };
+
+    const finalizeRecoveryOutcome = async (
+        outcome: RunCheckpointRecoveryOutcome,
+        ctx: {
+            checkpoint: Checkpoint;
+            retryOriginal: boolean;
+            safeToRetryOriginal: boolean;
+            failureContinuationId: string;
+        },
+    ): Promise<DslDebugRecoveryRunResult> => {
+        if (!outcome.active || !outcome.runResult?.ok) {
+            return Object.freeze({status: 'failed' as const, checkpointId: ctx.checkpoint.id});
+        }
+        if (ctx.retryOriginal) {
+            if (ctx.safeToRetryOriginal) {
+                const advanceResult = await replayAfterRecovery(ctx.failureContinuationId, 'retry');
+                if (advanceResult) {
+                    return Object.freeze({
+                        status: 'recovered' as const,
+                        checkpointId: ctx.checkpoint.id,
+                        ...(ctx.checkpoint.name ? {checkpointName: ctx.checkpoint.name} : {}),
+                        retried: true,
+                        advance: advanceResult,
+                    });
+                }
+            }
+        } else {
+            const advanceResult = await replayAfterRecovery(ctx.failureContinuationId, 'skip');
+            if (advanceResult) {
+                return Object.freeze({
+                    status: 'recovered' as const,
+                    checkpointId: ctx.checkpoint.id,
+                    ...(ctx.checkpoint.name ? {checkpointName: ctx.checkpoint.name} : {}),
+                    retried: false,
+                    advance: advanceResult,
+                });
+            }
+        }
+        return Object.freeze({
+            status: 'recovered' as const,
+            checkpointId: ctx.checkpoint.id,
+            ...(ctx.checkpoint.name ? {checkpointName: ctx.checkpoint.name} : {}),
+            retried: false,
+        });
+    };
+
+    const advanceResultFromRecovery = (outcome: DslDebugRecoveryRunResult): DslDebugAdvanceResult => {
+        if (outcome.status === 'recovered' && outcome.advance) {return outcome.advance;}
+        if (outcome.status === 'recovered' && active) {
+            return Object.freeze({status: 'paused' as const, pause: exposePause(active)});
+        }
+        return Object.freeze({
+            status: 'failed' as const,
+            failure: Object.freeze({code: 'ERR_RECOVERY_FAILED', message: 'retained recovery failed after approval'}),
+        });
+    };
+
+    const resumeRecoveryAfterApproval = async (continuationId: string): Promise<DslDebugAdvanceResult> => {
+        const recovery = pendingRecovery;
+        if (recovery?.barrierContinuationId !== continuationId) {
+            throw new Error(`DSL recovery continuation is not paused at a recovery barrier: ${continuationId}`);
+        }
+        recovery.controller.crossBarrier(continuationId);
+        const driven = await driveCheckpointRecovery(recovery.completion, recovery.controller);
+        if (driven.kind === 'barrier') {
+            recovery.barrierContinuationId = driven.pause.continuationId;
+            return Object.freeze({
+                status: 'paused' as const,
+                pause: await exposeRecoveryBarrier(driven.pause),
+            });
+        }
+        pendingRecovery = null;
+        const outcome = await finalizeRecoveryOutcome(driven.outcome, recovery);
+        return advanceResultFromRecovery(outcome);
+    };
+
+    const runRecovery = async (
+        continuationId: string,
+        recovery: DslDebugRecoveryRunOptions,
+    ): Promise<DslDebugRecoveryRunResult> => {
+        const current = requireActive(continuationId);
+        if (current.pause.reason !== 'failure' || !stepExecutionPort) {
+            return Object.freeze({status: 'failed' as const});
+        }
+        const pause = current.pause;
+        const failureContext = buildRecoveryFailureContext({
+            pause,
+            workspaceName: options.context.workspaceName,
+            currentUrl: current.debug.world.pageUrl,
+        });
+
+        if (!enterRecovery({
+            checkpointEnabled: true,
+            inCheckpointFlow: pause.location.programId !== 'main',
+            errorCode: pause.failure.code,
+        }).entered) {
+            return Object.freeze({status: 'no_recovery' as const});
+        }
+
+        const checkpoints = recovery.runtime.provider.listCheckpoints
+            ? recovery.runtime.provider.listCheckpoints().filter(isAutomaticRecoveryCheckpoint)
+            : [];
+        const failureKey = `${pause.location.programId}@${pause.location.path}#${recoveryFailureCode(pause.failure)}`;
+        const attempts = recoveryAttemptsByPoint.get(failureKey) ?? {};
+        const selection = await selectRecovery({
+            checkpoints,
+            failure: failureContext,
+            checkpointEnabled: true,
+            checkpointAttempt: 0,
+            checkpointAttempts: attempts,
+            checkpointMaxAttempts: recovery.checkpointMaxAttempts ?? Number.MAX_SAFE_INTEGER,
+            world: createRecoveryWorldProbe(current.view),
+        });
+        if (selection.status === 'no_match') {
+            return Object.freeze({status: 'no_recovery' as const});
+        }
+        attempts[selection.checkpoint.id] = (attempts[selection.checkpoint.id] ?? 0) + 1;
+        recoveryAttemptsByPoint.set(failureKey, attempts);
+
+        const anchorEffectSequence = (() => {
+            const anchorId = current.rollbackSavepointId ?? current.automaticSavepointId;
+            return anchorId ? requireTransaction().readSavepoint(anchorId)?.savepoint.effectSequence : undefined;
+        })();
+        const safeToRetryOriginal = canRetryOriginalSafely(
+            pause.failure,
+            journal.list(),
+            anchorEffectSequence,
+        );
+        const retryOriginal = selection.checkpoint.policy?.retryOriginal !== false;
+
+        const executeStep = async (step: StepUnion, stepResolves?: Record<string, StepResolve>): Promise<StepResult> => {
+            const injected = stepResolves ? injectStepResolve(step, stepResolves) : {ok: true as const, step};
+            if (!injected.ok) {
+                return {stepId: step.id, ok: false, error: injected.error};
+            }
+            const runtimeStep = injected.step;
+            let effect: DslEffectDescriptor | undefined;
+            if (classifyBrowserOperation(runtimeStep.name, runtimeStep.args) === 'effect') {
+                effect = describeRecoveryEffect(runtimeStep);
+                const worldBefore = await options.worldViewSource.pin();
+                ensureEffectRollbackAnchor(pause.location, worldBefore);
+                journal.begin(Object.freeze({location: pause.location, scope: pause.scope, effect}), worldBefore);
+            }
+            const result = await stepExecutionPort.execute(runtimeStep, undefined);
+            if (effect) {
+                const worldAfter = await options.worldViewSource.pin();
+                journal.finish(Object.freeze({
+                    location: pause.location,
+                    effect,
+                    outcome: result.ok
+                        ? Object.freeze({status: 'succeeded' as const})
+                        : Object.freeze({
+                            status: 'failed' as const,
+                            error: Object.freeze({
+                                code: result.error?.code || 'ERR_DSL_STEP_FAILED',
+                                message: result.error?.message || `DSL step failed: ${effect.stepName}`,
+                                ...(result.error?.details === undefined
+                                    ? {}
+                                    : {details: structuredClone(result.error.details)}),
+                            }),
+                        }),
+                }), worldAfter);
+            }
+            return result;
+        };
+
+        const recoveryController = createDslDebugController({
+            initialMode: 'continue',
+            barrierOn: ['unknown', 'compensatable', 'irreversible'],
+            barrierResumeMode: 'continue',
+        });
+        const recoveryDebugPort: DslDebugPort = {
+            beforeStatement: () => undefined,
+            beforeEffect: (event) => recoveryController.port.beforeEffect?.(event),
+        };
+
+        const completion: Promise<RunCheckpointRecoveryOutcome> = (async () => {
+            try {
+                return await runCheckpointRecovery({
+                    checkpoint: selection.checkpoint,
+                    runtime: recovery.runtime,
+                    failure: failureContext,
+                    executeStep,
+                    executeBody: createRecoveryBodyExecutor({
+                        runtime: recovery.runtime,
+                        debugPort: recoveryDebugPort,
+                    }),
+                    attempt: selection.attempt,
+                    checkpointMaxAttempts: recovery.checkpointMaxAttempts ?? Number.MAX_SAFE_INTEGER,
+                });
+            } catch (error) {
+                return Object.freeze({
+                    active: false as const,
+                    stopReason: 'checkpoint_step_failed' as const,
+                    runResult: {
+                        stepId: failureContext.stepId,
+                        ok: false,
+                        error: {
+                            code: error instanceof Error && 'code' in error
+                                ? String((error as {code: unknown}).code)
+                                : 'ERR_RECOVERY_FAILED',
+                            message: error instanceof Error ? error.message : String(error),
+                        },
+                    },
+                    meta: {checkpointBodyFailure: true, bodyError: error},
+                });
+            }
+        })();
+
+        const driven = await driveCheckpointRecovery(completion, recoveryController);
+        if (driven.kind === 'barrier') {
+            pendingRecovery = {
+                checkpoint: selection.checkpoint,
+                retryOriginal,
+                safeToRetryOriginal,
+                failurePause: pause,
+                failureContinuationId: continuationId,
+                controller: recoveryController,
+                completion,
+                barrierContinuationId: driven.pause.continuationId,
+            };
+            return Object.freeze({
+                status: 'needs_approval' as const,
+                checkpointId: selection.checkpoint.id,
+                barrier: await exposeRecoveryBarrier(driven.pause),
+            });
+        }
+
+        return await finalizeRecoveryOutcome(driven.outcome, {
+            checkpoint: selection.checkpoint,
+            retryOriginal,
+            safeToRetryOriginal,
+            failureContinuationId: continuationId,
+        });
+    };
+
+    return {
+        waitForPause,
+        requestPause: () => {controller.requestPause();},
+        requestAbort: () => {controller.requestAbort();},
+        runRecovery,
+        query: (continuationId: string, ir: QueryIR) =>
+            requireActive(continuationId).debug.query(ir),
+        compute: (
+            continuationId: string,
+            expr: ComputeExpr,
+            scope: ComputeEvalScope = {},
+        ) => requireActive(continuationId).debug.compute(expr, scope),
+        catalog: (continuationId: string) => buildWorldCatalog(requireActive(continuationId).view),
+        program: (continuationId: string, programId?: string) => {
+            const current = requireActive(continuationId);
+            const targetProgramId = programId ?? current.pause.location.programId;
+            const program = programs.get(targetProgramId);
+            if (!program) {throw new Error(`DSL debug program is unavailable: ${targetProgramId}`);}
+            return program;
+        },
+        materializeProgram: (programId = 'main') => {
+            const program = programs.get(programId);
+            if (!program) {throw new Error(`DSL debug program is unavailable: ${programId}`);}
+            return materializeDebugProgramSource(program, programPatches.list(programId));
+        },
+        patches: (continuationId: string, programId?: string) => {
+            requireActive(continuationId);
+            return programPatches.list(programId);
+        },
+        history: (continuationId: string, programId?: string) => {
+            const current = requireActive(continuationId);
+            const targetProgramId = programId ?? current.pause.location.programId;
+            const program = programs.get(targetProgramId);
+            if (!program) {throw new Error(`DSL debug program is unavailable: ${targetProgramId}`);}
+            const currentPath = current.pause.reason === 'statement'
+                && current.pause.location.programId === targetProgramId
+                ? current.pause.location.path
+                : undefined;
+            return buildDebugExecutionHistory(
+                program,
+                statementHistory.list(targetProgramId),
+                currentPath,
+            );
+        },
+        auditEffects: () => journal.list(),
+        exportProgramExecutionImage: () => buildDurableProgramExecutionImage({
+            active,
+            pendingRecovery: pendingRecovery !== null,
+            statementEvent: savepoints.currentStatementEvent(),
+            programs: [...programs.values()],
+            patches: programPatches.list(),
+            context: options.context,
+            debug: options.debug,
+            journal: journal.exportState(),
+            transaction: requireTransaction().exportState(),
+            transactionEffectStartSequence,
+            recoveryAttempts: Object.freeze(Object.fromEntries(
+                [...recoveryAttemptsByPoint.entries()].map(([failurePoint, attempts]) => [
+                    failurePoint,
+                    Object.freeze(structuredClone(attempts)),
+                ]),
+            )),
+            ...(latestEffectRollbackSavepointId ? {latestEffectRollbackSavepointId} : {}),
+            executionSavepoints: savepoints.exportState(),
+            provenance: provenance.snapshot(),
+            statementHistory: statementHistory.exportState(),
+        }),
+        effects: (continuationId: string) => {
+            requireActive(continuationId);
+            return journal.list();
+        },
+        explain: (continuationId: string, path: string) => {
+            const current = requireActive(continuationId);
+            return provenance.explain(current.pause.location.programId, path);
+        },
+        recompute: (continuationId: string, path: string) => {
+            const current = requireActive(continuationId);
+            return recomputeDebugValue(
+                provenance,
+                current.pause.location.programId,
+                path,
+                current.pause.scope,
+                current.debug,
+            );
+        },
+        diff: (continuationId: string, effectSequence: number) => {
+            requireActive(continuationId);
+            return diffDebugEffect(journal, effectSequence);
+        },
+        transaction: (continuationId: string) => {
+            const current = requireActive(continuationId);
+            return requireTransaction().snapshot(current.view, journal.list().length - transactionEffectStartSequence);
+        },
+        commit,
+        savepoint: (continuationId: string, name?: string) => {
+            const current = requireActive(continuationId);
+            let savepoint: DebugSavepoint;
+            if (current.automaticSavepointId) {
+                savepoint = requireTransaction().promoteSavepoint(current.automaticSavepointId, name);
+                if (!savepoints.promote(savepoint)) {
+                    savepoints.capturePause(current.pause, current.debug.world, savepoint, 'explicit');
+                }
+                active = {...current, automaticSavepointId: undefined};
+            } else {
+                savepoint = requireTransaction().savepoint(current.view, journal.list().length, name);
+                savepoints.capturePause(current.pause, current.debug.world, savepoint, 'explicit');
+            }
+            return savepoint;
+        },
+        executionSavepoint: (continuationId: string, savepointId: string) => {
+            requireActive(continuationId);
+            const saved = savepoints.get(savepointId);
+            return saved ? structuredClone(saved.state) : null;
+        },
+        transactionDiff: (continuationId: string) => {
+            const current = requireActive(continuationId);
+            return diffWorldViews(requireTransaction().baseline, current.view);
+        },
+        rollback,
+        rewindPlan,
+        rewind,
+        refresh,
+        patchStatement,
+        patchProgram,
+        unpatchProgram,
+        recomputeEffect,
+        crossBarrier,
+        advance,
+        waitForCompletion: async () => await completion,
+    };
+};
+
+const normalizeTerminalFailure = (error: unknown) => {
+    if (error && typeof error === 'object') {
+        const value = error as {code?: unknown; message?: unknown; details?: unknown};
+        return Object.freeze({
+            code: typeof value.code === 'string' ? value.code : 'ERR_DSL_RUNTIME',
+            message: typeof value.message === 'string' ? value.message : 'DSL execution failed',
+            ...(value.details === undefined ? {} : {details: structuredClone(value.details)}),
+        });
+    }
+    return Object.freeze({
+        code: 'ERR_DSL_RUNTIME',
+        message: typeof error === 'string' ? error : 'DSL execution failed',
+    });
+};
+
+const sameBarrierEffect = (
+    saved: {location: DslStatementLocation; effect: DslEffectDescriptor},
+    actual: Extract<PausedDslDebugExecution, {reason: 'barrier'}>,
+): boolean => {
+    const location = (value: DslStatementLocation) => ({
+        programId: value.programId,
+        path: value.path,
+        kind: value.kind,
+        loops: value.loops,
+        callStack: value.callStack,
+    });
+    const effect = (value: DslEffectDescriptor) => ({
+        stepName: value.stepName,
+        args: value.args,
+        semantics: value.semantics,
+        logicalTarget: value.logicalTarget,
+    });
+    try {
+        return JSON.stringify(location(saved.location)) === JSON.stringify(location(actual.location))
+            && JSON.stringify(effect(saved.effect)) === JSON.stringify(effect(actual.effect));
+    } catch {return false;}
+};

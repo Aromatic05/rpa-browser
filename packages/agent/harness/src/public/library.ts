@@ -1,6 +1,6 @@
 export {
     LIBRARY_ASSET_KINDS,
-} from '../library/contracts';
+} from '../knowledge/library/contracts';
 export type {
     AutomationSummary,
     DemonstrationSummary,
@@ -9,7 +9,7 @@ export type {
     PageKnowledgeSummary,
     ProcedureSummary,
     RecoverySummary,
-} from '../library/contracts';
+} from '../knowledge/library/contracts';
 export {
     createWorkspaceLibrary,
-} from '../library/workspace';
+} from '../knowledge/library/workspace';

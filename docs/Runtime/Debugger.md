@@ -2,7 +2,7 @@
 
 ## 定位
 
-Debugger 位于 `packages/agent/harness/src/debug/`，建立在 `@rpa/executor/debug` 提供的 DSL debug hook 上。
+Debugger 位于 `packages/agent/harness/src/execution/debug/`，建立在 `@rpa/executor/debug` 提供的 DSL debug hook 上。
 
 它不是 UI 附加功能，而是 Program-first execution 的事务/恢复底座。
 
@@ -68,11 +68,11 @@ Session 保持活的 DSL execution image，并提供：
 
 调用方必须通过当前 `continuationId` 操作，旧 id 不能控制新 pause。
 
-`dsl_session.ts` 只保留 live execution、continuation、savepoint capture、replay 与 active World 刷新等需要同一 mutable retained state 的编排。failure context、frozen World probe、retry-original 风险判定和 checkpoint barrier 驱动属于 `debug/recovery/retained_policy.ts`；rewindability、candidate ranking、history projection 和 skip-resume location 属于 `debug/execution/rewind_policy.ts`；savepoint lookup、effect filtering、physical compensation 与 residual World diff 属于 `debug/transaction/rollback.ts`。这些 operation 通过显式输入工作，不反向读取整个 execution session。
+`dsl_session.ts` 只保留 live execution、continuation、savepoint capture、replay 与 active World 刷新等需要同一 mutable retained state 的编排。failure context、frozen World probe、retry-original 风险判定和 checkpoint barrier 驱动属于 `execution/debug/recovery/retained_policy.ts`；rewindability、candidate ranking、history projection 和 skip-resume location 属于 `execution/debug/runtime/rewind_policy.ts`；savepoint lookup、effect filtering、physical compensation 与 residual World diff 属于 `execution/debug/transaction/rollback.ts`。这些 operation 通过显式输入工作，不反向读取整个 execution session。
 
 ## WorldView
 
-Harness `worldview/` 把当前浏览器状态投影成可 pin/describe/diff 的 `WorldView`。
+Harness `world/` 把当前浏览器状态投影成可 pin/describe/diff 的 `WorldView`。
 
 Debugger 的核心安全条件不是“代码 cursor 一样”，而是：
 
@@ -249,9 +249,9 @@ Paused debugger 有专用 tool policy。工具只能在当前 pause 上做允许
 ## 相关源码
 
 ```text
-packages/agent/harness/src/debug/
-packages/agent/harness/src/continuation/
-packages/agent/harness/src/worldview/
+packages/agent/harness/src/execution/debug/
+packages/agent/harness/src/execution/continuation/
+packages/agent/harness/src/world/
 packages/agent/executor/src/dsl/debug/
 ```
 

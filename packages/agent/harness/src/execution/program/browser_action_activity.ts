@@ -1,5 +1,5 @@
 import type {DslAfterEffectEvent, DslBeforeEffectEvent, DslDebugPort, DslEffectDescriptor} from '@rpa/executor/debug';
-import type {AgentRunActivityEvent} from '../types';
+import type {AgentRunActivityEvent} from '../runtime/types';
 
 const PHYSICAL_VERBS: Readonly<Record<string, string>> = {
     'browser.goto': 'open',

@@ -1,7 +1,7 @@
 export {
     createAgentConversationStore,
-} from '../conversation/index';
+} from '../agent/conversation/index';
 export type {
     AgentConversationForkInput,
     AgentConversationStore,
-} from '../conversation/index';
+} from '../agent/conversation/index';

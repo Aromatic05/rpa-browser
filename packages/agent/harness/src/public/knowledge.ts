@@ -1,17 +1,17 @@
 export {
     queryKnowledgeCatalog,
-} from '../execution/knowledge/catalog';
+} from '../knowledge/discovery/catalog';
 export {
     KNOWLEDGE_CATALOG_TOOL,
     KNOWLEDGE_INSPECT_TOOL,
     createKnowledgeTools,
-} from '../execution/knowledge/index';
+} from '../knowledge/discovery/index';
 export type {
     KnowledgeSeamDeps,
-} from '../execution/knowledge/index';
+} from '../knowledge/discovery/index';
 export {
     inspectKnowledgeAsset,
-} from '../execution/knowledge/inspect';
+} from '../knowledge/discovery/inspect';
 export type {
     KnowledgeEntityRulesPort,
-} from '../execution/knowledge';
+} from '../knowledge/discovery';

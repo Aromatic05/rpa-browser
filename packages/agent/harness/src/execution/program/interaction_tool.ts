@@ -1,6 +1,6 @@
 import type {AgentTool} from '@earendil-works/pi-agent-core';
 import {Type} from '@earendil-works/pi-ai';
-import {validateModelRequestedInteraction, type ModelRequestedInteraction} from '../../interaction';
+import {validateModelRequestedInteraction, type ModelRequestedInteraction} from '../../agent/interaction';
 
 export const REQUEST_INTERACTION_TOOL = 'agent.request_interaction';
 

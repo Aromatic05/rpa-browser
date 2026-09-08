@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import type {AgentRunRequest, AgentRunResult} from '../execution/types';
-import type {WorkspaceActivityAcquire} from '../governance/reservation';
+import type {AgentRunRequest, AgentRunResult} from '../execution/runtime/types';
+import type {WorkspaceActivityAcquire} from '../agent/governance/reservation';
 import {approvalBarrierProgramIndices} from './interactions';
 import type {SessionStorage} from './storage';
 import type {SessionId, SessionSnapshot, SessionState} from './types';

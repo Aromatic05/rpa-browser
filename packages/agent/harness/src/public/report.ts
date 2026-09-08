@@ -1,13 +1,13 @@
 export {
     buildAgentRunReport,
-} from '../report/builder';
+} from '../execution/report/builder';
 export type {
     AgentRunReport,
-} from '../report/contracts';
+} from '../execution/report/contracts';
 export {
     redactSecretValues,
-} from '../report/privacy';
+} from '../execution/report/privacy';
 export {
     parseAgentRunReport,
     serializeAgentRunReport,
-} from '../report/serialization';
+} from '../execution/report/serialization';

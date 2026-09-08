@@ -1,13 +1,13 @@
-import type {AgentExecutionMode, AgentRunAttachment, AgentRunResult} from '../execution/types';
-import type {AgentRunReport} from '../report/contracts';
+import type {AgentExecutionMode, AgentRunAttachment, AgentRunResult} from '../execution/runtime/types';
+import type {AgentRunReport} from '../execution/report/contracts';
 import type {
     InteractionId,
     InteractionKind,
     InteractionStatus,
-} from '../interaction/index';
+} from '../agent/interaction/index';
 
 export type SessionId = string;
-export type {InteractionId, InteractionKind, InteractionStatus, RunId} from '../interaction/index';
+export type {InteractionId, InteractionKind, InteractionStatus, RunId} from '../agent/interaction/index';
 
 export type SessionInteractionView = Readonly<{
     id: InteractionId;

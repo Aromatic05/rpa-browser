@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {DslAfterEffectEvent, DslBeforeEffectEvent} from '@rpa/executor/debug';
-import type {AgentRunActivityEvent} from '../types';
+import type {AgentRunActivityEvent} from '../runtime/types';
 import {createAgentBrowserActionObserver, projectBrowserEffectPresentation} from './browser_action_activity';
 
 const beforeEvent = (): DslBeforeEffectEvent => ({

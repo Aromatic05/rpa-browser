@@ -589,21 +589,20 @@ test('Harness Evaluation and Knowledge have dedicated public facades', () => {
     const execution = readFileSync(path.join(publicRoot, 'execution.ts'), 'utf8');
     const evaluation = readFileSync(path.join(publicRoot, 'evaluation.ts'), 'utf8');
     const knowledge = readFileSync(path.join(publicRoot, 'knowledge.ts'), 'utf8');
-    assert.doesNotMatch(execution, /\.\.\/execution\/eval\//u);
-    assert.doesNotMatch(execution, /\.\.\/execution\/knowledge(?:\/|')/u);
-    assert.match(evaluation, /\.\.\/execution\/eval\//u);
-    assert.doesNotMatch(evaluation, /\.\.\/execution\/knowledge(?:\/|')/u);
-    assert.match(knowledge, /\.\.\/execution\/knowledge(?:\/|')/u);
-    assert.doesNotMatch(knowledge, /\.\.\/execution\/eval\//u);
+    assert.doesNotMatch(execution, /\.\.\/execution\/evaluation\//u);
+    assert.doesNotMatch(execution, /\.\.\/knowledge\/discovery(?:\/|')/u);
+    assert.match(evaluation, /\.\.\/execution\/evaluation\//u);
+    assert.doesNotMatch(evaluation, /\.\.\/knowledge\/discovery(?:\/|')/u);
+    assert.match(knowledge, /\.\.\/knowledge\/discovery(?:\/|')/u);
+    assert.doesNotMatch(knowledge, /\.\.\/execution\/evaluation\//u);
 });
 
 test('Harness Trace substrate never depends on Execution or Report, and Tools never depend on Trace', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    const traceRoot = path.join(harnessRoot, 'trace');
-    const toolsRoot = path.join(harnessRoot, 'tools');
+    const traceRoot = path.join(harnessRoot, 'agent', 'trace');
+    const toolsRoot = path.join(harnessRoot, 'agent', 'tools');
     const forbiddenFromTrace = [
         path.join(harnessRoot, 'execution'),
-        path.join(harnessRoot, 'report'),
     ];
     for (const filePath of walkSourceFiles(traceRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
@@ -633,7 +632,7 @@ test('Harness Trace substrate never depends on Execution or Report, and Tools ne
 
 test('Workspace activity reservation is owned by Harness Governance', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    const governanceReservation = path.join(harnessRoot, 'governance', 'reservation.ts');
+    const governanceReservation = path.join(harnessRoot, 'agent', 'governance', 'reservation.ts');
     const productReservation = path.join(packageDirectory('service'), 'src', 'product', 'reservation.ts');
     const sessionRoot = path.join(harnessRoot, 'session');
     const sessionTypes = readFileSync(path.join(sessionRoot, 'types.ts'), 'utf8');
@@ -641,7 +640,7 @@ test('Workspace activity reservation is owned by Harness Governance', () => {
     assert.equal(existsSync(governanceReservation), true, 'Governance must own workspace activity reservation');
     assert.equal(existsSync(productReservation), false, 'Product must not own workspace activity reservation');
     assert.doesNotMatch(sessionTypes, /\bActivityReservationPort\b|\bActivityOwnerKind\b/u);
-    assert.match(sessionManager, /\.\.\/governance\/reservation/u);
+    assert.match(sessionManager, /\.\.\/agent\/governance\/reservation/u);
 });
 
 test('Harness Session domain owns lifecycle and Service only composes it', () => {
@@ -708,16 +707,26 @@ test('Session continuation persistence and restart restore are owned by the cont
 
 test('Harness Debug core never depends on Continuation or Agent Execution adapters', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    const debugRoot = path.join(harnessRoot, 'debug');
-    const continuationRoot = path.join(harnessRoot, 'continuation');
     const executionRoot = path.join(harnessRoot, 'execution');
+    const debugRoot = path.join(executionRoot, 'debug');
+    const continuationRoot = path.join(executionRoot, 'continuation');
+    const programRoot = path.join(executionRoot, 'program');
+    const reactRoot = path.join(executionRoot, 'react');
+    const forbiddenAdapters = new Set([
+        path.join(debugRoot, 'agent_runner'),
+        path.join(debugRoot, 'query_agent_runner'),
+    ]);
     for (const filePath of walkSourceFiles(debugRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
+        if (forbiddenAdapters.has(filePath.replace(/\.ts$/u, ''))) {continue;}
         for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
             if (!specifier.startsWith('.')) {continue;}
             const target = path.resolve(path.dirname(filePath), specifier);
             assert.equal(
-                isInside(target, continuationRoot) || isInside(target, executionRoot),
+                isInside(target, continuationRoot)
+                    || isInside(target, programRoot)
+                    || isInside(target, reactRoot)
+                    || forbiddenAdapters.has(target),
                 false,
                 `Debug core must stay below Continuation/Execution adapters: ${path.relative(root, filePath)} -> ${specifier}`,
             );
@@ -726,7 +735,7 @@ test('Harness Debug core never depends on Continuation or Agent Execution adapte
 });
 
 test('retained execution savepoint storage is owned outside the live DSL session', () => {
-    const executionRoot = path.join(packageDirectory('harness'), 'src', 'debug', 'execution');
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug', 'runtime');
     const session = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');
     const savepoints = readFileSync(path.join(executionRoot, 'savepoints.ts'), 'utf8');
     assert.match(session, /createDebugExecutionSavepointStore/u);
@@ -737,7 +746,7 @@ test('retained execution savepoint storage is owned outside the live DSL session
 });
 
 test('saved Program resume is owned outside the live DSL session', () => {
-    const executionRoot = path.join(packageDirectory('harness'), 'src', 'debug', 'execution');
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug', 'runtime');
     const session = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');
     const resume = readFileSync(path.join(executionRoot, 'resume.ts'), 'utf8');
     assert.match(session, /createDebugExecutionResumer/u);
@@ -751,8 +760,8 @@ test('saved Program resume is owned outside the live DSL session', () => {
 });
 
 test('retained recovery policy is owned by Debug Recovery rather than the execution session', () => {
-    const debugRoot = path.join(packageDirectory('harness'), 'src', 'debug');
-    const sessionSource = readFileSync(path.join(debugRoot, 'execution', 'dsl_session.ts'), 'utf8');
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug');
+    const sessionSource = readFileSync(path.join(debugRoot, 'runtime', 'dsl_session.ts'), 'utf8');
     const policySource = readFileSync(path.join(debugRoot, 'recovery', 'retained_policy.ts'), 'utf8');
     assert.doesNotMatch(sessionSource, /@rpa\/runner\/recovery|normalizeStepEntityRulesControl|aggregateEffectRisk|executedEffectsSince/u);
     assert.match(policySource, /@rpa\/runner\/recovery/u);
@@ -762,7 +771,7 @@ test('retained recovery policy is owned by Debug Recovery rather than the execut
 });
 
 test('rewind candidate planning is owned outside the live execution session', () => {
-    const executionRoot = path.join(packageDirectory('harness'), 'src', 'debug', 'execution');
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug', 'runtime');
     const sessionSource = readFileSync(path.join(executionRoot, 'dsl_session.ts'), 'utf8');
     const policySource = readFileSync(path.join(executionRoot, 'rewind_policy.ts'), 'utf8');
     assert.match(sessionSource, /planDslDebugRewind/u);
@@ -774,8 +783,8 @@ test('rewind candidate planning is owned outside the live execution session', ()
 });
 
 test('rollback execution is owned by Debug Transaction rather than the live execution session', () => {
-    const debugRoot = path.join(packageDirectory('harness'), 'src', 'debug');
-    const sessionSource = readFileSync(path.join(debugRoot, 'execution', 'dsl_session.ts'), 'utf8');
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug');
+    const sessionSource = readFileSync(path.join(debugRoot, 'runtime', 'dsl_session.ts'), 'utf8');
     const rollbackSource = readFileSync(path.join(debugRoot, 'transaction', 'rollback.ts'), 'utf8');
     assert.match(sessionSource, /executeDebugRollback/u);
     assert.doesNotMatch(sessionSource, /executePhysicalCompensations|isEmptyWorldViewDiff|compensatedSequences/u);
@@ -786,12 +795,12 @@ test('rollback execution is owned by Debug Transaction rather than the live exec
 
 test('durable Debug image and paused-Debug Agent adapter are owned by their implementation domains', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image_contracts.ts')), true);
-    assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'image.ts')), true);
-    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug_agent_runner.ts')), true);
-    assert.equal(existsSync(path.join(harnessRoot, 'continuation', 'contracts.ts')), false);
-    assert.equal(existsSync(path.join(harnessRoot, 'continuation', 'image.ts')), false);
-    assert.equal(existsSync(path.join(harnessRoot, 'debug', 'execution', 'agent_runner.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'image_contracts.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'image.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'agent_runner.ts')), true);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'continuation', 'contracts.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'continuation', 'image.ts')), false);
+    assert.equal(existsSync(path.join(harnessRoot, 'execution', 'debug', 'runtime', 'agent_runner.ts')), false);
     const debugFacade = readFileSync(path.join(harnessRoot, 'public', 'debug.ts'), 'utf8');
     const executionFacade = readFileSync(path.join(harnessRoot, 'public', 'execution.ts'), 'utf8');
     assert.doesNotMatch(debugFacade, /createPausedDslDebugAgentRunner/u);
@@ -1552,6 +1561,71 @@ test('Harness internal source graph is acyclic', () => {
         path.join(packageDirectory('harness'), 'src'),
         'Harness',
     );
+});
+
+test('Harness production domains follow world/knowledge -> agent -> execution -> session ownership', () => {
+    const harnessRoot = path.join(packageDirectory('harness'), 'src');
+    const allowed = Object.freeze({
+        world: [],
+        knowledge: [],
+        agent: ['world'],
+        execution: ['agent', 'knowledge', 'world'],
+        session: ['agent', 'execution'],
+        public: ['agent', 'execution', 'knowledge', 'session', 'world'],
+    });
+    const domainOf = (filePath) => path.relative(harnessRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(harnessRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(harnessRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Harness source domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, harnessRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Harness dependency must follow world/knowledge -> agent -> execution -> session: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Harness Execution subdomains follow runtime -> react/debug/program/continuation/evaluation/report ownership', () => {
+    const executionRoot = path.join(packageDirectory('harness'), 'src', 'execution');
+    const allowed = Object.freeze({
+        runtime: [],
+        react: ['runtime'],
+        debug: ['react', 'runtime'],
+        program: ['debug', 'react', 'runtime'],
+        continuation: ['debug'],
+        evaluation: ['runtime'],
+        report: ['runtime'],
+    });
+    const domainOf = (filePath) => path.relative(executionRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(executionRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(executionRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Harness Execution domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, executionRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Harness Execution dependency must follow its internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
 });
 
 test('RunSteps execution contract depends on executor registry port, not concrete hotreload host', () => {

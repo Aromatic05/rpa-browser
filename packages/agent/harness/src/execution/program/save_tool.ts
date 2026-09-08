@@ -1,6 +1,6 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import type {AgentProgramSavedArtifact} from '../types';
+import type {AgentProgramSavedArtifact} from '../runtime/types';
 import type {AgentProgramSaver} from './persistence';
 import type {ProgramExecutionToolController} from './tool';
 

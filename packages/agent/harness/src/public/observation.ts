@@ -1,20 +1,20 @@
 export {
     buildWorldCatalog,
-} from '../worldview/catalog';
+} from '../world/catalog';
 export type {
     WorldView,
     WorldViewDescriptor,
     WorldViewSource,
-} from '../worldview/contracts';
+} from '../world/contracts';
 export {
     describeWorldView,
-} from '../worldview/descriptor';
+} from '../world/descriptor';
 export {
     diffWorldViews,
-} from '../worldview/diff';
+} from '../world/diff';
 export type {
     WorldViewDiffResult,
-} from '../worldview/diff';
+} from '../world/diff';
 export {
     createWorkspaceWorldViewSource,
-} from '../worldview/workspace';
+} from '../world/workspace';

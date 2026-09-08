@@ -6,26 +6,26 @@ export {
     snapshotState,
     withPendingIrreversible,
     withTrace,
-} from '../governance/accounting';
+} from '../agent/governance/accounting';
 export {
     createGovernanceController,
-} from '../governance/adapter';
+} from '../agent/governance/adapter';
 export {
     evaluateGovernance,
-} from '../governance/decisions';
+} from '../agent/governance/decisions';
 export {
     createGovernancePolicy,
-} from '../governance/index';
+} from '../agent/governance/index';
 export type {
     GovernanceController,
     GovernancePolicy,
-} from '../governance/index';
+} from '../agent/governance/index';
 export {
     SAFE_UNATTENDED_POLICY,
-} from '../governance/policy';
+} from '../agent/governance/policy';
 export {
     createWorkspaceActivityReservation,
-} from '../governance/reservation';
+} from '../agent/governance/reservation';
 export type {
     ActivityHumanControl,
     ActivityOwnerKind,
@@ -35,4 +35,4 @@ export type {
     WorkspaceActivityReservation,
     WorkspaceActivitySetControl,
     WorkspaceHumanControl,
-} from '../governance/reservation';
+} from '../agent/governance/reservation';

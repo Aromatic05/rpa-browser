@@ -66,7 +66,9 @@
 | `packages/agent/authoring/src/recording/normalizer` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md` | 807 | raw interaction normalization、choice/select semantic coalescing |
 | `packages/agent/authoring/src/recording/enhancement` | `docs/Architecture/Packages/Authoring.md`, `docs/Runtime/Recording.md`, `docs/Runtime/TargetResolve.md` | 792 | canonical snapshot/resolve sidecar enrichment |
 | `app/extension/src/annotator` | `docs/Runtime/Annotator.md` | 9184 | Canvas state、pick/recognize/check/save、geometry/session draft |
-| `packages/agent/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Development/AgentEvaluation.md` | 7236 | Program-first/ReAct、Pi loop、knowledge、eval |
+| `packages/agent/harness/src/execution` | `docs/Runtime/AgentExecution.md`, `docs/Runtime/Debugger.md`, `docs/Runtime/Continuation.md`, `docs/Runtime/AgentObservability.md`, `docs/Development/AgentEvaluation.md` | 14214 | Program-first/ReAct、debug、continuation、eval、report |
+| `packages/agent/harness/src/agent` | `docs/Runtime/AgentExecution.md`, `docs/Runtime/Conversation.md`, `docs/Runtime/ModelRuntime.md`, `docs/Runtime/Governance.md`, `docs/Runtime/Interaction.md`, `docs/Runtime/AgentObservability.md` | 3305 | model/conversation/loop/tools/trace/governance/HITL runtime |
+| `packages/agent/harness/src/knowledge` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1724 | Library、Guidance、Agent-facing knowledge discovery |
 | `packages/agent/workbench/src/chat` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 2828 | persistent Chat、event log、branch、storage、tool presentation |
 | `packages/agent/workbench/src/run` | `docs/Architecture/Packages/Workbench.md`, `docs/Runtime/Workbench.md` | 2722 | AutomationRun projection/runtime/event storage |
 | `packages/agent/workbench/src/facade` | `docs/Architecture/Packages/Workbench.md`, `docs/Contract/WorkbenchProtocol.md` | 1313 | WorkbenchFacade composition 与 sanitized product surface |
@@ -76,7 +78,6 @@
 | `app/extension/src/content` | `docs/Architecture/ContentRuntime.md` | 6232 | Workbench mount、authoring host、page bridges、compat surfaces |
 
 | `packages/core/snapshot/src/components` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 5790 | Control/Form/Table component assembly 与 atomic actions |
-| `packages/agent/harness/src/debug` | `docs/Runtime/Debugger.md` | 5790 | retained debugger、transaction、rollback、rewind、patch/recovery |
 | `packages/core/snapshot/src/observation` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/Snapshot.md` | 4402 | capture、PageObservation、analysis、identity/replay |
 | `packages/agent/executor/src/runtime` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Runtime/WorkspaceAndTab.md`, `docs/Contract/TraceProtocol.md` | 3513 | Executor context、execution bindings、Trace tools、runtime ports |
 | `packages/agent/executor/src/runtime/trace` | `docs/Contract/TraceProtocol.md`, `docs/Runtime/Logging.md` | 2555 | Page/Locator/A11y trace tools、hooks、sinks、redaction |
@@ -95,24 +96,18 @@
 | `packages/agent/workspace/src/aggregate` | `docs/Architecture/Packages/Workspace.md`, `docs/Runtime/WorkspaceAndTab.md` | 828 | Workspace aggregate、tabs/router、executor context adapter、Agent binding 与 entity reveal |
 | `app/extension/src/background` | `docs/Architecture/ExtensionBackground.md`, `docs/Runtime/WorkspaceAndTab.md` | 1229 | Chrome lifecycle、binding、message router |
 | `packages/core/shared/src/security` | `docs/Runtime/SecurityAndCredentials.md`, `docs/Architecture/Packages/Shared.md` | 1217 | secret/credential/redaction/auth primitives |
-| `packages/agent/harness/src/interaction` | `docs/Runtime/Interaction.md` | 1058 | typed HITL event state machine/revision CAS |
-| `packages/agent/harness/src/library` | `docs/Runtime/KnowledgeAndLibrary.md`, `docs/Architecture/AutomationModel.md` | 1047 | asset metadata/dependency/health/capabilities |
 | `app/extension/src/entry` | `docs/Architecture/Extension.md`, `docs/Architecture/ExtensionBackground.md` | 859 | content/SW entry composition |
 | `packages/agent/service/src/binding` | `docs/Architecture/Packages/Service.md`, `docs/Architecture/WorkspaceComposition.md` | 842 | per-Workspace Agent/Workbench binding |
 | `packages/core/shared/src/config` | `docs/Runtime/Config.md`, `docs/Architecture/Packages/Shared.md` | 792 | schema/default/load/validation |
 | `packages/core/snapshot/src/indexes` | `docs/Architecture/Packages/Snapshot.md`, `docs/Runtime/TargetResolve.md` | 785 | relation/ownership/locator indexes |
 | `app/agent/src/entrypoints` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 156 | thin process entrypoints |
 | `app/agent/src/host` | `docs/Architecture/RuntimeArchitecture.md`, `docs/Development/Running.md` | 642 | Agent/MCP shared host composition、workspace factory、page/runtime lifecycle |
-| `packages/agent/harness/src/tools` | `docs/Runtime/AgentExecution.md`, `docs/Runtime/AgentObservability.md` | 733 | Agent tool adapters、classification/context bounds |
-| `packages/agent/harness/src/continuation` | `docs/Runtime/Continuation.md`, `docs/Runtime/Debugger.md` | 711 | ProgramExecutionImage export/parse/rehydrate |
-| `packages/agent/harness/src/report` | `docs/Runtime/AgentObservability.md`, `docs/Runtime/ProductProjection.md` | 673 | durable/sanitized run report projection |
 | `app/extension/src/actions` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/ExtensionBackground.md` | 620 | Extension Action gateway/dispatcher/classifier |
 | `packages/agent/executor/src/public` | `docs/Architecture/Packages/Executor.md`, `docs/Architecture/Packages.md` | 611 | explicit package facade surface |
 | `packages/agent/harness/src/public` | `docs/Architecture/Packages/Harness.md`, `docs/Architecture/Packages.md` | 539 | explicit package facade surface |
 | `packages/agent/control/src/control` | `docs/Contract/ControlRPCProtocol.md`, `docs/Architecture/Packages/Control.md` | 538 | local JSONL control transport |
 | `packages/core/script/src/binding` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/EntityRules.md` | 518 | SemanticLayer/Bindings build/merge |
 | `packages/core/script/src/steps` | `docs/Architecture/Packages/Script.md`, `docs/Contract/StepProtocol.md` | 576 | Step/StepResolve protocol、persistence validation、result contract |
-| `packages/agent/harness/src/model` | `docs/Runtime/ModelRuntime.md`, `docs/Runtime/Config.md` | 416 | model runtime/settings/setup |
 | `packages/core/shared/src/action` | `docs/Contract/ActionProtocol.md`, `docs/Architecture/Packages/Shared.md` | 400+ | Action envelope/catalog/classification/result contract |
 | `packages/core/script/src/query` | `docs/Architecture/Packages/Script.md`, `docs/Runtime/Dsl.md`, `docs/Runtime/EntityRules.md` | 1600+ | Browser Query IR + Entity Rules QueryPlan compiler/executor |
 
@@ -121,9 +116,9 @@
 低于 400 LOC 的目录不要求独立表项，但仍由 package 文档负责。例如：
 
 - shared `logging/` -> `Runtime/Logging.md`；
-- harness `governance/` -> `Runtime/Governance.md`；
-- harness `conversation/` -> `Runtime/Conversation.md`；
-- harness `worldview/` -> `Runtime/WorldView.md`；
+- harness `agent/governance/` -> `Runtime/Governance.md`；
+- harness `agent/conversation/` -> `Runtime/Conversation.md`；
+- harness `world/` -> `Runtime/WorldView.md`；
 - snapshot 小型 public/replay helper -> `Architecture/Packages/Snapshot.md`。
 
 如果小模块成长到门槛以上，repo-contract 会要求显式加入本表。

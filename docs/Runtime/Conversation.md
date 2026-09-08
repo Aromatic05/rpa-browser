@@ -2,7 +2,7 @@
 
 ## 定位
 
-`packages/agent/harness/src/conversation/` 负责 **模型真正看到的持久 conversation tree**。它与 Workbench Chat document 分离：
+`packages/agent/harness/src/agent/conversation/` 负责 **模型真正看到的持久 conversation tree**。它与 Workbench Chat document 分离：
 
 ```text
 Workbench Chat

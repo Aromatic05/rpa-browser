@@ -5,7 +5,7 @@
 Agent eval 位于：
 
 ```text
-packages/agent/harness/src/execution/eval/
+packages/agent/harness/src/execution/evaluation/
 ```
 
 公开 API 统一从 `@rpa/harness/evaluation` 进入；`@rpa/harness/execution` 不再 re-export benchmark/corpus/fault/analysis contract。
@@ -201,7 +201,7 @@ costUsd
 
 ## Fault framework
 
-`execution/eval/faults/` 支持故障 World/scenario/policy：
+`execution/evaluation/faults/` 支持故障 World/scenario/policy：
 
 ```text
 fault world
@@ -221,7 +221,7 @@ semantic expectation
 
 ## Analysis
 
-`execution/eval/analysis/` 提供：
+`execution/evaluation/analysis/` 提供：
 
 - bootstrap/record pairing；
 - failure classification；
@@ -255,7 +255,7 @@ Corpus exit code 只有在**至少执行了一个 report 且所有执行 scenari
 ## 相关源码
 
 ```text
-packages/agent/harness/src/execution/eval/contracts.ts
+packages/agent/harness/src/execution/evaluation/contracts.ts
 harness.ts
 corpus.ts
 metrics.ts

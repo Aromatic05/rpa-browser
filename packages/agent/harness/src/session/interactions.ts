@@ -1,10 +1,10 @@
-import type {AgentControlInput, AgentRunResult} from '../execution/types';
+import type {AgentControlInput, AgentRunResult} from '../execution/runtime/types';
 import type {
     InteractionId,
     InteractionRecord,
     InteractionService,
     RunId,
-} from '../interaction/index';
+} from '../agent/interaction/index';
 import type {
     SessionId,
     SessionInteractionPolicy,
