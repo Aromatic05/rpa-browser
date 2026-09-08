@@ -1096,6 +1096,25 @@ test('Authoring production subdomains follow the human-participation DAG', () =>
     }
 });
 
+test('Annotator projection protocol parsing is owned outside the controller', () => {
+    const annotatorRoot = path.join(packageDirectory('authoring'), 'src', 'annotator');
+    const controller = readFileSync(path.join(annotatorRoot, 'controller.ts'), 'utf8');
+    const protocol = readFileSync(path.join(annotatorRoot, 'protocol.ts'), 'utf8');
+
+    assert.match(controller, /\.\/protocol/u);
+    assert.match(controller, /parseAnnotatorEnvelope/u);
+    assert.match(protocol, /parseProjectionApplyPayload/u);
+    assert.match(protocol, /parseProjectionSavePayload/u);
+    assert.match(protocol, /assertAllowedKeys/u);
+    assert.match(protocol, /requireSemantic/u);
+    assert.doesNotMatch(
+        controller,
+        /requirePayload|requireAnnotatorProtocol|assertAllowedKeys|requireSemantic|requireApply|optionalExpectedRevision|assertOptionalBoolean/u,
+    );
+    assertRelativeTypeScriptGraphIsAcyclic(annotatorRoot, 'Authoring Annotator');
+});
+
+
 test('Legacy Annotator actions enter through a dedicated control module', () => {
     const annotatorRoot = path.join(packageDirectory('authoring'), 'src', 'annotator');
     const legacyRoot = path.join(annotatorRoot, 'legacy');

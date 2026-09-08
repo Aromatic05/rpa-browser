@@ -20,7 +20,7 @@ Executor/Runner 不反向依赖 Authoring。
 
 ```text
 src/
-├── annotator/   canonical page/entity annotation、draft evaluation、materialization
+├── annotator/   canonical annotation、projection-v1 protocol parsing、draft evaluation、materialization
 ├── entity/      Page Knowledge / Entity Rules CRUD 与 Annotator Action routing
 ├── recording/   human demonstration recording、Replay、checkpoint teaching
 └── public/      exact package facades
@@ -49,6 +49,8 @@ src/
 ### `annotator`
 
 只暴露 `createAnnotatorController` 与构造输入。DTO authority 仍是 `@rpa/shared/annotator`，canonical projection/picking substrate 仍由 Executor 提供。
+
+内部 `annotator/protocol.ts` 是 projection-v1 wire protocol 的唯一 fail-closed parser：discriminator、action payload whitelist、draft/semantic/scalar validation 都在这里完成；`annotator/controller.ts` 只消费 typed payload 并执行 open/pick/apply/check/save 业务控制。canvas-v1 仍通过 `annotator/legacy/control.ts` 适配。
 
 ### `entity`
 
