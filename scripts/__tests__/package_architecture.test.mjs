@@ -462,6 +462,8 @@ test('Workbench saved Run service delegates live debugger execution state', () =
     assert.match(execution, /executeObserved/u);
     assert.match(execution, /crossBarrier/u);
     assert.match(execution, /RunExecutionPort/u);
+    assert.match(execution, /toRunPause/u);
+    assert.doesNotMatch(execution, /const runPauseFrom/u);
     assertRelativeTypeScriptGraphIsAcyclic(runtimeRoot, 'Backend Workbench Run Runtime');
 });
 

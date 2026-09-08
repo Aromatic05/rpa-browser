@@ -1,8 +1,8 @@
 import type {AgentProgramExecutionStart} from '@rpa/harness/execution';
 import type {DslDebugAdvanceResult, DslDebugExecutionSession, PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {DslBreakpoint} from '@rpa/executor/debug';
-import type {DslRunProjectionOptions, RunEventInput, RunExecutionPort, RunPause} from '../contracts';
-import {createDslRunDebugPort} from '../projection';
+import type {DslRunProjectionOptions, RunEventInput, RunExecutionPort} from '../contracts';
+import {createDslRunDebugPort, toRunPause} from '../projection';
 import type {SavedAutomationExecutorPort} from './contracts';
 
 type RuntimePhase = 'prepared' | 'running' | 'paused' | 'terminal';
@@ -56,28 +56,6 @@ const outputFromSummary = (
     }
 };
 
-const runPauseFrom = (pause: PausedDslDebugExecution): RunPause => ({
-    continuationId: pause.continuationId,
-    reason: pause.reason,
-    location: {
-        programId: pause.location.programId,
-        path: pause.location.path,
-        kind: pause.location.kind,
-        ...(pause.location.source ? {source: pause.location.source} : {}),
-        callStack: [...pause.location.callStack],
-    },
-    ...(pause.reason === 'effect' || pause.reason === 'barrier'
-        ? {risk: pause.effect.semantics.reversibility}
-        : {}),
-    ...(pause.reason === 'failure'
-        ? {failure: {
-            kind: pause.failure.kind,
-            code: pause.failure.code,
-            message: pause.failure.message,
-        }}
-        : {}),
-});
-
 export const createSavedAutomationExecutionRuntime = (options: Readonly<{
     executor: SavedAutomationExecutorPort;
     semanticAction?: DslRunProjectionOptions['semanticAction'];
@@ -111,7 +89,7 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
             });
             await projection.beforeEffect?.({location: pause.location, scope: pause.scope, effect: pause.effect});
         }
-        append(execution, {kind: 'run_paused', pause: runPauseFrom(pause)});
+        append(execution, {kind: 'run_paused', pause: toRunPause(pause)});
     };
 
     const retainPause = async (execution: RuntimeExecution, start: AgentProgramExecutionStart): Promise<void> => {

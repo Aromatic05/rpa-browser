@@ -1,6 +1,12 @@
 import type {DslBeforeEffectEvent, DslBeforeStatementEvent, DslDebugPort, DslFailureEvent, DslAfterEffectEvent, PausedDslExecution} from '@rpa/executor/debug';
 import type {RunEventInput, DslRunDebugPort, DslRunProjectionOptions, RunPause} from './contracts';
 
+type RunPauseProjectionInput =
+    | Pick<Extract<PausedDslExecution, {reason: 'statement'}>, 'continuationId' | 'reason' | 'location'>
+    | Pick<Extract<PausedDslExecution, {reason: 'effect'}>, 'continuationId' | 'reason' | 'location' | 'effect'>
+    | Pick<Extract<PausedDslExecution, {reason: 'barrier'}>, 'continuationId' | 'reason' | 'location' | 'effect'>
+    | Pick<Extract<PausedDslExecution, {reason: 'failure'}>, 'continuationId' | 'reason' | 'location' | 'failure'>;
+
 const verbFor = (stepName: string): string => {
     const verbs: Record<string, string> = {
         'browser.goto': 'navigate',
@@ -39,7 +45,7 @@ const emitStatement = (options: DslRunProjectionOptions, event: DslBeforeStateme
     }));
 };
 
-export const toRunPause = (pause: PausedDslExecution): RunPause => ({
+export const toRunPause = (pause: RunPauseProjectionInput): RunPause => ({
     continuationId: pause.continuationId,
     reason: pause.reason,
     location: {
@@ -91,7 +97,6 @@ export const createDslRunDebugPort = (options: DslRunProjectionOptions): DslRunD
                 continuationId: `failure:${event.location.programId}:${event.location.path}`,
                 reason: 'failure',
                 location: event.location,
-                scope: event.scope,
                 failure: event.failure,
             })}));
         },
@@ -112,7 +117,6 @@ export const projectDslDebugEvent = (
         continuationId: `failure:${(event).location.programId}:${(event).location.path}`,
         reason: 'failure',
         location: (event).location,
-        scope: (event).scope,
         failure: (event).failure,
     })}));
 };
