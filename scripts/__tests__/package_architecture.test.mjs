@@ -822,6 +822,21 @@ test('durable Debug image and paused-Debug Agent adapter are owned by their impl
     assert.match(executionFacade, /createPausedDslDebugAgentRunner/u);
 });
 
+test('retained Debug Agent tools are owned by Debug Tools rather than Debug Runtime', () => {
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug');
+    const runtimeRoot = path.join(debugRoot, 'runtime');
+    const retainedToolsRoot = path.join(debugRoot, 'tools', 'retained');
+    assert.equal(existsSync(path.join(runtimeRoot, 'agent_tools.ts')), false);
+    for (const moduleName of ['state.ts', 'read.ts', 'mutation.ts', 'control.ts', 'index.ts']) {
+        assert.equal(existsSync(path.join(retainedToolsRoot, moduleName)), true);
+    }
+    const entry = readFileSync(path.join(retainedToolsRoot, 'index.ts'), 'utf8');
+    assert.match(entry, /createRetainedDebugReadTools/u);
+    assert.match(entry, /createRetainedDebugMutationTools/u);
+    assert.match(entry, /createRetainedDebugControlTools/u);
+    assert.match(entry, /createRetainedDebugToolState/u);
+});
+
 test('Program runner composition delegates retained AgentSession lifecycle', () => {
     const programRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'program');
     const runner = readFileSync(path.join(programRoot, 'runner.ts'), 'utf8');

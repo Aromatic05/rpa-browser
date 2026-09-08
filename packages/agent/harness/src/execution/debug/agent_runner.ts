@@ -2,7 +2,7 @@ import type {AgentModelRuntime} from '../../agent/model/runtime';
 import {createReactAgentRunner} from '../react/runner';
 import type {AgentRunRequest, AgentRunResult} from '../runtime/types';
 import {mergeAgentTraceSnapshots} from '../../agent/trace/merge';
-import {createPausedDslDebugAgentTools} from './runtime/agent_tools';
+import {createPausedDslDebugAgentTools} from './tools/retained';
 import {debuggerSystemPromptForPause, debuggerToolsForPause} from './runtime/agent_surface';
 import {
     createDslDebugExecutionSession,

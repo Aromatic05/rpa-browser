@@ -1,6 +1,6 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {createPausedDslDebugAgentTools, type PausedDslDebugAgentTools} from '../debug/runtime/agent_tools';
+import {createPausedDslDebugAgentTools, type PausedDslDebugAgentTools} from '../debug/tools/retained';
 import {debuggerToolsForPause} from '../debug/runtime/agent_surface';
 import type {DslDebugAdvanceResult} from '../debug/runtime/contracts';
 import type {DebugEffectRecord} from '../debug/effects/contracts';

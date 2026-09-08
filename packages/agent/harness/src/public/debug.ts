@@ -12,7 +12,7 @@ export {
 } from '../execution/debug/runtime/agent_surface';
 export {
     createPausedDslDebugAgentTools,
-} from '../execution/debug/runtime/agent_tools';
+} from '../execution/debug/tools/retained';
 export type {
     DslDebugExecutionSession,
     PausedDslDebugExecution,
