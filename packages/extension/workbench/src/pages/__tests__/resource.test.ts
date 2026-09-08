@@ -20,6 +20,29 @@ import {createRpaLanguageService} from '../../editor/rpaLanguageService';
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
 const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
+const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((complete, fail) => {resolve = complete; reject = fail;});
+    return {promise, resolve, reject};
+};
+
+const procedureDocument = (overrides: Partial<WorkbenchResourceDocument> = {}): WorkbenchResourceDocument => ({
+    documentId: 'resource-doc-race',
+    kind: 'procedure',
+    name: 'Ensure login',
+    title: 'Ensure login',
+    persistedRevision: 'rev-1',
+    edit: {kind: 'dsl_source'},
+    draftSource: 'output ready = input.ready',
+    inputs: ['ready'],
+    outputs: ['ready'],
+    dirty: false,
+    diagnostics: [],
+    saveConflict: null,
+    ...overrides,
+});
+
 const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): WorkbenchDocumentService => {
     let document = initial;
     const chat = {chatId: 'chat-1', title: 'Chat', blocks: [] as const};
@@ -624,5 +647,147 @@ test('DSL Resource shares Script language navigation, rename and AST breadcrumbs
     } finally {
         fixture.cleanup();
         language.dispose();
+    }
+});
+
+test('close while loading then reopen ignores the stale first Resource load', async () => {
+    const firstOpen = deferred<WorkbenchResourceDocument>();
+    const secondOpen = deferred<WorkbenchResourceDocument>();
+    const calls: string[] = [];
+    const base = resourceService(procedureDocument(), calls);
+    let openCount = 0;
+    const service: WorkbenchDocumentService = {
+        ...base,
+        openResource: () => {
+            openCount += 1;
+            return openCount === 1 ? firstOpen.promise : secondOpen.promise;
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        const id = 'resource:procedure:Ensure login';
+        (fixture.shadow.querySelector(`[data-rpa-product-tab-close="${id}"]`) as HTMLButtonElement).click();
+        assert.equal(fixture.shadow.querySelector(`[data-rpa-product-tab="${id}"]`), null, 'loading tab closes locally');
+
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        secondOpen.resolve(procedureDocument({
+            documentId: 'resource-doc-second',
+            draftSource: 'output second = input.value',
+        }));
+        await flush();
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
+        assert.equal(editor.value, 'output second = input.value');
+        typeInto(fixture, 'resource-source', 'output latest = input.value');
+
+        firstOpen.resolve(procedureDocument({
+            documentId: 'resource-doc-first',
+            draftSource: 'output stale = input.value',
+        }));
+        await flush();
+        assert.equal(editor.value, 'output latest = input.value', 'first load cannot overwrite the reopened Resource draft');
+        assert.equal(openCount, 2);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a clean Resource edited while close is pending is reattached instead of losing the new draft', async () => {
+    const close = deferred<{ok: true}>();
+    const calls: string[] = [];
+    const initial = procedureDocument({documentId: 'resource-doc-before-close'});
+    const reopened = procedureDocument({documentId: 'resource-doc-after-close'});
+    const base = resourceService(initial, calls);
+    let openCount = 0;
+    const updateIds: string[] = [];
+    const service: WorkbenchDocumentService = {
+        ...base,
+        openResource: async () => {
+            openCount += 1;
+            return openCount === 1 ? initial : reopened;
+        },
+        closeResource: async () => await close.promise,
+        updateResourceDraft: async (documentId, source) => {
+            updateIds.push(documentId);
+            return {
+                ...(documentId === reopened.documentId ? reopened : initial),
+                draftSource: source,
+                dirty: true,
+            };
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+        const id = 'resource:procedure:Ensure login';
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
+        (fixture.shadow.querySelector(`[data-rpa-product-tab-close="${id}"]`) as HTMLButtonElement).click();
+        typeInto(fixture, 'resource-source', 'output edited_while_closing = input.value');
+        close.resolve({ok: true});
+        await flush();
+
+        assert.ok(fixture.shadow.querySelector(`[data-rpa-product-tab="${id}"]`), 'new local edit cancels frontend close completion');
+        assert.equal(editor.value, 'output edited_while_closing = input.value');
+        assert.equal(openCount, 2, 'successful backend close is followed by a Resource re-open');
+        assert.deepEqual(updateIds, ['resource-doc-after-close'], 'new draft is attached to the new backend document handle');
+        assert.ok(fixture.shadow.querySelector(`[data-rpa-product-tab="${id}"] .rpa-tab-dirty`));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a Resource rename completion preserves source edited after rename was requested', async () => {
+    const rename = deferred<Awaited<ReturnType<WorkbenchDocumentService['renameResource']>>>();
+    const calls: string[] = [];
+    const initial = procedureDocument({documentId: 'resource-doc-rename-race'});
+    const base = resourceService(initial, calls);
+    const service: WorkbenchDocumentService = {
+        ...base,
+        renameResource: async () => await rename.promise,
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+        const oldId = 'resource:procedure:Ensure login';
+        const newId = 'resource:procedure:sign-in';
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
+        clickAction(fixture, 'rename-resource');
+        const input = fixture.shadow.querySelector('[data-rpa-product-field="resource-rename"]') as HTMLInputElement;
+        input.value = 'sign-in';
+        input.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        typeInto(fixture, 'resource-source', 'output local_after_rename = input.value');
+
+        rename.resolve({
+            ok: true,
+            document: procedureDocument({
+                documentId: initial.documentId,
+                name: 'sign-in',
+                title: 'sign-in',
+                draftSource: initial.draftSource,
+            }),
+            referencesChanged: 1,
+            artifactsChanged: 1,
+        });
+        await flush();
+
+        assert.equal(fixture.shadow.querySelector(`[data-rpa-product-tab="${oldId}"]`), null);
+        assert.ok(fixture.shadow.querySelector(`[data-rpa-product-tab="${newId}"]`));
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]'), editor, 'rename keeps the persistent editor node');
+        assert.equal(editor.value, 'output local_after_rename = input.value', 'rename result cannot overwrite later local source');
+        assert.ok(fixture.shadow.querySelector(`[data-rpa-product-tab="${newId}"] .rpa-tab-dirty`));
+    } finally {
+        fixture.cleanup();
     }
 });

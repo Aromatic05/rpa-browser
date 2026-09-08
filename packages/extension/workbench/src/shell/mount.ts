@@ -372,14 +372,22 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         requestGeneration: number;
         documentEpoch: number;
         sourceGeneration: number;
+        requestedAutomation?: string;
     }>;
-    const beginScriptRequest = (): ScriptRequestToken => ({
-        requestGeneration: ++scriptRequestGeneration,
-        documentEpoch: scriptDocumentEpoch,
-        sourceGeneration: scriptSourceGeneration,
-    });
+    let requestedScriptAutomation: string | undefined;
+    const beginScriptRequest = (requestedAutomation?: string): ScriptRequestToken => {
+        requestedScriptAutomation = requestedAutomation;
+        return {
+            requestGeneration: ++scriptRequestGeneration,
+            documentEpoch: scriptDocumentEpoch,
+            sourceGeneration: scriptSourceGeneration,
+            ...(requestedAutomation === undefined ? {} : {requestedAutomation}),
+        };
+    };
     const ownsScriptRequest = (token: ScriptRequestToken): boolean =>
-        token.requestGeneration === scriptRequestGeneration && token.documentEpoch === scriptDocumentEpoch;
+        token.requestGeneration === scriptRequestGeneration
+        && token.documentEpoch === scriptDocumentEpoch
+        && token.requestedAutomation === requestedScriptAutomation;
     const ownsScriptSource = (token: ScriptRequestToken): boolean =>
         ownsScriptRequest(token) && token.sourceGeneration === scriptSourceGeneration;
     const applyScriptSourceEdit = (current: ProgramDocumentState, source: string): ProgramDocumentState => {
@@ -1946,6 +1954,61 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return name;
     };
 
+    let resourceGenerationCounter = 0;
+    const resourceLoadGenerations = new Map<string, number>();
+    const resourceMutationGenerations = new Map<string, number>();
+    const resourceClosingGenerations = new Map<string, number>();
+    const nextResourceGeneration = (): number => ++resourceGenerationCounter;
+    const beginResourceLoad = (id: string): number => {
+        const generation = nextResourceGeneration();
+        resourceLoadGenerations.set(id, generation);
+        return generation;
+    };
+    const resourceLoadOwned = (id: string, generation: number): boolean =>
+        resourceLoadGenerations.get(id) === generation;
+    const currentResourceMutation = (id: string): number => resourceMutationGenerations.get(id) ?? 0;
+    const markResourceMutation = (id: string): number => {
+        const generation = nextResourceGeneration();
+        resourceMutationGenerations.set(id, generation);
+        return generation;
+    };
+    const beginResourceClose = (id: string): number => {
+        const generation = nextResourceGeneration();
+        resourceClosingGenerations.set(id, generation);
+        return generation;
+    };
+    const resourceCloseOwned = (id: string, generation: number): boolean =>
+        resourceClosingGenerations.get(id) === generation;
+    const clearResourceClose = (id: string, generation: number): void => {
+        if (resourceCloseOwned(id, generation)) {resourceClosingGenerations.delete(id);}
+    };
+    const retireResourceIdentity = (id: string): void => {
+        resourceLoadGenerations.set(id, nextResourceGeneration());
+        resourceMutationGenerations.set(id, nextResourceGeneration());
+        resourceClosingGenerations.delete(id);
+        state.resourceDocuments.delete(id);
+    };
+    const migrateResourceGeneration = (map: Map<string, number>, id: string, newId: string): void => {
+        const generation = map.get(id);
+        map.set(id, nextResourceGeneration());
+        if (generation !== undefined) {map.set(newId, generation);}
+    };
+    const mergeLatestResourceDraft = (
+        backend: WorkbenchResourceDocument,
+        latest: Extract<WorkbenchResourceState, {status: 'ready'}>,
+    ): WorkbenchResourceDocument => {
+        if (backend.edit.kind !== 'dsl_source'
+            || latest.document.edit.kind !== 'dsl_source'
+            || latest.document.draftSource === undefined) {return backend;}
+        return {
+            ...backend,
+            draftSource: latest.document.draftSource,
+            dirty: latest.document.dirty,
+            diagnostics: latest.document.diagnostics,
+            saveConflict: latest.document.saveConflict,
+        };
+    };
+
     const syncResourceTab = (id: string, document: WorkbenchResourceDocument): void => {
         state.documents = updateDocument(state.documents, id, (tab) => tab.kind === 'resource'
             ? {...tab, title: document.title ?? resourceDisplayName(tab.resourceKind, tab.name), dirty: document.dirty}
@@ -1979,6 +2042,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             bodyScrollByDocument.set(newId, scrollTop);
         }
         if (attachedViewId === id) {attachedViewId = newId;}
+        migrateResourceGeneration(resourceLoadGenerations, id, newId);
+        migrateResourceGeneration(resourceMutationGenerations, id, newId);
+        const closingGeneration = resourceClosingGenerations.get(id);
+        if (closingGeneration !== undefined) {
+            resourceClosingGenerations.delete(id);
+            resourceClosingGenerations.set(newId, closingGeneration);
+        }
         return newId;
     };
 
@@ -2049,7 +2119,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const renameResource = (id: string, rawName: string): void => {
         const current = state.resourceDocuments.get(id);
         const tab = findDocument(state.documents, id);
-        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || current.busy !== null) {return;}
+        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || current.busy !== null || resourceClosingGenerations.has(id)) {return;}
         const newName = rawName.trim();
         if (!newName) {
             state.resourceDocuments.set(id, {...current, error: 'Resource name cannot be empty.'});
@@ -2063,15 +2133,19 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderAll();
             return;
         }
+        const loadGeneration = resourceLoadGenerations.get(id) ?? 0;
+        const mutationGeneration = currentResourceMutation(id);
         state.resourceDocuments.set(id, {...current, busy: 'renaming', error: undefined});
         renderAll();
         void workbenchDocuments.renameResource(current.document.documentId, newName).then((result) => {
+            if (!resourceLoadOwned(id, loadGeneration)) {return;}
             const latest = state.resourceDocuments.get(id);
             if (latest?.status !== 'ready') {return;}
+            const mutationChanged = currentResourceMutation(id) !== mutationGeneration;
             if (!result.ok) {
                 state.resourceDocuments.set(id, {
                     ...latest,
-                    document: result.document,
+                    document: mutationChanged ? latest.document : result.document,
                     busy: null,
                     error: result.code === 'ERR_RESOURCE_DIRTY'
                         ? 'Save or discard changes before renaming.'
@@ -2082,17 +2156,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
+            const document = mutationChanged ? mergeLatestResourceDraft(result.document, latest) : result.document;
             state.resourceDocuments.set(id, {
                 status: 'ready',
-                document: result.document,
+                document,
                 ...(result.document.draftSource === undefined ? {} : {savedSource: result.document.draftSource}),
                 busy: null,
             });
-            const migratedId = migrateResourceIdentity(id, result.document);
+            const migratedId = migrateResourceIdentity(id, document);
             if (!migratedId) {
                 state.resourceDocuments.set(id, {
                     status: 'ready',
-                    document: result.document,
+                    document,
                     ...(result.document.draftSource === undefined ? {} : {savedSource: result.document.draftSource}),
                     busy: null,
                     error: 'The resource was renamed, but its open tab could not be reidentified.',
@@ -2100,6 +2175,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             renderAll();
         }).catch((error: unknown) => {
+            if (!resourceLoadOwned(id, loadGeneration)) {return;}
             const latest = state.resourceDocuments.get(id);
             if (latest?.status === 'ready') {
                 state.resourceDocuments.set(id, {
@@ -2112,27 +2188,119 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         });
     };
 
+    const reattachResourceAfterInterruptedClose = async (
+        id: string,
+        tab: Extract<WorkbenchDocument, {kind: 'resource'}>,
+        closeGeneration: number,
+    ): Promise<void> => {
+        if (!workbenchDocuments) {return;}
+        const kind = tab.resourceKind;
+        if (kind !== 'procedure' && kind !== 'recovery' && kind !== 'page_knowledge') {return;}
+        const loadGeneration = beginResourceLoad(id);
+        let reopened: WorkbenchResourceDocument;
+        try {
+            reopened = await workbenchDocuments.openResource(kind, tab.name);
+        } catch (error) {
+            if (!resourceCloseOwned(id, closeGeneration)) {return;}
+            const latest = state.resourceDocuments.get(id);
+            clearResourceClose(id, closeGeneration);
+            closeOthersQueue = null;
+            if (latest?.status === 'ready') {
+                state.resourceDocuments.set(id, {
+                    ...latest,
+                    error: error instanceof Error
+                        ? `The resource was closed but could not be re-opened: ${error.message}`
+                        : 'The resource was closed but could not be re-opened.',
+                });
+            }
+            renderAll();
+            return;
+        }
+        const stillOwned = (): boolean =>
+            resourceCloseOwned(id, closeGeneration)
+            && resourceLoadOwned(id, loadGeneration)
+            && findDocument(state.documents, id)?.kind === 'resource';
+        if (!stillOwned()) {
+            void workbenchDocuments.closeResource(reopened.documentId, true).catch(() => undefined);
+            return;
+        }
+        const persistedSource = reopened.draftSource;
+        let attached = reopened;
+        let attachError: string | undefined;
+        const beforeAttach = state.resourceDocuments.get(id);
+        if (beforeAttach?.status === 'ready'
+            && beforeAttach.document.edit.kind === 'dsl_source'
+            && reopened.edit.kind === 'dsl_source'
+            && beforeAttach.document.draftSource !== undefined
+            && beforeAttach.document.draftSource !== reopened.draftSource) {
+            try {
+                attached = await workbenchDocuments.updateResourceDraft(reopened.documentId, beforeAttach.document.draftSource);
+            } catch (error) {
+                attachError = error instanceof Error ? error.message : 'The newer draft could not be reattached.';
+            }
+        }
+        if (!stillOwned()) {
+            void workbenchDocuments.closeResource(reopened.documentId, true).catch(() => undefined);
+            return;
+        }
+        const latest = state.resourceDocuments.get(id);
+        if (latest?.status !== 'ready') {
+            void workbenchDocuments.closeResource(reopened.documentId, true).catch(() => undefined);
+            clearResourceClose(id, closeGeneration);
+            return;
+        }
+        const document = mergeLatestResourceDraft(attached, latest);
+        state.resourceDocuments.set(id, {
+            status: 'ready',
+            document,
+            ...(persistedSource === undefined ? {} : {savedSource: persistedSource}),
+            busy: null,
+            ...(attachError ? {error: `The resource was re-opened, but the newer draft could not be synchronized: ${attachError}`} : {}),
+        });
+        state.resourceClosePrompt = null;
+        clearResourceClose(id, closeGeneration);
+        closeOthersQueue = null;
+        syncResourceTab(id, document);
+        renderAll();
+    };
+
     const closeResourceTab = (id: string, discardChanges: boolean): void => {
         const current = state.resourceDocuments.get(id);
-        if (!workbenchDocuments || current?.status !== 'ready') {return;}
+        const tab = findDocument(state.documents, id);
+        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || resourceClosingGenerations.has(id)) {return;}
+        const loadGeneration = resourceLoadGenerations.get(id) ?? 0;
+        const mutationGeneration = currentResourceMutation(id);
+        const closeGeneration = beginResourceClose(id);
         void workbenchDocuments.closeResource(current.document.documentId, discardChanges).then((closed) => {
+            if (!resourceCloseOwned(id, closeGeneration) || !resourceLoadOwned(id, loadGeneration)) {return;}
+            const latest = state.resourceDocuments.get(id);
             if (!closed.ok) {
-                state.resourceDocuments.set(id, {
-                    ...current,
-                    error: 'Save or discard the current changes before closing.',
-                });
+                clearResourceClose(id, closeGeneration);
+                if (latest?.status === 'ready') {
+                    state.resourceDocuments.set(id, {
+                        ...latest,
+                        error: 'Save or discard the current changes before closing.',
+                    });
+                }
                 renderGlobalOverlay();
                 return;
             }
+            if (currentResourceMutation(id) !== mutationGeneration) {
+                void reattachResourceAfterInterruptedClose(id, tab, closeGeneration);
+                return;
+            }
             state.resourceClosePrompt = null;
-            state.resourceDocuments.delete(id);
+            clearResourceClose(id, closeGeneration);
+            retireResourceIdentity(id);
             const closedTab = closeDocument(state.documents, id);
             if (closedTab.ok) {state.documents = closedTab.state;}
             if (closeOthersQueue !== null) {continueCloseOthersQueue();}
             else {renderAll();}
         }).catch((error: unknown) => {
+            if (!resourceCloseOwned(id, closeGeneration) || !resourceLoadOwned(id, loadGeneration)) {return;}
             closeOthersQueue = null;
             const latest = state.resourceDocuments.get(id);
+            clearResourceClose(id, closeGeneration);
             if (latest?.status === 'ready') {
                 state.resourceDocuments.set(id, {
                     ...latest,
@@ -2164,6 +2332,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     closeResourceTab(id, false);
                     return 'pending';
                 }
+            }
+            if (resourceState?.status === 'loading' || resourceState?.status === 'error') {
+                retireResourceIdentity(id);
             }
         }
         const result = closeDocument(state.documents, id);
@@ -2237,7 +2408,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             activateDocument(SCRIPT_DOCUMENT_ID);
             return;
         }
-        const request = beginScriptRequest();
+        const request = beginScriptRequest(automationName);
         state.scriptBusy = 'reloading';
         state.scriptError = null;
         renderAll();
@@ -2297,7 +2468,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
-            const request = beginScriptRequest();
+            const request = beginScriptRequest(name);
             state.scriptBusy = null;
             state.scriptError = null;
             void programDocuments.openProgram(name).then((document) => {
@@ -2328,8 +2499,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             });
             const id = `resource:${kind}:${name}`;
             if (workbenchDocuments && (kind === 'procedure' || kind === 'recovery' || kind === 'page_knowledge')) {
+                const loadGeneration = beginResourceLoad(id);
                 state.resourceDocuments.set(id, {status: 'loading'});
                 void workbenchDocuments.openResource(kind, name).then((document) => {
+                    if (!resourceLoadOwned(id, loadGeneration) || findDocument(state.documents, id)?.kind !== 'resource') {return;}
                     state.resourceDocuments.set(id, {
                         status: 'ready',
                         document,
@@ -2339,6 +2512,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     syncResourceTab(id, document);
                     renderAll();
                 }).catch((error: unknown) => {
+                    if (!resourceLoadOwned(id, loadGeneration) || findDocument(state.documents, id)?.kind !== 'resource') {return;}
                     state.resourceDocuments.set(id, {
                         status: 'error',
                         message: error instanceof Error ? error.message : 'The resource could not be loaded.',
@@ -2351,6 +2525,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         editResourceSource: (id, source) => {
             const current = state.resourceDocuments.get(id);
             if (current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return;}
+            if (current.document.draftSource !== source) {markResourceMutation(id);}
             const document: WorkbenchResourceDocument = {
                 ...current.document,
                 draftSource: source,
@@ -2549,7 +2724,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }).catch((error: unknown) => {
                 if (!ownsScriptRequest(request)) {return;}
                 state.scriptBusy = null;
-                state.scriptError = error instanceof Error ? error.message : 'Saving failed.';
+                if (request.sourceGeneration === scriptSourceGeneration) {
+                    state.scriptError = error instanceof Error ? error.message : 'Saving failed.';
+                }
                 renderAll();
             });
         },
@@ -2560,7 +2737,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!programDocuments.available || state.scriptBusy !== null || name === undefined) {
                 return;
             }
-            const request = beginScriptRequest();
+            const request = beginScriptRequest(name);
             state.scriptBusy = 'reloading';
             renderAll();
             void programDocuments.openProgram(name).then((document) => {
