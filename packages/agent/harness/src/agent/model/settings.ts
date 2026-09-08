@@ -131,7 +131,10 @@ export const createAgentModelSettings = async (
             ?? process.env.RUNNER_CONFIG_PATH
             ?? path.join(baseDir, '.rpa', 'runner_config.json'),
     );
-    const secretPath = path.join(path.dirname(configPath), 'secrets', 'model-api-key');
+    // Secret file references are resolved relative to the trusted model
+    // settings baseDir. Keep credential material inside that trust root even
+    // when RUNNER_CONFIG_PATH points to an external config location.
+    const secretPath = path.join(baseDir, '.rpa', 'secrets', 'model-api-key');
     const secretRef = `file:${path.relative(baseDir, secretPath)}`;
     let current = persistedModelConfig(await readConfigFile(configPath), options.initial);
 

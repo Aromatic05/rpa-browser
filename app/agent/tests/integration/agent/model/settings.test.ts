@@ -59,6 +59,59 @@ test('first-run model setup persists only a secret reference and updates the liv
     }
 });
 
+test('external runner config keeps model credentials inside the trusted baseDir', async () => {
+    const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-model-trusted-base-'));
+    const externalConfigDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-model-external-config-'));
+    const configPath = path.join(externalConfigDir, 'runner_config.json');
+    try {
+        const createResolver = () => createSecretRefResolver({
+            env: envOf({}),
+            fs: nodeFileSystem(),
+            baseDir,
+            requirePrivateFileMode: true,
+        });
+        const settings = await createAgentModelSettings({
+            initial: emptyModel,
+            secretResolver: createResolver(),
+            baseDir,
+            configPath,
+        });
+        const status = await settings.configure({
+            provider: 'openai-compatible',
+            model: 'external-config-model',
+            baseUrl: 'https://example.test/v1',
+            apiKey: 'external-config-secret',
+        });
+        assert.equal(status.credentialConfigured, true);
+
+        const persisted = JSON.parse(await fs.readFile(configPath, 'utf8')) as any;
+        assert.equal(persisted.agent.model.apiKeyRef, 'file:.rpa/secrets/model-api-key');
+        assert.equal(
+            (await fs.readFile(path.join(baseDir, '.rpa', 'secrets', 'model-api-key'), 'utf8')).trim(),
+            'external-config-secret',
+        );
+        await assert.rejects(
+            fs.stat(path.join(externalConfigDir, 'secrets', 'model-api-key')),
+            (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT',
+        );
+
+        const restarted = await createAgentModelSettings({
+            initial: emptyModel,
+            secretResolver: createResolver(),
+            baseDir,
+            configPath,
+        });
+        assert.equal(restarted.status().credentialConfigured, true);
+        assert.equal(
+            await restarted.runtime.resolve('openai-compatible', 'external-config-model')?.getApiKey?.('openai-compatible'),
+            'external-config-secret',
+        );
+    } finally {
+        await fs.rm(baseDir, {recursive: true, force: true});
+        await fs.rm(externalConfigDir, {recursive: true, force: true});
+    }
+});
+
 test('updating model identity can retain an already configured credential', async () => {
     const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-model-setup-retain-'));
     try {
