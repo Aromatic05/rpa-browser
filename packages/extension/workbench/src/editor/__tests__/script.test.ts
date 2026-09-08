@@ -10,6 +10,8 @@ import {
     openPanel,
     tabLabels,
 } from "../../shell/__tests__/harness";
+import {createScriptDocumentView} from "../script";
+import type {DocumentContext, DocumentView} from "../../shell/context";
 import type { ProgramDocumentService, ProgramDocumentState } from "../../shell/programDocument";
 
 const memoryProgramService = (overrides: Partial<ProgramDocumentService> = {}): ProgramDocumentService & {
@@ -64,6 +66,43 @@ const pressSave = (fixture: ReturnType<typeof mount>, editor: HTMLTextAreaElemen
         bubbles: true,
         cancelable: true,
     }));
+};
+
+const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((complete, fail) => {resolve = complete; reject = fail;});
+    return {promise, resolve, reject};
+};
+
+const scriptContextProbe = () => {
+    const current: {value: DocumentContext | null} = {value: null};
+    return {
+        pages: {
+            createScriptDocumentView: (ctx: DocumentContext) => {
+                current.value = ctx;
+                const view = createScriptDocumentView(ctx) as Extract<DocumentView, {kind: 'script'}>;
+                return {
+                    ...view,
+                    update: (next: DocumentContext) => {
+                        current.value = next;
+                        view.update(next);
+                    },
+                };
+            },
+        },
+        current: (): DocumentContext => {
+            assert.ok(current.value, 'Script context is mounted');
+            return current.value;
+        },
+    };
+};
+
+const openNamedAutomation = (fixture: ReturnType<typeof mount>, name: string): void => {
+    clickAction(fixture, 'open-palette');
+    const item = fixture.shadow.querySelector(`[data-rpa-product-palette-item="automation:${name}"]`) as HTMLButtonElement;
+    assert.ok(item, `Quick Open lists ${name}`);
+    item.click();
 };
 
 test('without a program document service Script is still an editor plane, never a chooser or welcome page', () => {
@@ -254,6 +293,196 @@ test('late Untitled hydration never overwrites source typed after mount', async 
         await flush();
         assert.equal(editor.value, 'output user = input.value\n');
         assert.equal(durableSource, 'output user = input.value\n');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a late Script Save completion preserves source typed after the save request', async () => {
+    const pending = deferred<ProgramDocumentState>();
+    const submitted: {value: ProgramDocumentState | null} = {value: null};
+    const service = memoryProgramService({
+        saveProgram: (document) => {
+            submitted.value = document;
+            return pending.promise;
+        },
+    });
+    const fixture = mount(libraryView(), {programDocuments: service});
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        openAutomationFromQuickOpen(fixture);
+        await flush();
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const sourceA = 'output saved = input.a\n';
+        const sourceB = 'output newer = input.b\n';
+        editor.value = sourceA;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        pressSave(fixture, editor);
+        const submittedDocument = submitted.value;
+        assert.ok(submittedDocument);
+        assert.equal(submittedDocument.source, sourceA);
+
+        editor.value = sourceB;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        pending.resolve({
+            ...submittedDocument,
+            source: sourceA,
+            savedSource: sourceA,
+            revision: 'rev-2',
+            compileState: 'valid',
+            diagnostics: [],
+        });
+        await flush();
+
+        assert.equal(editor.value, sourceB, 'Save(A) completion must not replace local source B');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'),
+            'newer source remains dirty relative to newly persisted source A');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a late explicit Script validation never attaches source A diagnostics to edited source B', async () => {
+    const validation = deferred<Awaited<ReturnType<ProgramDocumentService['validateProgram']>>>();
+    const probe = scriptContextProbe();
+    const service = memoryProgramService({validateProgram: () => validation.promise});
+    const fixture = mount(libraryView(), {programDocuments: service, pages: probe.pages});
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        openAutomationFromQuickOpen(fixture);
+        await flush();
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        editor.value = 'output error = input.a\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        probe.current().actions.validateScript();
+        editor.value = 'output clean = input.b\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+
+        validation.resolve([{severity: 'error', message: 'A-only diagnostic', line: 1, column: 1}]);
+        await flush();
+        const current = probe.current().script;
+        assert.ok(current);
+        assert.equal(current.source, 'output clean = input.b\n');
+        assert.deepEqual(current.diagnostics, [], 'stale validation result is discarded');
+        assert.equal(current.compileState, 'idle');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a late Script Reload completion cannot discard edits made after Reload was requested', async () => {
+    const reload = deferred<ProgramDocumentState>();
+    const probe = scriptContextProbe();
+    let openCount = 0;
+    const service = memoryProgramService({
+        openProgram: (name) => {
+            openCount += 1;
+            if (openCount === 1) {
+                return Promise.resolve({
+                    automationName: name,
+                    source: 'output persisted = input.old\n',
+                    savedSource: 'output persisted = input.old\n',
+                    revision: 'rev-1',
+                    compileState: 'valid',
+                    diagnostics: [],
+                });
+            }
+            return reload.promise;
+        },
+    });
+    const fixture = mount(libraryView(), {programDocuments: service, pages: probe.pages});
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        openAutomationFromQuickOpen(fixture);
+        await flush();
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        probe.current().actions.reloadScript();
+        editor.value = 'output post_reload_edit = input.new\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        reload.resolve({
+            automationName: 'Submit weekly report',
+            source: 'output persisted = input.server\n',
+            savedSource: 'output persisted = input.server\n',
+            revision: 'rev-2',
+            compileState: 'valid',
+            diagnostics: [],
+        });
+        await flush();
+
+        assert.equal(editor.value, 'output post_reload_edit = input.new\n');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+        assert.equal(probe.current().scriptBusy, null);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('out-of-order Automation opens keep the newest requested Script', async () => {
+    const openA = deferred<ProgramDocumentState>();
+    const openB = deferred<ProgramDocumentState>();
+    const service = memoryProgramService({
+        openProgram: (name) => name === 'Automation A' ? openA.promise : openB.promise,
+    });
+    const base = libraryView();
+    const view = {
+        ...base,
+        librarySummary: {
+            ...base.librarySummary,
+            automations: [
+                {name: 'Automation A', description: 'First'},
+                {name: 'Automation B', description: 'Second'},
+            ],
+        },
+    };
+    const fixture = mount(view, {programDocuments: service});
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        openNamedAutomation(fixture, 'Automation A');
+        openNamedAutomation(fixture, 'Automation B');
+        openB.resolve({automationName: 'Automation B', source: 'output b = input.b\n', savedSource: 'output b = input.b\n', revision: 'b', compileState: 'valid', diagnostics: []});
+        await flush();
+        assert.equal((fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement).value, 'output b = input.b\n');
+
+        openA.resolve({automationName: 'Automation A', source: 'output a = input.a\n', savedSource: 'output a = input.a\n', revision: 'a', compileState: 'valid', diagnostics: []});
+        await flush();
+        assert.equal((fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement).value, 'output b = input.b\n',
+            'late Open(A) must not overwrite already accepted Open(B)');
+        assert.match(tabLabels(fixture)[0] ?? '', /Automation B/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a late cross-Automation Reveal completion cannot replace source edited after reveal started', async () => {
+    const revealLoad = deferred<ProgramDocumentState>();
+    const probe = scriptContextProbe();
+    const service = memoryProgramService({openProgram: () => revealLoad.promise});
+    const fixture = mount(idleView(), {programDocuments: service, pages: probe.pages});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        probe.current().actions.revealScriptLocation({line: 1, column: 1, endLine: 1, endColumn: 4}, 'Other Automation');
+        editor.value = 'output local = input.new\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        revealLoad.resolve({
+            automationName: 'Other Automation',
+            source: 'output remote = input.old\n',
+            savedSource: 'output remote = input.old\n',
+            revision: 'remote',
+            compileState: 'valid',
+            diagnostics: [],
+        });
+        await flush();
+
+        assert.equal(editor.value, 'output local = input.new\n');
+        assert.equal(probe.current().script?.automationName, undefined);
+        assert.equal(probe.current().scriptBusy, null);
     } finally {
         fixture.cleanup();
     }

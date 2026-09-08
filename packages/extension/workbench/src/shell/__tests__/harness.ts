@@ -90,6 +90,8 @@ export type MountOptions = {
     modelSettings?: ProductUIOptions['modelSettings'];
     initialModelSettingsOpen?: boolean;
     trustedInteractionSurface?: boolean;
+    /** Test seam over the production page-factory injection contract. */
+    pages?: Partial<WorkbenchPageFactories>;
 };
 
 export type MountResult = {
@@ -202,7 +204,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
         handle = mountProductUI({
             view,
             commands,
-            pages: workbenchPages,
+            pages: {...workbenchPages, ...opts.pages},
             initialWidth: opts.initialWidth,
             now: opts.now,
             initialLocale: opts.locale ?? 'en',

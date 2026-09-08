@@ -366,21 +366,47 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return generation;
     };
     let scriptDocumentEpoch = 0;
+    let scriptSourceGeneration = 0;
+    let scriptRequestGeneration = 0;
+    type ScriptRequestToken = Readonly<{
+        requestGeneration: number;
+        documentEpoch: number;
+        sourceGeneration: number;
+    }>;
+    const beginScriptRequest = (): ScriptRequestToken => ({
+        requestGeneration: ++scriptRequestGeneration,
+        documentEpoch: scriptDocumentEpoch,
+        sourceGeneration: scriptSourceGeneration,
+    });
+    const ownsScriptRequest = (token: ScriptRequestToken): boolean =>
+        token.requestGeneration === scriptRequestGeneration && token.documentEpoch === scriptDocumentEpoch;
+    const ownsScriptSource = (token: ScriptRequestToken): boolean =>
+        ownsScriptRequest(token) && token.sourceGeneration === scriptSourceGeneration;
+    const applyScriptSourceEdit = (current: ProgramDocumentState, source: string): ProgramDocumentState => {
+        const next = applySourceEdit(current, source);
+        if (next !== current) {scriptSourceGeneration += 1;}
+        state.script = next;
+        return next;
+    };
     const replaceScriptDocument = (document: ProgramDocumentState | null): void => {
         scriptDocumentEpoch += 1;
+        scriptSourceGeneration += 1;
+        scriptRequestGeneration += 1;
         state.script = document;
     };
     if (programDocuments.available && state.script === null) {
         const hydrationTarget = programDocuments.createDraft();
         replaceScriptDocument(hydrationTarget);
         if (hydrationTarget.automationName === undefined) {
+            const hydrationRequestGeneration = scriptRequestGeneration;
             void programDocuments.loadDraft().then((document) => {
-                if (state.script !== hydrationTarget) {return;}
+                if (state.script !== hydrationTarget || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
+                scriptSourceGeneration += 1;
                 state.script = document;
                 syncScriptTab();
                 renderAll();
             }).catch(() => {
-                if (state.script !== hydrationTarget) {return;}
+                if (state.script !== hydrationTarget || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
                 state.scriptError = 'The Untitled Script draft could not be restored.';
                 renderAll();
             });
@@ -2211,18 +2237,27 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             activateDocument(SCRIPT_DOCUMENT_ID);
             return;
         }
+        const request = beginScriptRequest();
         state.scriptBusy = 'reloading';
         state.scriptError = null;
         renderAll();
         void programDocuments.openProgram(automationName).then((document) => {
-            replaceScriptDocument(document);
-            state.ui.automationName = '';
+            if (!ownsScriptRequest(request)) {return;}
             state.scriptBusy = null;
+            if (!ownsScriptSource(request)) {
+                renderAll();
+                return;
+            }
+            state.ui.automationName = '';
+            replaceScriptDocument(document);
             syncScriptTab();
             activateAndFocus();
         }).catch(() => {
+            if (!ownsScriptRequest(request)) {return;}
             state.scriptBusy = null;
-            state.scriptError = `The Run source Automation ${automationName} could not be opened.`;
+            if (request.sourceGeneration === scriptSourceGeneration) {
+                state.scriptError = `The Run source Automation ${automationName} could not be opened.`;
+            }
             activateDocument(SCRIPT_DOCUMENT_ID);
         });
     };
@@ -2262,15 +2297,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
+            const request = beginScriptRequest();
             state.scriptBusy = null;
             state.scriptError = null;
             void programDocuments.openProgram(name).then((document) => {
-                replaceScriptDocument(document);
+                if (!ownsScriptSource(request)) {return;}
                 state.ui.automationName = '';
+                replaceScriptDocument(document);
                 syncScriptTab();
                 state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
                 renderAll();
             }).catch(() => {
+                if (!ownsScriptSource(request)) {return;}
                 state.scriptError = 'The automation source could not be loaded.';
                 renderAll();
             });
@@ -2392,10 +2430,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 return;
             }
             const previous = state.script;
-            state.script = applySourceEdit(previous, source);
+            applyScriptSourceEdit(previous, source);
             if (previous.automationName === undefined && previous.source !== source && programDocuments.available) {
+                const sourceGeneration = scriptSourceGeneration;
                 void programDocuments.updateDraft(source).catch((error: unknown) => {
-                    if (state.script?.automationName !== undefined) {return;}
+                    const current = state.script;
+                    if (current?.automationName !== undefined || scriptSourceGeneration !== sourceGeneration || current?.source !== source) {return;}
                     state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be persisted.';
                     renderAll();
                 });
@@ -2447,7 +2487,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
-            state.script = applySourceEdit(current, review.baseSource);
+            applyScriptSourceEdit(current, review.baseSource);
             state.buildReview = null;
             state.buildError = null;
             syncScriptTab();
@@ -2457,21 +2497,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!state.script || state.scriptBusy !== null) {
                 return;
             }
+            const request = beginScriptRequest();
+            const source = state.script.source;
             state.scriptBusy = 'validating';
             renderAll();
-            void programDocuments.validateProgram(state.script.source).then((diagnostics) => {
-                if (state.script) {
+            void programDocuments.validateProgram(source).then((diagnostics) => {
+                if (!ownsScriptRequest(request)) {return;}
+                state.scriptBusy = null;
+                if (ownsScriptSource(request) && state.script) {
                     state.script = {
                         ...state.script,
                         diagnostics,
                         compileState: diagnostics.some((diagnostic) => diagnostic.severity === 'error') ? 'invalid' : 'valid',
                     };
                 }
-                state.scriptBusy = null;
                 renderAll();
             }).catch(() => {
+                if (!ownsScriptRequest(request)) {return;}
                 state.scriptBusy = null;
-                state.scriptError = 'Validation is unavailable.';
+                if (request.sourceGeneration === scriptSourceGeneration) {state.scriptError = 'Validation is unavailable.';}
                 renderAll();
             });
         },
@@ -2479,17 +2523,31 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!state.script || state.scriptBusy !== null) {
                 return;
             }
-            const name = state.script.automationName ?? state.ui.automationName.trim();
+            const submitted = state.script;
+            const request = beginScriptRequest();
+            const name = submitted.automationName ?? state.ui.automationName.trim();
             state.scriptBusy = 'saving';
             state.scriptError = null;
             renderAll();
-            void programDocuments.saveProgram(state.script, name || undefined).then((document) => {
-                state.script = document;
-                state.ui.automationName = '';
+            void programDocuments.saveProgram(submitted, name || undefined).then((document) => {
+                if (!ownsScriptRequest(request) || !state.script) {return;}
+                const current = state.script;
                 state.scriptBusy = null;
+                state.ui.automationName = '';
+                if (request.sourceGeneration === scriptSourceGeneration) {
+                    state.script = document;
+                } else {
+                    state.script = {
+                        ...current,
+                        automationName: document.automationName ?? current.automationName,
+                        savedSource: document.savedSource,
+                        revision: document.revision,
+                    };
+                }
                 syncScriptTab();
                 renderAll();
             }).catch((error: unknown) => {
+                if (!ownsScriptRequest(request)) {return;}
                 state.scriptBusy = null;
                 state.scriptError = error instanceof Error ? error.message : 'Saving failed.';
                 renderAll();
@@ -2502,17 +2560,24 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!programDocuments.available || state.scriptBusy !== null || name === undefined) {
                 return;
             }
+            const request = beginScriptRequest();
             state.scriptBusy = 'reloading';
             renderAll();
             void programDocuments.openProgram(name).then((document) => {
-                replaceScriptDocument(document);
-                state.ui.automationName = '';
+                if (!ownsScriptRequest(request)) {return;}
                 state.scriptBusy = null;
+                if (!ownsScriptSource(request)) {
+                    renderAll();
+                    return;
+                }
+                state.ui.automationName = '';
+                replaceScriptDocument(document);
                 syncScriptTab();
                 renderAll();
             }).catch(() => {
+                if (!ownsScriptRequest(request)) {return;}
                 state.scriptBusy = null;
-                state.scriptError = 'The automation source could not be loaded.';
+                if (request.sourceGeneration === scriptSourceGeneration) {state.scriptError = 'The automation source could not be loaded.';}
                 renderAll();
             });
         },
@@ -2549,13 +2614,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
             renderAll();
             if (!programDocuments.available || local.automationName !== undefined) {return;}
+            const hydrationRequestGeneration = scriptRequestGeneration;
             void programDocuments.loadDraft().then((document) => {
-                if (state.script !== local) {return;}
+                if (state.script !== local || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
+                scriptSourceGeneration += 1;
                 state.script = document;
                 syncScriptTab();
                 renderAll();
             }).catch((error: unknown) => {
-                if (state.script !== local) {return;}
+                if (state.script !== local || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
                 state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be restored.';
                 renderAll();
             });
@@ -2982,7 +3049,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     state.ui.composer = '';
                 }
                 if (proposal.changed) {
-                    state.script = applySourceEdit(current, proposal.source);
+                    applyScriptSourceEdit(current, proposal.source);
                     const before = baseSource.split('\n');
                     const after = proposal.source.split('\n');
                     let index = 0;
