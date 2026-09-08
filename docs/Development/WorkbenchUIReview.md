@@ -546,6 +546,8 @@ streaming/background refresh 不得破坏：focus、IME composition、selection�
 
 覆盖：S1、S2、S3。
 
+实施状态（2026-09-09）：**已完成**。真实 Chromium hostile-page gate 覆盖 closed projection/credential secrecy、synthetic event authority、低权限 navigation、extension-owned Model Settings、Approval/Recovery trusted confirmation；同时补齐 closed ShadowRoot 下 atomic pointer pass-through。当前完整 `pnpm test` 通过。
+
 必须完成：
 
 1. ordinary content Workbench 删除 API Key input/value/state/`configureModel(apiKey)` 路径；这里只显示 credential configured/missing 与 `Open Model Settings`。
@@ -565,6 +567,8 @@ streaming/background refresh 不得破坏：focus、IME composition、selection�
 ### Phase 1 — 收敛 workspace / async identity，消灭 lost-update
 
 覆盖：Findings 4-8、10、12、17-18，以及 Settings 非 secret mutation race。
+
+实施状态（2026-09-09）：**已完成**。workspace remount、snapshot/Chat request ownership、Script source/load generation、Resource load/mutation/closing generation、Settings input generation 均已有 deterministic deferred-Promise regression；Script/Resource/Settings 回归均先在旧实现稳定失败，再随最小 correctness 修复转绿。generation ownership 仍留在当前 shell composition owner，controller/owner 的结构提取继续留给后续纯 maintainability 阶段，不在 Phase 1 提前展开。当前完整 `pnpm test` 通过。
 
 必须完成：
 
