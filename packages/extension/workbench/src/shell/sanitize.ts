@@ -80,6 +80,14 @@ const activitySummaryOf = (kind: string | undefined, item: Record<string, unknow
               ? asNonEmptyString(item.purpose)
               : undefined);
 
+const asInteractionKind = (value: unknown): InteractionRequest['kind'] | undefined =>
+    value === 'approval'
+    || value === 'clarification'
+    || value === 'recovery_decision'
+    || value === 'takeover'
+        ? value
+        : undefined;
+
 /**
  * Sanitize one backend activity event into the typed `ActivityEvent`. Accepts
  * the real `/agent/product` event field names (`promptSummary`, `headline`,
@@ -174,12 +182,21 @@ export const sanitizeActivityEvent = (raw: unknown): ActivityEvent | null => {
         }
         return { kind: 'world_conflict', summary, at };
     }
-const summary = activitySummaryOf(kind, raw);
+    const summary = activitySummaryOf(kind, raw);
     if (!summary) {
         return null;
     }
-    if (kind === 'task_created' || kind === 'interaction_requested' || kind === 'interaction_resolved') {
-        return { kind, summary, at };
+    if (kind === 'task_created') {
+        return {kind, summary, at};
+    }
+    if (kind === 'interaction_requested' || kind === 'interaction_resolved') {
+        const interactionKind = asInteractionKind(raw.interactionKind);
+        return {
+            kind,
+            summary,
+            ...(interactionKind ? {interactionKind} : {}),
+            at,
+        };
     }
     return { kind: 'activity', summary, at };
 };

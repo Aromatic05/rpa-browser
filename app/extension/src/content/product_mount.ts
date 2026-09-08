@@ -490,6 +490,10 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             requireContentCommandAuthority(authority);
             void chrome.runtime.sendMessage({type: MSG.OPEN_MODEL_SETTINGS});
         },
+        openInteractionConfirmation: () => {
+            requireContentCommandAuthority(authority);
+            void chrome.runtime.sendMessage({type: MSG.OPEN_INTERACTION_CONFIRMATION});
+        },
     });
     controllerRef = controller;
     const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;

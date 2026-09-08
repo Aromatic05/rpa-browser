@@ -98,6 +98,8 @@ export type DocumentContext = {
     ui: UiState;
     now: () => number;
     rerender: () => void;
+    /** True only on extension-owned UI allowed to render final HITL semantics/controls. */
+    trustedInteractionSurface?: boolean;
     documents: WorkbenchDocumentsState;
     /** The open Script editor buffer, if any. */
     script: ProgramDocumentState | null;

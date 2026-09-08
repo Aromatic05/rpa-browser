@@ -58,6 +58,31 @@ test('consecutive assistant output merges into one growing message block', () =>
     assert.equal(block.streaming, true, 'streaming while running');
 });
 
+test('content timeline hides approval/recovery headlines while trusted timeline preserves them', () => {
+    const source = task({
+        timeline: [
+            {kind: 'interaction_requested', interactionKind: 'approval', summary: 'browser.submit · irreversible', at: 1},
+            {kind: 'interaction_requested', interactionKind: 'recovery_decision', summary: 'Retry destructive submit?', at: 2},
+            {kind: 'interaction_requested', interactionKind: 'clarification', summary: 'Which vendor?', at: 3},
+            {kind: 'interaction_requested', summary: 'unknown interaction headline', at: 4},
+        ],
+    });
+    const content = projectChatTranscript(source);
+    assert.deepEqual(content.blocks.map((block) => block.kind === 'interaction_note' ? block.summary : ''), [
+        'Confirmation required',
+        'Recovery confirmation required',
+        'Which vendor?',
+        'Confirmation required',
+    ]);
+    const trusted = projectChatTranscript(source, {trustedInteractionSurface: true});
+    assert.deepEqual(trusted.blocks.map((block) => block.kind === 'interaction_note' ? block.summary : ''), [
+        'browser.submit · irreversible',
+        'Retry destructive submit?',
+        'Which vendor?',
+        'unknown interaction headline',
+    ]);
+});
+
 test('a waiting task surfaces its pending interaction and terminal tasks settle in place', () => {
     const waiting = projectChatTranscript(task({
         status: 'waiting_for_user',

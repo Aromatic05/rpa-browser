@@ -349,7 +349,8 @@ test('the persistent Chat document renders real backend blocks on open', async (
         assert.match(tool.querySelector('.rpa-entity-label')?.textContent ?? '', /Delivery address/);
         assert.equal(tool.open, false, 'Tool Call details are collapsed by default');
         assert.match(text, /Saved automation weekly-report/);
-        assert.match(text, /Approve publishing the order\?/);
+        assert.match(text, /Confirmation required/);
+        assert.equal(text.includes('Approve publishing the order?'), false, 'content persistent Chat hides approval headline');
         assert.match(text, /The page reloaded\./);
         assert.ok(fixture.shadow.querySelector('.rpa-chat-caret'), 'streaming assistant block grows in place');
         for (const banned of ['b1', 'b3', 'blockId', 'presentationActionId']) {
@@ -357,6 +358,25 @@ test('the persistent Chat document renders real backend blocks on open', async (
         }
         assert.ok(chatCalls(wb, 'snapshot').length > 0, 'initial load pulls the snapshot');
         assert.ok(chatCalls(wb, 'getChat').length > 0, 'initial load pulls the default chat');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('trusted extension persistent Chat preserves authoritative high-risk interaction headline', async () => {
+    const wb = memoryWorkbench([{
+        kind: 'interaction',
+        blockId: 'trusted-approval',
+        interaction: {kind: 'approval', headline: 'Approve publishing the order?', status: 'pending'},
+    }]);
+    const fixture = mount(idleView(), {
+        workbenchDocuments: wb.service,
+        trustedInteractionSurface: true,
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.match(bodyText(fixture), /Approve publishing the order\?/);
     } finally {
         fixture.cleanup();
     }
@@ -1290,7 +1310,7 @@ test('running Chat Composer sends Enter as a same-turn amendment while Stop stay
     }
 });
 
-test('a persistent Chat waiting for approval renders the interaction card instead of Continue', async () => {
+test('a persistent content Chat waiting for approval renders trusted confirmation instead of Continue', async () => {
     const wb = memoryWorkbench();
     const interaction = {
         kind: 'approval' as const,
@@ -1314,19 +1334,21 @@ test('a persistent Chat waiting for approval renders the interaction card instea
     try {
         await flush();
         openPanel(fixture);
-        assert.match(bodyText(fixture), /Approval needed/);
-        assert.match(bodyText(fixture), /Mark customer as high-value risk/);
-        const approve = fixture.shadow.querySelector('[data-rpa-product-action="approve"]');
-        assert.ok(approve);
+        assert.match(bodyText(fixture), /Confirmation required/);
+        assert.equal(bodyText(fixture).includes(interaction.effectName), false);
+        assert.equal(bodyText(fixture).includes(interaction.risk), false);
+        const confirm = fixture.shadow.querySelector('[data-rpa-product-action="open-interaction-confirmation"]');
+        assert.ok(confirm);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="approve"]'), null);
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="resume-chat-turn"]'), null,
             'HITL approval must not be misrepresented as a user-paused Continue state');
 
         fixture.handle.setView(waitingView({...interaction}));
         await flush();
-        const approveAfterRefresh = fixture.shadow.querySelector('[data-rpa-product-action="approve"]');
-        assert.equal(approveAfterRefresh, approve,
-            'an unchanged approval interaction keeps the same attached button across refreshes');
-        assert.equal(approveAfterRefresh.isConnected, true);
+        const confirmAfterRefresh = fixture.shadow.querySelector('[data-rpa-product-action="open-interaction-confirmation"]');
+        assert.equal(confirmAfterRefresh, confirm,
+            'an unchanged approval interaction keeps the same trusted-navigation button across refreshes');
+        assert.equal(confirmAfterRefresh?.isConnected, true);
     } finally {
         fixture.cleanup();
     }

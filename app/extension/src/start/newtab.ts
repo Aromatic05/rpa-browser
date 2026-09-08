@@ -18,6 +18,7 @@ type SessionConfig = {workspaceName: string; wsPort: number};
 type WorkbenchMountOptions = Readonly<{
     bindRuntimeTab?: boolean;
     initialModelSettingsOpen?: boolean;
+    trustedInteractionSurface?: boolean;
 }>;
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;
 type RuntimeTabList = Readonly<{tabs?: readonly Readonly<{tabName?: string; url?: string; active?: boolean}>[]}>;
@@ -267,6 +268,7 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),
         initialModelSettingsOpen: options.initialModelSettingsOpen === true,
+        trustedInteractionSurface: options.trustedInteractionSurface === true,
         ...(modelStatus && configureModel ? {
             modelSettings: {
                 read: async () => await modelStatus(),
@@ -312,10 +314,16 @@ void (async () => {
         return;
     }
     try {
-        const trustedModelSettings = new URLSearchParams(location.search).get('rpaModelSettings') === '1';
-        disposeWorkbench = await mountWorkbench(session, trustedModelSettings
-            ? {bindRuntimeTab: false, initialModelSettingsOpen: true}
-            : {});
+        const params = new URLSearchParams(location.search);
+        const trustedModelSettings = params.get('rpaModelSettings') === '1';
+        const trustedInteractionConfirmation = params.get('rpaInteractionConfirmation') === '1';
+        disposeWorkbench = await mountWorkbench(session, {
+            ...(trustedModelSettings || trustedInteractionConfirmation ? {bindRuntimeTab: false} : {}),
+            ...(trustedModelSettings ? {initialModelSettingsOpen: true} : {}),
+            // New Tab is extension-owned. The query route carries no
+            // interaction payload; the controller below re-reads current state.
+            trustedInteractionSurface: true,
+        });
     } catch (error) {
         if (hint) {
             hint.textContent = error instanceof Error ? error.message : 'Workbench is unavailable';

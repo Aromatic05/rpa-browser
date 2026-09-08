@@ -131,7 +131,7 @@ test('waiting_for_user without an interaction shows no fabricated card', () => {
     }
 });
 
-test('approval card approves directly and requires a reason to deny', () => {
+test('ordinary content approval hides authoritative semantics and only opens trusted confirmation', () => {
     const interaction: InteractionRequest = {
         kind: 'approval',
         interactionToken: 'tok-1',
@@ -143,8 +143,34 @@ test('approval card approves directly and requires a reason to deny', () => {
     try {
         openPanel(fixture);
         const text = bodyText(fixture);
+        assert.match(text, /Confirmation required/);
+        for (const privateSemantic of [interaction.effectName, interaction.risk, interaction.evidence ?? '']) {
+            assert.equal(text.includes(privateSemantic), false, `ordinary content must hide ${privateSemantic}`);
+        }
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="approve"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="deny"]'), null);
+        (fixture.shadow.querySelector('[data-rpa-product-action="open-interaction-confirmation"]') as HTMLButtonElement).click();
+        assert.equal(fixture.calls.some((call) => call.name === 'openInteractionConfirmation'), true);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('trusted extension approval renders authoritative semantics and final approve/deny controls', () => {
+    const interaction: InteractionRequest = {
+        kind: 'approval',
+        interactionToken: 'tok-1',
+        effectName: 'Publish order to ERP',
+        risk: 'This action cannot be undone. It was prepared from the current page state.',
+        evidence: 'expected vendor + line items',
+    };
+    const fixture = mount(waitingView(interaction), {trustedInteractionSurface: true});
+    try {
+        openPanel(fixture);
+        const text = bodyText(fixture);
         assert.match(text, /Approval needed/);
         assert.match(text, /Publish order to ERP/);
+        assert.match(text, /expected vendor \+ line items/);
 
         (fixture.shadow.querySelector('[data-rpa-product-action="approve"]') as HTMLButtonElement).click();
         assert.equal(fixture.calls.some((call) => call.name === 'approve'), true);
@@ -193,7 +219,7 @@ test('clarification validates against the schema before emitting an answer', () 
     }
 });
 
-test('recovery card renders only backend options with block reasons and terminate label', () => {
+test('trusted extension recovery renders only authoritative backend options with final choose control', () => {
     const interaction: InteractionRequest = {
         kind: 'recovery_decision',
         interactionToken: 'tok-3',
@@ -206,7 +232,7 @@ test('recovery card renders only backend options with block reasons and terminat
         ],
         recommendedOptionId: 'retry-1',
     };
-    const fixture = mount(waitingView(interaction));
+    const fixture = mount(waitingView(interaction), {trustedInteractionSurface: true});
     try {
         openPanel(fixture);
         const text = bodyText(fixture);
@@ -226,6 +252,35 @@ test('recovery card renders only backend options with block reasons and terminat
         const chooseCall = fixture.calls.find((call) => call.name === 'chooseRecovery');
         assert.ok(chooseCall);
         assert.deepEqual(chooseCall.args, ['retry-1']);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('ordinary content recovery hides failure/evidence/options and only opens trusted confirmation', () => {
+    const interaction: InteractionRequest = {
+        kind: 'recovery_decision',
+        interactionToken: 'tok-3',
+        failureSummary: '"Confirm order" could not be verified.',
+        evidence: 'expected order id differs from actual',
+        options: [
+            { id: 'retry-1', kind: 'retry', label: 'Retry payment', eligible: true },
+            { id: 'end-1', kind: 'terminate', label: 'End task as failed', eligible: true },
+        ],
+        recommendedOptionId: 'retry-1',
+    };
+    const fixture = mount(waitingView(interaction));
+    try {
+        openPanel(fixture);
+        const text = bodyText(fixture);
+        assert.match(text, /Recovery confirmation required/);
+        for (const privateSemantic of [interaction.failureSummary, interaction.evidence ?? '', 'Retry payment', 'End task as failed']) {
+            assert.equal(text.includes(privateSemantic), false, `ordinary content must hide ${privateSemantic}`);
+        }
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="recovery-option"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="choose-recovery"]'), null);
+        (fixture.shadow.querySelector('[data-rpa-product-action="open-interaction-confirmation"]') as HTMLButtonElement).click();
+        assert.equal(fixture.calls.some((call) => call.name === 'openInteractionConfirmation'), true);
     } finally {
         fixture.cleanup();
     }

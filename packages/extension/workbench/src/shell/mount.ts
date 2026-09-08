@@ -164,6 +164,8 @@ export type ProductUIOptions = {
     }>;
     /** Extension-owned entry points may open the existing Settings surface directly. */
     initialModelSettingsOpen?: boolean;
+    /** High-risk HITL details/final controls render only on extension-owned surfaces. */
+    trustedInteractionSurface?: boolean;
 };
 
 export type ProductUIHandle = {
@@ -1413,6 +1415,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         ui: state.ui,
         now,
         rerender: renderAll,
+        trustedInteractionSurface: opts.trustedInteractionSurface === true,
         documents: state.documents,
         script: state.script,
         scriptDocumentEpoch,

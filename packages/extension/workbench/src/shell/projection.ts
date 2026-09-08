@@ -149,6 +149,7 @@ export const noopCommandPort = (): CommandPort => {
         returnControl: noop,
         reconnect: noop,
         openModelSettings: noop,
+        openInteractionConfirmation: noop,
         navigate: noop,
         collapse: noop,
         openDeveloper: noop,

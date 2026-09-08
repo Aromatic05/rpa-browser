@@ -65,7 +65,7 @@ test('the Run document is a structured status view, not a chat transcript', () =
     }
 });
 
-test('a Run tab anchors its HITL interaction while waiting', () => {
+test('a content Run tab anchors HITL without exposing final approval semantics or controls', () => {
     const fixture = mount(libraryView());
     try {
         openPanel(fixture);
@@ -77,10 +77,12 @@ test('a Run tab anchors its HITL interaction while waiting', () => {
             risk: 'This action cannot be undone.',
         }));
         const text = bodyText(fixture);
-        assert.match(text, /Approval needed/);
-        assert.match(text, /Submit order #A19382/);
-        (fixture.shadow.querySelector('[data-rpa-product-action="approve"]') as HTMLButtonElement).click();
-        assert.deepEqual(fixture.calls.at(-1), { name: 'approve', args: [] });
+        assert.match(text, /Confirmation required/);
+        assert.equal(text.includes('Submit order #A19382'), false);
+        assert.equal(text.includes('This action cannot be undone.'), false);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="approve"]'), null);
+        (fixture.shadow.querySelector('[data-rpa-product-action="open-interaction-confirmation"]') as HTMLButtonElement).click();
+        assert.deepEqual(fixture.calls.at(-1), { name: 'openInteractionConfirmation', args: [] });
     } finally {
         fixture.cleanup();
     }

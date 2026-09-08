@@ -42,7 +42,25 @@ const TERMINAL_LABELS: Record<string, string> = {
  * Project the sanitized timeline into chat blocks. Unknown or internal events
  * are skipped silently; nothing is fabricated.
  */
-export const projectChatTranscript = (task: AgentTaskView | undefined): ChatTranscript => {
+type ChatProjectionOptions = Readonly<{trustedInteractionSurface?: boolean}>;
+
+const interactionTimelineSummary = (
+    event: Extract<AgentTaskView['timeline'][number], {kind: 'interaction_requested' | 'interaction_resolved'}>,
+    trusted: boolean,
+): string => {
+    if (trusted || event.interactionKind === 'clarification' || event.interactionKind === 'takeover') {
+        return event.summary;
+    }
+    const recovery = event.interactionKind === 'recovery_decision';
+    return event.kind === 'interaction_resolved'
+        ? recovery ? 'Recovery confirmation resolved' : 'Confirmation resolved'
+        : recovery ? 'Recovery confirmation required' : 'Confirmation required';
+};
+
+export const projectChatTranscript = (
+    task: AgentTaskView | undefined,
+    options: ChatProjectionOptions = {},
+): ChatTranscript => {
     if (!task) {
         return { blocks: [], active: false };
     }
@@ -74,11 +92,19 @@ export const projectChatTranscript = (task: AgentTaskView | undefined): ChatTran
                 break;
             case 'interaction_requested':
                 closeAssistant();
-                blocks.push({ kind: 'interaction_note', summary: event.summary, resolved: false });
+                blocks.push({
+                    kind: 'interaction_note',
+                    summary: interactionTimelineSummary(event, options.trustedInteractionSurface === true),
+                    resolved: false,
+                });
                 break;
             case 'interaction_resolved':
                 closeAssistant();
-                blocks.push({ kind: 'interaction_note', summary: event.summary, resolved: true });
+                blocks.push({
+                    kind: 'interaction_note',
+                    summary: interactionTimelineSummary(event, options.trustedInteractionSurface === true),
+                    resolved: true,
+                });
                 break;
             case 'human_guidance_started':
             case 'human_guidance_completed':

@@ -74,8 +74,8 @@ export type ActivityEvent =
           durationMs: number;
           at: number;
       }
-    | { kind: 'interaction_requested'; summary: string; at: number }
-    | { kind: 'interaction_resolved'; summary: string; at: number }
+    | { kind: 'interaction_requested'; summary: string; interactionKind?: InteractionRequest['kind']; at: number }
+    | { kind: 'interaction_resolved'; summary: string; interactionKind?: InteractionRequest['kind']; at: number }
     | { kind: 'human_guidance_started'; mode: GuidanceMode; summary: string; at: number }
     | {
           kind: 'human_guidance_completed';
@@ -322,6 +322,9 @@ export type CommandPort = {
     returnControl(): void;
     reconnect(): void;
     openModelSettings(): void;
+    /** Opens the extension-owned surface that re-reads and resolves the
+     * authoritative high-risk interaction. No interaction payload crosses this intent. */
+    openInteractionConfirmation(): void;
     navigate(surface: ProductSurface): void;
     collapse(): void;
     openDeveloper(): void;

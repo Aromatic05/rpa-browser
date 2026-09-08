@@ -66,6 +66,8 @@ export type SurfaceContext = {
     ui: UiState;
     rerender: () => void;
     now: () => number;
+    /** True only for extension-owned UI. Ordinary content mounts stay false. */
+    trustedInteractionSurface?: boolean;
 };
 
 export const el = (tag: string, className?: string, children?: Array<Node | string>): HTMLElement => {

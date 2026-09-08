@@ -66,6 +66,7 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
         returnControl: record('returnControl'),
         reconnect: record('reconnect'),
         openModelSettings: record('openModelSettings'),
+        openInteractionConfirmation: record('openInteractionConfirmation'),
         navigate: record('navigate'),
         collapse: record('collapse'),
         openDeveloper: record('openDeveloper'),
@@ -88,6 +89,7 @@ export type MountOptions = {
     pageContextLabel?: string;
     modelSettings?: ProductUIOptions['modelSettings'];
     initialModelSettingsOpen?: boolean;
+    trustedInteractionSurface?: boolean;
 };
 
 export type MountResult = {
@@ -212,6 +214,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
             languageService: opts.languageService,
             modelSettings: opts.modelSettings,
             initialModelSettingsOpen: opts.initialModelSettingsOpen,
+            trustedInteractionSurface: opts.trustedInteractionSurface,
         });
     } finally {
         dom.window.Element.prototype.attachShadow = nativeAttachShadow;

@@ -175,6 +175,17 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
             return true;
         }
 
+        if (typedMessage.type === MSG.OPEN_INTERACTION_CONFIRMATION) {
+            (async () => {
+                const url = chrome.runtime.getURL('newtab.html?rpaInteractionConfirmation=1');
+                await chrome.tabs.create({url, active: true});
+                sendResponse({ok: true});
+            })().catch((error: unknown) => {
+                sendResponse({ok: false, error: error instanceof Error ? error.message : String(error)});
+            });
+            return true;
+        }
+
         if (typedMessage.type === MSG.ANNOTATOR_SESSION_STORAGE) {
             const key = typeof typedMessage.key === 'string' ? typedMessage.key : '';
             const operation = typedMessage.operation;

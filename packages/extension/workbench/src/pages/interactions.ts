@@ -304,16 +304,44 @@ const cardBase = (kind: InteractionRequest['kind'], children: Array<Node | strin
     return node;
 };
 
+/** Ordinary content receives only a low-authority navigation affordance. The
+ * extension-owned destination re-reads the authoritative interaction before
+ * rendering effect/risk/evidence or any final resolution control. */
+const renderTrustedConfirmationLink = (
+    ctx: SurfaceContext,
+    kind: 'approval' | 'recovery_decision',
+): HTMLElement => {
+    const approval = kind === 'approval';
+    const node = cardBase(kind, [
+        statusLine('⚠', approval ? 'Confirmation required' : 'Recovery confirmation required', 'waiting'),
+        muted(uiText(approval
+            ? 'Review the pending action and make the final decision in the extension.'
+            : 'Review the available recovery choices and make the final decision in the extension.')),
+        button(
+            'Open Confirmation',
+            () => {ctx.commands.openInteractionConfirmation();},
+            'primary',
+            {disabled: isMutationDisabled(ctx), dataAction: 'open-interaction-confirmation'},
+        ),
+    ]);
+    node.append(stopButton(ctx));
+    return node;
+};
+
 export const renderInteractionCard = (root: HTMLElement, ctx: SurfaceContext, interaction: InteractionRequest): void => {
     switch (interaction.kind) {
         case 'approval':
-            root.append(renderApprovalCard(ctx, interaction));
+            root.append(ctx.trustedInteractionSurface === true
+                ? renderApprovalCard(ctx, interaction)
+                : renderTrustedConfirmationLink(ctx, 'approval'));
             break;
         case 'clarification':
             root.append(renderClarificationCard(ctx, interaction));
             break;
         case 'recovery_decision':
-            root.append(renderRecoveryCard(ctx, interaction));
+            root.append(ctx.trustedInteractionSurface === true
+                ? renderRecoveryCard(ctx, interaction)
+                : renderTrustedConfirmationLink(ctx, 'recovery_decision'));
             break;
         case 'takeover':
             root.append(renderTakeoverCard(ctx, interaction));

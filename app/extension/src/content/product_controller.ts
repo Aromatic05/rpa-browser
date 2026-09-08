@@ -93,6 +93,7 @@ export type ProductControllerOptions = {
     maxAutoReconnects?: number;
     authoring?: ProductAuthoringBridge;
     openModelSettings?: () => void;
+    openInteractionConfirmation?: () => void;
 };
 
 export type ProductControllerHandle = {
@@ -1290,6 +1291,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             void beginStandalone({ activity: 'annotate' }, undefined, ref.profileName);
         },
         openModelSettings: () => {options.openModelSettings?.();},
+        openInteractionConfirmation: () => {options.openInteractionConfirmation?.();},
         navigate: () => undefined,
         collapse: () => undefined,
         openDeveloper: () => undefined,

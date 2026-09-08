@@ -274,7 +274,9 @@ const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
         renderWorkbenchChat(root, ctx);
         return;
     }
-    const transcript = projectChatTranscript(ctx.view.activeTask);
+    const transcript = projectChatTranscript(ctx.view.activeTask, {
+        trustedInteractionSurface: ctx.trustedInteractionSurface === true,
+    });
     if (transcript.blocks.length === 0 && !transcript.pendingInteraction) {
         const empty = el('div', 'rpa-chat-empty');
         empty.append(emptyState('Ask or tell the agent what to do on this page.'));
@@ -513,10 +515,18 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
         case 'interaction': {
             const resolved = block.interaction.status === 'resolved';
             const node = el('div', 'rpa-chat-block rpa-chat-block--interaction');
+            const highRisk = block.interaction.kind === 'approval' || block.interaction.kind === 'recovery_decision';
+            const headline = ctx.trustedInteractionSurface === true || !highRisk
+                ? block.interaction.headline
+                : block.interaction.kind === 'recovery_decision'
+                  ? resolved ? 'Recovery confirmation resolved' : 'Recovery confirmation required'
+                  : resolved ? 'Confirmation resolved' : 'Confirmation required';
             node.append(
                 productIcon(resolved ? 'check' : 'chat'),
                 el('span', 'rpa-chat-text', [
-                    resolved ? uiText(`Resolved: ${block.interaction.headline}`) : block.interaction.headline,
+                    resolved && (ctx.trustedInteractionSurface === true || !highRisk)
+                        ? uiText(`Resolved: ${headline}`)
+                        : headline,
                 ]),
             );
             return node;

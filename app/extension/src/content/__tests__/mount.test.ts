@@ -300,7 +300,9 @@ test('the ordinary product surface never renders internal identifiers', async ()
             const panel = shadow.querySelector('[data-rpa-product-panel]') as HTMLElement;
             const text = bodyText(shadow, panel);
             assert.equal(text.includes('Fill the order form'), true, 'task title is rendered');
-            assert.equal(text.includes('browser.submit') || text.includes('Submits the order'), true, 'approval content is rendered');
+            assert.match(text, /Confirmation required/, 'ordinary page gets only the trusted confirmation affordance');
+            assert.equal(text.includes('browser.submit'), false, 'approval action semantics stay out of page-side projection');
+            assert.equal(text.includes('Submits the order'), false, 'approval summary stays out of page-side projection');
             for (const secret of ['task-1', 'tok-12345', 'session-leak', 'run-leak', 'cont-leak', 'executionMode', 'provider']) {
                 assert.equal(text.includes(secret), false, `identifier ${secret} must not be visible`);
             }
