@@ -135,6 +135,13 @@ const IRREVERSIBLE_SOURCE = [
     'output done = input.done',
 ].join('\n');
 
+const IRREVERSIBLE_AFTER_REVERSIBLE_SOURCE = [
+    'use entity_rules "orders" as order',
+    'fill order.orderForm.name with input.value',
+    'click order.orderForm.submit',
+    'output done = input.done',
+].join('\n');
+
 const REVERSIBLE_SOURCE = [
     'use entity_rules "orders" as order',
     'fill order.orderForm.name with input.value',
@@ -306,6 +313,39 @@ test('approval fast path stays on the exact retained execution barrier and cross
     assert.equal(resumed.programs?.length, 1);
     assert.deepEqual(clickCalls, ['browser.click'], 'approval crosses the exact retained barrier once');
     assert.equal(resumed.programs?.[0]?.status, 'completed');
+});
+
+test('approval fast path completes after a prior reversible effect instead of exposing an internal pause', async () => {
+    const script: ModelScript = (context) => {
+        const last = lastToolResult(context.messages);
+        if (!last) {
+            return tool('agent.execute_program', {
+                source: IRREVERSIBLE_AFTER_REVERSIBLE_SOURCE,
+                input: {value: 'ACME', done: true},
+            });
+        }
+        if (last.toolName === 'agent.execute_program') {
+            const outcome = parseExecuteProgramOutcome(last.text);
+            if (outcome?.status === 'paused' && outcome.pause?.reason === 'barrier') {
+                return assistant('deferring the irreversible effect to the user');
+            }
+        }
+        return assistant('done');
+    };
+    const {runner, faux, clickCalls, executeProgramCalls} = await buildRunner(script);
+    const result = await runner.run({
+        prompt: 'fill the form and approve the irreversible effect',
+        provider: faux.provider,
+        model: faux.model,
+    });
+
+    assert.equal(result.programs?.[0]?.status, 'paused');
+    assert.equal(result.programs?.[0]?.pause?.reason, 'barrier');
+    const resumed = await result.continuation!.resume();
+
+    assert.equal(executeProgramCalls(), 1, 'approval must stay on the same retained program attempt');
+    assert.deepEqual(clickCalls, ['browser.click'], 'the irreversible effect crosses exactly once after approval');
+    assert.equal(resumed.programs?.[0]?.status, 'completed', 'ordinary post-barrier execution must not leak as a Session pause');
 });
 
 test('the model requests a clarification and the runner yields a typed request that resumes the SAME execution', async () => {
