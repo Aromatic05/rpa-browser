@@ -19,7 +19,14 @@ export const createSavedAutomationRunService = (
     const workspaceName = options.workspaceName ?? 'default';
     const eventStorage = options.eventStorage ?? createRunEventStorage({workspace: workspaceName, dataDir: options.dataDir});
     const launchStorage = options.launchStorage ?? createRunLaunchStorage({workspace: workspaceName, dataDir: options.dataDir});
-    const knownRunIds = new Set<string>([...eventStorage.list(), ...launchStorage.list()]);
+    const eventRunIds = new Set(eventStorage.list());
+    for (const runId of launchStorage.list()) {
+        // A frozen launch spec is written before run_started. After process
+        // reconstruction, a launch record with no event history can only be a
+        // crash orphan from that narrow interval; it has no Run to restore.
+        if (!eventRunIds.has(runId)) {launchStorage.delete(runId);}
+    }
+    const knownRunIds = new Set<string>([...eventRunIds, ...launchStorage.list()]);
 
     let coordinator: AutomationRunCoordinator | undefined;
     const executionRuntime = createSavedAutomationExecutionRuntime({

@@ -184,6 +184,8 @@ Dirty Program 没有 `discardChanges=true` 时拒绝关闭。
 
 每个正式 Run 的 frozen launch spec（Automation identity/revision、exact source、input、breakpoints）与 ordered Run event log 持久化在 Workspace Workbench data directory。新的 backend/service 从 event log 重新 reducer 出 `AutomationRun`，因此 history reopen 保留 Program tree、current/source/action、output/failure 与 revision，而不是由前端缓存重建。
 
+两类 storage 的 authority 不对称：event log 决定 Run history 是否存在，frozen launch spec 只提供 Restart provenance。service reconstruction 遇到没有任何 event history 的 launch-only record，会把它视为“写 launch 后、`run_started` 前崩溃”的 orphan 并清理，同时释放该 runId；反过来 event-only history 必须保留，只把 Restart capability 标成 unavailable。这个 crash-orphan cleanup 不等同于 retention，不能借此自动删除已有 Run history。
+
 Workbench snapshot 的 Run 列表直接来自 Run service `list()`；facade 不维护进程内 run-id registry。backend restart 时无法恢复 live retained execution 的非终态 Run 会追加 `RUN_RUNTIME_INTERRUPTED` failure，禁止继续显示为 running；若 frozen launch spec 完整，历史 Run 的 Restart 仍从原 source/input/breakpoints 创建新 runId，绝不重新读取已变化的 saved Automation。
 
 ## Resource Document

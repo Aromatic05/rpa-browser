@@ -9,8 +9,10 @@ import type {AgentProgram, AgentProgramExecutionStart} from '@rpa/harness/execut
 import type {AgentLoadedProgram} from '@rpa/harness/execution';
 import type {RunExecutionPort} from '../contracts';
 import {createAutomationRunCoordinator} from '../service';
+import {createRunEventStorage} from '../storage';
 import type {SavedAutomationRunCoordinatorFactory} from './contracts';
 import {createSavedAutomationRunService} from './service';
+import {createRunLaunchStorage} from './storage';
 
 const loadedProgram = (
     source = 'output result = input.value',
@@ -730,6 +732,65 @@ test('Run history and frozen launch spec survive service restart and historical 
         assert.equal(restartedExecutions[0]?.source, 'output result = input.value');
         assert.deepEqual(restartedExecutions[0]?.input, {value: 9});
         assert.deepEqual(restartedExecutions[0]?.debug?.breakpoints, [{line: 3}]);
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});
+
+test('service reconstruction removes a launch-only orphan and releases its runId', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-run-launch-orphan-'));
+    try {
+        const launchStorage = createRunLaunchStorage({workspace: 'ws-orphan', dataDir});
+        launchStorage.save({
+            schema: 'rpa.workbench.run-launch',
+            version: 1,
+            runId: 'run-orphan',
+            automationName: 'invoice',
+            automationRevision: 'sha256:orphan',
+            source: 'output orphan = input.value',
+            input: {value: 1},
+            breakpoints: [],
+        });
+        assert.deepEqual(launchStorage.list(), ['run-orphan']);
+
+        const service = createSavedAutomationRunService({
+            workspaceName: 'ws-orphan',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+            executor: async (program) => completed(program),
+            createRunId: () => 'run-orphan',
+        });
+
+        assert.deepEqual(launchStorage.list(), [], 'launch state without run_started history is unrecoverable orphan state');
+        const started = await service.start({automationName: 'invoice', input: {value: 2}});
+        assert.equal(started.status, 'started', 'orphan cleanup must also release the stale runId reservation');
+        await afterCallbacks();
+        assert.equal(service.get('run-orphan')?.status, 'completed');
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});
+
+test('service reconstruction preserves event-only history and disables Restart without a launch spec', () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-run-event-only-'));
+    try {
+        const eventStorage = createRunEventStorage({workspace: 'ws-event-only', dataDir});
+        const automation = {id: 'invoice', name: 'invoice', revision: 'sha256:event-only'};
+        eventStorage.append({runId: 'run-event-only', sequence: 1, kind: 'run_started', occurredAt: 1, automation, input: {value: 1}});
+        eventStorage.append({runId: 'run-event-only', sequence: 2, kind: 'run_completed', occurredAt: 2, output: {value: 1}});
+
+        const service = createSavedAutomationRunService({
+            workspaceName: 'ws-event-only',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+            executor: async (program) => completed(program),
+        });
+
+        const restored = service.get('run-event-only');
+        assert.equal(restored?.status, 'completed');
+        assert.deepEqual(restored?.output, {value: 1});
+        assert.equal(restored?.controls.restart.supported, false);
+        assert.equal(restored?.controls.restart.reason, 'frozen launch spec unavailable');
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }
