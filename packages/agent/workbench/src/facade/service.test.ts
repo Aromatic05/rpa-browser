@@ -132,6 +132,18 @@ const createRecordingConversationStore = () => {
     return {store, forks};
 };
 
+test('Workbench facade exposes stable domain codes for expected product failures', () => {
+    const fake = createFakeManager();
+    const facade = createWorkbenchFacade({workspace: 'ws-errors', manager: fake.manager});
+    const hasCode = (code: string) => (error: unknown): boolean =>
+        error instanceof Error && (error as Error & {code?: string}).code === code;
+
+    assert.throws(() => facade.chatGet('missing-chat'), hasCode('ERR_CHAT_NOT_FOUND'));
+    assert.throws(() => facade.chatSelectBranch('default', 'missing-branch'), hasCode('ERR_CHAT_BRANCH_NOT_FOUND'));
+    assert.throws(() => facade.buildCommit('missing-proposal'), hasCode('ERR_BUILD_PROPOSAL_NOT_FOUND'));
+    assert.throws(() => facade.programList(), hasCode('ERR_BAD_STATE'));
+});
+
 test('chat turn streams into one reserved assistant block and reconciles terminal session without polling', () => {
     const fake = createFakeManager();
     const facade = createWorkbenchFacade({workspace: 'ws-chat', manager: fake.manager, defaults: {provider: 'test', model: 'test'}});

@@ -58,7 +58,9 @@ const toInteractionActionError = (error: unknown): ActionError => {
 const PRODUCT_COMMAND_ACTION_CODES: Record<string, ErrorCode> = {
     ERR_STALE: ERROR_CODES.ERR_STALE,
     ERR_ACTIVITY_CONFLICT: ERROR_CODES.ERR_CONFLICT,
+    ERR_CONFLICT: ERROR_CODES.ERR_CONFLICT,
     ERR_BAD_ARGS: ERROR_CODES.ERR_BAD_ARGS,
+    ERR_BAD_STATE: ERROR_CODES.ERR_BAD_STATE,
     ERR_NOT_FOUND: ERROR_CODES.ERR_NOT_FOUND,
 };
 
@@ -67,7 +69,7 @@ const PRODUCT_COMMAND_ACTION_CODES: Record<string, ErrorCode> = {
 const toProductActionError = (error: unknown): ActionError => {
     if (error instanceof ProductCommandError) {
         return new ActionError(
-            PRODUCT_COMMAND_ACTION_CODES[error.code] ?? ERROR_CODES.ERR_BAD_ARGS,
+            PRODUCT_COMMAND_ACTION_CODES[error.code] ?? ERROR_CODES.ERR_INTERNAL,
             error.message,
             {productCode: error.code},
         );

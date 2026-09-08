@@ -51,6 +51,7 @@ const createHarness = (
     runner: AgentRunner = {run: async () => runResult},
     sessionOptions: Partial<SessionManagerOptions> = {},
     productDefaults?: Readonly<{provider: string; model: string}>,
+    workbench?: WorkspaceAgentService['workbench'],
 ) => {
     let status: 'stopped' | 'running' = 'stopped';
     const sessions = createSessionManager({runner, ...sessionOptions});
@@ -75,6 +76,7 @@ const createHarness = (
             workspace: 'ws',
             ...(productDefaults === undefined ? {} : {defaults: productDefaults}),
         }),
+        ...(workbench ? {workbench} : {}),
     };
     const control = createAgentControl(service);
     const workspace = {name: 'ws', agent: control} as any;
@@ -406,6 +408,28 @@ test('agent.product failures preserve stale/not-found/conflict/bad-args semantic
     await actionErrorCode(
         () => control.handle(input('agent.product', {verb: 'events', taskId: 'missing', afterSeq: -1})),
         'ERR_BAD_ARGS',
+    );
+});
+
+test('agent.product preserves Workbench conflict and active-state semantics as Action codes', async () => {
+    const workbench = {
+        chatCreate: () => {throw Object.assign(new Error('chat already exists'), {code: 'ERR_CHAT_EXISTS'});},
+        chatBranch: async () => {throw Object.assign(new Error('Chat history is active'), {code: 'ERR_CHAT_BRANCH_ACTIVE'});},
+    } as unknown as NonNullable<WorkspaceAgentService['workbench']>;
+    const {control, input} = createHarness(
+        {run: async () => runResult},
+        {},
+        {provider: 'p', model: 'm'},
+        workbench,
+    );
+
+    await actionErrorCode(
+        () => control.handle(input('agent.product', {verb: 'chatCreate', title: 'duplicate'})),
+        'ERR_CONFLICT',
+    );
+    await actionErrorCode(
+        () => control.handle(input('agent.product', {verb: 'chatBranch', chatId: 'chat-1', turnId: 'turn-1'})),
+        'ERR_BAD_STATE',
     );
 });
 

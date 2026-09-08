@@ -87,7 +87,12 @@ export const createAgentHttpServer = async (
                 return;
             }
             if (error instanceof ProductCommandError) {
-                if (error.code === 'ERR_STALE' || error.code === 'ERR_ACTIVITY_CONFLICT') {
+                if (
+                    error.code === 'ERR_STALE'
+                    || error.code === 'ERR_ACTIVITY_CONFLICT'
+                    || error.code === 'ERR_CONFLICT'
+                    || error.code === 'ERR_BAD_STATE'
+                ) {
                     writeJsonSafe(res, 409, {error: error.message, code: error.code}, security);
                     return;
                 }
@@ -95,7 +100,11 @@ export const createAgentHttpServer = async (
                     writeJsonSafe(res, 404, {error: error.message, code: error.code}, security);
                     return;
                 }
-                writeJsonSafe(res, 400, {error: error.message, code: error.code}, security);
+                if (error.code === 'ERR_BAD_ARGS') {
+                    writeJsonSafe(res, 400, {error: error.message, code: error.code}, security);
+                    return;
+                }
+                writeJsonSafe(res, 500, {error: error.message, code: error.code}, security);
                 return;
             }
             if (error instanceof AgentRequestError || error instanceof SyntaxError || error instanceof InteractionValidationError) {

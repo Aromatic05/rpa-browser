@@ -51,6 +51,10 @@ export type WorkbenchFacadeOptions = Readonly<{
     now?: () => number;
 }>;
 
+function failDomain(code: string, message: string): never {
+    throw Object.assign(new Error(message), {code});
+}
+
 export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): WorkbenchFacade => {
     const now = options.now ?? Date.now;
     const chat: ChatService = createChatService({
@@ -63,7 +67,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const openProgramIds = new Set<string>();
     const programService = (): ProgramDocumentService => {
         if (programs) {return programs;}
-        if (!options.resolveProgramServices) {throw new Error('program document service is unavailable');}
+        if (!options.resolveProgramServices) {failDomain('ERR_BAD_STATE', 'program document service is unavailable');}
         programs = createProgramDocumentService({
             ...options.resolveProgramServices(),
             ...(options.dataDir ? {dataDir: options.dataDir} : {}),
@@ -79,7 +83,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     let resources: WorkbenchResourceService | undefined = options.resourceService;
     const resourceService = (): WorkbenchResourceService => {
         if (resources) {return resources;}
-        if (!options.resolveResourceService) {throw new Error('resource document service is unavailable');}
+        if (!options.resolveResourceService) {failDomain('ERR_BAD_STATE', 'resource document service is unavailable');}
         resources = options.resolveResourceService();
         return resources;
     };
@@ -123,7 +127,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
 
     const requireChat = (chatId: string) => {
         const value = chat.get(chatId);
-        if (!value) {throw new Error(`chat not found: ${chatId}`);}
+        if (!value) {failDomain('ERR_CHAT_NOT_FOUND', `chat not found: ${chatId}`);}
         return value;
     };
     const conversationIdFor = (chatId: string, branchId: BranchId): string =>
@@ -132,15 +136,13 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const requireIdleChat = (chatId: string): void => {
         reconcileSessions();
         if (hasActiveAgentTurn(chatId) || activeBuildChats.has(chatId)) {
-            const error = new Error('Chat history cannot branch while an execution or Build turn is active') as Error & {code: string};
-            error.code = 'ERR_CHAT_BRANCH_ACTIVE';
-            throw error;
+            failDomain('ERR_CHAT_BRANCH_ACTIVE', 'Chat history cannot branch while an execution or Build turn is active');
         }
     };
     const userInputForTurn = (chatId: string, turnId: string) => {
         const document = requireChat(chatId);
         const turn = document.turns.find((candidate) => candidate.turnId === turnId);
-        if (!turn) {throw new Error(`chat turn not found: ${turnId}`);}
+        if (!turn) {failDomain('ERR_CHAT_TURN_NOT_FOUND', `chat turn not found: ${turnId}`);}
         const user = document.blocks.find((block) => block.blockId === turn.userMessageId);
         if (user?.kind !== 'user_message') {throw new Error(`chat user message not found for turn: ${turnId}`);}
         return Object.freeze({
@@ -151,10 +153,10 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const forkBranch = async (input: ChatBranchInput, keepSelectedTurn: boolean) => {
         requireIdleChat(input.chatId);
         const conversations = options.conversationStore;
-        if (!conversations) {throw new Error('agent conversation store is unavailable');}
+        if (!conversations) {failDomain('ERR_BAD_STATE', 'agent conversation store is unavailable');}
         const document = requireChat(input.chatId);
         const turnIndex = document.turns.findIndex((turn) => turn.turnId === input.turnId);
-        if (turnIndex < 0) {throw new Error(`chat turn not found: ${input.turnId}`);}
+        if (turnIndex < 0) {failDomain('ERR_CHAT_TURN_NOT_FOUND', `chat turn not found: ${input.turnId}`);}
         const keepCount = keepSelectedTurn ? turnIndex + 1 : turnIndex;
         const nextTurn = document.turns.at(keepCount);
         const prefixTurns = document.turns.slice(0, keepCount).map((turn) => {
@@ -195,19 +197,17 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         reconcileSessions();
         const text = input.text.trim();
         const attachments = normalizeChatAttachments(input.attachments);
-        if (!text && attachments.length === 0) {throw new Error('chat message must include text or an attachment');}
+        if (!text && attachments.length === 0) {failDomain('ERR_CHAT_BAD_ARGS', 'chat message must include text or an attachment');}
         const document = requireChat(input.chatId);
         if (hasActiveAgentTurn(input.chatId) || activeBuildChats.has(input.chatId)) {
-            const error = new Error('this Chat already has an active turn') as Error & {code: string};
-            error.code = 'ERR_CHAT_ACTIVE';
-            throw error;
+            failDomain('ERR_CHAT_ACTIVE', 'this Chat already has an active turn');
         }
         if (input.tabName && options.activateTaskTab && !options.activateTaskTab(input.tabName)) {
-            throw new Error('the page that started this chat turn is no longer available');
+            failDomain('ERR_STALE', 'the page that started this chat turn is no longer available');
         }
         const configured = options.modelSettings?.defaults();
         const defaults = configured ?? options.defaults;
-        if (!defaults?.provider || !defaults.model) {throw new Error('provider/model defaults are not configured');}
+        if (!defaults?.provider || !defaults.model) {failDomain('ERR_BAD_STATE', 'provider/model defaults are not configured');}
         const turnId = crypto.randomUUID();
         const branchId = document.activeBranchId;
         const session = options.manager.start({
@@ -238,16 +238,14 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const proposeBuild = async (input: BuildProposeInput): Promise<BuildProposeResult> => {
         reconcileSessions();
         const instruction = input.instruction.trim();
-        if (!instruction) {throw new Error('build instruction must not be empty');}
+        if (!instruction) {failDomain('ERR_BUILD_BAD_ARGS', 'build instruction must not be empty');}
         const document = requireChat(input.chatId);
         if (hasActiveAgentTurn(input.chatId) || activeBuildChats.has(input.chatId)) {
-            const error = new Error('this Chat already has an active Build authoring turn') as Error & {code: string};
-            error.code = 'ERR_BUILD_CONFLICT';
-            throw error;
+            failDomain('ERR_BUILD_CONFLICT', 'this Chat already has an active Build authoring turn');
         }
         const configured = options.modelSettings?.defaults();
         const defaults = configured ?? options.defaults;
-        if (!defaults?.provider || !defaults.model) {throw new Error('provider/model defaults are not configured');}
+        if (!defaults?.provider || !defaults.model) {failDomain('ERR_BAD_STATE', 'provider/model defaults are not configured');}
 
         const branchId = document.activeBranchId;
         const turnId = crypto.randomUUID();
@@ -349,12 +347,16 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         chatBranch: async (input) => await forkBranch(input, true),
         chatSelectBranch: (chatId, branchId) => {
             requireIdleChat(chatId);
+            const document = requireChat(chatId);
+            if (!document.branches.some((branch) => branch.branchId === branchId)) {
+                failDomain('ERR_CHAT_BRANCH_NOT_FOUND', `chat branch not found: ${branchId}`);
+            }
             return chat.selectBranch(chatId, branchId);
         },
         chatEditUser: async (input: ChatEditInput) => {
             const text = input.text.trim();
             const previous = userInputForTurn(input.chatId, input.turnId);
-            if (!text && previous.attachments.length === 0) {throw new Error('chat message must include text or an attachment');}
+            if (!text && previous.attachments.length === 0) {failDomain('ERR_CHAT_BAD_ARGS', 'chat message must include text or an attachment');}
             await forkBranch({chatId: input.chatId, turnId: input.turnId}, false);
             return appendUser({
                 chatId: input.chatId,
@@ -376,7 +378,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         buildPropose: proposeBuild,
         buildCommit: (proposalId) => {
             const proposal = buildProposals.get(proposalId);
-            if (!proposal) {throw new Error(`Build proposal not found: ${proposalId}`);}
+            if (!proposal) {failDomain('ERR_BUILD_PROPOSAL_NOT_FOUND', `Build proposal not found: ${proposalId}`);}
             chat.streamAssistant(proposal.chatId, proposal.assistantMessageId, proposal.summary, proposal.branchId);
             chat.endAssistant(proposal.chatId, proposal.assistantMessageId, now(), proposal.branchId);
             if (proposal.changed) {
@@ -393,7 +395,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         },
         buildDiscard: (proposalId, reason) => {
             const proposal = buildProposals.get(proposalId);
-            if (!proposal) {throw new Error(`Build proposal not found: ${proposalId}`);}
+            if (!proposal) {failDomain('ERR_BUILD_PROPOSAL_NOT_FOUND', `Build proposal not found: ${proposalId}`);}
             chat.failAssistant(proposal.chatId, proposal.assistantMessageId, {
                 code: 'ERR_BUILD_NOT_APPLIED',
                 message: reason?.trim() || 'the proposed Automation source change was not applied',
@@ -406,15 +408,15 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         resumeTurn: async (sessionId) => {await options.manager.resume(sessionId); reconcileSessions(); return controlState(sessionId);},
         stopTurn: (sessionId) => {options.manager.cancel(sessionId); reconcileSessions(); return controlState(sessionId);},
         runStart: async (input) => {
-            if (!options.runService) {throw new Error('saved Automation Run service is unavailable');}
+            if (!options.runService) {failDomain('ERR_BAD_STATE', 'saved Automation Run service is unavailable');}
             const result = await options.runService.start(input);
             return result;
         },
         runStartSource: async (input) => {
-            if (!options.runService) {throw new Error('Automation Run service is unavailable');}
+            if (!options.runService) {failDomain('ERR_BAD_STATE', 'Automation Run service is unavailable');}
             const validation = programService().validateSource(input.source, input.automationName);
             if (!validation.valid) {
-                throw new Error(validation.diagnostics[0].message);
+                failDomain('ERR_BAD_ARGS', validation.diagnostics[0].message);
             }
             const result = await options.runService.startFrozen(input);
             return result;
@@ -472,7 +474,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         resourceReload: (documentId) => resourceService().reload(documentId),
         resourceClose: (documentId, discardChanges) => resourceService().close(documentId, {discardChanges}),
         entityReveal: async (revealTarget, mode, highlightMs) => {
-            if (!options.entityService) {throw new Error('entity reveal service is unavailable');}
+            if (!options.entityService) {failDomain('ERR_BAD_STATE', 'entity reveal service is unavailable');}
             return await options.entityService.reveal(revealTarget, mode, highlightMs);
         },
     };

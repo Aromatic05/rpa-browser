@@ -215,12 +215,12 @@ Security 开启时：
 401 unauthenticated
 403 forbidden
 404 missing resource/session/task
-409 stale revision / activity conflict
+409 stale revision / activity conflict / product state or revision conflict
 405 wrong method
 500 unexpected internal error
 ```
 
-ProductCommandError 保留 `code`，例如 `ERR_STALE`、`ERR_ACTIVITY_CONFLICT`、`ERR_NOT_FOUND`。
+ProductCommandError 保留 `code`，稳定类别包括 `ERR_STALE`、`ERR_ACTIVITY_CONFLICT`、`ERR_CONFLICT`、`ERR_BAD_STATE`、`ERR_BAD_ARGS`、`ERR_NOT_FOUND`。未知 Product code 和非 Product 的 storage/corruption failure 走 500，不能默认降级为 400。
 
 ## Service lifecycle
 

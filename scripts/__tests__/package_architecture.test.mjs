@@ -518,11 +518,18 @@ test('Product command parsing and dispatch have separate owners', () => {
     const productRoot = path.join(packageDirectory('service'), 'src', 'product');
     const commandRoot = path.join(productRoot, 'command');
     const productIndex = readFileSync(path.join(productRoot, 'index.ts'), 'utf8');
+    const dispatch = readFileSync(path.join(commandRoot, 'dispatch.ts'), 'utf8');
+    const errors = readFileSync(path.join(commandRoot, 'error.ts'), 'utf8');
     assert.equal(existsSync(path.join(productRoot, 'command.ts')), false);
     assert.equal(existsSync(path.join(commandRoot, 'index.ts')), false);
     assert.match(productIndex, /\.\/command\/contracts/u);
     assert.match(productIndex, /\.\/command\/parse/u);
     assert.match(productIndex, /\.\/command\/dispatch/u);
+    assert.match(dispatch, /classifyWorkbenchProductError/u);
+    assert.doesNotMatch(dispatch, /\/not found\/u/u);
+    assert.doesNotMatch(dispatch, /throw new ProductCommandError\('ERR_BAD_ARGS', message\)/u);
+    assert.match(errors, /WORKBENCH_PRODUCT_CODES/u);
+    assert.match(errors, /return null/u);
     assertRelativeTypeScriptGraphIsAcyclic(commandRoot, 'Service Product Command');
 });
 

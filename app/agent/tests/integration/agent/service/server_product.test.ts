@@ -222,6 +222,21 @@ test('a second task start over HTTP is rejected with a reservation conflict', as
     }
 });
 
+test('a Product bad-state failure is an HTTP 409 state conflict, not a 400 argument error', async () => {
+    const harness = await makeHarness({defaults: true});
+    try {
+        const started = await post(`${harness.baseUrl}/agent/product/tasks`, {prompt: 'fill'});
+        assert.equal(started.status, 202);
+        const view = await started.json() as any;
+        const save = await post(`${harness.baseUrl}/agent/product/tasks/${view.taskId}/save`, {name: 'too-early'});
+        assert.equal(save.status, 409);
+        assert.equal((await save.json() as any).code, 'ERR_BAD_STATE');
+    } finally {
+        await harness.stop();
+        portAllocator.release('agent-server-product', 'agent');
+    }
+});
+
 test('stop over the product surface is a cancellation and Retry creates a new task over HTTP', async () => {
     const harness = await makeHarness({defaults: true});
     try {

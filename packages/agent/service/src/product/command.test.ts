@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {dispatchProductCommand} from './command/dispatch';
 import {parseProductCommand} from './command/parse';
+import {ProductCommandError} from './controller';
 import {createWorkbenchFacade, type WorkbenchFacade} from '@rpa/workbench/facade';
 
 const manager = {subscribeActivity: () => () => undefined} as never;
@@ -59,4 +60,34 @@ test('Product command keeps active-turn amendment distinct from a new Chat turn'
         {ok: false, reason: 'not_running'},
     );
     assert.deepEqual(calls, [{chatId: 'chat-1', text: 'change course'}]);
+});
+
+test('Workbench domain failures map to stable Product categories and internal failures stay internal', async () => {
+    const domainError = (code: string, message: string): Error & {code: string} =>
+        Object.assign(new Error(message), {code});
+    const internal = domainError('ERR_WORKBENCH_DRAFT_STORAGE', 'corrupt durable draft');
+    const workbench = {
+        chatGet: () => {throw domainError('ERR_CHAT_NOT_FOUND', 'chat missing does not exist');},
+        chatCreate: () => {throw domainError('ERR_CHAT_EXISTS', 'chat duplicate already exists');},
+        chatBranch: async () => {throw domainError('ERR_CHAT_BRANCH_ACTIVE', 'Chat history is active');},
+        programDraftGet: () => {throw internal;},
+    } as unknown as WorkbenchFacade;
+
+    await assert.rejects(
+        () => dispatchProductCommand({} as never, {verb: 'chatGet', chatId: 'missing'}, workbench),
+        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_NOT_FOUND',
+    );
+    await assert.rejects(
+        () => dispatchProductCommand({} as never, {verb: 'chatCreate', title: 'duplicate'}, workbench),
+        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_CONFLICT',
+    );
+    await assert.rejects(
+        () => dispatchProductCommand({} as never, {verb: 'chatBranch', chatId: 'chat-1', turnId: 'turn-1'}, workbench),
+        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_BAD_STATE',
+    );
+    await assert.rejects(
+        () => dispatchProductCommand({} as never, {verb: 'programDraftGet'}, workbench),
+        (error: unknown) => error === internal,
+        'unknown storage/corruption failures must not be relabeled as user bad args',
+    );
 });

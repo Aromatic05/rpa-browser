@@ -223,11 +223,15 @@ Workbench/Product command error 会映射进 Action failure，同时 `details.pr
 ```text
 ERR_ACTIVITY_CONFLICT
 ERR_STALE
+ERR_CONFLICT
+ERR_BAD_STATE
 ERR_BAD_ARGS
 ERR_NOT_FOUND
 ```
 
-Extension transport 再映射成 typed transport error。不能把所有失败都变成 HTTP/network error。
+Workbench domain error 先在 Service command boundary 映射成上述稳定 Product category；例如 Chat 已存在 -> `ERR_CONFLICT`，活动 turn 阻止 branch -> `ERR_BAD_STATE`，缺失 Chat/turn/proposal -> `ERR_NOT_FOUND`。分类只依赖 typed `code`，禁止再通过错误文案（例如 `/not found/`）推断语义。
+
+未知 storage/corruption/invariant error 不得 fallback 成 `ERR_BAD_ARGS`，必须保留为 internal failure。Extension transport 再映射成 typed transport error；不能把所有失败都变成 HTTP/network error，也不能把内部错误伪装成用户输入错误。
 
 ## 安全边界
 

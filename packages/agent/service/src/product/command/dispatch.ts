@@ -1,6 +1,7 @@
 import type {WorkbenchFacade} from '@rpa/workbench/facade';
 import {ProductCommandError, type ProductController} from '../controller';
 import {isWorkbenchProductCommand, parseProductCommand} from './parse';
+import {classifyWorkbenchProductError} from './error';
 
 const requireTaskView = <T extends {taskId: string} | null>(view: T, taskId: string): NonNullable<T> => {
     if (view === null) {
@@ -74,18 +75,9 @@ export const dispatchProductCommand = async (
             case 'runStop': return await workbench.runStop(parsed.runId, parsed.reason);
             }
         } catch (error) {
-            const code = error instanceof Error && typeof (error as Error & {code?: unknown}).code === 'string'
-                ? (error as Error & {code: string}).code
-                : '';
-            const message = error instanceof Error ? error.message : String(error);
-            if (code === 'ERR_NOT_FOUND' || /not found/u.test(message)) {
-                throw new ProductCommandError('ERR_NOT_FOUND', message);
-            }
-            if (code === 'ERR_CONFLICT' || code === 'ERR_BUILD_CONFLICT') {throw new ProductCommandError('ERR_CONFLICT', message);}
-            if (code === 'ERR_ACTIVITY_CONFLICT' || code === 'ERR_CHAT_ACTIVE' || code === 'ERR_BAD_STATE') {
-                throw new ProductCommandError('ERR_BAD_STATE', message);
-            }
-            throw new ProductCommandError('ERR_BAD_ARGS', message);
+            const classified = classifyWorkbenchProductError(error);
+            if (classified) {throw classified;}
+            throw error;
         }
     }
     switch (parsed.verb) {
