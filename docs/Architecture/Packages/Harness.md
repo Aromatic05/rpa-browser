@@ -43,7 +43,9 @@ react-baseline   对照/评估路线
 
 Execution 内部进一步保持一层明确 DAG：`runtime` 是共享 contract/router/activity/input substrate；`react` 只依赖 runtime；`debug` 可依赖 react/runtime；`program` 可依赖 debug/react/runtime；`continuation` 只建立在 debug 上；`evaluation` 与 `report` 只消费 runtime contract。`execution/` 根目录不再平铺实现文件。
 
-Debug 内部也不再只是文件级无环：`effects/program/query` 是叶子语义，`transaction/history/provenance` 在其上组合，`contracts/` 汇总 retained execution 协议，`recovery/` 与 `runtime/` 单向建立在 contracts 上，`tools/` 持有 Agent-facing tool protocol，`agent/` 作为最上层 ReAct adapter。`recovery -> runtime` 被禁止；`execution/debug/` 根目录不允许平铺实现文件。这张子域 DAG 同样由 repo-contract 固化。
+Debug 内部也不再只是文件级无环：`effects/program/query` 是叶子语义，`transaction/history/provenance` 在其上组合，`contracts/` 汇总 retained execution 协议；`patching/` 组合 Program + History + Contracts 并持有 statement/program patch 决策；`recovery/` 与 `runtime/` 单向建立在这些较低层能力上；`tools/` 持有 Agent-facing tool protocol，`agent/` 作为最上层 ReAct adapter。`recovery -> runtime` 被禁止；`execution/debug/` 根目录不允许平铺实现文件。这张子域 DAG 同样由 repo-contract 固化。
+
+Agent runtime 自身也保持小而明确的 DAG：`trace -> tools`、`governance -> trace`、`loop -> conversation|model`；Interaction 独立拥有 HITL state/repository/service。Session 则刻意保持为一个约 1.7K LOC 的 lifecycle domain：Manager 只编排 activity / continuation / interaction / store，不因为文件数量继续人为增加目录层级。
 
 Public surface 不再把运行时、Knowledge 与 Evaluation 混成一个 facade：`@rpa/harness/execution` 只暴露运行时/Program/ReAct contract，`@rpa/harness/knowledge` 暴露 `knowledge/discovery` 的 Agent asset discovery seam，`@rpa/harness/evaluation` 暴露 `execution/evaluation` 的 benchmark/corpus/fault/analysis API。consumer 不通过 execution facade 偶然获得 Knowledge/Evaluation API。
 
@@ -76,7 +78,7 @@ Backend Workbench 已独立为 `@rpa/workbench`。Harness 只提供 conversation
 - human-taught recovery；
 - continuation image。
 
-Retained recovery 的 probe/risk 判定位于 `execution/debug/recovery/retained_policy.ts`，checkpoint selection、attempt state、approval barrier 与 recovery body 驱动由 `execution/debug/recovery/retained_orchestrator.ts` 持有；rewind 的 frame eligibility、candidate/history plan 与 next-statement resume 规则位于 `execution/debug/runtime/rewind_policy.ts`；rollback 的 effect filtering、compensation 与 residual diff 位于 `execution/debug/transaction/rollback.ts`。Agent-facing retained debugger tools 统一归 `execution/debug/tools/retained/`，内部按 read / mutation / control / pause-state 分组；`execution/debug/runtime/` 不再拥有 tool registry。`execution/debug/runtime/dsl_session.ts` 只保留必须共享 live execution mutable state 的 continuation、savepoint capture、abort/replay、barrier 与 active World 刷新。
+Retained recovery 的 probe/risk 判定位于 `execution/debug/recovery/retained_policy.ts`，checkpoint selection、attempt state、approval barrier 与 recovery body 驱动由 `execution/debug/recovery/retained_orchestrator.ts` 持有；statement/program patch 的 compile、target/history 判定、durable patch 约束与 rewind-required 规划归 `execution/debug/patching/`；rewind 的 frame eligibility、candidate/history plan 与 next-statement resume 规则位于 `execution/debug/runtime/rewind_policy.ts`；rollback 的 effect filtering、compensation 与 residual diff 位于 `execution/debug/transaction/rollback.ts`。Agent-facing retained debugger tools 统一归 `execution/debug/tools/retained/`，内部按 read / mutation / control / pause-state 分组；`execution/debug/runtime/` 不再拥有 tool registry。`execution/debug/runtime/dsl_session.ts` 只保留必须共享 live execution mutable state 的 continuation、savepoint capture、abort/replay、barrier 与 active World 刷新。
 
 详见 `Runtime/Debugger.md`。
 

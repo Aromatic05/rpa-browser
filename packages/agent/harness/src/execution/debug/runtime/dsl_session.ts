@@ -19,13 +19,11 @@ import type {DebugQuerySession} from '../query/contracts';
 import {createDebugValueProvenanceStore} from '../provenance/store';
 import {recomputeDebugValue} from '../provenance/recompute';
 import {buildDebugProgramView, type DebugProgramView} from '../program/view';
-import {createDebugProgramPatchStore, isDurableProgramPatchStatement} from '../program/patches';
-import {buildDebugProgramOverlay} from '../program/overlay';
+import {createDebugProgramPatchStore} from '../program/patches';
 import {materializeDebugProgramSource} from '../program/materialize';
-import {collectAvailableVariablesAtPath} from '@rpa/script/syntax';
+import {createDebugProgramPatchCoordinator} from '../patching/control';
 import {createDebugStatementHistoryStore} from '../history/store';
 import {buildDebugExecutionHistory} from '../history/view';
-import {compileStatementPatch} from './patch_statement';
 import {
     isRewindableStatementLocation,
     nextStatementResumeLocation,
@@ -45,8 +43,6 @@ import type {
     DslDebugAdvanceResult,
     DslDebugCommitResult,
     DslDebugExecutionSession,
-    DslDebugPatchProgramResult,
-    DslDebugUnpatchProgramResult,
     DslDebugRecomputeEffectResult,
     DslDebugRewindPlanResult,
     DslDebugRewindResult,
@@ -352,6 +348,24 @@ export const createDslDebugExecutionSession = (
                     : Object.freeze({...base, reason: 'statement' as const, statement: pause.statement});
     };
 
+    const applyCurrentStatement = (
+        continuationId: string,
+        statement: Parameters<ReturnType<typeof createDslDebugController>["patchStatement"]>[1],
+    ): Extract<PausedDslDebugExecution, {reason: 'statement'}> => {
+        const current = requireActive(continuationId);
+        if (current.pause.reason !== 'statement') {
+            throw new Error(`DSL debug continuation is not paused at a statement: ${continuationId}`);
+        }
+        controller.patchStatement(continuationId, statement);
+        const pause = Object.freeze({
+            ...current.pause,
+            location: Object.freeze({...current.pause.location, kind: statement.kind}),
+            statement: structuredClone(statement),
+        });
+        active = {...current, pause};
+        return exposePause(active) as Extract<PausedDslDebugExecution, {reason: 'statement'}>;
+    };
+
     const release = (
         continuationId: string,
         mode: 'continue' | 'step' | 'step-over' | 'step-out' | 'abort',
@@ -441,224 +455,6 @@ export const createDslDebugExecutionSession = (
                 }),
         };
         return exposePause(active);
-    };
-
-    const patchStatement = (
-        continuationId: string,
-        source: string,
-        target: Readonly<{programId?: string; path?: string}> = {},
-    ) => {
-        const current = requireActive(continuationId);
-        const explicitTarget = target.programId !== undefined || target.path !== undefined;
-        if (!explicitTarget && current.pause.reason !== 'statement') {
-            return Object.freeze({
-                status: 'unavailable' as const,
-                reason: 'not_statement_pause' as const,
-                pause: exposePause(current),
-            });
-        }
-        const targetProgramId = target.programId ?? current.pause.location.programId;
-        const targetPath = target.path ?? current.pause.location.path;
-        const program = programs.get(targetProgramId);
-        if (!program) {
-            return Object.freeze({
-                status: 'unknown_program' as const,
-                target: Object.freeze({programId: targetProgramId, path: targetPath}),
-                pause: exposePause(current),
-            });
-        }
-        const currentPath = current.pause.reason === 'statement'
-            && current.pause.location.programId === targetProgramId
-            ? current.pause.location.path
-            : undefined;
-        const point = buildDebugExecutionHistory(
-            program,
-            statementHistory.list(targetProgramId),
-            currentPath,
-        ).points.find((entry) => entry.path === targetPath);
-        if (!point) {
-            return Object.freeze({
-                status: 'unknown_path' as const,
-                target: Object.freeze({programId: targetProgramId, path: targetPath}),
-                pause: exposePause(current),
-            });
-        }
-        const isCurrent = current.pause.reason === 'statement'
-            && current.pause.location.programId === targetProgramId
-            && current.pause.location.path === targetPath;
-        if (!isCurrent) {
-            return point.executions > 0
-                ? Object.freeze({
-                    status: 'rewind_required' as const,
-                    target: Object.freeze({
-                        programId: targetProgramId,
-                        path: targetPath,
-                        executions: point.executions,
-                    }),
-                    rewind: rewindPlan(continuationId, {
-                        programId: targetProgramId,
-                        path: targetPath,
-                    }),
-                    pause: exposePause(current),
-                })
-                : Object.freeze({
-                    status: 'not_current' as const,
-                    target: Object.freeze({programId: targetProgramId, path: targetPath, executions: 0 as const}),
-                    pause: exposePause(current),
-                });
-        }
-        const compiled = compileStatementPatch(
-            program.source,
-            source,
-            options.context.entityRulesResolver,
-            options.context.resolveResolver,
-            {
-                initialVars: Object.keys(current.pause.scope.vars),
-                allowFailureRoot: options.context.failure !== undefined,
-            },
-        );
-        if (!compiled.ok) {
-            return Object.freeze({
-                status: 'invalid' as const,
-                error: compiled.error,
-                pause: exposePause(current) as Extract<PausedDslDebugExecution, {reason: 'statement'}>,
-            });
-        }
-        controller.patchStatement(continuationId, compiled.statement);
-        const pause = Object.freeze({
-            ...current.pause,
-            location: Object.freeze({...current.pause.location, kind: compiled.statement.kind}),
-            statement: compiled.statement,
-        });
-        active = {...current, pause};
-        return Object.freeze({
-            status: 'patched' as const,
-            pause: exposePause(active) as Extract<PausedDslDebugExecution, {reason: 'statement'}>,
-        });
-    };
-
-    const patchProgram = (
-        continuationId: string,
-        programId: string,
-        path: string,
-        source: string,
-    ): DslDebugPatchProgramResult => {
-        const current = requireActive(continuationId);
-        const program = programs.get(programId);
-        if (!program) {
-            return Object.freeze({
-                status: 'unknown_program' as const,
-                target: Object.freeze({programId, path}),
-                pause: exposePause(current),
-            });
-        }
-        const original = program.statements.find((entry) => entry.path === path);
-        if (!original) {
-            return Object.freeze({
-                status: 'unknown_path' as const,
-                target: Object.freeze({programId, path}),
-                pause: exposePause(current),
-            });
-        }
-        const overlay = buildDebugProgramOverlay(program, programPatches.list(programId));
-        const initialVars = collectAvailableVariablesAtPath(overlay, path);
-        if (!initialVars) {throw new Error(`DSL debug program path disappeared: ${programId}/${path}`);}
-        const compiled = compileStatementPatch(
-            program.source,
-            source,
-            options.context.entityRulesResolver,
-            options.context.resolveResolver,
-            {initialVars, allowFailureRoot: options.context.failure !== undefined},
-        );
-        if (!compiled.ok) {
-            return Object.freeze({status: 'invalid' as const, error: compiled.error, pause: exposePause(current)});
-        }
-        if (!isDurableProgramPatchStatement(original.statement)
-            || !isDurableProgramPatchStatement(compiled.statement)) {
-            return Object.freeze({
-                status: 'invalid' as const,
-                error: Object.freeze({
-                    code: 'ERR_DSL_PATCH_UNSUPPORTED' as const,
-                    message: 'durable program patches cannot replace structural if/for/checkpoint statements',
-                }),
-                pause: exposePause(current),
-            });
-        }
-        const patch = programPatches.set(Object.freeze({programId, path, source, statement: compiled.statement}));
-        const isCurrent = current.pause.reason === 'statement'
-            && current.pause.location.programId === programId
-            && current.pause.location.path === path;
-        if (isCurrent) {
-            controller.patchStatement(continuationId, compiled.statement);
-            const pause = Object.freeze({
-                ...current.pause,
-                location: Object.freeze({...current.pause.location, kind: compiled.statement.kind}),
-                statement: structuredClone(compiled.statement),
-            });
-            active = {...current, pause};
-            return Object.freeze({
-                status: 'patched' as const,
-                patch,
-                target: Object.freeze({programId, path, state: 'current' as const}),
-                pause: exposePause(active),
-            });
-        }
-        const point = buildDebugExecutionHistory(
-            program,
-            statementHistory.list(programId),
-            undefined,
-        ).points.find((entry) => entry.path === path);
-        const executions = point?.executions ?? 0;
-        if (executions > 0) {
-            return Object.freeze({
-                status: 'rewind_required' as const,
-                patch,
-                target: Object.freeze({programId, path, executions}),
-                rewind: rewindPlan(continuationId, {programId, path}),
-                pause: exposePause(current),
-            });
-        }
-        return Object.freeze({
-            status: 'patched' as const,
-            patch,
-            target: Object.freeze({programId, path, state: 'future' as const}),
-            pause: exposePause(current),
-        });
-    };
-
-    const unpatchProgram = (
-        continuationId: string,
-        programId: string,
-        path: string,
-    ): DslDebugUnpatchProgramResult => {
-        const current = requireActive(continuationId);
-        const removed = programPatches.remove(programId, path);
-        if (!removed) {
-            return Object.freeze({
-                status: 'not_found' as const,
-                target: Object.freeze({programId, path}),
-                pause: exposePause(current),
-            });
-        }
-        if (current.pause.reason === 'statement'
-            && current.pause.location.programId === programId
-            && current.pause.location.path === path) {
-            const original = programs.get(programId)?.statements.find((entry) => entry.path === path)?.statement;
-            if (!original) {throw new Error(`DSL debug program path disappeared: ${programId}/${path}`);}
-            controller.patchStatement(continuationId, original);
-            const pause = Object.freeze({
-                ...current.pause,
-                location: Object.freeze({...current.pause.location, kind: original.kind}),
-                statement: structuredClone(original),
-            });
-            active = {...current, pause};
-        }
-        return Object.freeze({
-            status: 'removed' as const,
-            patch: removed,
-            target: Object.freeze({programId, path}),
-            pause: exposePause(active ?? current),
-        });
     };
 
     const recomputeEffect = (continuationId: string): DslDebugRecomputeEffectResult => {
@@ -1013,6 +809,18 @@ export const createDslDebugExecutionSession = (
         });
     };
 
+    const programPatchCoordinator = createDebugProgramPatchCoordinator({
+        programs,
+        patches: programPatches,
+        history: statementHistory,
+        ...(options.context.entityRulesResolver === undefined ? {} : {entityRulesResolver: options.context.entityRulesResolver}),
+        ...(options.context.resolveResolver === undefined ? {} : {resolveResolver: options.context.resolveResolver}),
+        allowFailureRoot: options.context.failure !== undefined,
+        readPause: (continuationId) => exposePause(requireActive(continuationId)),
+        applyCurrentStatement,
+        rewindPlan,
+    });
+
     const replayAfterRecovery = async (
         continuationId: string,
         mode: 'retry' | 'skip',
@@ -1213,9 +1021,9 @@ export const createDslDebugExecutionSession = (
         rewindPlan,
         rewind,
         refresh,
-        patchStatement,
-        patchProgram,
-        unpatchProgram,
+        patchStatement: programPatchCoordinator.patchStatement,
+        patchProgram: programPatchCoordinator.patchProgram,
+        unpatchProgram: programPatchCoordinator.unpatchProgram,
         recomputeEffect,
         crossBarrier,
         advance,

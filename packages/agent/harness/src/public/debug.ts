@@ -22,7 +22,7 @@ export {
 } from '../execution/debug/runtime/dsl_session';
 export {
     compileStatementPatch,
-} from '../execution/debug/runtime/patch_statement';
+} from '../execution/debug/patching/compile';
 export {
     classifyPausedDslDebugToolCall,
 } from '../execution/debug/tools/retained/policy';

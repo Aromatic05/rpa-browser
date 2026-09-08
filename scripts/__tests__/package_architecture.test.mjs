@@ -840,6 +840,24 @@ test('retained Debug Agent tools are owned by Debug Tools rather than Debug Runt
     assert.match(entry, /createRetainedDebugToolState/u);
 });
 
+test('Debug Program patch coordination is owned by Patching rather than retained Runtime', () => {
+    const debugRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'debug');
+    const runtimeSource = readFileSync(path.join(debugRoot, 'runtime', 'dsl_session.ts'), 'utf8');
+    const patchingRoot = path.join(debugRoot, 'patching');
+    assert.equal(existsSync(path.join(patchingRoot, 'compile.ts')), true);
+    assert.equal(existsSync(path.join(patchingRoot, 'control.ts')), true);
+    assert.equal(existsSync(path.join(debugRoot, 'runtime', 'patch_statement.ts')), false);
+    assert.match(runtimeSource, /createDebugProgramPatchCoordinator/u);
+    assert.doesNotMatch(
+        runtimeSource,
+        /compileStatementPatch|collectAvailableVariablesAtPath|isDurableProgramPatchStatement|buildDebugProgramOverlay/u,
+    );
+    const controlSource = readFileSync(path.join(patchingRoot, 'control.ts'), 'utf8');
+    assert.match(controlSource, /compileStatementPatch/u);
+    assert.match(controlSource, /buildDebugExecutionHistory/u);
+    assert.match(controlSource, /isDurableProgramPatchStatement/u);
+});
+
 test('Program runner composition delegates retained AgentSession lifecycle', () => {
     const programRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'program');
     const runner = readFileSync(path.join(programRoot, 'runner.ts'), 'utf8');
@@ -1628,6 +1646,39 @@ test('Harness production domains follow world/knowledge -> agent -> execution ->
     }
 });
 
+test('Harness Agent subdomains follow their declared internal DAG', () => {
+    const agentRoot = path.join(packageDirectory('harness'), 'src', 'agent');
+    const allowed = Object.freeze({
+        conversation: [],
+        interaction: [],
+        model: [],
+        tools: [],
+        trace: ['tools'],
+        governance: ['trace'],
+        loop: ['conversation', 'model'],
+    });
+    const domainOf = (filePath) => path.relative(agentRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(agentRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(agentRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Harness Agent domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, agentRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Harness Agent dependency must follow its internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('Harness Execution subdomains follow runtime -> react/debug/program/continuation/evaluation/report ownership', () => {
     const executionRoot = path.join(packageDirectory('harness'), 'src', 'execution');
     const allowed = Object.freeze({
@@ -1671,8 +1722,9 @@ test('Harness Debug subdomains follow their declared internal DAG', () => {
         history: ['program'],
         provenance: ['query'],
         contracts: ['effects', 'history', 'program', 'provenance', 'query', 'transaction'],
+        patching: ['contracts', 'history', 'program'],
         recovery: ['contracts', 'effects', 'transaction'],
-        runtime: ['contracts', 'effects', 'history', 'program', 'provenance', 'query', 'recovery', 'transaction'],
+        runtime: ['contracts', 'effects', 'history', 'patching', 'program', 'provenance', 'query', 'recovery', 'transaction'],
         tools: ['contracts', 'query'],
         agent: ['contracts', 'query', 'recovery', 'runtime', 'tools'],
     });
