@@ -455,6 +455,66 @@ test('Build authors the current Script source, records a semantic ProgramChange,
     assert.equal(change?.kind === 'program_change' ? change.change.summary : '', 'Adds a copied output.');
 });
 
+test('a pending Build proposal owns the Chat until commit or discard', async () => {
+    const fake = createFakeManager();
+    const build: BuildAuthoringService = {
+        author: async () => ({
+            source: 'output built = input.value',
+            semanticChangeSummary: 'Adds built output.',
+        }),
+    };
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-build-proposal-owner',
+        manager: fake.manager,
+        defaults: {provider: 'test', model: 'test'},
+        buildAuthoringService: build,
+    });
+    facade.chatCreate('Other');
+
+    const proposal = await facade.buildPropose({
+        chatId: 'default',
+        source: '',
+        instruction: 'Create an output.',
+    });
+    assert.throws(
+        () => facade.chatAppendUser({chatId: 'default', text: 'Do not race the pending Build.'}),
+        (error: unknown) => error instanceof Error
+            && (error as Error & {code?: string}).code === 'ERR_CHAT_ACTIVE',
+    );
+    await assert.rejects(
+        () => facade.buildPropose({chatId: 'default', source: '', instruction: 'Do not start another Build.'}),
+        (error: unknown) => error instanceof Error
+            && (error as Error & {code?: string}).code === 'ERR_BUILD_CONFLICT',
+    );
+    await assert.rejects(
+        () => facade.chatBranch({chatId: 'default', turnId: proposal.turn.turnId}),
+        (error: unknown) => error instanceof Error
+            && (error as Error & {code?: string}).code === 'ERR_CHAT_BRANCH_ACTIVE',
+    );
+    assert.equal(facade.chatArchive('default'), false, 'a pending Build turn keeps its Chat open');
+
+    facade.buildCommit(proposal.proposalId);
+    assert.doesNotThrow(() => facade.chatAppendUser({chatId: 'default', text: 'The Build is settled now.'}));
+});
+
+test('Build authoring failure releases Chat single-writer ownership immediately', async () => {
+    const fake = createFakeManager();
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-build-failure-release',
+        manager: fake.manager,
+        defaults: {provider: 'test', model: 'test'},
+        buildAuthoringService: {
+            author: async () => {throw new Error('authoring failed');},
+        },
+    });
+
+    await assert.rejects(
+        () => facade.buildPropose({chatId: 'default', source: '', instruction: 'Try to build.'}),
+        /authoring failed/u,
+    );
+    assert.doesNotThrow(() => facade.chatAppendUser({chatId: 'default', text: 'Continue after the failed Build.'}));
+});
+
 test('Build supports an unnamed unsaved Script and serializes authoring turns per Chat', async () => {
     const fake = createFakeManager();
     let release: ((value: {source: string; semanticChangeSummary: string}) => void) | undefined;
@@ -488,6 +548,7 @@ test('Build supports an unnamed unsaved Script and serializes authoring turns pe
     assert.equal(discardedAssistant?.kind === 'assistant_message' ? discardedAssistant.status : '', 'failed');
     assert.equal(discardedAssistant?.kind === 'assistant_message' ? discardedAssistant.error?.code : '', 'ERR_BUILD_NOT_APPLIED');
     assert.throws(() => facade.buildDiscard(result.proposalId), /proposal not found/iu);
+    assert.doesNotThrow(() => facade.chatAppendUser({chatId: 'default', text: 'Continue after discarding the stale Build.'}));
 });
 
 

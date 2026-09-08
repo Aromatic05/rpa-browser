@@ -284,15 +284,17 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 changed,
             };
         } catch (error) {
-            chat.failAssistant(input.chatId, assistantMessageId, {
-                code: error instanceof Error && typeof (error as Error & {code?: unknown}).code === 'string'
-                    ? (error as Error & {code: string}).code
-                    : 'ERR_BUILD_FAILED',
-                message: error instanceof Error ? error.message : String(error),
-            }, now(), branchId);
+            try {
+                chat.failAssistant(input.chatId, assistantMessageId, {
+                    code: error instanceof Error && typeof (error as Error & {code?: unknown}).code === 'string'
+                        ? (error as Error & {code: string}).code
+                        : 'ERR_BUILD_FAILED',
+                    message: error instanceof Error ? error.message : String(error),
+                }, now(), branchId);
+            } finally {
+                activeBuildChats.delete(input.chatId);
+            }
             throw error;
-        } finally {
-            activeBuildChats.delete(input.chatId);
         }
     };
 
@@ -320,7 +322,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         chatArchive: (chatId) => {
             reconcileSessions();
             if (chat.list().length <= 1) {return false;}
-            if (sessionRelay.hasActiveTurn(chatId)) {return false;}
+            if (sessionRelay.hasActiveTurn(chatId) || activeBuildChats.has(chatId)) {return false;}
             chat.archive(chatId);
             return true;
         },
@@ -386,6 +388,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 }, proposal.branchId);
             }
             buildProposals.delete(proposalId);
+            activeBuildChats.delete(proposal.chatId);
             return requireChat(proposal.chatId);
         },
         buildDiscard: (proposalId, reason) => {
@@ -396,6 +399,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
                 message: reason?.trim() || 'the proposed Automation source change was not applied',
             }, now(), proposal.branchId);
             buildProposals.delete(proposalId);
+            activeBuildChats.delete(proposal.chatId);
             return requireChat(proposal.chatId);
         },
         pauseTurn: (sessionId) => {options.manager.pause(sessionId); reconcileSessions(); return controlState(sessionId);},

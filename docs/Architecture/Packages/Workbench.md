@@ -96,6 +96,7 @@ Workbench 自己不拥有 Workspace-level service transport。
 6. Workbench facade 只组合 document/runtime service，不绕过 Runner/Executor。
 7. Service 可以依赖 Workbench；Harness 不能反向依赖 Workbench。
 8. backend `@rpa/workbench` 与 frontend `@rpa/ex-workbench` 保持 package/runtime 隔离。
+9. Build turn 从 `buildPropose` 开始保持 Chat single-writer ownership，直到 `buildCommit` / `buildDiscard` 终结 streaming assistant；authoring 失败立即释放。Script buffer 的 stale-proposal CAS 属于 frontend editor/document owner，backend commit 只结算 Chat/ProgramChange，不直接覆盖 source。
 
 ## 相关文档
 
