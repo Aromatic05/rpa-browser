@@ -151,6 +151,8 @@ interrupted
 
 Task compatibility controller 将 Session activity 投影成 bounded event log。Persistent Workbench Chat 已拥有更丰富的 thinking/tool/browser action FSM，因此 legacy Task stream不会再把这些新 block 重新降级成原始 timeline。
 
+legacy event log/tracker 只是 Session 的进程内派生缓存，不拥有独立 retention。`SessionManager` 的 retained Session 集合是 authority：Session retention 删除 task 后，下一次 Product sync 同时删除该 task 的 tracker/event cache，`events(taskId, ...)` 返回 `ERR_NOT_FOUND`，不能继续暴露已被 retention 删除的历史。
+
 ## Sanitization ownership
 
 Sanitization 不只做一次：

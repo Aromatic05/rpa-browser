@@ -172,7 +172,14 @@ export const createProductEventProjection = (input: Readonly<{
     const sync = (): void => {
         manager.expireStale();
         manager.sweepOrphans();
-        for (const snapshot of manager.list()) {
+        const snapshots = manager.list();
+        const retainedTaskIds = new Set(snapshots.map((snapshot) => snapshot.sessionId));
+        for (const taskId of trackers.keys()) {
+            if (retainedTaskIds.has(taskId)) {continue;}
+            trackers.delete(taskId);
+            events.delete(taskId);
+        }
+        for (const snapshot of snapshots) {
             const taskId = snapshot.sessionId;
             const tracker = trackerOf(taskId);
             ensureTaskCreated(taskId);

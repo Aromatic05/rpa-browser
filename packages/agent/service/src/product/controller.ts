@@ -380,6 +380,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
         },
         events: (taskId, afterSeq) => {
             sync();
+            if (manager.status(taskId) === null) {
+                throw new ProductCommandError('ERR_NOT_FOUND', `task not found: ${taskId}`);
+            }
             return events.eventsAfter(taskId, afterSeq);
         },
     };

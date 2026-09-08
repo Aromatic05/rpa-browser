@@ -169,6 +169,8 @@ GET  /agent/product/tasks/<taskId>/diagnostics
 GET  /agent/product/tasks/<taskId>/events?afterSeq=N
 ```
 
+`events` 只对仍由 Session retention 保留的 task 有效。task 被 prune 后，该 endpoint 与 task/diagnostics 一样返回 `404 ERR_NOT_FOUND`；legacy Product event cache 不构成独立历史 owner。
+
 控制：
 
 ```text

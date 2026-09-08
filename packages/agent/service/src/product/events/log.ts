@@ -6,6 +6,7 @@ export type ProductEventSink = Readonly<{
     append: (taskId: string, event: DistributiveOmit<ProductEvent, 'seq' | 'taskId' | 'at'>) => number;
     eventsAfter: (taskId: string, afterSeq: number) => ProductEventsResponse;
     lastSeq: (taskId: string) => number;
+    delete: (taskId: string) => void;
     reset: () => void;
 }>;
 
@@ -48,6 +49,10 @@ export const createProductEventLog = (now: () => number = Date.now): ProductEven
         append,
         eventsAfter,
         lastSeq,
+        delete: (taskId) => {
+            counters.delete(taskId);
+            logs.delete(taskId);
+        },
         reset: () => {
             counters.clear();
             logs.clear();

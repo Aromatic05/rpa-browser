@@ -352,6 +352,21 @@ test('events are deterministic, monotonic, sanitized and expose gaps for reconne
     assert.equal(ahead.gap, true, 'a consumer ahead of the log must refresh instead of guessing');
 });
 
+test('Session retention removes legacy Product event access for the pruned task', async () => {
+    const {controller, manager, settleRun} = makeHarness();
+    const view = controller.startTask({prompt: 'retain only while the Session exists'});
+    settleRun(makeResult({text: 'done'}));
+    await flush();
+
+    assert.ok(controller.events(view.taskId, 0).events.length > 0);
+    assert.equal(manager.prune({maxCount: 0}), 1);
+    assert.equal(controller.taskView(view.taskId), null);
+    assert.throws(
+        () => controller.events(view.taskId, 0),
+        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_NOT_FOUND',
+    );
+});
+
 test('the product event log detects a missing middle seq as a gap', () => {
     const log = createProductEventLog(() => 1);
     const first = log.append('t', {kind: 'activity', summary: 'a'});
@@ -366,6 +381,9 @@ test('the product event log detects a missing middle seq as a gap', () => {
     const tail = log.eventsAfter('t', 2);
     assert.equal(tail.gap, false);
     assert.equal(tail.events.length, 0);
+    log.delete('t');
+    assert.equal(log.lastSeq('t'), 0);
+    assert.deepEqual(log.eventsAfter('t', 0).events, []);
 });
 
 test('reservation conflicts reject and standalone activities acquire the same reservation', () => {

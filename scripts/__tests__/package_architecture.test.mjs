@@ -565,10 +565,15 @@ test('Product event stream projection owns Session synchronization outside Produ
 
     assert.equal(existsSync(path.join(productRoot, 'events.ts')), false);
     assert.match(eventLog, /createProductEventLog/u);
+    assert.match(eventLog, /delete: \(taskId\)/u);
     assert.match(eventProjection, /createProductEventProjection/u);
     assert.match(eventProjection, /subscribeActivity/u);
     assert.match(eventProjection, /effectsEmitted/u);
+    assert.match(eventProjection, /retainedTaskIds/u);
+    assert.match(eventProjection, /trackers\.delete\(taskId\)/u);
+    assert.match(eventProjection, /events\.delete\(taskId\)/u);
     assert.match(controller, /createProductEventProjection/u);
+    assert.match(controller, /ERR_NOT_FOUND.*task not found/su);
     assert.doesNotMatch(controller, /type TaskTracker|subscribeActivity|effectsEmitted|toolCalls: Map/u);
     assert.match(publicProduct, /\.\.\/product\/events\/log/u);
     assertRelativeTypeScriptGraphIsAcyclic(eventsRoot, 'Service Product Events');
