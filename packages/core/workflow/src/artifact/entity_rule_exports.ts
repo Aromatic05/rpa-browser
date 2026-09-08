@@ -78,12 +78,20 @@ export const buildEntityRuleExportIndex = (profile: WorkflowEntityRules): Entity
     );
     const entries = roots.flatMap((root) => buildEntry(profile, root, rules, diagnostics));
     const byKey = new Map<string, EntityRuleExportEntry>();
+    const byBusinessTag = new Map<string, EntityRuleExportEntry>();
     for (const entry of entries) {
+        let duplicate = false;
         if (byKey.has(entry.entityKey)) {
             diagnostics.push(diagnostic('duplicate_entity_key', `duplicate entityKey: ${entry.entityKey}`, entry));
-            continue;
+            duplicate = true;
         }
+        if (byBusinessTag.has(entry.businessTag)) {
+            diagnostics.push(diagnostic('duplicate_business_tag', `duplicate businessTag: ${entry.businessTag}`, entry));
+            duplicate = true;
+        }
+        if (duplicate) {continue;}
         byKey.set(entry.entityKey, entry);
+        byBusinessTag.set(entry.businessTag, entry);
     }
     if (diagnostics.length > 0) {return {index: null, diagnostics};}
     return {

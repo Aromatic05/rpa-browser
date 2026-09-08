@@ -74,6 +74,26 @@ test('diagnoses duplicate entity keys and ambiguous member symbols', () => {
     ]);
 });
 
+test('rejects duplicate business tags before they become ambiguous runtime Entity identities', () => {
+    const base = profile();
+    const duplicateRoot = structuredClone(base.annotation.bindings[0]);
+    duplicateRoot.ruleId = 'other-root';
+    duplicateRoot.entityKey = 'otherOrders';
+    const duplicateRule = {ruleId: 'other-root', source: 'region' as const, expect: 'unique' as const, match: {kind: 'table'}};
+    const duplicated = profile({
+        match: {version: 2, rules: [...base.match.rules, duplicateRule]},
+        annotation: {version: 2, bindings: [...base.annotation.bindings, duplicateRoot]},
+    });
+
+    const result = buildEntityRuleExportIndex(duplicated);
+
+    assert.equal(result.index, null);
+    assert.deepEqual(result.diagnostics.map((diagnostic) => diagnostic.code), [
+        'entity_rule_exports.duplicate_business_tag',
+    ]);
+    assert.match(result.diagnostics[0]?.message ?? '', /orders\.table/u);
+});
+
 test('leaves V2 profiles without entityKey runtime-readable but non-exportable', () => {
     const legacy = profile();
     delete legacy.annotation.bindings[0].entityKey;

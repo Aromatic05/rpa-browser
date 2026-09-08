@@ -173,7 +173,7 @@ Entity rules 持久化分为：
 - `match.yaml`：如何从 snapshot 找到结构/节点；
 - `annotation.yaml`：业务 `entityKey`、`businessTag`、field/action/primary-key 语义。
 
-业务 DSL 应依赖这些稳定语义，而不是直接依赖 selector。
+业务 DSL 应依赖这些稳定语义，而不是直接依赖 selector。对于可导出的业务 Entity，一个 profile 内 `entityKey` 与 `businessTag` 都必须唯一：`entityKey` 是 DSL/export symbol，`businessTag` 是精确 runtime Entity/query/reveal key；重复值必须在 export contract 边界报错，不能把本可静态判定的歧义拖到 Runner。旧 profile 仍可保持 runtime-readable / non-exportable 的兼容状态。
 
 `entity_rules.save` 不只校验 YAML/artifact 结构，还使用与运行时 matcher 相同的 profile-domain 推导和 QueryPlan compiler 验证候选规则是否可执行；不能编译的 match 规则不会先写入再等运行时报错。
 
