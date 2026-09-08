@@ -89,6 +89,7 @@
 - `Architecture/AutomationModel.md`：Automation / Procedure / Recovery / Page Knowledge / Step 层级。
 - `Architecture/AgentProductInteraction.md`：Workbench 产品交互语义。
 - `Architecture/AgentProductUI.md`：最终 UI/UX specification。
+- `Architecture/ProductDeliverySpec.md`：Browser Automation IDE 产品交付收口规范与验收不变量。
 - `Architecture/WorkbenchInfrastructure.md`：当前 Workbench 基础设施审计与剩余缺口。
 
 ### Development
@@ -100,6 +101,7 @@
 - `Development/AgentTestsLayout.md`：Agent 测试目录 ownership。
 - `Development/AgentEvaluation.md`：Program-first / ReAct eval、fault corpus 与 metrics。
 - `Development/DocumentationCoverage.md`：源码 subsystem -> 文档 owner 覆盖 contract。
+- `Development/WorkbenchUIReview.md`：Workbench 面板 UX 与 UI 代码可维护性审查意见（静态审查，含修复优先级）。
 - `Development/baselines/*.json`：仍被 Snapshot 性能/回放测试读取的机器 baseline。
 
 ## 历史材料
