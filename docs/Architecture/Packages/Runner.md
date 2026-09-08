@@ -25,7 +25,7 @@ executor   script   shared   snapshot   workflow
 
 ### `runtime`
 
-统一 Step/run ABI：`RunStepsDeps`、queue/result/signal、`runSteps` / `runStepList`、TaskRun control、Task checkpoint store、Runner scope 与 Step event summary。
+统一 Step/run ABI：`RunStepsDeps`、queue/result/signal、单 Step runtime adapter、`runSteps` / `runStepList`、TaskRun control、Task checkpoint store、Runner scope 与 Step event summary。
 
 ### `steps`
 
@@ -55,7 +55,7 @@ src/
 ├── session/      PageSession behavior
 │   └── entity/   business Entity view / lookup / query / target resolution
 ├── recovery/     FailedCtx + Recovery adapters
-├── task/         TaskRun control/state/persistence、runSteps orchestration、execution closure
+├── task/         TaskRun control/state/persistence、single-Step adapter、runSteps orchestration、execution closure
 ├── steps/        physical Step executors
 ├── dsl/          Runner-backed DSL adapters
 ├── hotreload/    plugin entry / host
@@ -83,6 +83,8 @@ steps     -> page + runtime + session + task
 ```
 
 其中 `runtime/binding.ts` 是 Steps 与 PageSession 共享的 Workspace/Page binding primitive，不放在 `steps/helpers`，避免 `session <-> steps` 反向依赖。Runner production source graph 与一级子域 graph 都必须无环。
+
+`task/step_execution.ts` 是唯一单 Step orchestration：resolve refs、StepResolve 注入、Entity Rules selection、executor registry dispatch 与 PageSession dirty 都在这里完成。`task/run_steps.ts` 只编排 queue/checkpoint/recovery run loop；nested checkpoint executor 可以向下调用 `task/step_execution.ts`，但禁止重新 deep-import `task/run_steps.ts`。
 
 ## Dependency boundary
 

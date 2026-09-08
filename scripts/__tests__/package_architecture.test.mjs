@@ -963,24 +963,38 @@ test('Runner channel infrastructure is owned below run_steps orchestration', () 
     assert.match(taskRunner, /\.\.\/runtime\/channels/u);
 });
 
-test('Runner step executors depend on run contracts instead of using run_steps as a type barrel', () => {
+test('Runner step executors use the narrow Task Step adapter instead of run_steps', () => {
     const executorsRoot = path.join(packageDirectory('runner'), 'src', 'steps', 'executors');
     for (const filePath of walkSourceFiles(executorsRoot)) {
         if (!filePath.endsWith('.ts')) {continue;}
         const source = readFileSync(filePath, 'utf8');
         const relative = path.relative(executorsRoot, filePath);
-        const runStepsImports = moduleSpecifiers(source).filter((specifier) => /run_steps$/u.test(specifier));
-        if (relative === 'checkpoint.ts') {
-            assert.deepEqual(runStepsImports, ['../../task/run_steps']);
-            assert.match(source, /executeStepWithRuntimeContracts/u);
-            continue;
-        }
+        const specifiers = moduleSpecifiers(source);
         assert.deepEqual(
-            runStepsImports,
+            specifiers.filter((specifier) => /run_steps$/u.test(specifier)),
             [],
-            `step executor must import Runner contracts from runtime/contracts.ts: ${path.relative(root, filePath)}`,
+            `step executor must not depend on task/run_steps.ts: ${path.relative(root, filePath)}`,
         );
+        if (relative === 'checkpoint.ts') {
+            assert.equal(specifiers.includes('../../task/step_execution'), true);
+            assert.match(source, /executeStepWithRuntimeContracts/u);
+        }
     }
+});
+
+test('Runner single-Step execution is owned outside run_steps orchestration', () => {
+    const runnerRoot = path.join(packageDirectory('runner'), 'src');
+    const runSteps = readFileSync(path.join(runnerRoot, 'task', 'run_steps.ts'), 'utf8');
+    const stepExecution = readFileSync(path.join(runnerRoot, 'task', 'step_execution.ts'), 'utf8');
+    const runtimeFacade = readFileSync(path.join(runnerRoot, 'public', 'runtime.ts'), 'utf8');
+
+    assert.match(runSteps, /\.\/step_execution/u);
+    assert.match(stepExecution, /executeStepWithRuntimeContracts/u);
+    assert.match(stepExecution, /resolveStepArgsRefs/u);
+    assert.match(stepExecution, /resolveStepEntityRulesExecution/u);
+    assert.match(stepExecution, /markPageSessionDirtyAfterStep/u);
+    assert.doesNotMatch(runSteps, /resolveStepArgsRefs|resolveStepEntityRulesExecution|markPageSessionDirtyAfterStep/u);
+    assert.match(runtimeFacade, /\.\.\/task\/step_execution/u);
 });
 
 test('Runner execution closure owns Workflow and DSL asset freezing outside run_steps', () => {

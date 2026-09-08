@@ -14,10 +14,10 @@ export {
     sendSignal,
     waitForResultPipe,
 } from '../runtime/channels';
+export {executeStepWithRuntimeContracts} from '../task/step_execution';
 export {
     MemoryStepSink,
     createConsoleStepSink,
-    executeStepWithRuntimeContracts,
     runStepList,
     runSteps,
 } from '../task/run_steps';

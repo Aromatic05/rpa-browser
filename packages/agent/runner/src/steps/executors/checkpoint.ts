@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import {executeStepWithRuntimeContracts} from '../../task/run_steps';
+import {executeStepWithRuntimeContracts} from '../../task/step_execution';
 import type {
     RunLocalStepResults,
     RunStepsDeps,

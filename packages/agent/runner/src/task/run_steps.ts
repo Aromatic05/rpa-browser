@@ -1,12 +1,10 @@
 import crypto from 'node:crypto';
 import {requireRunStepsWorkspace} from '../runtime/workspace';
 import type { StepResult as ExecStepResult, StepUnion } from '@rpa/script/steps';
-import { resolveStepArgsRefs } from './step_refs';
 import {runCheckpoint} from '../recovery';
 import type {Checkpoint as RunnerCheckpoint, CheckpointProvider} from '@rpa/script/checkpoint';
 import { getFailedCtx } from '../recovery/failed_ctx';
 import { getLogger } from '@rpa/shared/logging';
-import {shouldMarkPageSessionDirtyByStep} from '../session';
 import type {
     Checkpoint,
     ExecuteStepRuntimeOptions,
@@ -23,9 +21,8 @@ import type {
     StepsQueue,
 } from '../runtime/contracts';
 import type { StepResolve } from '@rpa/script/steps';
-import {injectStepResolve} from '@rpa/script/steps';
 import type { DslEntityRulesResolver, DslResolveResolver } from '@rpa/executor/language';
-import { resolveStepEntityRulesExecution, type WorkspaceEntityRulesProvider } from '@rpa/executor/rules';
+import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import { summarizeStepArgs } from './step_event_summary';
 import {
     closeResultPipe,
@@ -37,6 +34,7 @@ import {
     waitForRunInput,
 } from '../runtime/channels';
 import {resolveRunExecutionClosure, type RunExecutionClosure} from './run_closure';
+import {executeStepWithRuntimeContracts} from './step_execution';
 
 export type {
     Checkpoint,
@@ -98,98 +96,6 @@ const writeStepEvent = async (sinks: StepSink[] | undefined, event: StepEvent) =
     }
 };
 
-export const executeStepWithRuntimeContracts = async (
-    step: StepUnion,
-    workspaceName: string,
-    deps: RunStepsDeps,
-    options: ExecuteStepRuntimeOptions = {},
-): Promise<ExecStepResult> => {
-    const runLocalStepResults = options.runLocalStepResults ?? {};
-    const executors = deps.pluginHost.getExecutors();
-    if (!Object.prototype.hasOwnProperty.call(executors, step.name)) {
-        stepLogger('[runner] missing executor', step.name);
-        return {
-            stepId: step.id,
-            ok: false,
-            error: { code: 'ERR_NOT_FOUND', message: `executor not found for step: ${step.name}` },
-        };
-    }
-    const resolvedStep = resolveStepArgsRefs(step, {
-        getResult: (stepId) => {
-            if (!Object.prototype.hasOwnProperty.call(runLocalStepResults, stepId)) {
-                return undefined;
-            }
-            return runLocalStepResults[stepId];
-        },
-    });
-    if (!resolvedStep.ok) {
-        return {
-            stepId: step.id,
-            ok: false,
-            error: resolvedStep.error,
-        };
-    }
-
-    const runtimeStep = injectStepResolve(resolvedStep.step, options.stepResolves);
-    if (!runtimeStep.ok) {
-        return {
-            stepId: step.id,
-            ok: false,
-            error: runtimeStep.error,
-        };
-    }
-
-    const entityRules = resolveStepEntityRulesExecution(
-        runtimeStep.step.entityRules,
-        deps.config.entityRules,
-        options.entityRulesProvider ?? deps.entityRulesProvider?.(),
-    );
-    if (entityRules.status === 'invalid') {
-        return {
-            stepId: step.id,
-            ok: false,
-            error: {
-                code: 'ERR_BAD_ARGS',
-                message: `step ${step.id} has invalid entityRules control`,
-                details: { stepId: step.id, reason: entityRules.reason },
-            },
-        };
-    }
-    if (entityRules.status === 'unavailable') {
-        return {
-            stepId: step.id,
-            ok: false,
-            error: {
-                code: 'ERR_NOT_FOUND',
-                message: `entity_rules provider is unavailable for step ${step.id}`,
-                details: {
-                    stepId: step.id,
-                    stepName: step.name,
-                    selection: entityRules.selection,
-                    profiles: entityRules.profiles,
-                    strict: entityRules.strict,
-                    reason: entityRules.reason,
-                },
-            },
-        };
-    }
-
-    const fn = executors[step.name];
-    const mayMutatePage = shouldMarkPageSessionDirtyByStep(runtimeStep.step.name, runtimeStep.step.args);
-    try {
-        return await fn(runtimeStep.step, deps, workspaceName, {
-            checkpointProvider: options.checkpointProvider,
-            entityRulesProvider: options.entityRulesProvider,
-            entityRulesResolver: options.entityRulesResolver,
-            resolveResolver: options.resolveResolver,
-        });
-    } finally {
-        if (mayMutatePage) {
-            await markPageSessionDirtyAfterStep(deps, workspaceName, runtimeStep.step);
-        }
-    }
-};
-
 const executeOne = async (
     step: StepUnion,
     workspaceName: string,
@@ -208,33 +114,6 @@ const executeOne = async (
     entityRulesResolver,
     resolveResolver,
 });
-
-const markPageSessionDirtyAfterStep = async (
-    deps: RunStepsDeps,
-    workspaceName: string,
-    step: StepUnion,
-): Promise<void> => {
-    try {
-        const workspace = requireRunStepsWorkspace(deps, workspaceName);
-        const tabName = workspace.tabs.getActiveTab()?.name;
-        if (!tabName) {
-            throw new Error(`active tab not found: ${workspaceName}`);
-        }
-        const binding = await deps.runtime.awaitExecutableTab({
-            workspace,
-            pageRegistry: workspace.browserSession.pageRegistry,
-            tabName,
-            timeoutMs: deps.config.waitPolicy.pageReadyTimeoutMs,
-        });
-        deps.pageSession.markDirty(binding.page, 'interaction');
-    } catch (error) {
-        stepLogger('[runner] snapshot dirty mark failed', {
-            step: step.name,
-            error: error instanceof Error ? error.message : String(error),
-        });
-    }
-};
-
 
 const writeRunnerStepResultCache = async (
     deps: RunStepsDeps,
