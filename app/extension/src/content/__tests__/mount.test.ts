@@ -157,6 +157,23 @@ const connectedClient = (): ProductBackendClient & { live: CallLog[] } => {
     };
 };
 
+const idleCommandClient = (): ProductBackendClient & {live: CallLog[]} => {
+    const client = connectedClient();
+    client.workspaceView = async (): Promise<BackendWorkspaceView> => {
+        client.live.push({name: 'workspaceView', args: []});
+        return {
+            workspace: 'ws-1',
+            modelConfigured: true,
+            reservation: {owner: 'none', humanControl: 'none'},
+        };
+    };
+    client.listTasks = async (): Promise<BackendTaskList> => {
+        client.live.push({name: 'listTasks', args: []});
+        return {active: [], history: []};
+    };
+    return client;
+};
+
 const setupDom = (): { dom: JSDOM; shadowFor: (host: HTMLElement) => ShadowRoot; restore: () => void } => {
     const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://example.test/orders' });
     const nativeAttachShadow = dom.window.Element.prototype.attachShadow;
@@ -335,6 +352,68 @@ test('ordinary content mount passes only model status into Workbench and keeps c
             await settle();
             assert.equal(shadow.querySelector('input[type="password"]'), null);
             assert.deepEqual(configureCalls, []);
+        } finally {
+            handle.unmount();
+        }
+    } finally {
+        restore();
+    }
+});
+
+test('synthetic input plus synthetic click cannot emit an Agent prompt from the content Workbench', async () => {
+    const {dom, shadowFor, restore} = setupDom();
+    try {
+        const client = idleCommandClient();
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
+            dispatchAction: () => Promise.resolve({}),
+            client,
+            isUserActivationActive: () => false,
+        });
+        try {
+            await settle();
+            const shadow = shadowFor(document.getElementById('rpa-product-panel') as HTMLElement);
+            const composer = shadow.querySelector<HTMLTextAreaElement>('[data-rpa-product-composer="true"]');
+            assert.ok(composer);
+            composer.value = 'synthetic prompt';
+            composer.dispatchEvent(new dom.window.Event('input', {bubbles: true}));
+            (shadow.querySelector('[data-rpa-product-action="send"]') as HTMLButtonElement).click();
+            await settle();
+            assert.equal(client.live.some((entry) => entry.name === 'startTask'), false);
+        } finally {
+            handle.unmount();
+        }
+    } finally {
+        restore();
+    }
+});
+
+test('synthetic keyboard submission cannot emit an Agent prompt from the content Workbench', async () => {
+    const {dom, shadowFor, restore} = setupDom();
+    try {
+        const client = idleCommandClient();
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
+            dispatchAction: () => Promise.resolve({}),
+            client,
+            isUserActivationActive: () => false,
+        });
+        try {
+            await settle();
+            const shadow = shadowFor(document.getElementById('rpa-product-panel') as HTMLElement);
+            const composer = shadow.querySelector<HTMLTextAreaElement>('[data-rpa-product-composer="true"]');
+            assert.ok(composer);
+            composer.value = 'synthetic enter prompt';
+            composer.dispatchEvent(new dom.window.Event('input', {bubbles: true}));
+            composer.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+                key: 'Enter',
+                bubbles: true,
+                cancelable: true,
+            }));
+            await settle();
+            assert.equal(client.live.some((entry) => entry.name === 'startTask'), false);
         } finally {
             handle.unmount();
         }
@@ -583,6 +662,7 @@ test('procedures start with the backend reservation, then open the existing reco
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
+            isUserActivationActive: () => true,
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
                 if (type === 'checkpoint.record.get') {
@@ -638,6 +718,7 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
+            isUserActivationActive: () => true,
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
                 if (type === 'record.get') {
@@ -690,6 +771,7 @@ test('Annotate acquires the reservation and opens the existing canvas without du
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
+            isUserActivationActive: () => true,
             dispatchAction: (type) => Promise.resolve(recorderReply(type, {})),
             openAnnotator: (profileName) => {
                 opened = profileName;
@@ -729,6 +811,7 @@ test('the ordinary authoring surfaces never render checkpoint/entity_rules/Step/
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
             client: authoringClient(reservation, live),
+            isUserActivationActive: () => true,
             dispatchAction: (type) => Promise.resolve(
                 type === 'checkpoint.record.get'
                     ? recorderReply(type, entityRulePayload)

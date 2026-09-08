@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    guardContentProductClient,
+    type ContentCommandAuthority,
+} from '../product_authority.js';
+import {
+    ProductTransportError,
+    type ProductBackendClient,
+    type WorkbenchBackendClient,
+} from '../../shared/product_transport.js';
+
+const fakeClient = (calls: string[]): ProductBackendClient => {
+    const workbench = {
+        snapshot: async () => {
+            calls.push('workbench.snapshot');
+            return {workspace: 'ws-1', modelConfigured: true, chats: [], programs: [], openPrograms: [], activeTurns: [], runs: [], connection: 'connected'};
+        },
+        programList: async () => {
+            calls.push('workbench.programList');
+            return [];
+        },
+        programUpdateDraft: async () => {
+            calls.push('workbench.programUpdateDraft');
+            return {};
+        },
+        runStop: async () => {
+            calls.push('workbench.runStop');
+            return {};
+        },
+    } as unknown as WorkbenchBackendClient;
+    return {
+        workspaceView: async () => {
+            calls.push('workspaceView');
+            return {workspace: 'ws-1'};
+        },
+        listTasks: async () => ({active: [], history: []}),
+        startTask: async () => {
+            calls.push('startTask');
+            return {};
+        },
+        taskView: async () => ({}),
+        events: async () => ({events: [], nextSeq: 0, gap: false}),
+        pauseTask: async () => ({}),
+        resumeTask: async () => ({}),
+        stopTask: async () => ({}),
+        retryTask: async () => ({}),
+        saveAutomation: async (_taskId, name) => ({saved: true, name}),
+        approve: async () => ({}),
+        deny: async () => ({}),
+        answer: async () => ({}),
+        chooseRecovery: async () => ({}),
+        beginGuidance: async () => ({}),
+        returnControl: async () => ({}),
+        beginAuthoring: async () => {
+            calls.push('beginAuthoring');
+            return {};
+        },
+        endAuthoring: async () => ({}),
+        librarySummary: async () => ({}),
+        workbench,
+    };
+};
+
+test('content authority keeps projection reads available but denies privileged Product/Workbench commands without user activation', async () => {
+    const calls: string[] = [];
+    let active = false;
+    const authority: ContentCommandAuthority = {isActive: () => active};
+    const client = guardContentProductClient(fakeClient(calls), authority);
+
+    await client.workspaceView();
+    await client.workbench?.snapshot();
+    await client.workbench?.programList();
+    assert.deepEqual(calls, ['workspaceView', 'workbench.snapshot', 'workbench.programList']);
+
+    const denied = async (run: () => Promise<unknown>): Promise<void> => {
+        await assert.rejects(run, (error: unknown) =>
+            error instanceof ProductTransportError && error.code === 'auth');
+    };
+    await denied(async () => await client.startTask('synthetic prompt'));
+    await denied(async () => await client.beginAuthoring({activity: 'annotate'}));
+    await denied(async () => await client.workbench!.programUpdateDraft('doc-1', 'synthetic source'));
+    await denied(async () => await client.workbench!.runStop('run-1'));
+    assert.deepEqual(calls, ['workspaceView', 'workbench.snapshot', 'workbench.programList']);
+
+    active = true;
+    await client.startTask('real prompt');
+    await client.beginAuthoring({activity: 'annotate'});
+    await client.workbench?.programUpdateDraft('doc-1', 'real source');
+    await client.workbench?.runStop('run-1');
+    assert.deepEqual(calls.slice(-4), ['startTask', 'beginAuthoring', 'workbench.programUpdateDraft', 'workbench.runStop']);
+});

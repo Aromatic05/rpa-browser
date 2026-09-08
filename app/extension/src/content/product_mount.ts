@@ -21,6 +21,13 @@ import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
 import type {RpaLanguageService} from "@rpa/ex-workbench/contracts";
 import type { BusinessArea } from "@rpa/ex-workbench/contracts";
 import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
+import {
+    browserContentCommandAuthority,
+    guardContentProductClient,
+    isReadOnlyAuthoringAction,
+    requireContentCommandAuthority,
+    type ContentCommandAuthority,
+} from './product_authority.js';
 import {createWorkbenchProgramDocuments} from './workbench_program_documents.js';
 import {createWorkbenchDocuments} from './workbench_documents.js';
 import type {CheckpointRecorderUIHandle, CheckpointRecorderUIOptions} from './panels/checkpoint/controller.js';
@@ -55,6 +62,9 @@ export type ProductMountOptions = {
     mountCheckpointRecorderImpl: (options: CheckpointRecorderUIOptions) => CheckpointRecorderUIHandle;
     client?: ProductBackendClient;
     languageService?: Promise<RpaLanguageService>;
+    /** Browser user-activation seam. Production reads navigator.userActivation;
+     * tests can inject the exact provenance state without weakening the gate. */
+    isUserActivationActive?: () => boolean;
 };
 
 export type ProductMountHandle = {
@@ -442,18 +452,42 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         return passiveHandle();
     }
     const mountProductUIImpl = options.mountProductUIImpl ?? mountProductUI;
-    const client = options.client ?? createProductMessageClient();
+    const authority: ContentCommandAuthority = options.isUserActivationActive
+        ? {isActive: options.isUserActivationActive}
+        : browserContentCommandAuthority();
+    const rawClient = options.client ?? createProductMessageClient();
+    const client = guardContentProductClient(rawClient, authority);
     let controllerRef: ProductControllerHandle | null = null;
     const notify = (notice: AuthoringActionNotice): void => {
         controllerRef?.noteAuthoringAction(notice);
     };
-    const bridge = buildAuthoringBridge(options, notify);
+    const bridgeOptions: ProductMountOptions = {
+        ...options,
+        dispatchAction: async (type, payload) => {
+            if (!isReadOnlyAuthoringAction(type)) {requireContentCommandAuthority(authority);}
+            return await options.dispatchAction(type, payload);
+        },
+        ...(options.openAnnotator ? {
+            openAnnotator: async (profileName?: string) => {
+                requireContentCommandAuthority(authority);
+                return await options.openAnnotator?.(profileName) ?? false;
+            },
+        } : {}),
+        ...(options.closeAnnotator ? {
+            closeAnnotator: () => {
+                requireContentCommandAuthority(authority);
+                options.closeAnnotator?.();
+            },
+        } : {}),
+    };
+    const bridge = buildAuthoringBridge(bridgeOptions, notify);
     const controller = createProductController({
         client,
         workspace: options.workspaceName,
         now: options.now,
         authoring: bridge,
         openModelSettings: () => {
+            requireContentCommandAuthority(authority);
             void chrome.runtime.sendMessage({type: MSG.OPEN_MODEL_SETTINGS});
         },
     });
