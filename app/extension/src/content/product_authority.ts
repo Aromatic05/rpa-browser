@@ -6,6 +6,7 @@ import {
 
 export type ContentCommandAuthority = Readonly<{
     isActive: () => boolean;
+    dispose?: () => void;
 }>;
 
 const PRODUCT_READ_METHODS = new Set<string>([
@@ -35,11 +36,60 @@ const WORKBENCH_READ_METHODS = new Set<string>([
     'runEvents',
 ]);
 
-const AUTHORITY_ERROR = 'trusted user activation required for privileged Workbench command';
+const AUTHORITY_ERROR = 'trusted user event required for privileged Workbench command';
 
-export const browserContentCommandAuthority = (): ContentCommandAuthority => ({
-    isActive: () => typeof navigator !== 'undefined' && navigator.userActivation?.isActive === true,
-});
+const COMMAND_EVENT_TYPES = [
+    'click',
+    'auxclick',
+    'dblclick',
+    'contextmenu',
+    'keydown',
+    'keyup',
+    'beforeinput',
+    'input',
+    'change',
+    'submit',
+    'pointerdown',
+    'pointerup',
+    'mousedown',
+    'mouseup',
+    'touchstart',
+    'touchend',
+    'drop',
+] as const;
+
+/**
+ * Event-derived authority for the content surface. Browser userActivation is
+ * an ambient capability that a synthetic event can borrow after a real click.
+ * Instead, the isolated content world records the provenance of the latest
+ * relevant DOM input event in capture phase.
+ *
+ * The lease intentionally survives the originating handler because legitimate
+ * Workbench operations (Chat resolution, Build, editor persistence) cross
+ * Promise boundaries before reaching the backend. Any later synthetic event
+ * overwrites the lease with false before its handler runs, so it cannot borrow
+ * a previous real event's authority.
+ */
+export const browserContentCommandAuthority = (
+    target: Document = document,
+): ContentCommandAuthority => {
+    let active = false;
+    const onEvent = (event: Event): void => {
+        active = event.isTrusted === true;
+    };
+    for (const type of COMMAND_EVENT_TYPES) {
+        target.addEventListener(type, onEvent, true);
+    }
+    return {
+        isActive: () => active,
+        dispose: () => {
+            active = false;
+            for (const type of COMMAND_EVENT_TYPES) {
+                target.removeEventListener(type, onEvent, true);
+            }
+        },
+    };
+};
 
 export const requireContentCommandAuthority = (authority: ContentCommandAuthority): void => {
     if (!authority.isActive()) {
@@ -68,7 +118,7 @@ const guardMethods = <T extends object>(
 /**
  * Content-surface authority boundary. Reads stay available for projection and
  * low-authority navigation. Every other Product/Workbench method is denied by
- * default unless the browser reports a current real-user activation.
+ * default unless the currently dispatching browser event is trusted.
  *
  * New methods therefore fail closed until explicitly classified as read-only.
  */

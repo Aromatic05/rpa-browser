@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
 import {
+    browserContentCommandAuthority,
     guardContentProductClient,
     type ContentCommandAuthority,
 } from '../product_authority.js';
@@ -62,7 +64,7 @@ const fakeClient = (calls: string[]): ProductBackendClient => {
     };
 };
 
-test('content authority keeps projection reads available but denies privileged Product/Workbench commands without user activation', async () => {
+test('content authority keeps projection reads available but denies privileged Product/Workbench commands without a trusted event', async () => {
     const calls: string[] = [];
     let active = false;
     const authority: ContentCommandAuthority = {isActive: () => active};
@@ -89,4 +91,19 @@ test('content authority keeps projection reads available but denies privileged P
     await client.workbench?.programUpdateDraft('doc-1', 'real source');
     await client.workbench?.runStop('run-1');
     assert.deepEqual(calls.slice(-4), ['startTask', 'beginAuthoring', 'workbench.programUpdateDraft', 'workbench.runStop']);
+});
+
+test('browser content authority never treats synthetic DOM events as command provenance', () => {
+    const dom = new JSDOM('<!doctype html><button id="run">Run</button>');
+    const authority = browserContentCommandAuthority(dom.window.document);
+    try {
+        const button = dom.window.document.getElementById('run');
+        assert.ok(button);
+        button.dispatchEvent(new dom.window.MouseEvent('click', {bubbles: true}));
+        assert.equal(authority.isActive(), false, 'synthetic click is never trusted');
+        button.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+        assert.equal(authority.isActive(), false, 'synthetic keyboard event is never trusted');
+    } finally {
+        authority.dispose?.();
+    }
 });
