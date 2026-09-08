@@ -39,7 +39,7 @@ facade/         WorkbenchFacade composition；Session activity -> Chat/Entity re
 presentation/   semantic browser action/value/entity projection
 program/        Script Program document/CAS/draft service
 resource/       Procedure/Recovery/Page Knowledge resource service
-run/            AutomationRun projection/runtime/event storage
+run/            AutomationRun projection/runtime/event storage；live debugger execution engine
 draft/          shared durable draft substrate
 public/         exact package facade
 ```
@@ -57,6 +57,8 @@ public -> chat/entity/facade/resource/run
 整个 package source graph 必须无环，门禁位于 `scripts/__tests__/package_architecture.test.mjs`。
 
 `facade/session.ts` 持有 Agent Session 与持久 Chat turn 的绑定、thinking/tool/browser-action activity 投影以及 terminal reconciliation；`facade/service.ts` 只组合 Chat/Run/Program/Resource/Entity/Build service 与 Workbench command。该 relay 留在 Facade 层，因为 BrowserAction 投影同时需要 Chat 与 Entity，不能让基础 `chat/` 反向依赖 `entity/`。
+
+Run runtime 内部同样拆开 mutable execution 与 saved-run lifecycle：`run/runtime/execution.ts` 唯一持有 retained debugger session、pause/step/abort 与 `RunExecutionPort`；`run/runtime/service.ts` 只持有 frozen launch persistence、coordinator、start/restart 与 public projection。历史 Restart 从 `launchStorage` 读取原始 frozen spec，不穿透 live execution state。
 
 ## Harness boundary
 

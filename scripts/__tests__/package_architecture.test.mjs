@@ -429,6 +429,23 @@ test('Workbench facade delegates Agent Session activity projection to its Sessio
 });
 
 
+test('Workbench saved Run service delegates live debugger execution state', () => {
+    const runtimeRoot = path.join(packageDirectory('workbench'), 'src', 'run', 'runtime');
+    const service = readFileSync(path.join(runtimeRoot, 'service.ts'), 'utf8');
+    const execution = readFileSync(path.join(runtimeRoot, 'execution.ts'), 'utf8');
+
+    assert.match(service, /createSavedAutomationExecutionRuntime/u);
+    assert.match(service, /launchStorage\.load\(runId\)/u);
+    assert.doesNotMatch(service, /type RuntimeExecution|executeObserved|crossBarrier|scheduleAdvance|requestPause/u);
+    assert.match(execution, /type RuntimeExecution/u);
+    assert.match(execution, /createSavedAutomationExecutionRuntime/u);
+    assert.match(execution, /executeObserved/u);
+    assert.match(execution, /crossBarrier/u);
+    assert.match(execution, /RunExecutionPort/u);
+    assertRelativeTypeScriptGraphIsAcyclic(runtimeRoot, 'Backend Workbench Run Runtime');
+});
+
+
 test('Backend Workbench production subdomains follow the declared internal DAG', () => {
     const workbenchRoot = path.join(packageDirectory('workbench'), 'src');
     const allowed = Object.freeze({
