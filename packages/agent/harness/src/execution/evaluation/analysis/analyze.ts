@@ -1,6 +1,6 @@
-import type {AgentEvalMode, AgentEvalRun} from '../contracts';
-import type {AgentEvalCorpusReport} from '../corpus';
-import type {AgentEvalScenarioReport} from '../harness';
+import type {AgentEvalMode, AgentEvalRun} from '../core/contracts';
+import type {AgentEvalCorpusReport} from '../corpus/runtime';
+import type {AgentEvalScenarioReport} from '../run/harness';
 import type {BootstrapOptions} from './bootstrap';
 import {
     DEFAULT_BOOTSTRAP_ITERATIONS,

@@ -6,8 +6,8 @@ import type {
     AgentRunResult,
     AgentRunner,
 } from '../../runtime/types';
-import type {AgentEvalPlanAction} from '../benchmark';
-import {AgentEvalWorldError} from '../world';
+import type {AgentEvalPlanAction} from '../scenario/benchmark';
+import {AgentEvalWorldError} from '../core/world';
 import {AGENT_FAULT_ERROR_CODES, AgentFaultWorldError} from './contracts';
 import type {AgentFaultWorld} from './contracts';
 

@@ -1,8 +1,8 @@
-import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from './contracts';
+import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from '../core/contracts';
 import type {
     AgentEvalMode,
     AgentEvalScenario,
-} from './contracts';
+} from '../core/contracts';
 
 export const isAgentEvalScenario = (value: unknown): value is AgentEvalScenario => {
     if (typeof value !== 'object' || value === null) {

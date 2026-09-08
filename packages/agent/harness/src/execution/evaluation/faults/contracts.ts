@@ -1,4 +1,4 @@
-import type {AgentEvalFixtureSpec, AgentEvalWorld, AgentEvalWorldHandle} from '../world';
+import type {AgentEvalFixtureSpec, AgentEvalWorld, AgentEvalWorldHandle} from '../core/world';
 
 /**
  * Fault-injection benchmark layer for the Program-first vs react-baseline

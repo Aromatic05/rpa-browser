@@ -1,6 +1,6 @@
 export {
     computeAgentEvalAggregates,
-} from '../execution/evaluation/aggregate';
+} from '../execution/evaluation/run/aggregate';
 export {
     analyzeAgentEvalScenario,
 } from '../execution/evaluation/analysis/analyze';
@@ -23,43 +23,43 @@ export {
 export {
     BENCHMARK_SCENARIO_KINDS,
     createAgentEvalBenchmarkScenario,
-} from '../execution/evaluation/benchmark';
+} from '../execution/evaluation/scenario/benchmark';
 export type {
     AgentEvalBenchmarkScenarioKind,
     AgentEvalPlan,
     AgentEvalPlanAction,
     AgentEvalWorldAccessor,
-} from '../execution/evaluation/benchmark';
+} from '../execution/evaluation/scenario/benchmark';
 export {
     corpusRunOptions,
     parseAgentEvalCliArgs,
     runAgentEvalCli,
-} from '../execution/evaluation/cli';
+} from '../execution/evaluation/corpus/cli';
 export type {
     ParsedAgentEvalCliArgs,
-} from '../execution/evaluation/cli';
+} from '../execution/evaluation/corpus/cli';
 export type {
     AgentEvalMetrics,
     AgentEvalMode,
     AgentEvalRun,
     AgentEvalScenario,
     AgentEvalVerification,
-} from '../execution/evaluation/contracts';
+} from '../execution/evaluation/core/contracts';
 export {
     agentEvalCorpusExitCode,
     runAgentEvalCorpus,
     serializeAgentEvalCorpusReport,
     toAgentEvalCorpusJson,
-} from '../execution/evaluation/corpus';
+} from '../execution/evaluation/corpus/runtime';
 export type {
     AgentEvalCorpus,
     AgentEvalCorpusEntry,
     AgentEvalCorpusReport,
     RunAgentEvalCorpusOptions,
-} from '../execution/evaluation/corpus';
+} from '../execution/evaluation/corpus/runtime';
 export {
     evaluateAgentTask,
-} from '../execution/evaluation/evaluator';
+} from '../execution/evaluation/run/evaluator';
 export {
     AGENT_FAULT_ERROR_CODES,
     AGENT_FAULT_KINDS,
@@ -99,29 +99,29 @@ export {
 } from '../execution/evaluation/faults/semantics';
 export {
     runAgentEvalScenario,
-} from '../execution/evaluation/harness';
+} from '../execution/evaluation/run/harness';
 export type {
     AgentEvalScenarioReport,
-} from '../execution/evaluation/harness';
+} from '../execution/evaluation/run/harness';
 export {
     collectAgentEvalMetrics,
-} from '../execution/evaluation/metrics';
+} from '../execution/evaluation/run/metrics';
 export {
     agentEvalReportToJson,
     allModesPassed,
     toAgentEvalJsonReport,
-} from '../execution/evaluation/report';
+} from '../execution/evaluation/report/scenario';
 export {
     DEFAULT_AGENT_EVAL_SEED,
     createSeededRandom,
     deriveTrialSeed,
-} from '../execution/evaluation/seed';
+} from '../execution/evaluation/core/seed';
 export {
     AGENT_EVAL_WORLD_ERROR_CODES,
     AgentEvalWorldError,
-} from '../execution/evaluation/world';
+} from '../execution/evaluation/core/world';
 export type {
     AgentEvalFixtureSpec,
     AgentEvalWorld,
     AgentEvalWorldHandle,
-} from '../execution/evaluation/world';
+} from '../execution/evaluation/core/world';

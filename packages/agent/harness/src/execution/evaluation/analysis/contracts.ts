@@ -1,4 +1,4 @@
-import type {AgentEvalMode, AgentEvalRun} from '../contracts';
+import type {AgentEvalMode, AgentEvalRun} from '../core/contracts';
 
 /**
  * Paired statistical analysis of a Program-first vs react-baseline corpus

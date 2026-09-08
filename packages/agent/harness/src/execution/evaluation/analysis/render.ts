@@ -1,4 +1,4 @@
-import type {AgentEvalMode} from '../contracts';
+import type {AgentEvalMode} from '../core/contracts';
 import type {AgentEvalAnalysis, AgentEvalScenarioAnalysis} from './contracts';
 import type {
     AgentEvalAggregateAnalysis,

@@ -1,8 +1,8 @@
-import type {AgentEvalMode, AgentEvalScenario} from '../contracts';
-import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from '../contracts';
-import type {AgentEvalPlanAction} from '../benchmark';
-import {deriveTrialSeed} from '../seed';
-import type {AgentEvalFixtureSpec} from '../world';
+import type {AgentEvalMode, AgentEvalScenario} from '../core/contracts';
+import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from '../core/contracts';
+import type {AgentEvalPlanAction} from '../scenario/benchmark';
+import {deriveTrialSeed} from '../core/seed';
+import type {AgentEvalFixtureSpec} from '../core/world';
 import type {AgentFaultEvent, AgentFaultKind, AgentFaultSpec, AgentFaultWorld} from './contracts';
 import {AGENT_FAULT_KINDS} from './contracts';
 import type {AgentFaultRecoveryDirective} from './policy_runner';

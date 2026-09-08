@@ -1,4 +1,4 @@
-import type {AgentEvalMode, AgentEvalRun} from './contracts';
+import type {AgentEvalMode, AgentEvalRun} from '../core/contracts';
 
 export type AgentEvalNumericDistribution = Readonly<{
     count: number;

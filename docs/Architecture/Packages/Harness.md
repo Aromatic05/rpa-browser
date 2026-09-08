@@ -43,6 +43,8 @@ react-baseline   对照/评估路线
 
 Execution 内部进一步保持一层明确 DAG：`runtime` 是共享 contract/router/activity/input substrate；`react` 只依赖 runtime；`debug` 可依赖 react/runtime；`program` 可依赖 debug/react/runtime；`continuation` 只建立在 debug 上；`evaluation` 与 `report` 只消费 runtime contract。`execution/` 根目录不再平铺实现文件。
 
+Evaluation 也不再在根目录平铺实现：`core/` 持有 contracts/seed/world，`scenario/` 和 `run/` 只依赖 core，`report/` 建立在 run 上，`corpus/` 组合 scenario/run/report，`faults/` 再叠加故障世界与 corpus，`analysis/` 位于最上层。Evaluation 根目录保持为空实现层，public facade 继续稳定映射这些内部 owner。
+
 Debug 内部也不再只是文件级无环：`effects/program/query` 是叶子语义，`transaction/history/provenance` 在其上组合，`contracts/` 汇总 retained execution 协议；`patching/` 组合 Program + History + Contracts 并持有 statement/program patch 决策；`recovery/` 与 `runtime/` 单向建立在这些较低层能力上；`tools/` 持有 Agent-facing tool protocol，`agent/` 作为最上层 ReAct adapter。`recovery -> runtime` 被禁止；`execution/debug/` 根目录不允许平铺实现文件。这张子域 DAG 同样由 repo-contract 固化。
 
 Agent runtime 自身也保持小而明确的 DAG：`trace -> tools`、`governance -> trace`、`loop -> conversation|model`；Interaction 独立拥有 HITL state/repository/service。Session 则刻意保持为一个约 1.7K LOC 的 lifecycle domain：Manager 只编排 activity / continuation / interaction / store，不因为文件数量继续人为增加目录层级。

@@ -1,4 +1,4 @@
-import {createSeededRandom} from '../seed';
+import {createSeededRandom} from '../core/seed';
 import type {ConfidenceInterval} from './contracts';
 
 /**

@@ -5,7 +5,7 @@ import type {
     AgentEvalRun,
     AgentEvalTask,
     AgentEvalVerification,
-} from './contracts';
+} from '../core/contracts';
 import {collectAgentEvalMetrics} from './metrics';
 
 const normalizeVerification = (

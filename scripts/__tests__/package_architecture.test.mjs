@@ -1646,6 +1646,35 @@ test('Harness production domains follow world/knowledge -> agent -> execution ->
     }
 });
 
+test('Harness Knowledge subdomains follow their declared internal DAG', () => {
+    const knowledgeRoot = path.join(packageDirectory('harness'), 'src', 'knowledge');
+    const allowed = Object.freeze({
+        library: [],
+        guidance: ['library'],
+        discovery: ['library'],
+    });
+    const domainOf = (filePath) => path.relative(knowledgeRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(knowledgeRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(knowledgeRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Harness Knowledge domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, knowledgeRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Harness Knowledge dependency must follow its internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
 test('Harness Agent subdomains follow their declared internal DAG', () => {
     const agentRoot = path.join(packageDirectory('harness'), 'src', 'agent');
     const allowed = Object.freeze({
@@ -1707,6 +1736,39 @@ test('Harness Execution subdomains follow runtime -> react/debug/program/continu
                 allowed[sourceDomain].includes(targetDomain),
                 true,
                 `Harness Execution dependency must follow its internal DAG: ${relative} -> ${specifier}`,
+            );
+        }
+    }
+});
+
+test('Harness Evaluation subdomains follow their declared internal DAG', () => {
+    const evaluationRoot = path.join(packageDirectory('harness'), 'src', 'execution', 'evaluation');
+    const allowed = Object.freeze({
+        core: [],
+        scenario: ['core'],
+        run: ['core'],
+        report: ['core', 'run'],
+        corpus: ['core', 'report', 'run', 'scenario'],
+        faults: ['core', 'corpus', 'run', 'scenario'],
+        analysis: ['core', 'corpus', 'faults', 'run'],
+    });
+    const domainOf = (filePath) => path.relative(evaluationRoot, filePath).split(path.sep)[0];
+    for (const filePath of walkSourceFiles(evaluationRoot)) {
+        if (!filePath.endsWith('.ts')) {continue;}
+        const relative = path.relative(evaluationRoot, filePath);
+        if (relative.split(path.sep).includes('__tests__') || /\.test\.ts$/u.test(relative)) {continue;}
+        const sourceDomain = domainOf(filePath);
+        assert.ok(Object.hasOwn(allowed, sourceDomain), `unknown Harness Evaluation domain: ${relative}`);
+        for (const specifier of moduleSpecifiers(readFileSync(filePath, 'utf8'))) {
+            if (!specifier.startsWith('.')) {continue;}
+            const target = path.resolve(path.dirname(filePath), specifier);
+            if (!isInside(target, evaluationRoot)) {continue;}
+            const targetDomain = domainOf(target);
+            if (targetDomain === sourceDomain) {continue;}
+            assert.equal(
+                allowed[sourceDomain].includes(targetDomain),
+                true,
+                `Harness Evaluation dependency must follow its internal DAG: ${relative} -> ${specifier}`,
             );
         }
     }

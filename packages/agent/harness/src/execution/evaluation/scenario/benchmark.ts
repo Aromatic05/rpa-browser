@@ -1,7 +1,7 @@
-import type {AgentEvalMode, AgentEvalScenario} from './contracts';
-import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from './contracts';
-import {deriveTrialSeed} from './seed';
-import type {AgentEvalFixtureSpec, AgentEvalWorld} from './world';
+import type {AgentEvalMode, AgentEvalScenario} from '../core/contracts';
+import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from '../core/contracts';
+import {deriveTrialSeed} from '../core/seed';
+import type {AgentEvalFixtureSpec, AgentEvalWorld} from '../core/world';
 
 export type AgentEvalPlanAction = Readonly<{
     op: 'fill' | 'click';

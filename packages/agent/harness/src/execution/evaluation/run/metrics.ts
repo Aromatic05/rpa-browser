@@ -1,4 +1,4 @@
-import type {AgentRunResult} from '../runtime/types';
+import type {AgentRunResult} from '../../runtime/types';
 import type {
     AgentEvalContextMetrics,
     AgentEvalEffectMetrics,
@@ -6,7 +6,7 @@ import type {
     AgentEvalModelMetrics,
     AgentEvalMode,
     AgentEvalRepairMetrics,
-} from './contracts';
+} from '../core/contracts';
 
 const countTools = (result: AgentRunResult, names: ReadonlySet<string>): number =>
     result.trace.tools.filter((tool) => names.has(tool.toolName)).length;

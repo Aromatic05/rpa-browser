@@ -1,4 +1,4 @@
-import type {AgentEvalRun} from '../contracts';
+import type {AgentEvalRun} from '../core/contracts';
 import type {AgentEvalFailureCategory} from './contracts';
 import {AGENT_EVAL_FAILURE_CATEGORIES} from './contracts';
 import type {AgentProgramEffectSummary} from '../../runtime/types';

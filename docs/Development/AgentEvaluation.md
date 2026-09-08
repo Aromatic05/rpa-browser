@@ -255,15 +255,13 @@ Corpus exit code 只有在**至少执行了一个 report 且所有执行 scenari
 ## 相关源码
 
 ```text
-packages/agent/harness/src/execution/evaluation/contracts.ts
-harness.ts
-corpus.ts
-metrics.ts
-aggregate.ts
-report.ts
+packages/agent/harness/src/execution/evaluation/core/
+scenario/
+run/
+report/
+corpus/
 faults/
 analysis/
-cli.ts
 ```
 
 ## 进一步阅读

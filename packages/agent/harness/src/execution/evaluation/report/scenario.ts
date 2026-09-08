@@ -1,5 +1,5 @@
-import type {AgentEvalMode, AgentEvalRun} from './contracts';
-import type {AgentEvalScenarioReport} from './harness';
+import type {AgentEvalMode, AgentEvalRun} from '../core/contracts';
+import type {AgentEvalScenarioReport} from '../run/harness';
 
 export type AgentEvalTrialSummary = Readonly<{
     taskId: string;

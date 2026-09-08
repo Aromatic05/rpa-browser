@@ -1,5 +1,5 @@
-import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '../world';
-import type {AgentEvalFixtureSpec, AgentEvalWorld, AgentEvalWorldHandle} from '../world';
+import {AGENT_EVAL_WORLD_ERROR_CODES, AgentEvalWorldError} from '../core/world';
+import type {AgentEvalFixtureSpec, AgentEvalWorld, AgentEvalWorldHandle} from '../core/world';
 import {AGENT_FAULT_ERROR_CODES, AgentFaultWorldError} from './contracts';
 import type {
     AgentFaultErrorCode,

@@ -4,8 +4,8 @@ import type {
     AgentEvalRun,
     AgentEvalScenario,
     AgentEvalScenarioContractVersion,
-} from './contracts';
-import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from './contracts';
+} from '../core/contracts';
+import {AGENT_EVAL_SCENARIO_CONTRACT_VERSION} from '../core/contracts';
 import {evaluateAgentTask} from './evaluator';
 import type {AgentEvalModeAggregate} from './aggregate';
 import {computeAgentEvalAggregates} from './aggregate';

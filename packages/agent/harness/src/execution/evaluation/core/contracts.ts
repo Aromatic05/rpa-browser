@@ -1,4 +1,4 @@
-import type {AgentExecutionMode, AgentRunResult, AgentRunner} from '../runtime/types';
+import type {AgentExecutionMode, AgentRunResult, AgentRunner} from '../../runtime/types';
 
 /**
  * Versioned scenario contract for the rpa-browser agent evaluation harness.

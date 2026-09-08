@@ -1,5 +1,5 @@
-import type {AgentEvalRun} from '../contracts';
-import type {AgentEvalScenarioReport} from '../harness';
+import type {AgentEvalRun} from '../core/contracts';
+import type {AgentEvalScenarioReport} from '../run/harness';
 import type {AgentFaultEvent, AgentFaultKind} from '../faults/contracts';
 import {AGENT_FAULT_KINDS} from '../faults/contracts';
 import {analyzeFaultTrial, faultRecoverySuccess} from '../faults/semantics';

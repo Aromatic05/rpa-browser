@@ -1,7 +1,7 @@
-import type {AgentEvalMode} from './contracts';
-import type {AgentEvalCorpus, RunAgentEvalCorpusOptions} from './corpus';
-import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from './corpus';
-import type {AgentEvalCorpusReport} from './corpus';
+import type {AgentEvalMode} from '../core/contracts';
+import type {AgentEvalCorpus, RunAgentEvalCorpusOptions} from './runtime';
+import {agentEvalCorpusExitCode, runAgentEvalCorpus, toAgentEvalCorpusJson} from './runtime';
+import type {AgentEvalCorpusReport} from './runtime';
 
 export type AgentEvalCliExtraFlag = 'string' | 'boolean';
 
