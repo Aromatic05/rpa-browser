@@ -14,7 +14,7 @@ import {
     type BranchId,
     type ChatService,
 } from '../chat';
-import type {AgentConversationStore} from '@rpa/harness/conversation';
+import {createAgentConversationBranchId, type AgentConversationStore} from '@rpa/harness/conversation';
 import {createProgramDocumentService, createUntitledProgramDraftService, type ProgramDocumentService} from '../program';
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
@@ -127,7 +127,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         return value;
     };
     const conversationIdFor = (chatId: string, branchId: BranchId): string =>
-        branchId === MAIN_CHAT_BRANCH_ID ? chatId : `${chatId}:branch:${branchId}`;
+        branchId === MAIN_CHAT_BRANCH_ID ? chatId : createAgentConversationBranchId(chatId, branchId);
     const hasActiveAgentTurn = sessionRelay.hasActiveTurn;
     const requireIdleChat = (chatId: string): void => {
         reconcileSessions();

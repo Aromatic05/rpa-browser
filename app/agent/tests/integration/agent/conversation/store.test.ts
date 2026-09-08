@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
-import {createAgentConversationStore} from '@rpa/harness/conversation';
+import {createAgentConversationBranchId, createAgentConversationStore} from '@rpa/harness/conversation';
 
 test('structured Chat conversation survives store reconstruction without transcript replay', async () => {
     fs.mkdirSync(path.join(process.cwd(), '.artifacts'), {recursive: true});
@@ -51,6 +51,8 @@ test('conversation fork starts at an exact product turn boundary and preserves s
     try {
         const store = createAgentConversationStore({workspace: 'ws-conversation-fork', dataDir});
         const main = await store.open('chat-1');
+        const editedConversationId = createAgentConversationBranchId('chat-1', 'edited');
+        const throughFirstConversationId = createAgentConversationBranchId('chat-1', 'through-first');
         main.beginTurn('turn-1');
         main.sessionManager.appendMessage({
             role: 'user',
@@ -71,7 +73,7 @@ test('conversation fork starts at an exact product turn boundary and preserves s
 
         const fork = await store.fork({
             sourceConversationId: 'chat-1',
-            targetConversationId: 'chat-1:branch:edited',
+            targetConversationId: editedConversationId,
             beforeTurnId: 'turn-2',
         });
         const forkMessages = fork.sessionManager.buildSessionContext().messages;
@@ -83,7 +85,7 @@ test('conversation fork starts at an exact product turn boundary and preserves s
 
         const through = await store.fork({
             sourceConversationId: 'chat-1',
-            targetConversationId: 'chat-1:branch:through-first',
+            targetConversationId: throughFirstConversationId,
             throughTurnId: 'turn-1',
         });
         const throughMessages = through.sessionManager.buildSessionContext().messages;
@@ -92,7 +94,7 @@ test('conversation fork starts at an exact product turn boundary and preserves s
         assert.doesNotMatch(JSON.stringify(throughMessages), /overwrite it with 99/);
 
         // Re-open the edited branch because all product branches share one Pi tree/leaf pointer.
-        const editedFork = await store.open('chat-1:branch:edited');
+        const editedFork = await store.open(editedConversationId);
         editedFork.beginTurn('turn-edit');
         editedFork.sessionManager.appendMessage({
             role: 'user',
@@ -101,7 +103,7 @@ test('conversation fork starts at an exact product turn boundary and preserves s
         });
         editedFork.completeTurn('turn-edit');
         const restored = await createAgentConversationStore({workspace: 'ws-conversation-fork', dataDir})
-            .open('chat-1:branch:edited');
+            .open(editedConversationId);
         assert.deepEqual(restored.sessionManager.buildSessionContext().messages.map((message) => message.role), ['user', 'assistant', 'user']);
         assert.equal(restored.modelSessionId, editedFork.modelSessionId);
         const turnLinks = restored.sessionManager.getEntries().filter((entry) =>

@@ -56,14 +56,15 @@ fork({sourceConversationId,targetConversationId,beforeTurnId?|throughTurnId?})
 
 ## Chat tree 与 conversation branch
 
-一个 Workbench Chat 对应一个 Pi session tree。Conversation id 的 branch 仍留在同一 tree：
+一个 Workbench Chat 对应一个 Pi session tree。Root conversation id 直接对应 Chat identity；branch conversation id 由 Harness conversation owner 的 `createAgentConversationBranchId()` 生成，具体持久化编码不属于 Workbench contract。
 
 ```text
-chat-123
-chat-123:branch:<...>
+root conversation id + opaque branch id
+  -> createAgentConversationBranchId(...)
+  -> durable branch conversation id
 ```
 
-`chatIdForConversation()` 保证 fork 不跨 Chat session tree。
+Harness 内部通过同一 identity codec 恢复 root conversation id，保证 fork 不跨 Chat session tree。上层不得解析或拼接 branch conversation id。
 
 因此：
 

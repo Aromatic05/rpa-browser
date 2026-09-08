@@ -428,6 +428,26 @@ test('Workbench facade delegates Agent Session activity projection to its Sessio
     assertRelativeTypeScriptGraphIsAcyclic(facadeRoot, 'Backend Workbench Facade');
 });
 
+test('native Agent Conversation branch identity is owned by Harness conversation', () => {
+    const identity = readFileSync(
+        path.join(packageDirectory('harness'), 'src', 'agent', 'conversation', 'identity.ts'),
+        'utf8',
+    );
+    const workbenchRoot = path.join(packageDirectory('workbench'), 'src');
+    const facadeService = readFileSync(path.join(workbenchRoot, 'facade', 'service.ts'), 'utf8');
+
+    assert.match(identity, /BRANCH_MARKER/u);
+    assert.match(facadeService, /createAgentConversationBranchId/u);
+    for (const filePath of walkSourceFiles(workbenchRoot)) {
+        if (!filePath.endsWith('.ts') || /\.test\.ts$/u.test(filePath)) {continue;}
+        assert.doesNotMatch(
+            readFileSync(filePath, 'utf8'),
+            /:branch:/u,
+            `Workbench must not encode the native conversation branch ABI: ${path.relative(workbenchRoot, filePath)}`,
+        );
+    }
+});
+
 
 test('Workbench saved Run service delegates live debugger execution state', () => {
     const runtimeRoot = path.join(packageDirectory('workbench'), 'src', 'run', 'runtime');

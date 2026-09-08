@@ -21,7 +21,11 @@ import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/workflow/storage';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createSavedAutomationRunService} from '../run/runtime';
 import type {AgentRunRequest} from '@rpa/harness/execution';
-import type {AgentConversationForkInput, AgentConversationStore} from '@rpa/harness/conversation';
+import {
+    createAgentConversationBranchId,
+    type AgentConversationForkInput,
+    type AgentConversationStore,
+} from '@rpa/harness/conversation';
 import type {SessionManager} from '@rpa/harness/session';
 import type {SessionActivityEvent, SessionActivityListener} from '@rpa/harness/session';
 import type {SessionSnapshot, SessionState} from '@rpa/harness/session';
@@ -262,7 +266,7 @@ test('Branch keeps the selected turn while Edit and Regenerate fork before it', 
     assert.equal(conversations.forks[0].sourceConversationId, 'default');
     assert.equal(conversations.forks[0].throughTurnId, first.turn.turnId);
     assert.equal(conversations.forks[0].beforeTurnId, undefined);
-    assert.equal(conversations.forks[0].targetConversationId, `default:branch:${branch.activeBranchId}`);
+    assert.equal(conversations.forks[0].targetConversationId, createAgentConversationBranchId('default', branch.activeBranchId));
 
     facade.chatSelectBranch('default', 'main');
     const edited = await facade.chatEditUser({
@@ -274,7 +278,10 @@ test('Branch keeps the selected turn while Edit and Regenerate fork before it', 
     const editedUser = edited.chat.blocks.find((block) => block.blockId === edited.turn.userMessageId);
     assert.equal(editedUser?.kind === 'user_message' ? editedUser.text : '', 'Keep 42 instead.');
     assert.equal(conversations.forks[1].beforeTurnId, second.turn.turnId);
-    assert.equal(fake.manager.status(edited.sessionId)?.request.conversationId, `default:branch:${edited.chat.activeBranchId}`);
+    assert.equal(
+        fake.manager.status(edited.sessionId)?.request.conversationId,
+        createAgentConversationBranchId('default', edited.chat.activeBranchId),
+    );
 
     fake.setState(edited.sessionId, 'completed');
     facade.chatGet('default');

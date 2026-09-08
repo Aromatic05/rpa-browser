@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import {SessionManager, type SessionEntry} from '@earendil-works/pi-coding-agent';
+import {agentConversationRootId} from './identity';
 
 const CONVERSATION_POINTER_TYPE = 'rpa-browser.conversation-pointer';
 const TURN_LINK_TYPE = 'rpa-browser.turn-link';
-const BRANCH_MARKER = ':branch:';
 
 export type AgentConversation = Readonly<{
     conversationId: string;
@@ -56,11 +56,6 @@ type ChatTree = {
 
 const sessionIdFor = (workspace: string, chatId: string): string =>
     `rpa-${crypto.createHash('sha256').update(workspace).update('\0').update(chatId).digest('hex').slice(0, 32)}`;
-
-const chatIdForConversation = (conversationId: string): string => {
-    const index = conversationId.indexOf(BRANCH_MARKER);
-    return index < 0 ? conversationId : conversationId.slice(0, index);
-};
 
 const customData = (entry: SessionEntry, customType: string): Readonly<Record<string, unknown>> | null =>
     entry.type === 'custom' && entry.customType === customType && entry.data !== null && typeof entry.data === 'object'
@@ -173,7 +168,7 @@ const createStore = (options: AgentConversationStoreOptions): AgentConversationS
     };
 
     const open = async (conversationId: string): Promise<AgentConversation> => {
-        const tree = await loadTree(chatIdForConversation(conversationId));
+        const tree = await loadTree(agentConversationRootId(conversationId));
         const leaf = tree.conversationLeaves.get(conversationId);
         if (!leaf) {throw new Error(`conversation branch not found: ${conversationId}`);}
         tree.manager.branch(leaf);
@@ -182,8 +177,8 @@ const createStore = (options: AgentConversationStoreOptions): AgentConversationS
 
     const fork = async (input: AgentConversationForkInput): Promise<AgentConversation> => {
         if (input.beforeTurnId && input.throughTurnId) {throw new Error('conversation fork accepts only one turn boundary');}
-        const sourceChatId = chatIdForConversation(input.sourceConversationId);
-        if (chatIdForConversation(input.targetConversationId) !== sourceChatId) {
+        const sourceChatId = agentConversationRootId(input.sourceConversationId);
+        if (agentConversationRootId(input.targetConversationId) !== sourceChatId) {
             throw new Error('conversation fork must stay inside one Chat session tree');
         }
         const tree = await loadTree(sourceChatId);

@@ -5,3 +5,4 @@ export {
     type AgentConversationStore,
     type AgentConversationStoreOptions,
 } from './store';
+export {createAgentConversationBranchId} from './identity';
