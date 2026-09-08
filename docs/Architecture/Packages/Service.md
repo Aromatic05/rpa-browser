@@ -20,6 +20,7 @@ product/    Task compatibility projection、Product command/event/token
   command/  Product command contract / strict parser / Controller+Workbench dispatch
   events/   ProductEvent append log / Session activity+interaction incremental projection
 service/    WorkspaceAgentService、HTTP/control/security transport
+  http/     JSON/auth primitive、Session/Product HTTP route adapters
 binding/    WorkspaceAgentFactory adapter、Agent/Workbench wiring、Program executor/library/saver
 public/     exact package facades
 ```
@@ -46,6 +47,8 @@ public/     exact package facades
 Product event stream 也有独立 owner：`product/events/log.ts` 只拥有 seq/log 存储，`product/events/projection.ts` 持有 per-task tracker 并把 Session activity、Interaction、Program effects、termination/report 增量投影成 ProductEvent。`ProductController` 只触发 `sync()` 并消费 event log，不再持有 event projection 状态机。
 
 ## Service transport
+
+`service/server.ts` 只持有 HTTP server lifecycle、health/root run、统一 error mapping，并组合 `service/http/session.ts` 与 `service/http/product.ts`。`service/http/io.ts` 是唯一 JSON body/response、redaction 与 endpoint authorization primitive；两个 route adapter 不各自复制 transport policy。
 
 `service/` 持有：
 

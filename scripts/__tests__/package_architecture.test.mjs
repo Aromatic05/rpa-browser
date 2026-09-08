@@ -504,6 +504,25 @@ test('Product event stream projection owns Session synchronization outside Produ
 });
 
 
+test('Service HTTP server delegates Session and Product route adapters', () => {
+    const serviceRoot = path.join(packageDirectory('service'), 'src', 'service');
+    const httpRoot = path.join(serviceRoot, 'http');
+    const server = readFileSync(path.join(serviceRoot, 'server.ts'), 'utf8');
+    const io = readFileSync(path.join(httpRoot, 'io.ts'), 'utf8');
+    const session = readFileSync(path.join(httpRoot, 'session.ts'), 'utf8');
+    const product = readFileSync(path.join(httpRoot, 'product.ts'), 'utf8');
+
+    assert.match(server, /handleSessionHttpRequest/u);
+    assert.match(server, /handleProductHttpRequest/u);
+    assert.doesNotMatch(server, /parseInteractionRoute|parseProductRoute|requireRevision|switch \(productRoute\.verb\)/u);
+    assert.match(io, /authorizeHttpEndpoint/u);
+    assert.match(io, /readJsonBody/u);
+    assert.match(session, /handleSessionHttpRequest/u);
+    assert.match(product, /handleProductHttpRequest/u);
+    assertRelativeTypeScriptGraphIsAcyclic(httpRoot, 'Service HTTP');
+});
+
+
 test('Service production subdomains follow the composition DAG', () => {
     const serviceRoot = path.join(packageDirectory('service'), 'src');
     const allowed = Object.freeze({
