@@ -31,7 +31,7 @@
 
 这不是 Shadow DOM 样式隔离是否完善的问题，而是 secret 被放进了错误的 trust boundary：
 
-- Extension manifest 的 content script 与 host permission 都是 `<all_urls>`，并在 `document_start` 注入（`app/extension/manifest.json:14-39`）；
+- Extension manifest 的 content script 与 host permission 都是 `<all_urls>`，并在 `document_start` 注入（`app/extension/manifest.json` 第 14-39 行）；
 - Workbench host 直接挂到业务页面的 `document.documentElement`，并使用 `attachShadow({mode: 'open'})`（`mount.ts:382-396`）；
 - Settings 在这个 shadow root 内创建真实 `input[type=password]`，其 value 同步到 `state.modelSettings.apiKey`（`mount.ts:273,334,1101-1105`），Apply 时再通过 content-side `configureModel` transport 发出（`mount.ts:888-894`、`product_mount.ts:466-483`）。
 
@@ -294,7 +294,7 @@ pending state 应按 `(chatId, sessionId, operation/requestId)` 持有，并由�
 
 Service Run 的 Pause/Resume/Step/Restart/Stop 按钮只按 backend `run.status + capabilities` 决定 disabled（`pages/run.ts:255-344`）；`mount.ts:2479-2519` 发出请求后不设置 pending state，错误也基本 `.catch(() => undefined)`。
 
-后端 runtime 在第一次 Step 时会同步把 execution phase 从 `paused` 切到 `running`（`packages/agent/workbench/src/run/runtime/execution.ts:215-238`），所以第二次 Step 会被拒绝而不是执行第二步——目前不是“双步执行”正确性 bug。但 UI 在结果回来之前仍显示可点击，用户可以重复发送控制请求，失败也没有反馈。应做 per-run / per-control pending，而不是依赖后端拒绝重复命令。
+后端 runtime 在第一次 Step 时会同步把 execution phase 从 `paused` 切到 `running`（`packages/agent/workbench/src/run/runtime/execution.ts` 第 215-238 行），所以第二次 Step 会被拒绝而不是执行第二步——目前不是“双步执行”正确性 bug。但 UI 在结果回来之前仍显示可点击，用户可以重复发送控制请求，失败也没有反馈。应做 per-run / per-control pending，而不是依赖后端拒绝重复命令。
 
 **21. Launcher 徽章硬编码 "1"**
 
