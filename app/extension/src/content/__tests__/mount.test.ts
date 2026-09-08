@@ -280,6 +280,47 @@ test('mounting the product panel from the content surface is idempotent', async 
     }
 });
 
+test('workspace rebind destroys and remounts the workspace-scoped workbench', async () => {
+    const { restore } = setupDom();
+    try {
+        const client = connectedClient();
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
+            dispatchAction: () => Promise.resolve({}),
+            client,
+        });
+        await settle();
+        const firstHost = document.getElementById('rpa-product-panel');
+        assert.ok(firstHost, 'panel host mounted');
+        const pollsAfterMount = client.live.filter((entry) => entry.name === 'workspaceView').length;
+
+        handle.setWorkspace('ws-1');
+        await settle();
+        assert.equal(
+            document.getElementById('rpa-product-panel'),
+            firstHost,
+            'rebinding the same workspace keeps the mounted shell',
+        );
+
+        handle.setWorkspace('ws-2');
+        await settle();
+        const secondHost = document.getElementById('rpa-product-panel');
+        assert.ok(secondHost, 'a fresh panel host is mounted for the new workspace');
+        assert.notEqual(secondHost, firstHost, 'workspace rebind replaces the shell instead of hot-swapping state');
+        assert.equal(firstHost.isConnected, false, 'the old workspace shell is detached');
+        assert.ok(
+            client.live.filter((entry) => entry.name === 'workspaceView').length > pollsAfterMount,
+            'the new workspace controller starts polling',
+        );
+
+        handle.unmount();
+        assert.equal(document.getElementById('rpa-product-panel'), null, 'unmount removes the rebound host');
+    } finally {
+        restore();
+    }
+});
+
 test('the ordinary product surface never renders internal identifiers', async () => {
     const { dom, shadowFor, restore } = setupDom();
     try {

@@ -481,97 +481,129 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         } : {}),
     };
     const bridge = buildAuthoringBridge(bridgeOptions, notify);
-    const controller = createProductController({
-        client,
-        workspace: options.workspaceName,
-        now: options.now,
-        authoring: bridge,
-        openModelSettings: () => {
-            requireContentCommandAuthority(authority);
-            void chrome.runtime.sendMessage({type: MSG.OPEN_MODEL_SETTINGS});
-        },
-        openInteractionConfirmation: () => {
-            requireContentCommandAuthority(authority);
-            void chrome.runtime.sendMessage({type: MSG.OPEN_INTERACTION_CONFIRMATION});
-        },
-    });
-    controllerRef = controller;
-    const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
     const languageService = options.languageService
         ?? (typeof chrome !== 'undefined'
             ? getBrowserRpaLanguageService()
             : undefined);
     const modelStatus = client.modelStatus?.bind(client);
-    const uiHandle: ProductUIHandle = mountProductUIImpl({
-        view: controller.getView(),
-        commands: controller.commands,
-        pages: workbenchPages,
-        ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
-        ...(workbenchDocuments ? {workbenchDocuments} : {}),
-        tabPreferences: createChromeWorkbenchTabPreferenceStore(options.workspaceName),
-        keybindings: createChromeWorkbenchKeybindingStore(),
-        onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
-        pageContextLabel: document.title.trim() || location.hostname,
-        ...(languageService ? {languageService} : {}),
-        ...(modelStatus ? {
-            modelSettings: {
-                read: async () => await modelStatus(),
-            },
-        } : {}),
-        now: options.now,
-        initialLocale: 'en',
-        renderDeveloperSurface: (root) => {
-            renderDeveloperSurface(root, controller);
-        },
-    });
-    let unmounted = false;
-    const refreshWorkbench = (): void => {
-        if (unmounted || !workbenchDocuments) {return;}
-        void workbenchDocuments.snapshot().then((snapshot) => {
-            if (!unmounted) {uiHandle.setWorkbenchSnapshot(snapshot);}
-        }).catch(() => undefined);
+
+    type WorkspaceMount = {
+        controller: ProductControllerHandle;
+        uiHandle: ProductUIHandle;
+        unsubscribe: () => void;
+        disposed: boolean;
     };
-    const unsubscribe = controller.subscribe((view) => {
-        uiHandle.setView(view);
-        refreshWorkbench();
-    });
-    controller.start();
+
+    let unmounted = false;
+    let current: WorkspaceMount | null = null;
+    let currentWorkspace: string | null = null;
+
+    // Workspace identity boundary: the controller, shell UI and stores are all
+    // workspace-scoped. Rebinding destroys them and mounts a fresh workspace;
+    // late responses from the old workspace die with their disposed mount.
+    const mountWorkspace = (workspaceName: string): void => {
+        const controller = createProductController({
+            client,
+            workspace: workspaceName,
+            now: options.now,
+            authoring: bridge,
+            openModelSettings: () => {
+                requireContentCommandAuthority(authority);
+                void chrome.runtime.sendMessage({type: MSG.OPEN_MODEL_SETTINGS});
+            },
+            openInteractionConfirmation: () => {
+                requireContentCommandAuthority(authority);
+                void chrome.runtime.sendMessage({type: MSG.OPEN_INTERACTION_CONFIRMATION});
+            },
+        });
+        controllerRef = controller;
+        const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
+        const uiHandle: ProductUIHandle = mountProductUIImpl({
+            view: controller.getView(),
+            commands: controller.commands,
+            pages: workbenchPages,
+            ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
+            ...(workbenchDocuments ? {workbenchDocuments} : {}),
+            tabPreferences: createChromeWorkbenchTabPreferenceStore(workspaceName),
+            keybindings: createChromeWorkbenchKeybindingStore(),
+            onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
+            pageContextLabel: document.title.trim() || location.hostname,
+            ...(languageService ? {languageService} : {}),
+            ...(modelStatus ? {
+                modelSettings: {
+                    read: async () => await modelStatus(),
+                },
+            } : {}),
+            now: options.now,
+            initialLocale: 'en',
+            renderDeveloperSurface: (root) => {
+                renderDeveloperSurface(root, controller);
+            },
+        });
+        const mount: WorkspaceMount = {controller, uiHandle, unsubscribe: () => undefined, disposed: false};
+        const refreshWorkbench = (): void => {
+            if (mount.disposed || !workbenchDocuments) {return;}
+            void workbenchDocuments.snapshot().then((snapshot) => {
+                if (!mount.disposed) {uiHandle.setWorkbenchSnapshot(snapshot);}
+            }).catch(() => undefined);
+        };
+        mount.unsubscribe = controller.subscribe((view) => {
+            uiHandle.setView(view);
+            refreshWorkbench();
+        });
+        controller.start();
+        current = mount;
+        currentWorkspace = workspaceName;
+    };
+
+    const teardownWorkspace = (): void => {
+        const mount = current;
+        if (!mount) {return;}
+        current = null;
+        mount.disposed = true;
+        mount.unsubscribe();
+        mount.controller.stop();
+        mount.uiHandle.unmount();
+    };
+
+    mountWorkspace(options.workspaceName);
 
     return {
         refresh: async () => {
             if (unmounted) {
                 return;
             }
-            await controller.refresh();
+            await current?.controller.refresh();
         },
         onPageChanged: () => {
             if (unmounted) {
                 return;
             }
-            void controller.refresh();
+            void current?.controller.refresh();
         },
-        setWorkspace: () => {
-            if (unmounted) {
+        setWorkspace: (workspaceName) => {
+            if (unmounted || workspaceName === currentWorkspace) {
                 return;
             }
-            void controller.refresh();
+            teardownWorkspace();
+            mountWorkspace(workspaceName);
         },
         noteAuthoringAction: (notice) => {
-            if (!unmounted) {controller.noteAuthoringAction(notice);}
+            if (!unmounted) {current?.controller.noteAuthoringAction(notice);}
         },
         noteAnnotateCanvas: (open) => {
-            if (!unmounted) {controller.noteAnnotateCanvas(open);}
+            if (!unmounted) {current?.controller.noteAnnotateCanvas(open);}
         },
-        ...(controller.workbench ? {workbench: controller.workbench} : {}),
+        get workbench() {
+            return current?.controller.workbench;
+        },
         unmount: () => {
             if (unmounted) {
                 return;
             }
             unmounted = true;
+            teardownWorkspace();
             bridge.dispose();
-            unsubscribe();
-            controller.stop();
-            uiHandle.unmount();
         },
     };
 };

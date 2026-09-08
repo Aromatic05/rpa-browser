@@ -481,7 +481,7 @@ test('Composer keeps its draft, node and focus across streaming, tab switch, mod
 const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentService => {
     let chat = {chatId: 'chat-1', title: 'Chat', blocks: chatBlocks};
     const snapshot = (): WorkbenchSnapshot => ({
-        workspace: 'ws',
+        workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
         chats: ['chat-1'],
@@ -550,7 +550,7 @@ test('active Chat preference survives remount and stale async loads cannot overw
     const service: WorkbenchDocumentService = {
         ...base,
         snapshot: () => Promise.resolve({
-            workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-1',
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
             chats: ['chat-1', 'chat-2'], activeTurns: [], runs: [],
         }),
         openChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
@@ -586,7 +586,7 @@ test('active Chat preference survives remount and stale async loads cannot overw
     const secondService: WorkbenchDocumentService = {
         ...base,
         snapshot: () => Promise.resolve({
-            workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-2',
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-2',
             chats: ['chat-1', 'chat-2'], activeTurns: [], runs: [],
         }),
         openChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
@@ -688,7 +688,7 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
     };
     const chat = {chatId: 'chat-1', title: 'Chat', blocks: [] as const};
     const snapshot = (): WorkbenchSnapshot => ({
-        workspace: 'ws',
+        workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
         chats: ['chat-1'],

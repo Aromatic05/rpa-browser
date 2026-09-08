@@ -1760,6 +1760,40 @@ test('setWorkbenchSnapshot refreshes bound runs and the chat without remounting'
     }
 });
 
+test('a snapshot from a foreign workspace is rejected before touching shell state', async () => {
+    const wb = memoryWorkbench([{ kind: 'user_message', blockId: 'b1', text: 'First', createdAt: 1 }]);
+    const fixture = mount(libraryView(), { workbenchDocuments: wb.service });
+    try {
+        await flush();
+        openPanel(fixture);
+        const getChatBefore = chatCalls(wb, 'getChat').length;
+        const tabsBefore = tabLabels(fixture);
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-2',
+            modelConfigured: true,
+            defaultChatId: 'chat-foreign',
+            chats: ['chat-foreign'],
+            activeTurns: [],
+            runs: [],
+        });
+        await flush();
+        assert.equal(chatCalls(wb, 'getChat').length, getChatBefore, 'foreign snapshot never triggers a chat load');
+        assert.deepEqual(tabLabels(fixture), tabsBefore, 'foreign snapshot never rewrites documents');
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: ['chat-1'],
+            activeTurns: [],
+            runs: [],
+        });
+        await flush();
+        assert.match(bodyText(fixture), /First/, 'the current workspace snapshot still applies');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('closing a service Run tab closes only the view and never stops the runtime', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(libraryView(), { workbenchDocuments: wb.service });

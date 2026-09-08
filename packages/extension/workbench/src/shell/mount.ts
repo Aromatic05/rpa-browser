@@ -619,7 +619,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         );
     };
 
-    const applyWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): void => {
+    const applyWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): boolean => {
+        if (snapshot.workspace !== state.view.workspace) {return false;}
         state.workbenchSnapshot = snapshot;
         state.chatControlBusy = null;
         for (const run of snapshot.runs) {
@@ -631,6 +632,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             snapshot.activeTurns.some((turn) => turn.state === 'running' || turn.state === 'paused')
             || snapshot.runs.some((run) => !isWorkbenchRunTerminal(run.status)),
         );
+        return true;
     };
 
     const activeChatTurn = () => state.workbenchSnapshot?.activeTurns.find((turn) =>
@@ -3266,7 +3268,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const setWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): void => {
-        applyWorkbenchSnapshot(snapshot);
+        if (!applyWorkbenchSnapshot(snapshot)) {return;}
         state.chatId ??= snapshotChatId(snapshot);
         if (state.chatId !== null) {
             loadChat(state.chatId);
