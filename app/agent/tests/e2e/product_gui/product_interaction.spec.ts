@@ -64,6 +64,10 @@ test.describe('product GUI hardening', () => {
 
             await fillUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'keep working until I pause you');
             await pressUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'Enter');
+            await expect.poll(
+                () => faux.requestCount(),
+                {timeout: 10_000, message: 'closed-beta Chat must route through the isolated faux model'},
+            ).toBeGreaterThan(0);
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="stop-chat-turn"]', 'visible', 30_000);
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="pause-chat-turn"]', 'visible', 30_000);
 

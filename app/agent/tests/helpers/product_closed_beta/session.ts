@@ -75,6 +75,7 @@ export const startClosedBetaSession = async (
     const workflowRoot = options.workflowRoot ?? path.join(tempRoot, 'workflow');
     const sessionStorageRoot = options.sessionStorageRoot ?? path.join(tempRoot, 'session-storage');
     const reportRoot = path.join(tempRoot, 'session-storage', 'reports');
+    const runnerConfigPath = path.join(tempRoot, 'runner_config.json');
     await fs.mkdir(userDataDir, {recursive: true});
     await fs.mkdir(workflowRoot, {recursive: true});
     await fs.mkdir(sessionStorageRoot, {recursive: true});
@@ -99,6 +100,7 @@ export const startClosedBetaSession = async (
             RPA_CONTROL_ENDPOINT: endpoint,
             RPA_USER_DATA_DIR: userDataDir,
             RPA_WORKFLOW_ROOT: workflowRoot,
+            RUNNER_CONFIG_PATH: runnerConfigPath,
             RPA_AGENT_API_KEY: 'closed-beta-key',
             ...modelEnv,
             RUNNER_AGENT_INTERACTION: options.interaction ?? 'interactive',
