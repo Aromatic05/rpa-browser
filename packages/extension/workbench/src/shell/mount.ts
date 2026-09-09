@@ -75,6 +75,7 @@ import {
     type ProgramDocumentState,
 } from './programDocument.js';
 import {createScriptDocumentController} from './scriptDocumentController.js';
+import {createResourceDocumentController} from './resourceDocumentController.js';
 import { interactionWaitingKind, isTerminalStatus } from './projection.js';
 import {projectChatTurnMachine} from './chatMachine.js';
 import {
@@ -238,9 +239,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const attachmentStaging = opts.attachmentStaging ?? createMemoryWorkbenchAttachmentStagingStore();
     const presentation = createWorkbenchPresentationController(opts.presentation);
     const keybindings = createWorkbenchKeybindingController(opts.keybindings);
-    const chatController = createWorkbenchChatController(opts.workbenchDocuments ?? undefined);
+    const workbenchDocuments = opts.workbenchDocuments ?? null;
+    const chatController = createWorkbenchChatController(workbenchDocuments ?? undefined);
     const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const scriptController = createScriptDocumentController(programDocuments);
+    const resourceController = createResourceDocumentController(workbenchDocuments);
 
     const state: {
         view: WorkspaceProductView;
@@ -274,7 +277,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerAttachmentGenerations: Map<string, number>;
         composerAttachmentError: Map<string, string>;
         composerAttachmentBusy: Set<string>;
-        resourceDocuments: Map<string, WorkbenchResourceState>;
+        resourceDocuments: ReadonlyMap<string, WorkbenchResourceState>;
         resourceClosePrompt: string | null;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runMutations: Map<string, WorkbenchRunMutationState>;
@@ -333,7 +336,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerAttachmentGenerations: new Map(),
         composerAttachmentError: new Map(),
         composerAttachmentBusy: new Set(),
-        resourceDocuments: new Map(),
+        get resourceDocuments() {return resourceController.states();},
         resourceClosePrompt: null,
         serviceRuns: new Map(),
         runMutations: new Map(),
@@ -368,7 +371,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     let closeOthersQueue: string[] | null = null;
     let continueCloseOthersQueue: () => void = () => undefined;
     const now = opts.now ?? (() => Date.now());
-    const workbenchDocuments = opts.workbenchDocuments ?? null;
     const selectChat = (chatId: string | null): number => chatController.select(chatId);
     const initialScriptHydration = scriptController.initializeDraft();
     if (initialScriptHydration !== null) {
@@ -2254,61 +2256,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return name;
     };
 
-    let resourceGenerationCounter = 0;
-    const resourceLoadGenerations = new Map<string, number>();
-    const resourceMutationGenerations = new Map<string, number>();
-    const resourceClosingGenerations = new Map<string, number>();
-    const nextResourceGeneration = (): number => ++resourceGenerationCounter;
-    const beginResourceLoad = (id: string): number => {
-        const generation = nextResourceGeneration();
-        resourceLoadGenerations.set(id, generation);
-        return generation;
-    };
-    const resourceLoadOwned = (id: string, generation: number): boolean =>
-        resourceLoadGenerations.get(id) === generation;
-    const currentResourceMutation = (id: string): number => resourceMutationGenerations.get(id) ?? 0;
-    const markResourceMutation = (id: string): number => {
-        const generation = nextResourceGeneration();
-        resourceMutationGenerations.set(id, generation);
-        return generation;
-    };
-    const beginResourceClose = (id: string): number => {
-        const generation = nextResourceGeneration();
-        resourceClosingGenerations.set(id, generation);
-        return generation;
-    };
-    const resourceCloseOwned = (id: string, generation: number): boolean =>
-        resourceClosingGenerations.get(id) === generation;
-    const clearResourceClose = (id: string, generation: number): void => {
-        if (resourceCloseOwned(id, generation)) {resourceClosingGenerations.delete(id);}
-    };
-    const retireResourceIdentity = (id: string): void => {
-        resourceLoadGenerations.set(id, nextResourceGeneration());
-        resourceMutationGenerations.set(id, nextResourceGeneration());
-        resourceClosingGenerations.delete(id);
-        state.resourceDocuments.delete(id);
-    };
-    const migrateResourceGeneration = (map: Map<string, number>, id: string, newId: string): void => {
-        const generation = map.get(id);
-        map.set(id, nextResourceGeneration());
-        if (generation !== undefined) {map.set(newId, generation);}
-    };
-    const mergeLatestResourceDraft = (
-        backend: WorkbenchResourceDocument,
-        latest: Extract<WorkbenchResourceState, {status: 'ready'}>,
-    ): WorkbenchResourceDocument => {
-        if (backend.edit.kind !== 'dsl_source'
-            || latest.document.edit.kind !== 'dsl_source'
-            || latest.document.draftSource === undefined) {return backend;}
-        return {
-            ...backend,
-            draftSource: latest.document.draftSource,
-            dirty: latest.document.dirty,
-            diagnostics: latest.document.diagnostics,
-            saveConflict: latest.document.saveConflict,
-        };
-    };
-
     const syncResourceTab = (id: string, document: WorkbenchResourceDocument): void => {
         state.documents = updateDocument(state.documents, id, (tab) => tab.kind === 'resource'
             ? {...tab, title: document.title ?? resourceDisplayName(tab.resourceKind, tab.name), dirty: document.dirty}
@@ -2327,11 +2274,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         mutateTabPreferences((preferences) => rememberTabRename(preferences, id, newId));
         state.documents = applyTabPreferences(renamed, presentation.current().tabs);
         mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
-        const resourceState = state.resourceDocuments.get(id);
-        if (resourceState) {
-            state.resourceDocuments.delete(id);
-            state.resourceDocuments.set(newId, resourceState);
-        }
+        resourceController.migrateIdentity(id, newId);
         const view = documentViews.get(id);
         if (view) {
             documentViews.delete(id);
@@ -2343,275 +2286,103 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             bodyScrollByDocument.set(newId, scrollTop);
         }
         if (attachedViewId === id) {attachedViewId = newId;}
-        migrateResourceGeneration(resourceLoadGenerations, id, newId);
-        migrateResourceGeneration(resourceMutationGenerations, id, newId);
-        const closingGeneration = resourceClosingGenerations.get(id);
-        if (closingGeneration !== undefined) {
-            resourceClosingGenerations.delete(id);
-            resourceClosingGenerations.set(newId, closingGeneration);
-        }
         return newId;
     };
 
     const validateResourceDraft = async (id: string, source: string): Promise<WorkbenchResourceDocument | null> => {
-        const current = state.resourceDocuments.get(id);
-        if (!workbenchDocuments || current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return null;}
-        try {
-            const updated = await workbenchDocuments.updateResourceDraft(current.document.documentId, source);
-            const document = await workbenchDocuments.validateResource(updated.documentId);
-            const latest = state.resourceDocuments.get(id);
-            if (latest?.status === 'ready' && latest.document.draftSource === source) {
-                state.resourceDocuments.set(id, {...latest, document, error: undefined});
-                syncResourceTab(id, document);
-                renderTabs();
-            }
-            return document;
-        } catch (error) {
-            const latest = state.resourceDocuments.get(id);
-            if (latest?.status === 'ready' && latest.document.draftSource === source) {
-                state.resourceDocuments.set(id, {
-                    ...latest,
-                    error: error instanceof Error ? error.message : 'Validation failed.',
-                });
-            }
-            return null;
+        const request = resourceController.validate(id, source, false);
+        if (request === null) {return null;}
+        const document = await request;
+        const latest = resourceController.get(id);
+        if (latest?.status === 'ready') {
+            syncResourceTab(id, latest.document);
+            renderTabs();
         }
+        return document;
     };
 
     const saveResourceDraft = async (id: string, source: string): Promise<WorkbenchResourceDocument | null> => {
-        const current = state.resourceDocuments.get(id);
-        if (!workbenchDocuments || current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return null;}
-        try {
-            const updated = await workbenchDocuments.updateResourceDraft(current.document.documentId, source);
-            const result = await workbenchDocuments.saveResource(updated.documentId);
-            const latest = state.resourceDocuments.get(id);
-            if (latest?.status === 'ready' && latest.document.draftSource === source) {
-                state.resourceDocuments.set(id, {
-                    status: 'ready',
-                    document: result.document,
-                    ...(result.ok && result.document.draftSource !== undefined
-                        ? {savedSource: result.document.draftSource}
-                        : {savedSource: latest.savedSource}),
-                    busy: null,
-                    ...(result.ok ? {} : {
-                        error: result.code === 'ERR_RESOURCE_CONFLICT'
-                            ? 'This resource changed on disk. Reload before saving.'
-                            : result.code === 'ERR_RESOURCE_INVALID'
-                                ? 'Fix validation errors before saving.'
-                                : 'The resource could not be saved.',
-                    }),
-                });
-                syncResourceTab(id, result.document);
-                renderTabs();
-            }
-            return result.document;
-        } catch (error) {
-            const latest = state.resourceDocuments.get(id);
-            if (latest?.status === 'ready' && latest.document.draftSource === source) {
-                state.resourceDocuments.set(id, {
-                    ...latest,
-                    error: error instanceof Error ? error.message : 'Saving failed.',
-                });
-            }
-            return null;
+        const request = resourceController.save(id, source, false);
+        if (request === null) {return null;}
+        const document = await request;
+        const latest = resourceController.get(id);
+        if (latest?.status === 'ready') {
+            syncResourceTab(id, latest.document);
+            renderTabs();
         }
+        return document;
     };
 
     const renameResource = (id: string, rawName: string): void => {
         const current = state.resourceDocuments.get(id);
         const tab = findDocument(state.documents, id);
-        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || current.busy !== null || resourceClosingGenerations.has(id)) {return;}
+        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || current.busy !== null || resourceController.isClosing(id)) {return;}
         const newName = rawName.trim();
         if (!newName) {
-            state.resourceDocuments.set(id, {...current, error: 'Resource name cannot be empty.'});
+            resourceController.setError(id, 'Resource name cannot be empty.');
             renderAll();
             return;
         }
         if (newName === current.document.name) {return;}
         const targetId = resourceDocumentId(tab.resourceKind, newName);
         if (targetId !== id && findDocument(state.documents, targetId)) {
-            state.resourceDocuments.set(id, {...current, error: 'A resource with that name is already open.'});
+            resourceController.setError(id, 'A resource with that name is already open.');
             renderAll();
             return;
         }
-        const loadGeneration = resourceLoadGenerations.get(id) ?? 0;
-        const mutationGeneration = currentResourceMutation(id);
-        state.resourceDocuments.set(id, {...current, busy: 'renaming', error: undefined});
+        const request = resourceController.rename(id, newName);
+        if (request === null) {return;}
         renderAll();
-        void workbenchDocuments.renameResource(current.document.documentId, newName).then((result) => {
-            if (!resourceLoadOwned(id, loadGeneration)) {return;}
-            const latest = state.resourceDocuments.get(id);
-            if (latest?.status !== 'ready') {return;}
-            const mutationChanged = currentResourceMutation(id) !== mutationGeneration;
-            if (!result.ok) {
-                state.resourceDocuments.set(id, {
-                    ...latest,
-                    document: mutationChanged ? latest.document : result.document,
-                    busy: null,
-                    error: result.code === 'ERR_RESOURCE_DIRTY'
-                        ? 'Save or discard changes before renaming.'
-                        : result.code === 'ERR_RESOURCE_CONFLICT'
-                            ? 'The resource changed or the target name already exists.'
-                            : 'The resource name is invalid or its references cannot be rewritten safely.',
-                });
-                renderAll();
-                return;
-            }
-            const document = mutationChanged ? mergeLatestResourceDraft(result.document, latest) : result.document;
-            state.resourceDocuments.set(id, {
-                status: 'ready',
-                document,
-                ...(result.document.draftSource === undefined ? {} : {savedSource: result.document.draftSource}),
-                busy: null,
-            });
-            const migratedId = migrateResourceIdentity(id, document);
-            if (!migratedId) {
-                state.resourceDocuments.set(id, {
-                    status: 'ready',
-                    document,
-                    ...(result.document.draftSource === undefined ? {} : {savedSource: result.document.draftSource}),
-                    busy: null,
-                    error: 'The resource was renamed, but its open tab could not be reidentified.',
-                });
-            }
-            renderAll();
-        }).catch((error: unknown) => {
-            if (!resourceLoadOwned(id, loadGeneration)) {return;}
-            const latest = state.resourceDocuments.get(id);
-            if (latest?.status === 'ready') {
-                state.resourceDocuments.set(id, {
-                    ...latest,
-                    busy: null,
-                    error: error instanceof Error ? error.message : 'The resource could not be renamed.',
-                });
+        void request.then((outcome) => {
+            if (outcome.status === 'renamed') {
+                const migratedId = migrateResourceIdentity(id, outcome.document);
+                if (!migratedId) {
+                    resourceController.setError(id, 'The resource was renamed, but its open tab could not be reidentified.');
+                }
             }
             renderAll();
         });
-    };
-
-    const reattachResourceAfterInterruptedClose = async (
-        id: string,
-        tab: Extract<WorkbenchDocument, {kind: 'resource'}>,
-        closeGeneration: number,
-    ): Promise<void> => {
-        if (!workbenchDocuments) {return;}
-        const kind = tab.resourceKind;
-        if (kind !== 'procedure' && kind !== 'recovery' && kind !== 'page_knowledge') {return;}
-        const loadGeneration = beginResourceLoad(id);
-        let reopened: WorkbenchResourceDocument;
-        try {
-            reopened = await workbenchDocuments.openResource(kind, tab.name);
-        } catch (error) {
-            if (!resourceCloseOwned(id, closeGeneration)) {return;}
-            const latest = state.resourceDocuments.get(id);
-            clearResourceClose(id, closeGeneration);
-            closeOthersQueue = null;
-            if (latest?.status === 'ready') {
-                state.resourceDocuments.set(id, {
-                    ...latest,
-                    error: error instanceof Error
-                        ? `The resource was closed but could not be re-opened: ${error.message}`
-                        : 'The resource was closed but could not be re-opened.',
-                });
-            }
-            renderAll();
-            return;
-        }
-        const stillOwned = (): boolean =>
-            resourceCloseOwned(id, closeGeneration)
-            && resourceLoadOwned(id, loadGeneration)
-            && findDocument(state.documents, id)?.kind === 'resource';
-        if (!stillOwned()) {
-            void workbenchDocuments.closeResource(reopened.documentId, true).catch(() => undefined);
-            return;
-        }
-        const persistedSource = reopened.draftSource;
-        let attached = reopened;
-        let attachError: string | undefined;
-        const beforeAttach = state.resourceDocuments.get(id);
-        if (beforeAttach?.status === 'ready'
-            && beforeAttach.document.edit.kind === 'dsl_source'
-            && reopened.edit.kind === 'dsl_source'
-            && beforeAttach.document.draftSource !== undefined
-            && beforeAttach.document.draftSource !== reopened.draftSource) {
-            try {
-                attached = await workbenchDocuments.updateResourceDraft(reopened.documentId, beforeAttach.document.draftSource);
-            } catch (error) {
-                attachError = error instanceof Error ? error.message : 'The newer draft could not be reattached.';
-            }
-        }
-        if (!stillOwned()) {
-            void workbenchDocuments.closeResource(reopened.documentId, true).catch(() => undefined);
-            return;
-        }
-        const latest = state.resourceDocuments.get(id);
-        if (latest?.status !== 'ready') {
-            void workbenchDocuments.closeResource(reopened.documentId, true).catch(() => undefined);
-            clearResourceClose(id, closeGeneration);
-            return;
-        }
-        const document = mergeLatestResourceDraft(attached, latest);
-        state.resourceDocuments.set(id, {
-            status: 'ready',
-            document,
-            ...(persistedSource === undefined ? {} : {savedSource: persistedSource}),
-            busy: null,
-            ...(attachError ? {error: `The resource was re-opened, but the newer draft could not be synchronized: ${attachError}`} : {}),
-        });
-        state.resourceClosePrompt = null;
-        clearResourceClose(id, closeGeneration);
-        closeOthersQueue = null;
-        syncResourceTab(id, document);
-        renderAll();
     };
 
     const closeResourceTab = (id: string, discardChanges: boolean): void => {
         const current = state.resourceDocuments.get(id);
         const tab = findDocument(state.documents, id);
-        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource' || resourceClosingGenerations.has(id)) {return;}
-        const loadGeneration = resourceLoadGenerations.get(id) ?? 0;
-        const mutationGeneration = currentResourceMutation(id);
-        const closeGeneration = beginResourceClose(id);
-        void workbenchDocuments.closeResource(current.document.documentId, discardChanges).then((closed) => {
-            if (!resourceCloseOwned(id, closeGeneration) || !resourceLoadOwned(id, loadGeneration)) {return;}
-            const latest = state.resourceDocuments.get(id);
-            if (!closed.ok) {
-                clearResourceClose(id, closeGeneration);
-                if (latest?.status === 'ready') {
-                    state.resourceDocuments.set(id, {
-                        ...latest,
-                        error: 'Save or discard the current changes before closing.',
-                    });
-                }
+        if (!workbenchDocuments || current?.status !== 'ready' || tab?.kind !== 'resource') {return;}
+        const request = resourceController.close(
+            id,
+            discardChanges,
+            tab.resourceKind,
+            tab.name,
+            () => findDocument(state.documents, id)?.kind === 'resource',
+        );
+        if (request === null) {return;}
+        void request.then((outcome) => {
+            if (outcome.status === 'rejected') {
                 renderGlobalOverlay();
                 return;
             }
-            if (currentResourceMutation(id) !== mutationGeneration) {
-                void reattachResourceAfterInterruptedClose(id, tab, closeGeneration);
+            if (outcome.status === 'reattached') {
+                state.resourceClosePrompt = null;
+                closeOthersQueue = null;
+                syncResourceTab(id, outcome.document);
+                renderAll();
                 return;
             }
-            state.resourceClosePrompt = null;
-            clearResourceClose(id, closeGeneration);
-            retireResourceIdentity(id);
-            const closedTab = closeDocument(state.documents, id);
-            if (closedTab.ok) {
-                state.documents = closedTab.state;
-                mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
+            if (outcome.status === 'closed') {
+                state.resourceClosePrompt = null;
+                const closedTab = closeDocument(state.documents, id);
+                if (closedTab.ok) {
+                    state.documents = closedTab.state;
+                    mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
+                }
+                if (closeOthersQueue !== null) {continueCloseOthersQueue();}
+                else {renderAll();}
+                return;
             }
-            if (closeOthersQueue !== null) {continueCloseOthersQueue();}
-            else {renderAll();}
-        }).catch((error: unknown) => {
-            if (!resourceCloseOwned(id, closeGeneration) || !resourceLoadOwned(id, loadGeneration)) {return;}
-            closeOthersQueue = null;
-            const latest = state.resourceDocuments.get(id);
-            clearResourceClose(id, closeGeneration);
-            if (latest?.status === 'ready') {
-                state.resourceDocuments.set(id, {
-                    ...latest,
-                    error: error instanceof Error ? error.message : 'The resource could not be closed.',
-                });
+            if (outcome.status === 'error') {
+                closeOthersQueue = null;
+                renderAll();
             }
-            renderGlobalOverlay();
         });
     };
 
@@ -2638,7 +2409,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }
             }
             if (resourceState?.status === 'loading' || resourceState?.status === 'error') {
-                retireResourceIdentity(id);
+                resourceController.retire(id);
             }
         }
         const result = closeDocument(state.documents, id);
@@ -2803,101 +2574,56 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 dirty: false,
             });
             const id = `resource:${kind}:${name}`;
-            if (workbenchDocuments && (kind === 'procedure' || kind === 'recovery' || kind === 'page_knowledge')) {
-                const loadGeneration = beginResourceLoad(id);
-                state.resourceDocuments.set(id, {status: 'loading'});
-                void workbenchDocuments.openResource(kind, name).then((document) => {
-                    if (!resourceLoadOwned(id, loadGeneration) || findDocument(state.documents, id)?.kind !== 'resource') {return;}
-                    state.resourceDocuments.set(id, {
-                        status: 'ready',
-                        document,
-                        ...(document.draftSource === undefined ? {} : {savedSource: document.draftSource}),
-                        busy: null,
-                    });
-                    syncResourceTab(id, document);
-                    renderAll();
-                }).catch((error: unknown) => {
-                    if (!resourceLoadOwned(id, loadGeneration) || findDocument(state.documents, id)?.kind !== 'resource') {return;}
-                    state.resourceDocuments.set(id, {
-                        status: 'error',
-                        message: error instanceof Error ? error.message : 'The resource could not be loaded.',
-                    });
-                    renderAll();
+            const request = resourceController.open(id, kind, name);
+            if (request !== null) {
+                void request.then((outcome) => {
+                    if (outcome.status === 'applied' && findDocument(state.documents, id)?.kind === 'resource') {
+                        syncResourceTab(id, outcome.document);
+                    }
+                    if (outcome.status !== 'stale') {renderAll();}
                 });
             }
             renderAll();
         },
         editResourceSource: (id, source) => {
-            const current = state.resourceDocuments.get(id);
-            if (current?.status !== 'ready' || current.document.edit.kind !== 'dsl_source') {return;}
-            if (current.document.draftSource !== source) {markResourceMutation(id);}
-            const document: WorkbenchResourceDocument = {
-                ...current.document,
-                draftSource: source,
-                dirty: source !== current.savedSource,
-                diagnostics: [],
-                saveConflict: null,
-            };
-            state.resourceDocuments.set(id, {...current, document, error: undefined});
+            const document = resourceController.editSource(id, source);
+            if (document === null) {return;}
             syncResourceTab(id, document);
             renderTabs();
         },
         validateResource: (id) => {
             const current = state.resourceDocuments.get(id);
-            if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null || current.document.draftSource === undefined) {return;}
-            state.resourceDocuments.set(id, {...current, busy: 'validating', error: undefined});
+            if (current?.status !== 'ready' || current.document.draftSource === undefined) {return;}
+            const request = resourceController.validate(id, current.document.draftSource, true);
+            if (request === null) {return;}
             renderAll();
-            void workbenchDocuments.updateResourceDraft(current.document.documentId, current.document.draftSource)
-                .then((updated) => workbenchDocuments.validateResource(updated.documentId))
-                .then((document) => {
-                    state.resourceDocuments.set(id, {...current, document, busy: null, error: undefined});
-                    renderAll();
-                }).catch((error: unknown) => {
-                    state.resourceDocuments.set(id, {...current, busy: null, error: error instanceof Error ? error.message : 'Validation failed.'});
-                    renderAll();
-                });
+            void request.then(() => {
+                const latest = resourceController.get(id);
+                if (latest?.status === 'ready') {syncResourceTab(id, latest.document);}
+                renderAll();
+            });
         },
         saveResource: (id) => {
             const current = state.resourceDocuments.get(id);
-            if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null || current.document.draftSource === undefined) {return;}
-            state.resourceDocuments.set(id, {...current, busy: 'saving', error: undefined});
+            if (current?.status !== 'ready' || current.document.draftSource === undefined) {return;}
+            const request = resourceController.save(id, current.document.draftSource, true);
+            if (request === null) {return;}
             renderAll();
-            void workbenchDocuments.updateResourceDraft(current.document.documentId, current.document.draftSource)
-                .then((updated) => workbenchDocuments.saveResource(updated.documentId))
-                .then((result) => {
-                    state.resourceDocuments.set(id, {
-                        status: 'ready',
-                        document: result.document,
-                        ...(result.ok && result.document.draftSource !== undefined
-                            ? {savedSource: result.document.draftSource}
-                            : {savedSource: current.savedSource}),
-                        busy: null,
-                        ...(result.ok ? {} : {error: result.code === 'ERR_RESOURCE_CONFLICT' ? 'This resource changed on disk. Reload before saving.' : 'The resource could not be saved.'}),
-                    });
-                    renderAll();
-                }).catch((error: unknown) => {
-                    state.resourceDocuments.set(id, {...current, busy: null, error: error instanceof Error ? error.message : 'Saving failed.'});
-                    renderAll();
-                });
+            void request.then(() => {
+                const latest = resourceController.get(id);
+                if (latest?.status === 'ready') {syncResourceTab(id, latest.document);}
+                renderAll();
+            });
         },
         validateResourceDraft,
         saveResourceDraft,
         renameResource,
         reloadResource: (id) => {
-            const current = state.resourceDocuments.get(id);
-            if (!workbenchDocuments || current?.status !== 'ready' || current.busy !== null) {return;}
-            state.resourceDocuments.set(id, {...current, busy: 'reloading', error: undefined});
+            const request = resourceController.reload(id);
+            if (request === null) {return;}
             renderAll();
-            void workbenchDocuments.reloadResource(current.document.documentId).then((document) => {
-                state.resourceDocuments.set(id, {
-                    status: 'ready',
-                    document,
-                    ...(document.draftSource === undefined ? {} : {savedSource: document.draftSource}),
-                    busy: null,
-                });
-                renderAll();
-            }).catch((error: unknown) => {
-                state.resourceDocuments.set(id, {...current, busy: null, error: error instanceof Error ? error.message : 'Reload failed.'});
+            void request.then((outcome) => {
+                if (outcome.status === 'applied') {syncResourceTab(id, outcome.document);}
                 renderAll();
             });
         },
