@@ -99,8 +99,18 @@ test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', a
         assert.equal(activeDocumentKind(fixture), 'chat', 'a second MRU switch toggles back');
 
         const source = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-order"]') as HTMLElement;
-        const target = fixture.shadow.querySelector('[data-rpa-product-tab="chat"]') as HTMLElement;
         source.dispatchEvent(new fixture.dom.window.MouseEvent('dragstart', {bubbles: true, cancelable: true}));
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: [],
+            activeTurns: [],
+            runs: [],
+        });
+        const sourceAfterRefresh = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-order"]') as HTMLElement;
+        assert.equal(sourceAfterRefresh, source, 'background refresh keeps the dragged tab node and drag transaction owner');
+        const target = fixture.shadow.querySelector('[data-rpa-product-tab="chat"]') as HTMLElement;
         target.dispatchEvent(new fixture.dom.window.MouseEvent('dragover', {bubbles: true, cancelable: true, clientX: 0}));
         target.dispatchEvent(new fixture.dom.window.MouseEvent('drop', {bubbles: true, cancelable: true, clientX: 0}));
         source.dispatchEvent(new fixture.dom.window.MouseEvent('dragend', {bubbles: true}));
@@ -163,6 +173,12 @@ test('tabs translate vertical wheel motion into horizontal scrolling and always 
         scroller.dispatchEvent(wheel);
         assert.equal(scroller.scrollLeft, 52);
         assert.equal(wheel.defaultPrevented, true);
+        revealed = undefined;
+        fixture.handle.setView(runningView());
+        const afterRefresh = fixture.shadow.querySelector('.rpa-tabs-scroll') as HTMLElement;
+        assert.equal(afterRefresh, scroller, 'background refresh keeps the tab scroller node mounted');
+        assert.equal(afterRefresh.scrollLeft, 52, 'background refresh preserves user horizontal tab scrolling');
+        assert.equal(revealed, undefined, 'unchanged active tab is not forcibly revealed on every background refresh');
     } finally {
         if (originalScrollIntoView) {
             Object.defineProperty(prototype, 'scrollIntoView', originalScrollIntoView);

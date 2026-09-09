@@ -1,13 +1,13 @@
 /**
- * Workbench document tabs. This is persistent IDE chrome, so it stays compact:
- * symbol + short identity for documents, symbols only for high-frequency
- * chrome actions. Low-frequency detail belongs in Quick Open / Settings.
+ * Workbench document tabs. The bar is a mount-lifetime persistent view: tab
+ * nodes are keyed by document id, drag state survives background refreshes,
+ * and the active tab is revealed only when the active identity changes.
  */
-import { uiText } from "../ui/ui_locale";
-import type { WorkbenchDocument, WorkbenchDocumentsState } from './documents.js';
-import { el, productIcon, type ProductIconName } from "../ui/common";
-import {showContextMenu} from "../ui/contextMenu";
-import {copyText} from "../ui/clipboard";
+import {uiText} from '../ui/ui_locale.js';
+import type {WorkbenchDocument, WorkbenchDocumentsState} from './documents.js';
+import {el, productIcon, type ProductIconName} from '../ui/common.js';
+import {showContextMenu} from '../ui/contextMenu.js';
+import {copyText} from '../ui/clipboard.js';
 
 export type TabBarActions = {
     activate(id: string): void;
@@ -27,6 +27,12 @@ export type TabBarContext = {
     developerEnabled: boolean;
     actions: TabBarActions;
 };
+
+export type TabBarView = Readonly<{
+    root: HTMLElement;
+    update(ctx: TabBarContext): void;
+    destroy(): void;
+}>;
 
 const tabLabel = (document: WorkbenchDocument): string => {
     switch (document.kind) {
@@ -48,118 +54,10 @@ const tabIcon = (document: WorkbenchDocument): ProductIconName => {
 
 type TabDragState = {sourceId: string | null};
 
-const renderTab = (ctx: TabBarContext, document: WorkbenchDocument, drag: TabDragState): HTMLElement => {
-    const active = ctx.documents.activeId === document.id;
-    const tab = el('div', `rpa-tab${active ? ' rpa-tab--active' : ''}`);
-    tab.dataset.rpaProductTab = document.id;
-    tab.draggable = true;
-    tab.addEventListener('dragstart', (event: DragEvent) => {
-        drag.sourceId = document.id;
-        event.dataTransfer?.setData('text/plain', document.id);
-        if (event.dataTransfer) {event.dataTransfer.effectAllowed = 'move';}
-        tab.classList.add('rpa-tab--dragging');
-    });
-    tab.addEventListener('dragover', (event: DragEvent) => {
-        if (!drag.sourceId || drag.sourceId === document.id) {return;}
-        event.preventDefault();
-        const bounds = tab.getBoundingClientRect();
-        const placement = bounds.width > 0 && event.clientX > bounds.left + bounds.width / 2 ? 'after' : 'before';
-        tab.classList.toggle('rpa-tab--drop-before', placement === 'before');
-        tab.classList.toggle('rpa-tab--drop-after', placement === 'after');
-    });
-    tab.addEventListener('dragleave', () => {
-        tab.classList.remove('rpa-tab--drop-before', 'rpa-tab--drop-after');
-    });
-    tab.addEventListener('drop', (event: DragEvent) => {
-        const sourceId = drag.sourceId;
-        tab.classList.remove('rpa-tab--drop-before', 'rpa-tab--drop-after');
-        if (!sourceId || sourceId === document.id) {return;}
-        event.preventDefault();
-        const bounds = tab.getBoundingClientRect();
-        const placement = bounds.width > 0 && event.clientX > bounds.left + bounds.width / 2 ? 'after' : 'before';
-        ctx.actions.reorder(sourceId, document.id, placement);
-    });
-    tab.addEventListener('dragend', () => {
-        drag.sourceId = null;
-        tab.classList.remove('rpa-tab--dragging');
-    });
-    tab.addEventListener('contextmenu', (event: MouseEvent) => {
-        const otherClosable = ctx.documents.documents.some((entry) => entry.id !== document.id && !entry.pinned);
-        const items = [
-            {label: 'Open', action: () => {ctx.actions.activate(document.id);}},
-            {label: 'Copy Name', action: () => {void copyText(tabLabel(document));}},
-            ...((document.kind === 'run' || document.kind === 'resource')
-                ? [{label: document.pinned ? 'Unpin' : 'Pin', action: () => {ctx.actions.togglePin(document.id);}}]
-                : []),
-            ...(!document.pinned ? [{label: 'Close', action: () => {ctx.actions.close(document.id);}}] : []),
-            {label: 'Close Others', action: () => {ctx.actions.closeOthers(document.id);}, disabled: !otherClosable},
-        ];
-        showContextMenu(tab, event, items);
-    });
-    const activate = window.document.createElement('button');
-    activate.type = 'button';
-    activate.className = 'rpa-tab-activate';
-    activate.setAttribute('aria-label', uiText(`Open ${tabLabel(document)}`));
-    if (active) {activate.setAttribute('aria-current', 'page');}
-    activate.append(productIcon(tabIcon(document)), el('span', 'rpa-tab-label', [tabLabel(document)]));
-
-    const hasDirty = (document.kind === 'script' && document.dirty)
-        || (document.kind === 'resource' && document.dirty === true);
-    if (document.kind === 'run' && ctx.runAttention(document.id)) {
-        const dot = el('span', 'rpa-tab-run-dot');
-        dot.setAttribute('aria-label', uiText('Running'));
-        activate.append(dot);
-    }
-    if (hasDirty) {
-        const dirty = el('span', 'rpa-tab-dirty');
-        dirty.setAttribute('aria-label', uiText('Unsaved changes'));
-        activate.append(dirty);
-    }
-    activate.addEventListener('click', () => { ctx.actions.activate(document.id); });
-    activate.addEventListener('auxclick', (event: MouseEvent) => {
-        if (event.button === 1 && !document.pinned) {
-            event.preventDefault();
-            ctx.actions.close(document.id);
-        }
-    });
-    tab.append(activate);
-
-    if (document.kind === 'run' || document.kind === 'resource') {
-        const pin = window.document.createElement('button');
-        pin.type = 'button';
-        pin.className = `rpa-tab-pin${document.pinned ? ' rpa-tab-pin--active' : ''}`;
-        pin.append(productIcon('pin'));
-        pin.dataset.rpaProductTabPin = document.id;
-        pin.setAttribute('aria-label', uiText(document.pinned ? 'Unpin tab' : 'Pin tab'));
-        pin.setAttribute('aria-pressed', document.pinned ? 'true' : 'false');
-        pin.addEventListener('click', (event) => {
-            event.stopPropagation();
-            ctx.actions.togglePin(document.id);
-        });
-        tab.append(pin);
-    }
-
-    if (!document.pinned) {
-        const end = el('span', 'rpa-tab-end');
-        const close = window.document.createElement('button');
-        close.type = 'button';
-        close.className = 'rpa-tab-close';
-        close.append(productIcon('close'));
-        close.dataset.rpaProductTabClose = document.id;
-        close.setAttribute('aria-label', uiText(`Close ${tabLabel(document)}`));
-        close.addEventListener('click', (event) => {
-            event.stopPropagation();
-            ctx.actions.close(document.id);
-        });
-        end.append(close);
-        tab.append(end);
-    }
-
-    tab.addEventListener('click', (event) => {
-        if (event.target === tab) {ctx.actions.activate(document.id);}
-    });
-    return tab;
-};
+type TabNodeView = Readonly<{
+    root: HTMLElement;
+    update(document: WorkbenchDocument): void;
+}>;
 
 const chromeButton = (
     iconName: ProductIconName,
@@ -178,15 +76,16 @@ const chromeButton = (
     return node;
 };
 
-export const renderTabBar = (root: HTMLElement, ctx: TabBarContext): void => {
+export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
+    let ctx = initialCtx;
+    const drag: TabDragState = {sourceId: null};
+    const handles = new Map<string, TabNodeView>();
+    let lastActiveId: string | null = null;
+
     const bar = el('div', 'rpa-tabs');
     const scroller = el('div', 'rpa-tabs-scroll');
     scroller.setAttribute('role', 'group');
     scroller.setAttribute('aria-label', uiText('Workbench documents'));
-    const drag: TabDragState = {sourceId: null};
-    for (const document of ctx.documents.documents) {
-        scroller.append(renderTab(ctx, document, drag));
-    }
     scroller.addEventListener('wheel', (event: WheelEvent) => {
         if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.deltaY === 0) {return;}
         event.preventDefault();
@@ -196,14 +95,220 @@ export const renderTabBar = (root: HTMLElement, ctx: TabBarContext): void => {
 
     const chrome = el('div', 'rpa-tabs-chrome');
     chrome.append(
-        chromeButton('search', 'Quick Open', 'open-palette', () => { ctx.actions.openPalette(); }),
-        chromeButton('settings', 'Workbench settings', 'workbench-menu', () => { ctx.actions.toggleMenu(); }),
-        chromeButton('collapse', 'Collapse sidebar', 'collapse-panel', () => { ctx.actions.collapse(); }),
+        chromeButton('search', 'Quick Open', 'open-palette', () => {ctx.actions.openPalette();}),
+        chromeButton('settings', 'Workbench settings', 'workbench-menu', () => {ctx.actions.toggleMenu();}),
+        chromeButton('collapse', 'Collapse sidebar', 'collapse-panel', () => {ctx.actions.collapse();}),
     );
     bar.append(chrome);
-    root.append(bar);
-    const active = scroller.querySelector<HTMLElement>('.rpa-tab--active');
-    if (active && typeof active.scrollIntoView === 'function') {
-        active.scrollIntoView({block: 'nearest', inline: 'nearest'});
-    }
+
+    const documentFor = (id: string): WorkbenchDocument | undefined =>
+        ctx.documents.documents.find((document) => document.id === id);
+
+    const createTab = (document: WorkbenchDocument): TabNodeView => {
+        const id = document.id;
+        const root = el('div', 'rpa-tab');
+        root.dataset.rpaProductTab = id;
+        root.draggable = true;
+
+        const activate = window.document.createElement('button');
+        activate.type = 'button';
+        activate.className = 'rpa-tab-activate';
+        const iconHost = el('span', 'rpa-tab-icon');
+        const label = el('span', 'rpa-tab-label');
+        activate.append(iconHost, label);
+        root.append(activate);
+
+        let dirty: HTMLElement | null = null;
+        let runDot: HTMLElement | null = null;
+        let pin: HTMLButtonElement | null = null;
+        let closeEnd: HTMLElement | null = null;
+
+        if (document.kind === 'run' || document.kind === 'resource') {
+            pin = window.document.createElement('button');
+            pin.type = 'button';
+            pin.className = 'rpa-tab-pin';
+            pin.append(productIcon('pin'));
+            pin.dataset.rpaProductTabPin = id;
+            pin.addEventListener('click', (event) => {
+                event.stopPropagation();
+                ctx.actions.togglePin(id);
+            });
+            root.append(pin);
+        }
+
+        const ensureClose = (): void => {
+            if (closeEnd) {return;}
+            closeEnd = el('span', 'rpa-tab-end');
+            const close = window.document.createElement('button');
+            close.type = 'button';
+            close.className = 'rpa-tab-close';
+            close.append(productIcon('close'));
+            close.dataset.rpaProductTabClose = id;
+            close.addEventListener('click', (event) => {
+                event.stopPropagation();
+                ctx.actions.close(id);
+            });
+            closeEnd.append(close);
+            root.append(closeEnd);
+        };
+        const removeClose = (): void => {
+            closeEnd?.remove();
+            closeEnd = null;
+        };
+
+        activate.addEventListener('click', () => {ctx.actions.activate(id);});
+        activate.addEventListener('auxclick', (event: MouseEvent) => {
+            const current = documentFor(id);
+            if (event.button === 1 && current && !current.pinned) {
+                event.preventDefault();
+                ctx.actions.close(id);
+            }
+        });
+        root.addEventListener('click', (event) => {
+            if (event.target === root) {ctx.actions.activate(id);}
+        });
+        root.addEventListener('dragstart', (event: DragEvent) => {
+            drag.sourceId = id;
+            event.dataTransfer?.setData('text/plain', id);
+            if (event.dataTransfer) {event.dataTransfer.effectAllowed = 'move';}
+            root.classList.add('rpa-tab--dragging');
+        });
+        root.addEventListener('dragover', (event: DragEvent) => {
+            if (!drag.sourceId || drag.sourceId === id) {return;}
+            event.preventDefault();
+            const bounds = root.getBoundingClientRect();
+            const placement = bounds.width > 0 && event.clientX > bounds.left + bounds.width / 2 ? 'after' : 'before';
+            root.classList.toggle('rpa-tab--drop-before', placement === 'before');
+            root.classList.toggle('rpa-tab--drop-after', placement === 'after');
+        });
+        root.addEventListener('dragleave', () => {
+            root.classList.remove('rpa-tab--drop-before', 'rpa-tab--drop-after');
+        });
+        root.addEventListener('drop', (event: DragEvent) => {
+            const sourceId = drag.sourceId ?? event.dataTransfer?.getData('text/plain') ?? '';
+            root.classList.remove('rpa-tab--drop-before', 'rpa-tab--drop-after');
+            if (!sourceId || sourceId === id) {return;}
+            event.preventDefault();
+            const bounds = root.getBoundingClientRect();
+            const placement = bounds.width > 0 && event.clientX > bounds.left + bounds.width / 2 ? 'after' : 'before';
+            ctx.actions.reorder(sourceId, id, placement);
+        });
+        root.addEventListener('dragend', () => {
+            drag.sourceId = null;
+            root.classList.remove('rpa-tab--dragging');
+        });
+        root.addEventListener('contextmenu', (event: MouseEvent) => {
+            const current = documentFor(id);
+            if (!current) {return;}
+            const otherClosable = ctx.documents.documents.some((entry) => entry.id !== id && !entry.pinned);
+            showContextMenu(root, event, [
+                {label: 'Open', action: () => {ctx.actions.activate(id);}},
+                {label: 'Copy Name', action: () => {void copyText(tabLabel(current));}},
+                ...((current.kind === 'run' || current.kind === 'resource')
+                    ? [{label: current.pinned ? 'Unpin' : 'Pin', action: () => {ctx.actions.togglePin(id);}}]
+                    : []),
+                ...(!current.pinned ? [{label: 'Close', action: () => {ctx.actions.close(id);}}] : []),
+                {label: 'Close Others', action: () => {ctx.actions.closeOthers(id);}, disabled: !otherClosable},
+            ]);
+        });
+
+        let lastIcon: ProductIconName | null = null;
+        const update = (current: WorkbenchDocument): void => {
+            const active = ctx.documents.activeId === id;
+            root.classList.toggle('rpa-tab--active', active);
+            activate.setAttribute('aria-label', uiText(`Open ${tabLabel(current)}`));
+            if (active) {activate.setAttribute('aria-current', 'page');}
+            else {activate.removeAttribute('aria-current');}
+            label.textContent = tabLabel(current);
+
+            const icon = tabIcon(current);
+            if (icon !== lastIcon) {
+                iconHost.replaceChildren(productIcon(icon));
+                lastIcon = icon;
+            }
+
+            const hasDirty = (current.kind === 'script' && current.dirty)
+                || (current.kind === 'resource' && current.dirty === true);
+            if (hasDirty && !dirty) {
+                dirty = el('span', 'rpa-tab-dirty');
+                dirty.setAttribute('aria-label', uiText('Unsaved changes'));
+                activate.append(dirty);
+            } else if (!hasDirty && dirty) {
+                dirty.remove();
+                dirty = null;
+            }
+
+            const attention = current.kind === 'run' && ctx.runAttention(id);
+            if (attention && !runDot) {
+                runDot = el('span', 'rpa-tab-run-dot');
+                runDot.setAttribute('aria-label', uiText('Running'));
+                activate.append(runDot);
+            } else if (!attention && runDot) {
+                runDot.remove();
+                runDot = null;
+            }
+
+            if (pin) {
+                pin.classList.toggle('rpa-tab-pin--active', current.pinned);
+                pin.setAttribute('aria-label', uiText(current.pinned ? 'Unpin tab' : 'Pin tab'));
+                pin.setAttribute('aria-pressed', current.pinned ? 'true' : 'false');
+            }
+            if (current.pinned) {removeClose();}
+            else {
+                ensureClose();
+                const close = closeEnd?.querySelector<HTMLButtonElement>('.rpa-tab-close');
+                close?.setAttribute('aria-label', uiText(`Close ${tabLabel(current)}`));
+            }
+        };
+
+        update(document);
+        return Object.freeze({root, update});
+    };
+
+    const update = (next: TabBarContext): void => {
+        ctx = next;
+        const liveIds = new Set(next.documents.documents.map((document) => document.id));
+        for (const [id, handle] of handles) {
+            if (!liveIds.has(id)) {
+                handle.root.remove();
+                handles.delete(id);
+            }
+        }
+        next.documents.documents.forEach((document, index) => {
+            let handle = handles.get(document.id);
+            if (!handle) {
+                handle = createTab(document);
+                handles.set(document.id, handle);
+            }
+            handle.update(document);
+            const at = scroller.children.item(index);
+            if (at !== handle.root) {scroller.insertBefore(handle.root, at);}
+        });
+
+        if (lastActiveId !== next.documents.activeId) {
+            lastActiveId = next.documents.activeId;
+            const active = handles.get(next.documents.activeId)?.root;
+            if (active && typeof active.scrollIntoView === 'function') {
+                active.scrollIntoView({block: 'nearest', inline: 'nearest'});
+            }
+        }
+    };
+
+    update(initialCtx);
+    return Object.freeze({
+        root: bar,
+        update,
+        destroy: () => {
+            drag.sourceId = null;
+            handles.clear();
+            bar.remove();
+        },
+    });
+};
+
+/** Compatibility helper for isolated callers. Mount code should own a
+ * createTabBarView() handle and call update() instead. */
+export const renderTabBar = (root: HTMLElement, ctx: TabBarContext): void => {
+    const view = createTabBarView(ctx);
+    root.append(view.root);
 };

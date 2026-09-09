@@ -34,6 +34,13 @@ export type PaletteContext = {
     now: () => number;
 };
 
+export type PaletteView = Readonly<{
+    root: HTMLElement;
+    update(ctx: PaletteContext): void;
+    focus(): void;
+    destroy(): void;
+}>;
+
 type PaletteItem = {
     key: string;
     title: string;
@@ -201,7 +208,8 @@ const fuzzyMatch = (item: PaletteItem, query: string): boolean => {
     return true;
 };
 
-export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
+export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
+    let ctx = initialCtx;
     const overlay = el('div', 'rpa-palette');
     overlay.dataset.rpaProductPalette = 'true';
     overlay.setAttribute('role', 'dialog');
@@ -218,33 +226,63 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
 
     const list = el('div', 'rpa-palette-list');
     list.setAttribute('role', 'listbox');
-    if (ctx.view.libraryUnavailable) {
-        const notice = el('div', 'rpa-palette-notice', [
-            productIcon('warning'),
-            el('span', undefined, ['Resource index unavailable · showing last known items']),
-        ]);
-        overlay.append(notice);
-    }
+    const notice = el('div', 'rpa-palette-notice', [
+        productIcon('warning'),
+        el('span', undefined, ['Resource index unavailable · showing last known items']),
+    ]);
+    notice.hidden = !ctx.view.libraryUnavailable;
+    overlay.append(notice);
     overlay.append(list);
 
-    let rows: HTMLButtonElement[] = [];
-    let selectedIndex = 0;
+    type RowHandle = Readonly<{key: string; node: HTMLButtonElement; title: HTMLElement; meta: HTMLElement}>;
+    const rowHandles = new Map<string, RowHandle>();
+    let rows: RowHandle[] = [];
+    let itemsByKey = new Map<string, PaletteItem>();
+    let selectedKey: string | null = null;
 
     const select = (next: number): void => {
         if (rows.length === 0) {return;}
-        selectedIndex = Math.max(0, Math.min(rows.length - 1, next));
-        rows.forEach((row, index) => {
-            row.classList.toggle('rpa-palette-item--selected', index === selectedIndex);
-            row.setAttribute('aria-selected', index === selectedIndex ? 'true' : 'false');
+        const index = Math.max(0, Math.min(rows.length - 1, next));
+        selectedKey = rows[index]?.key ?? null;
+        rows.forEach((row) => {
+            const selected = row.key === selectedKey;
+            row.node.classList.toggle('rpa-palette-item--selected', selected);
+            row.node.setAttribute('aria-selected', selected ? 'true' : 'false');
         });
-        const selected = rows[selectedIndex];
+        const selected = rows[index].node;
         if (typeof selected.scrollIntoView === 'function') {
             selected.scrollIntoView({block: 'nearest'});
         }
     };
 
-    const rebuild = (): void => {
-        list.innerHTML = '';
+    const selectedIndex = (): number => {
+        const index = rows.findIndex((row) => row.key === selectedKey);
+        return index >= 0 ? index : 0;
+    };
+
+    const createRow = (item: PaletteItem): RowHandle => {
+        const row = window.document.createElement('button');
+        row.type = 'button';
+        row.className = 'rpa-palette-item';
+        row.dataset.rpaProductPaletteItem = item.key;
+        row.setAttribute('role', 'option');
+        const icon = el('span', 'rpa-palette-item-icon');
+        const title = el('span', 'rpa-palette-item-title');
+        const meta = el('span', 'rpa-palette-item-meta');
+        row.append(icon, title, meta);
+        row.addEventListener('mousemove', () => {
+            const index = rows.findIndex((candidate) => candidate.key === item.key);
+            if (index >= 0) {select(index);}
+        });
+        row.addEventListener('click', () => {
+            const current = itemsByKey.get(item.key);
+            if (!current || row.disabled) {return;}
+            current.action();
+        });
+        return Object.freeze({key: item.key, node: row, title, meta});
+    };
+
+    const rebuild = (resetSelection: boolean): void => {
         const raw = filter.value;
         ctx.ui.paletteFilter = raw;
         const commandMode = raw.startsWith('>');
@@ -254,58 +292,62 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
             ? commandItems(ctx)
             : [...chatItems(ctx), ...resourceItems(ctx), ...runItems(ctx)];
         const items = source.filter((item) => fuzzyMatch(item, query)).slice(0, 80);
-        rows = [];
-        for (const item of items) {
-            const row = window.document.createElement('button');
-            row.type = 'button';
-            row.className = 'rpa-palette-item';
-            row.dataset.rpaProductPaletteItem = item.key;
-            row.disabled = item.disabled === true;
-            row.setAttribute('role', 'option');
-            row.append(
-                productIcon(item.icon),
-                el('span', 'rpa-palette-item-title', [item.title]),
-                el('span', 'rpa-palette-item-meta', [item.meta]),
-            );
-            row.addEventListener('mousemove', () => {select(rows.indexOf(row));});
-            row.addEventListener('click', () => {
-                if (row.disabled) {return;}
-                item.action();
-            });
-            list.append(row);
-            rows.push(row);
+        itemsByKey = new Map(items.map((item) => [item.key, item]));
+        const liveKeys = new Set(items.map((item) => item.key));
+        for (const [key, handle] of rowHandles) {
+            if (!liveKeys.has(key)) {
+                handle.node.remove();
+                rowHandles.delete(key);
+            }
         }
+        rows = items.map((item, index) => {
+            let handle = rowHandles.get(item.key);
+            if (!handle) {
+                handle = createRow(item);
+                rowHandles.set(item.key, handle);
+            }
+            handle.node.disabled = item.disabled === true;
+            handle.title.textContent = item.title;
+            handle.meta.textContent = item.meta;
+            const iconHost = handle.node.querySelector('.rpa-palette-item-icon');
+            if (iconHost) {iconHost.replaceChildren(productIcon(item.icon));}
+            const at = list.children.item(index);
+            if (at !== handle.node) {list.insertBefore(handle.node, at);}
+            return handle;
+        });
+        let empty = list.querySelector<HTMLElement>('.rpa-palette-empty');
         if (rows.length === 0) {
-            list.append(el('div', 'rpa-palette-empty', [
-                commandMode
-                    ? 'No matching commands'
-                    : ctx.view.libraryUnavailable
-                        ? 'Resources unavailable'
-                        : 'No matching resources',
-            ]));
+            empty ??= el('div', 'rpa-palette-empty');
+            empty.textContent = commandMode
+                ? 'No matching commands'
+                : ctx.view.libraryUnavailable
+                    ? 'Resources unavailable'
+                    : 'No matching resources';
+            if (!empty.isConnected) {list.append(empty);}
+        } else {
+            empty?.remove();
         }
-        selectedIndex = 0;
-        select(0);
+        if (resetSelection || !selectedKey || !itemsByKey.has(selectedKey)) {selectedKey = rows[0]?.key ?? null;}
+        select(selectedIndex());
     };
 
-    filter.addEventListener('input', rebuild);
+    filter.addEventListener('input', () => {rebuild(true);});
     filter.addEventListener('keydown', (event: KeyboardEvent) => {
         if (event.key === 'ArrowDown') {
             event.preventDefault();
-            select(selectedIndex + 1);
+            select(selectedIndex() + 1);
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
-            select(selectedIndex - 1);
+            select(selectedIndex() - 1);
         } else if (event.key === 'Enter') {
             event.preventDefault();
-            rows[selectedIndex]?.click();
+            rows[selectedIndex()]?.node.click();
         } else if (event.key === 'Escape') {
             event.preventDefault();
             ctx.actions.close();
         }
     });
 
-    rebuild();
     const paletteHint = el('div', 'rpa-palette-hint', [
         filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command',
     ]);
@@ -313,9 +355,42 @@ export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
         paletteHint.textContent = filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command';
     });
     overlay.append(paletteHint);
-    root.append(overlay);
-    queueMicrotask(() => {
-        filter.focus({preventScroll: true});
-        filter.setSelectionRange(filter.value.length, filter.value.length);
+
+    const filterIsActive = (): boolean => {
+        return (filter.getRootNode() as Document | ShadowRoot).activeElement === filter;
+    };
+
+    const update = (next: PaletteContext): void => {
+        ctx = next;
+        notice.hidden = !ctx.view.libraryUnavailable;
+        if (!filterIsActive() && filter.value !== ctx.ui.paletteFilter) {
+            filter.value = ctx.ui.paletteFilter;
+        }
+        filter.placeholder = filter.value.startsWith('>') ? 'Type a command…' : 'Search chats, files, resources, or runs…';
+        paletteHint.textContent = filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command';
+        rebuild(false);
+    };
+    const focus = (): void => {
+        queueMicrotask(() => {
+            if (!overlay.isConnected) {return;}
+            filter.focus({preventScroll: true});
+            filter.setSelectionRange(filter.value.length, filter.value.length);
+        });
+    };
+    update(initialCtx);
+    return Object.freeze({
+        root: overlay,
+        update,
+        focus,
+        destroy: () => {
+            rowHandles.clear();
+            overlay.remove();
+        },
     });
+};
+
+export const renderPalette = (root: HTMLElement, ctx: PaletteContext): void => {
+    const view = createPaletteView(ctx);
+    root.append(view.root);
+    view.focus();
 };

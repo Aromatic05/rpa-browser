@@ -442,6 +442,84 @@ test('Script textarea identity, selection, scroll and focus survive Quick Open a
     }
 });
 
+test('Settings keeps the active model input node, selection and focus across background refresh', async () => {
+    const fixture = mount(idleView(), {
+        initialModelSettingsOpen: true,
+        modelSettings: {
+            read: async () => ({
+                configured: true,
+                credentialConfigured: true,
+                provider: 'openai-compatible',
+                model: 'reasoning-model',
+                baseUrl: 'https://example.test/v1',
+                thinkingLevel: 'medium',
+            }),
+            save: async (input) => ({
+                configured: true,
+                credentialConfigured: true,
+                provider: input.provider,
+                model: input.model,
+                baseUrl: input.baseUrl,
+                thinkingLevel: input.thinkingLevel,
+            }),
+        },
+    });
+    try {
+        await flush();
+        const model = fixture.shadow.querySelectorAll<HTMLInputElement>('.rpa-settings-field input')[0];
+        assert.ok(model);
+        model.value = 'reasoning-model-edited';
+        model.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        model.focus();
+        model.setSelectionRange(4, 12);
+
+        fixture.handle.setView(runningView());
+        await flush();
+
+        const after = fixture.shadow.querySelectorAll<HTMLInputElement>('.rpa-settings-field input')[0];
+        assert.equal(after, model, 'background refresh keeps the Settings input node mounted');
+        assert.equal(after.value, 'reasoning-model-edited');
+        assert.equal(after.selectionStart, 4);
+        assert.equal(after.selectionEnd, 12);
+        assert.equal(fixture.shadow.activeElement, after, 'background refresh does not steal Settings focus');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Quick Open keeps filter identity, focus, selection and keyboard-selected item across background refresh', async () => {
+    const fixture = mount(libraryView());
+    try {
+        openPanel(fixture);
+        clickAction(fixture, 'open-palette');
+        await flush();
+        const filter = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="palette-filter"]');
+        assert.ok(filter);
+        filter.focus();
+        filter.setSelectionRange(0, 0);
+        filter.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
+        filter.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
+        const selectedBefore = fixture.shadow.querySelector<HTMLElement>('.rpa-palette-item--selected')?.dataset.rpaProductPaletteItem;
+        assert.ok(selectedBefore);
+
+        fixture.handle.setView({...libraryView(), connection: 'disconnected'});
+        await flush();
+
+        const after = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="palette-filter"]');
+        assert.equal(after, filter, 'background refresh keeps the Quick Open filter node mounted');
+        assert.equal(fixture.shadow.activeElement, after, 'background refresh keeps Quick Open keyboard focus');
+        assert.equal(after.selectionStart, 0);
+        assert.equal(after.selectionEnd, 0);
+        assert.equal(
+            fixture.shadow.querySelector<HTMLElement>('.rpa-palette-item--selected')?.dataset.rpaProductPaletteItem,
+            selectedBefore,
+            'background refresh keeps the keyboard-selected item instead of resetting to row zero',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Composer keeps its draft, node and focus across streaming, tab switch, mode switch and collapse', () => {
     const fixture = mount(idleView());
     try {

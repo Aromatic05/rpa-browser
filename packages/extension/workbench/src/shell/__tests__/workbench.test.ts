@@ -721,7 +721,10 @@ test('Keybindings Settings captures portable shortcuts, rejects conflicts and pe
             key: 'F11', bubbles: true, cancelable: true,
         }));
         await flush();
-        assert.match(fixture.shadow.querySelector('.rpa-settings-error')?.textContent ?? '', /already assigned to Step Into/);
+        const keybindingError = fixture.shadow.querySelector<HTMLElement>('.rpa-settings-error');
+        assert.ok(keybindingError);
+        assert.equal(keybindingError.hidden, false);
+        assert.match(keybindingError.textContent, /already assigned to Step Into/);
         assert.deepEqual(writes, [], 'a conflicting key never reaches persistence');
 
         fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
@@ -732,7 +735,9 @@ test('Keybindings Settings captures portable shortcuts, rejects conflicts and pe
         binding = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-keybinding="debug.stepOver"]');
         if (!binding) {throw new Error('Step Over keybinding row disappeared after Settings rerender');}
         assert.equal(binding.textContent, 'F8');
-        assert.equal(fixture.shadow.querySelector('.rpa-settings-error'), null);
+        assert.equal(fixture.shadow.querySelector('.rpa-settings-error'), keybindingError, 'persistent Settings keeps the same error node');
+        assert.equal(keybindingError.hidden, true);
+        assert.equal(keybindingError.textContent, '');
 
         binding.click();
         (fixture.shadow.querySelector('[aria-label="Close Settings"]') as HTMLButtonElement).click();
