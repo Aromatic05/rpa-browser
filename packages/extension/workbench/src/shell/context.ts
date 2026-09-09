@@ -31,6 +31,19 @@ export type WorkbenchResourceState =
     | Readonly<{status: 'ready'; document: WorkbenchResourceDocument; savedSource?: string; busy: 'validating' | 'saving' | 'reloading' | 'renaming' | null; error?: string}>
     | Readonly<{status: 'error'; message: string}>;
 
+export type WorkbenchRunMutationOperation = 'pause' | 'resume' | 'stepInto' | 'stepOver' | 'stepOut' | 'restart' | 'stop' | 'retry';
+export type WorkbenchRunMutationState = Readonly<{
+    operation: WorkbenchRunMutationOperation;
+    pending: boolean;
+    error?: string;
+}>;
+
+export type WorkbenchChatMutationOperation = 'create' | 'rename' | 'archive' | 'branch' | 'selectBranch' | 'edit' | 'regenerate';
+export type WorkbenchChatMutationView = Readonly<{
+    pending(operation: WorkbenchChatMutationOperation, targetId?: string): boolean;
+    errors: readonly string[];
+}>;
+
 export type WorkbenchActions = {
     activateDocument(id: string): void;
     closeDocument(id: string): void;
@@ -134,9 +147,11 @@ export type DocumentContext = {
     activeChatTurn?: WorkbenchActiveTurn;
     chatTurnMachine: ChatTurnMachine;
     chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;
+    chatMutations: WorkbenchChatMutationView;
     chatNewActivity: boolean;
     resourceDocuments: ReadonlyMap<string, WorkbenchResourceState>;
     serviceRuns: readonly WorkbenchAutomationRun[];
+    runMutations: ReadonlyMap<string, WorkbenchRunMutationState>;
     runCompareTargets: ReadonlyMap<string, string>;
     entityNotice: string | null;
     actions: WorkbenchActions;

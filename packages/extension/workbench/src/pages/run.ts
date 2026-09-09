@@ -257,12 +257,13 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
     if (!capabilities) {return null;}
     const actions = el('div', 'rpa-debug-toolbar');
     const disconnected = ctx.view.connection !== 'connected';
+    const mutationPending = ctx.runMutations.get(run.runId)?.pending === true;
     if (run.status === 'running' && capabilities.pause.supported) {
         const pause = document.createElement('button');
         pause.type = 'button';
         pause.className = 'rpa-symbol-button';
         pause.append(productIcon('pause'));
-        pause.disabled = disconnected;
+        pause.disabled = disconnected || mutationPending;
         pause.dataset.rpaProductAction = 'pause-run';
         pause.setAttribute('aria-label', 'Pause');
         pause.setAttribute('title', 'Pause');
@@ -274,7 +275,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         resume.type = 'button';
         resume.className = 'rpa-symbol-button';
         resume.append(productIcon('continue'));
-        resume.disabled = disconnected;
+        resume.disabled = disconnected || mutationPending;
         resume.dataset.rpaProductAction = 'resume-run';
         resume.setAttribute('aria-label', 'Continue');
         resume.setAttribute('title', `Continue (${formatKeybinding(ctx.keybindings['debug.runContinue'])})`);
@@ -286,7 +287,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stepOver.type = 'button';
         stepOver.className = 'rpa-symbol-button';
         stepOver.append(productIcon('step-over'));
-        stepOver.disabled = disconnected;
+        stepOver.disabled = disconnected || mutationPending;
         stepOver.dataset.rpaProductAction = 'step-over-run';
         stepOver.setAttribute('aria-label', 'Step Over');
         stepOver.setAttribute('title', `Step Over (${formatKeybinding(ctx.keybindings['debug.stepOver'])})`);
@@ -298,7 +299,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stepInto.type = 'button';
         stepInto.className = 'rpa-symbol-button';
         stepInto.append(productIcon('step-into'));
-        stepInto.disabled = disconnected;
+        stepInto.disabled = disconnected || mutationPending;
         stepInto.dataset.rpaProductAction = 'step-into-run';
         stepInto.setAttribute('aria-label', 'Step Into');
         stepInto.setAttribute('title', `Step Into (${formatKeybinding(ctx.keybindings['debug.stepInto'])})`);
@@ -310,7 +311,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stepOut.type = 'button';
         stepOut.className = 'rpa-symbol-button';
         stepOut.append(productIcon('step-out'));
-        stepOut.disabled = disconnected;
+        stepOut.disabled = disconnected || mutationPending;
         stepOut.dataset.rpaProductAction = 'step-out-run';
         stepOut.setAttribute('aria-label', 'Step Out');
         stepOut.setAttribute('title', `Step Out (${formatKeybinding(ctx.keybindings['debug.stepOut'])})`);
@@ -322,7 +323,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         restart.type = 'button';
         restart.className = 'rpa-symbol-button';
         restart.append(productIcon('restart'));
-        restart.disabled = disconnected;
+        restart.disabled = disconnected || mutationPending;
         restart.dataset.rpaProductAction = 'restart-run';
         restart.setAttribute('aria-label', 'Restart');
         restart.setAttribute('title', 'Restart from frozen Run');
@@ -334,7 +335,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stop.type = 'button';
         stop.className = 'rpa-symbol-button rpa-debug-stop';
         stop.append(productIcon('stop'));
-        stop.disabled = disconnected;
+        stop.disabled = disconnected || mutationPending;
         stop.dataset.rpaProductAction = 'stop-run';
         stop.setAttribute('aria-label', 'Stop');
         stop.setAttribute('title', 'Stop');
@@ -606,10 +607,11 @@ const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomation
     }
     if (run.status === 'failed' && run.automation.name !== undefined && run.controls?.restart.supported !== true) {
         // Retry starts a NEW run from the pinned revision — never retryTask.
+        const mutationPending = ctx.runMutations.get(run.runId)?.pending === true;
         const row = el('div', 'rpa-row');
         row.append(
             button('Retry', () => { ctx.actions.retryRun(run.runId); }, 'primary', {
-                disabled: ctx.view.connection !== 'connected',
+                disabled: ctx.view.connection !== 'connected' || mutationPending,
                 dataAction: 'retry-run',
             }),
         );
@@ -645,6 +647,21 @@ const renderServiceRunContent = (
     header.append(titleNode, headerMeta);
     header.dataset.rpaProductBlock = 'run-header';
     root.append(header);
+
+    const mutation = ctx.runMutations.get(run.runId);
+    if (mutation?.pending) {
+        const label = mutation.operation === 'pause' ? 'Pausing…'
+            : mutation.operation === 'resume' ? 'Continuing…'
+            : mutation.operation === 'stepInto' ? 'Stepping into…'
+            : mutation.operation === 'stepOver' ? 'Stepping over…'
+            : mutation.operation === 'stepOut' ? 'Stepping out…'
+            : mutation.operation === 'restart' ? 'Restarting…'
+            : mutation.operation === 'stop' ? 'Stopping…'
+            : 'Retrying…';
+        root.append(el('div', 'rpa-run-mutation-state', [uiText(label)]));
+    } else if (mutation?.error) {
+        root.append(el('div', 'rpa-run-mutation-error', [uiText(mutation.error)]));
+    }
 
     const controls = renderServiceRunControls(ctx, run);
     const compareCandidates = ctx.serviceRuns.filter((candidate) => candidate.runId !== run.runId);

@@ -12,6 +12,7 @@ import {
     runningTask,
     runningView,
     tabLabels,
+    waitingView,
 } from './harness.js';
 import {EMPTY_WORKBENCH_PRESENTATION} from '../presentation.js';
 
@@ -29,6 +30,24 @@ test('the right-docked workbench starts open and collapse returns to the launche
         assert.equal(fixture.launcher.hidden, false, 'collapse restores the launcher');
         fixture.launcher.click();
         assert.equal(fixture.panel.hidden, false, 'launcher restores the same Workbench context');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('waiting launcher uses an attention dot and never fabricates a numeric count', () => {
+    const fixture = mount(waitingView({
+        kind: 'approval',
+        interactionToken: 'tok-launcher',
+        effectName: 'Submit order',
+        risk: 'irreversible',
+    }));
+    try {
+        clickAction(fixture, 'collapse-panel');
+        assert.equal(fixture.launcher.hidden, false);
+        assert.ok(fixture.shadow.querySelector('.rpa-launcher-dot--waiting'));
+        assert.equal(fixture.shadow.querySelector('.rpa-launcher-badge'), null, 'no real count means no numeric badge');
+        assert.equal(fixture.launcher.getAttribute('aria-label'), 'Agent needs your input');
     } finally {
         fixture.cleanup();
     }

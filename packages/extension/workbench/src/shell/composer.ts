@@ -89,7 +89,7 @@ const amendGuard = (ctx: ComposerContext): SendGuard => {
 
 const placeholderFor = (ctx: ComposerContext): string => {
     if (ctx.mode === 'build') {return 'Describe the change to make…';}
-    if (ctx.mode === 'run') {return 'Run inputs or context…';}
+    if (ctx.mode === 'run') {return '';}
     if (canAmendCurrentTurn(ctx)) {return 'Add instructions to the running turn…';}
     return 'Ask or tell the agent what to do…';
 };
@@ -280,6 +280,8 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
 
     const syncMode = (): void => {
         wrap.dataset.rpaProductComposerRoot = ctx.mode;
+        textarea.hidden = ctx.mode === 'run';
+        textarea.setAttribute('aria-hidden', ctx.mode === 'run' ? 'true' : 'false');
         for (const {mode, node} of modeButtons) {
             node.classList.toggle('rpa-composer-mode--active', ctx.mode === mode);
             node.setAttribute('aria-pressed', ctx.mode === mode ? 'true' : 'false');
@@ -287,7 +289,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     };
 
     const syncContext = (): void => {
-        const tokens = ctx.contextTokens ?? [];
+        const tokens = ctx.mode === 'run' ? [] : (ctx.contextTokens ?? []);
         if (tokens.length === 0) {
             contextHost?.remove();
             contextHost = null;

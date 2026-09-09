@@ -1326,6 +1326,41 @@ test('Chat message Edit, Regenerate, Branch and branch navigation invoke the typ
     }
 });
 
+test('Chat rename owns pending/error locally and does not globally block unrelated Chat actions', async () => {
+    const wb = memoryWorkbench();
+    const pendingRename = deferred<WorkbenchChatDocument>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        renameChat: (chatId, title) => {
+            wb.calls.push({name: 'renameChat', args: [chatId, title]});
+            return pendingRename.promise;
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'rename-chat');
+        const input = fixture.shadow.querySelector('.rpa-chat-rename-input') as HTMLInputElement;
+        input.value = 'Renamed while pending';
+        input.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'renameChat').at(-1)?.args, ['chat-1', 'Renamed while pending']);
+        const rename = fixture.shadow.querySelector('[data-rpa-product-action="rename-chat"]') as HTMLButtonElement;
+        assert.equal(rename.disabled, true, 'the pending rename operation disables only its own action');
+        assert.equal((fixture.shadow.querySelector('[data-rpa-product-action="new-chat"]') as HTMLButtonElement).disabled, false);
+
+        pendingRename.reject(new Error('Rename failed locally'));
+        await flush();
+        assert.match(fixture.shadow.querySelector('.rpa-chat-mutation-error')?.textContent ?? '', /Rename failed locally/u);
+        assert.equal((fixture.shadow.querySelector('[data-rpa-product-action="rename-chat"]') as HTMLButtonElement).disabled, false);
+    } finally {
+        pendingRename.reject(new Error('cleanup'));
+        fixture.cleanup();
+    }
+});
+
 test('an inline Chat edit stays mounted across snapshot refreshes', async () => {
     const wb = memoryWorkbench();
     let chat: WorkbenchChatDocument = {
@@ -1902,6 +1937,45 @@ test('run controls follow backend capabilities and call the run control service'
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="stop-run"]'), null, 'terminal runs never offer Stop');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="restart-run"]'), 'terminal Run retains backend-supported Restart');
     } finally {
+        fixture.cleanup();
+    }
+});
+
+test('service Run control pending/error is owned by the run and blocks duplicate control requests', async () => {
+    const wb = memoryWorkbench();
+    const pendingPause = deferred<Awaited<ReturnType<WorkbenchDocumentService['pauseRun']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        pauseRun: (runId) => {
+            wb.calls.push({name: 'pauseRun', args: [runId]});
+            return pendingPause.promise;
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+
+        clickAction(fixture, 'pause-run');
+        clickAction(fixture, 'pause-run');
+        await flush();
+        assert.equal(chatCalls(wb, 'pauseRun').length, 1, 'pending Pause owns the run and blocks a duplicate request');
+        const pendingButton = fixture.shadow.querySelector('[data-rpa-product-action="pause-run"]') as HTMLButtonElement;
+        assert.ok(pendingButton);
+        assert.equal(pendingButton.disabled, true);
+        assert.match(fixture.shadow.querySelector('.rpa-run-mutation-state')?.textContent ?? '', /Pausing/u);
+
+        pendingPause.reject(new Error('Pause failed locally'));
+        await flush();
+        assert.match(fixture.shadow.querySelector('.rpa-run-mutation-error')?.textContent ?? '', /Pause failed locally/u);
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-composer-hint]')?.textContent?.includes('Pause failed locally') ?? false,
+            false,
+            'Run control errors stay with their Run instead of leaking into the global Composer start-error slot',
+        );
+    } finally {
+        pendingPause.reject(new Error('cleanup'));
         fixture.cleanup();
     }
 });
@@ -2663,6 +2737,9 @@ test('an unnamed Script draft can Run from the Composer without acquiring a pers
         editor.value = source;
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
         (fixture.shadow.querySelector('[data-rpa-product-mode="run"]') as HTMLButtonElement).click();
+        const runComposer = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
+        assert.equal(runComposer.hidden, true, 'Run mode hides free text until a typed Run input contract exists');
+        assert.equal(runComposer.placeholder.includes('Run inputs'), false, 'Run mode never suggests discarded free-text inputs');
         clickAction(fixture, 'send');
         await flush();
         assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[source, undefined, []]]);

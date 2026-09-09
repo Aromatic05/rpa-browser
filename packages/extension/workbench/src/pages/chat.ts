@@ -24,7 +24,7 @@ import type { WorkbenchChatAttachment, WorkbenchChatBlock } from "../shell/workb
 import type { DocumentContext, DocumentView } from "../shell/context";
 
 const messageActions = (
-    actions: readonly Readonly<{label: string; icon: ProductIconName; action: string; run: () => void}>[],
+    actions: readonly Readonly<{label: string; icon: ProductIconName; action: string; run: () => void; disabled?: boolean}>[],
     visible = false,
 ): HTMLElement => {
     const row = el('div', `rpa-chat-message-actions${visible ? ' rpa-chat-message-actions--visible' : ''}`);
@@ -33,6 +33,7 @@ const messageActions = (
             dataAction: action.action,
             className: 'rpa-chat-message-action',
             ariaLabel: action.label,
+            disabled: action.disabled === true,
         });
         actionButton.title = uiText(action.label);
         actionButton.append(productIcon(action.icon));
@@ -355,8 +356,8 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
             const actions = [
                 {label: 'Copy', icon: 'copy' as const, action: `copy-user:${block.blockId}`, run: () => {void copyText(block.text);}},
                 ...(turnId && ctx.activeChatTurn === undefined ? [
-                    {label: 'Edit', icon: 'edit' as const, action: `edit-user:${block.blockId}`, run: () => {beginUserMessageEdit(node, block, ctx, turnId);}},
-                    {label: 'Branch', icon: 'branch' as const, action: `branch-user:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}},
+                    {label: 'Edit', icon: 'edit' as const, action: `edit-user:${block.blockId}`, run: () => {beginUserMessageEdit(node, block, ctx, turnId);}, disabled: ctx.chatMutations.pending('edit')},
+                    {label: 'Branch', icon: 'branch' as const, action: `branch-user:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}, disabled: ctx.chatMutations.pending('branch')},
                 ] : []),
             ];
             if (block.text) {node.append(el('div', 'rpa-chat-text', [block.text]));}
@@ -393,8 +394,8 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
             const actions = [
                 {label: 'Copy', icon: 'copy' as const, action: `copy-assistant:${block.blockId}`, run: () => {void copyText(textValue);}},
                 ...(turnId && block.status !== 'streaming' && ctx.activeChatTurn === undefined ? [
-                    {label: 'Regenerate', icon: 'restart' as const, action: `regenerate-assistant:${block.blockId}`, run: () => {ctx.actions.regenerateChatTurn(turnId);}},
-                    {label: 'Branch', icon: 'branch' as const, action: `branch-assistant:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}},
+                    {label: 'Regenerate', icon: 'restart' as const, action: `regenerate-assistant:${block.blockId}`, run: () => {ctx.actions.regenerateChatTurn(turnId);}, disabled: ctx.chatMutations.pending('regenerate')},
+                    {label: 'Branch', icon: 'branch' as const, action: `branch-assistant:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}, disabled: ctx.chatMutations.pending('branch')},
                 ] : []),
             ];
             node.append(text, messageActions(actions));
@@ -546,6 +547,9 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
     select.className = 'rpa-chat-select';
     select.setAttribute('aria-label', 'Conversation');
     const currentTitle = ctx.workbenchChat.status === 'ready' ? ctx.workbenchChat.chat.title : undefined;
+    const renamePending = ctx.chatMutations.pending('rename');
+    const archivePending = ctx.chatMutations.pending('archive');
+    const branchPending = ctx.chatMutations.pending('selectBranch');
     ctx.chatIds.forEach((chatId, index) => {
         const option = window.document.createElement('option');
         option.value = chatId;
@@ -578,7 +582,7 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
         ariaLabel: 'Rename Chat',
         dataAction: 'rename-chat',
         className: 'rpa-chat-header-action',
-        disabled: currentTitle === undefined,
+        disabled: currentTitle === undefined || renamePending,
     });
     const closeRename = (): void => {
         renameInput.hidden = true;
@@ -600,7 +604,7 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
         ariaLabel: 'Archive Chat',
         dataAction: 'archive-chat',
         className: 'rpa-chat-header-action',
-        disabled: ctx.chatIds.length <= 1 || ctx.activeChatTurn !== undefined,
+        disabled: ctx.chatIds.length <= 1 || ctx.activeChatTurn !== undefined || archivePending,
     });
     archive.title = ctx.activeChatTurn !== undefined
         ? 'Stop the active turn before archiving this Chat'
@@ -620,7 +624,7 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
                 }, 'ghost', {
                     ariaLabel: 'Previous branch',
                     dataAction: 'previous-chat-branch',
-                    disabled: ctx.activeChatTurn !== undefined,
+                    disabled: ctx.activeChatTurn !== undefined || branchPending,
                 }),
                 el('span', 'rpa-chat-branch-indicator', [`${String(activeIndex + 1)} / ${String(branches.length)}`]),
                 button('›', () => {
@@ -629,7 +633,7 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
                 }, 'ghost', {
                     ariaLabel: 'Next branch',
                     dataAction: 'next-chat-branch',
-                    disabled: ctx.activeChatTurn !== undefined,
+                    disabled: ctx.activeChatTurn !== undefined || branchPending,
                 }),
             );
             header.append(nav);
@@ -661,6 +665,9 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
 const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
     const state = ctx.workbenchChat;
     root.append(renderChatHeader(ctx));
+    if (ctx.chatMutations.errors.length > 0) {
+        root.append(el('div', 'rpa-chat-mutation-error', [ctx.chatMutations.errors.join(' ')]));
+    }
     if (state.status === 'loading') {
         root.append(emptyState('Loading the conversation…'));
         return;
