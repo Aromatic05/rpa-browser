@@ -27,11 +27,11 @@ Facade 顶层 snapshot：
   workspace
   modelConfigured
   defaultChatId?
-  chats[]
+  chats[] // {chatId,title,updatedAt,lastSeq}
   programs[]
   openPrograms[]
   activeTurns[]
-  runs[]
+  runs[]  // active / non-terminal AutomationRun detail only
   connection: 'connected'
 }
 ```
@@ -44,6 +44,8 @@ Snapshot 是一次有界产品投影，不包含：
 - Playwright object；
 - credential；
 - debugger internal maps。
+
+Chat document 刷新按 summary `lastSeq` 判断 freshness：未增长不请求 Chat；连续增长调用 `chatEvents(chatId, afterSeq)` 获取 bounded、sanitized current-view upsert；出现 retained seq gap、branch structural change、client-ahead 或过大 tail 时返回 `reset_required`，Extension 再执行一次 authoritative `chatGet`。raw durable `ChatEvent` 不跨 `agent.product` boundary。
 
 ## Chat Document
 
@@ -187,7 +189,7 @@ Dirty Program 没有 `discardChanges=true` 时拒绝关闭。
 
 两类 storage 的 authority 不对称：event log 决定 Run history 是否存在，frozen launch spec 只提供 Restart provenance。service reconstruction 遇到没有任何 event history 的 launch-only record，会把它视为“写 launch 后、`run_started` 前崩溃”的 orphan 并清理，同时释放该 runId；反过来 event-only history 必须保留，只把 Restart capability 标成 unavailable。这个 crash-orphan cleanup 不等同于 retention，不能借此自动删除已有 Run history。
 
-Workbench snapshot 的 Run 列表直接来自 Run service `list()`；facade 不维护进程内 run-id registry。backend restart 时无法恢复 live retained execution 的非终态 Run 会追加 `RUN_RUNTIME_INTERRUPTED` failure，禁止继续显示为 running；若 frozen launch spec 完整，历史 Run 的 Restart 仍从原 source/input/breakpoints 创建新 runId，绝不重新读取已变化的 saved Automation。
+Workbench snapshot 只携带 Run service 中的 active/non-terminal detail，不把 terminal history 放进高频 heartbeat；历史索引通过 bounded/paged `runHistory({limit,cursor})` 按需读取，打开历史详情继续使用 `runGet(runId)`。Extension 初始 load 会从 active projection rebind Formal Run；已绑定 non-terminal Run 若随后从 active snapshot 消失，则独立 `runGet` 收敛 terminal detail，并用 request generation 防旧 detail 覆盖后来重新出现的 active projection。backend restart 时无法恢复 live retained execution 的非终态 Run 会追加 `RUN_RUNTIME_INTERRUPTED` failure，禁止继续显示为 running；若 frozen launch spec 完整，历史 Run 的 Restart 仍从原 source/input/breakpoints 创建新 runId，绝不重新读取已变化的 saved Automation。
 
 ## Resource Document
 

@@ -960,16 +960,15 @@ Tree-sitter/AST 可以服务普通 Script editor，但不能以 JSON dump 作为
 
 ## 18. 当前实现状态与剩余差距
 
-旧版 gap list 中的 Workbench shell、persistent Chat、Script editor、Build proposal/CAS、Tree-sitter language service、四角 Entity reveal、Resource documents、Teach/Annotate authoring、AutomationRun backend durability/runtime、Program tree/iteration projection、typed Agent control continuation 都已经有当前实现与回归测试。**Formal AutomationRun 的 frontend reload/Recent Run projection 仍未闭环**：backend durable Run 已存在，但 Extension reload 尚未从 authoritative Run projection reattach unseen active Run，Recent Run 也仍需从 legacy Task history 迁到 Workbench-native Run history。
+旧版 gap list 中的 Workbench shell、persistent Chat、Script editor、Build proposal/CAS、Tree-sitter language service、四角 Entity reveal、Resource documents、Teach/Annotate authoring、AutomationRun backend durability/runtime、Program tree/iteration projection、typed Agent control continuation 都已经有当前实现与回归测试。Formal AutomationRun 的 frontend reload/Recent Run projection 也已闭环：Extension 初始 load 从 authoritative active Run projection reattach non-terminal Run，Recent Run 使用 bounded Workbench-native history summary + `getRun(runId)`，terminal Run 不再进入高频 snapshot。
 
 当前明确剩余差距：
 
-1. **Formal Run frontend reattach/history**：backend `AutomationRun` event log / frozen launch spec / restart reconstruction 已落地；Extension 必须从 authoritative active Run projection 在 reload 后 rebind Run document，并让 Recent Run 直接读取 Workbench-native Run summary/history + `getRun(runId)`，不能继续使用 legacy Task history。
-2. **Run retention**：尚缺明确 max-age/max-count/cleanup policy，不能在未定义产品策略时自动删历史；retention 与高频 snapshot payload 必须分离，不能因为 retention 未定就每次 heartbeat 携带全部历史 Run。
-3. **Open-document reconstruction**：dirty Program/Procedure/Recovery/Untitled source 已 filesystem durable；尚未把 backend restart 前的“哪些 document 正处于 open、临时 Resource documentId/视图选择”定义成独立恢复 contract。数据安全与 view/session restoration 必须分开描述。
-4. **Structural editing**：Tree-sitter 已有 symbol/navigation/rename/folding/completion，Build proposal 也有 source CAS；更深的 syntax-node structural patch/refactor 仍可继续推进。
-5. **Transaction debugger UI**：retained debugger/rollback/rewind/patch/recompute 后端能力已存在，普通 Developer surface 还没有把完整 effect journal/savepoint/transaction graph 产品化。
-6. **Extension internal boundary**：Agent backend 已完成 `@rpa/workbench` / `@rpa/workflow` / `@rpa/authoring` 等 package ownership 收口；`packages/extension/workbench` 与 content/product bridge 的进一步内部整理属于 Extension 侧，不再以“抽 backend package”为目标。
+1. **Run retention**：尚缺明确 max-age/max-count/cleanup policy，不能在未定义产品策略时自动删历史；retention 与高频 snapshot payload 必须分离，不能因为 retention 未定就每次 heartbeat 携带全部历史 Run。
+2. **Open-document reconstruction**：dirty Program/Procedure/Recovery/Untitled source 已 filesystem durable；尚未把 backend restart 前的“哪些 document 正处于 open、临时 Resource documentId/视图选择”定义成独立恢复 contract。数据安全与 view/session restoration 必须分开描述。
+3. **Structural editing**：Tree-sitter 已有 symbol/navigation/rename/folding/completion，Build proposal 也有 source CAS；更深的 syntax-node structural patch/refactor 仍可继续推进。
+4. **Transaction debugger UI**：retained debugger/rollback/rewind/patch/recompute 后端能力已存在，普通 Developer surface 还没有把完整 effect journal/savepoint/transaction graph 产品化。
+5. **Extension internal boundary**：Agent backend 已完成 `@rpa/workbench` / `@rpa/workflow` / `@rpa/authoring` 等 package ownership 收口；`packages/extension/workbench` 与 content/product bridge 的进一步内部整理属于 Extension 侧，不再以“抽 backend package”为目标。
 
 Active-turn amendment 已落地为独立 typed contract：`SessionManager.amend` 使用 Pi steer primitive，Workbench `chatAmend` 只接受当前 running turn，并把接受后的 amendment 追加到同一 durable Chat turn；Product transport 也有独立 `chatAmend` verb，不能退化成新的 `chatAppendUser` turn。
 

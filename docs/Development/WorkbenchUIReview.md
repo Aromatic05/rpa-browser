@@ -2,7 +2,7 @@
 
 本文既是审查记录，也是后续 coding agent 的**直接实施规格**。审查对象为 `packages/extension/workbench`（右侧常驻 Workbench 面板，类 VS Code shell），并向外追到 `app/extension` 的 Workbench mount/adapter、content-script trust boundary 与 `packages/agent/workbench` 的 Run/Chat typed contract。范围为人机交互、UI 状态正确性、凭据/UI 安全边界、长期运行性能、可维护性与规格一致性。
 
-当前结论来自源码静态审查与既有 JSDOM tests；本文明确要求的 Chromium/security/adversarial concurrency gate 尚未执行。**后续 agent 不应重新从“这些问题是否成立”开始泛审，而应按本文优先级实施、补测试并用真实浏览器收尾。**若实施过程中发现证据推翻某条结论，应先把反证与替代不变量写回本文，再调整实现；不得默默绕开。
+初始结论来自源码静态审查与既有 JSDOM tests；Phase 0-2 对应的 Chromium/security、adversarial concurrency 与 Run/Chat scaling gate 已按阶段要求执行，后续 Phase 3-5 仍按本文计划补齐。**后续 agent 不应重新从“这些问题是否成立”开始泛审，而应按本文优先级实施、补测试并用真实浏览器收尾。**若实施过程中发现证据推翻某条结论，应先把反证与替代不变量写回本文，再调整实现；不得默默绕开。
 
 涉及的核心文件：
 
@@ -193,11 +193,11 @@ Resource editor 的 Save/Validate 主路径已经做了 `draftSource === source`
 
 **9. Formal AutomationRun 的 reload/History 前端投影没有接上真实 Workbench Run durability**
 
-Backend `WorkbenchSnapshot.runs` 是 authoritative Workbench Run 列表：facade `snapshot()` 直接返回 `runService.list()`，extension adapter 也完整映射成 `snapshot.runs`。但前端 `applyWorkbenchSnapshot()`（`mount.ts:616-623`）只对 `state.serviceRuns` **已经存在**的 run 调 `updateServiceRun()`；刚 mount/reload 时 `state.serviceRuns` 是空 Map，因此 backend 明明返回仍存在的 active Run，UI 也不会 `bindServiceRun()`、不会重建对应 Run document。
+**Phase 2 状态：已修复。** 以下保留审查时证据。审查时 backend `WorkbenchSnapshot.runs` 直接承载 `runService.list()` 的完整列表，extension adapter 也完整映射成 `snapshot.runs`；前端 `applyWorkbenchSnapshot()`（审查时 `mount.ts:616-623`）又只对 `state.serviceRuns` **已经存在**的 run 调 `updateServiceRun()`。因此刚 mount/reload 时 `state.serviceRuns` 为空，backend 即使返回仍存在的 active Run，UI 也不会 `bindServiceRun()`、不会重建对应 Run document。
 
 这直接违反 `AgentProductInteraction.md:893-899` 的 reconnect contract：Extension/panel reload 后必须 reattach backend 仍存在的 active Run/Agent continuation，并恢复 last-known Run projection。
 
-History 还有第二层错接：Quick Open `runItems()`（`palette.ts:105-114`）读取的是 `WorkspaceProductView.history`，其类型是 legacy `TaskHistoryEntry[]`；点击后 `openRecentRun()` 又走 `commands.openHistoryTask(taskId)`（`mount.ts:2276-2279`）。也就是说当前 Recent Run surface 实际 reopen 的仍是 legacy Task detail，而不是 `WorkbenchAutomationRun`。这与 `AgentProductInteraction.md:933-937` 和 `WorkbenchInfrastructure.md:415-417` 已明确的“Formal Workbench Run 独立持久化，不能用 legacy Task history 替代”相冲突。
+History 当时还有第二层错接：Quick Open `runItems()` 读取 `WorkspaceProductView.history: TaskHistoryEntry[]`，点击后 `openRecentRun()` 又走 `commands.openHistoryTask(taskId)`；审查时 Recent Run surface 实际 reopen 的仍是 legacy Task detail，而不是 `WorkbenchAutomationRun`。这与 `AgentProductInteraction.md` / `WorkbenchInfrastructure.md` 已明确的“Formal Workbench Run 独立持久化，不能用 legacy Task history 替代”相冲突。
 
 修复方向：snapshot hydration 必须区分 active/non-terminal Run 与 historical Run metadata。Active Run 在 reload 时重新 bind 成 service Run document；Recent Run 数据源直接来自 Workbench Run index/history，并用 `getRun(runId)` 打开 read-only service Run document。Legacy Task history 只服务 Agent Task，不再冒充 AutomationRun history。
 
@@ -284,7 +284,7 @@ pending state 应按 `(chatId, sessionId, operation/requestId)` 持有，并由�
 
 **19. 多 Chat 只有 id index，rename 后非当前 Chat 仍退化成 `Chat N`，导航 identity 不完整**
 
-`WorkbenchSnapshot.chats` 只有 `string[]`。因此 shell 给 Quick Open 构造 Chat item 时，只有当前已加载 Chat 能取到真实 `workbenchChat.chat.title`，所有非当前 Chat 都显示 `Chat 1 / Chat 2 / ...`（`mount.ts:1326-1331`）；Chat document header 的 `<select>` 也采用完全相同的 fallback（`pages/chat.ts:538-544`）。
+**Phase 2 状态：已修复。** 审查时 `WorkbenchSnapshot.chats` 只有 `string[]`。因此 shell 给 Quick Open 构造 Chat item 时，只有当前已加载 Chat 能取到真实 `workbenchChat.chat.title`，所有非当前 Chat 都显示 `Chat 1 / Chat 2 / ...`；Chat document header 的 `<select>` 也采用完全相同的 fallback。
 
 结果是 Rename Chat 只在该 Chat 当前 active 时有导航价值；一旦切走，用户无法通过自己命名的标题再识别它。两个或更多真实会话后，“Chat list / Quick Open Chat”虽然技术上存在，却没有稳定的人类可读 identity，这与 `ProductDeliverySpec.md §6.1` 的多 Chat / rename / Quick Open 组合语义不完整。
 
@@ -419,7 +419,7 @@ Document body 已经逐步走向 persistent view；Composer/Chat 的实现证明
 3. **Persistent renderer**：`WorkbenchFrontend.md` 明确要求保留 tab focus / overlay return focus，但现实现仍重建 tab/overlay。这是实现落后于规格，不应把“重建 + restore”当另一种同等合法路线。
 4. **Context menu**：`AgentProductUI.md` 已明确 viewport edge avoidance 与 focus restore；当前 `contextMenu.ts` 未实现，不是待讨论的设计偏好。
 5. **默认展开**：现有架构文档已经明确 Workbench 默认展开，因此旧 review 中将默认展开定性为问题是审查稿自身错误，已删除该结论。
-6. **Formal Run 实现状态被写得过早**：`AgentProductInteraction.md §18` 已把 Formal AutomationRun 从 gap list 中移除，并把剩余问题描述成主要只有 retention policy / open-document reconstruction；但当前 frontend reload 并不会从 authoritative `snapshot.runs` reattach unseen active Run，Recent Run 也仍走 legacy Task history。这里应在修复实现后再恢复“已完成”的状态结论，或者暂时把 frontend reattach/history projection 明确列回 gap。
+6. **Formal Run 实现状态曾被写得过早（Phase 2 已闭环）**：审查时 `AgentProductInteraction.md §18` 已把 Formal AutomationRun 从 gap list 中移除，但 frontend reload 尚不能从 authoritative active Run projection reattach unseen Run，Recent Run 也仍走 legacy Task history。Phase 2 已补齐 active-only snapshot、reload rebind、bounded Workbench-native Run history + `getRun(runId)`，因此 Architecture/Runtime 文档现在可以恢复“frontend projection 已完成、retention policy 仍待定义”的结论。
 7. **Credential Settings trust boundary 未写清**：`SecurityAndCredentials.md:207-217` 一边禁止普通 Product/Workbench 暴露 API key，一边允许 “Settings 输入 API key”，但没有规定这个 Settings 必须运行在 extension-owned origin。对 `<all_urls>` content Workbench 而言，这个遗漏会直接导致 secret input 落进 hostile-page-readable DOM。文档必须明确：content surface 只能显示 credential status/open-settings intent；secret value 只允许进入 trusted extension surface，并且永不回流普通 page projection。
 8. **HITL/UI authority contract 缺失**：现有安全文档覆盖 endpoint capability、interaction token、credential/redaction，却没有定义“content page 上什么事件有资格代表用户授权”。对 arbitrary-page Workbench 必须明确区分 page-controlled DOM event 与 trusted user decision；interaction token 只解决 freshness，不能当 user-authenticity proof。Approval / recovery 等高权限决定需要统一的 UI authority boundary，不能直接由任意 DOM click 映射到 backend command。
 9. **Product projection 的 confidentiality / integrity trust boundary 未定义**：现有 redaction 关注“哪些 secret 字段不应显示”，但没有回答“显示后的普通 Chat/Script/Run/Resource 内容是否允许当前网站 JavaScript 读取/改写”。对浏览器 Agent 而言，当前网站本身必须被视为 potentially hostile；用户私有 workspace projection 与 HITL authorization text 不能放在 page-readable/page-mutable trusted UI 里。规格需要区分 low-authority page overlay 与 extension-owned trusted projection/confirmation surface。
@@ -584,6 +584,8 @@ streaming/background refresh 不得破坏：focus、IME composition、selection�
 ### Phase 2 — 补齐 Formal Run / Chat typed projection 与 scaling contract
 
 覆盖：严重 9、中等 19、异步审计中的 Run/Chat 全量 payload 问题。
+
+实施状态（2026-09-09）：**已完成**。`WorkbenchSnapshot` 已收敛为 Chat summary + active/non-terminal Run detail；100+ terminal Run 通过独立 bounded `runHistory` 分页读取，历史详情用 `getRun(runId)`。Chat 使用 `{chatId,title,updatedAt,lastSeq}` identity：unchanged snapshot 不请求 transcript，连续增长走 sanitized `chatEvents(afterSeq)` delta，seq gap/branch structural change 才 full `chatGet`；Chat retention 同时补上 replayable-tail invariant。Formal Run 在 reload 时从 authoritative active projection rebind，Recent Run 已迁到 Workbench-native history；已绑定 Run 从 active snapshot 消失时通过独立 `getRun` 收敛 terminal detail，不把 terminal history 塞回 heartbeat。两个 renamed Chat、active Run reload、historical reopen/Restart、unchanged/delta/gap Chat、100+ Run scaling、真实 Chromium terminal Run 收敛均有 deterministic regression；当前完整 `pnpm test` 通过。
 
 目标 contract：
 

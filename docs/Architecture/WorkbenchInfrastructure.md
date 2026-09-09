@@ -414,7 +414,7 @@ Frontend package 抽取已经完成。剩余工作是继续收窄 `app/extension
 
 ### 14.3 Durable Run history
 
-AutomationRun event storage、frozen launch storage、reload/reducer 与 backend-restart terminalization 已落地，并有跨 service reconstruction 回归。**frontend 仍需补齐两条最后一公里 contract**：Extension reload 后从 authoritative active Run projection reattach unseen Run；Recent Run/History 直接使用 Workbench-native Run summary + `getRun(runId)`，不能再走 legacy Task history。之后剩余的 durability policy 才是 retention/cleanup；不能在没有产品策略时擅自删除历史 Run，也不能把无界完整历史塞进高频 snapshot 作为替代。
+AutomationRun event storage、frozen launch storage、reload/reducer 与 backend-restart terminalization 已落地，并有跨 service reconstruction 回归。Frontend 最后一公里也已闭环：Extension 初始 load 从 authoritative active Run projection reattach unseen non-terminal Run；Recent Run/History 通过 bounded Workbench-native `runHistory` summary + `getRun(runId)` 打开，不再进入 legacy Task history；已绑定 Run 从 active-only snapshot 消失时独立读取 terminal detail。当前剩余 durability policy 是 retention/cleanup；不能在没有产品策略时擅自删除历史 Run，高频 snapshot 也继续只携带 active/non-terminal detail。
 
 ### 14.4 Recovery semantics status
 
