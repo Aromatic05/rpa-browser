@@ -16,7 +16,7 @@ import { button, el, muted, sectionTitle } from "@rpa/ex-workbench/ui";
 import { mountProductUI, type ProductUIHandle } from "@rpa/ex-workbench/shell";
 import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
-import {createChromeWorkbenchTabPreferenceStore} from "@rpa/ex-workbench/shell";
+import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
 import type {RpaLanguageService} from "@rpa/ex-workbench/contracts";
 import type { BusinessArea } from "@rpa/ex-workbench/contracts";
@@ -524,7 +524,7 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             pages: workbenchPages,
             ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
             ...(workbenchDocuments ? {workbenchDocuments} : {}),
-            tabPreferences: createChromeWorkbenchTabPreferenceStore(workspaceName),
+            presentation: createChromeWorkbenchPresentationStore(workspaceName),
             keybindings: createChromeWorkbenchKeybindingStore(),
             onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
             pageContextLabel: document.title.trim() || location.hostname,

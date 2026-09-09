@@ -16,6 +16,7 @@ import {
 import type { WorkspaceProductView } from "../../contracts/product";
 import type {WorkbenchDocumentService, WorkbenchResourceDocument} from "../../shell/workbenchDocuments";
 import {createRpaLanguageService} from '../../editor/rpaLanguageService';
+import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../../shell/presentation';
 
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
 const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
@@ -156,13 +157,16 @@ test('tab Close Others keeps the selected resource and pinned core documents', (
 
 test('tab preference store restores resource order and pin without resurrecting the resource', async () => {
     const resourceId = 'resource:procedure:Ensure login';
-    let persisted = {order: ['script', resourceId, 'chat'] as readonly string[], pinned: [resourceId] as readonly string[]};
+    let persisted: WorkbenchPresentationPreferences = {
+        ...EMPTY_WORKBENCH_PRESENTATION,
+        tabs: {order: ['script', resourceId, 'chat'], pinned: [resourceId]},
+    };
     const store = {
         read: async () => persisted,
         write: async (preferences: typeof persisted) => {persisted = preferences;},
     };
 
-    const first = mount(libraryView(), {tabPreferences: store});
+    const first = mount(libraryView(), {presentation: store});
     try {
         await flush();
         assert.deepEqual(tabLabels(first), ['Script · Untitled', 'Chat'], 'stored presentation state does not reopen a Resource');
@@ -173,12 +177,12 @@ test('tab preference store restores resource order and pin without resurrecting 
         assert.equal(first.shadow.querySelector(`[data-rpa-product-tab-pin="${resourceId}"]`)?.getAttribute('aria-pressed'), 'true');
         (first.shadow.querySelector(`[data-rpa-product-tab-pin="${resourceId}"]`) as HTMLButtonElement).click();
         await flush();
-        assert.deepEqual(persisted.pinned, []);
+        assert.deepEqual(persisted.tabs.pinned, []);
     } finally {
         first.cleanup();
     }
 
-    const second = mount(libraryView(), {tabPreferences: store});
+    const second = mount(libraryView(), {presentation: store});
     try {
         await flush();
         assert.deepEqual(tabLabels(second), ['Script · Untitled', 'Chat']);
@@ -327,7 +331,10 @@ test('DSL-backed Procedure continuously validates and saves through the editor s
 
 test('resource rename preserves the persistent editor while migrating tab identity and later editor actions', async () => {
     const calls: string[] = [];
-    let persisted = {order: ['script', 'chat'] as readonly string[], pinned: [] as readonly string[]};
+    let persisted: WorkbenchPresentationPreferences = {
+        ...EMPTY_WORKBENCH_PRESENTATION,
+        tabs: {order: ['script', 'chat'], pinned: []},
+    };
     const store = {
         read: async () => persisted,
         write: async (preferences: typeof persisted) => {persisted = preferences;},
@@ -346,7 +353,7 @@ test('resource rename preserves the persistent editor while migrating tab identi
         diagnostics: [],
         saveConflict: null,
     }, calls);
-    const fixture = mount(libraryView(), {workbenchDocuments: service, tabPreferences: store});
+    const fixture = mount(libraryView(), {workbenchDocuments: service, presentation: store});
     try {
         await flush();
         openPanel(fixture);
@@ -383,9 +390,9 @@ test('resource rename preserves the persistent editor while migrating tab identi
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]'), editor, 'rename keeps the same CodeMirror/editor node');
         assert.equal(editor.selectionStart, 7);
         assert.equal(editor.selectionEnd, 12);
-        assert.equal(persisted.order.includes(oldId), false);
-        assert.equal(persisted.order.includes(newId), true);
-        assert.deepEqual(persisted.pinned, [newId]);
+        assert.equal(persisted.tabs.order.includes(oldId), false);
+        assert.equal(persisted.tabs.order.includes(newId), true);
+        assert.deepEqual(persisted.tabs.pinned, [newId]);
 
         typeInto(fixture, 'resource-source', 'output ready = input.next');
         await new Promise((resolve) => setTimeout(resolve, 360));

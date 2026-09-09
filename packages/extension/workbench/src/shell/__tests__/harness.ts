@@ -18,7 +18,7 @@ import type {
 import type { ProgramDocumentService } from '../programDocument.js';
 import type { WorkbenchDocumentService } from '../workbenchDocuments.js';
 import type {RpaLanguageService} from "../../contracts/language";
-import type {WorkbenchTabPreferenceStore} from '../tabPreferences.js';
+import type {WorkbenchPresentationStore} from '../presentation.js';
 
 const workbenchPages: WorkbenchPageFactories = {
     createScriptDocumentView,
@@ -84,7 +84,7 @@ export type MountOptions = {
     programDocuments?: ProgramDocumentService;
     workbenchDocuments?: WorkbenchDocumentService;
     languageService?: Promise<RpaLanguageService>;
-    tabPreferences?: WorkbenchTabPreferenceStore;
+    presentation?: WorkbenchPresentationStore;
     keybindings?: ProductUIOptions['keybindings'];
     pageContextLabel?: string;
     modelSettings?: ProductUIOptions['modelSettings'];
@@ -211,7 +211,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
             renderDeveloperSurface: opts.renderDeveloperSurface,
             programDocuments: opts.programDocuments,
             workbenchDocuments: opts.workbenchDocuments,
-            tabPreferences: opts.tabPreferences,
+            presentation: opts.presentation,
             keybindings: opts.keybindings,
             pageContextLabel: opts.pageContextLabel,
             languageService: opts.languageService,

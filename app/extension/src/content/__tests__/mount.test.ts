@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildAuthoringBridge, mountProductFromContent } from '../../content/product_mount.js';
-import type { ProductMountHandle } from '../../content/product_mount.js';
+import { buildAuthoringBridge, mountProductFromContent as mountProductFromContentImpl } from '../../content/product_mount.js';
+import type { ProductMountHandle, ProductMountOptions } from '../../content/product_mount.js';
+import type {RpaLanguageService} from '@rpa/ex-workbench/contracts';
 import {
     ProductTransportError,
     type BackendEventsResponse,
@@ -176,10 +177,34 @@ const idleCommandClient = (): ProductBackendClient & {live: CallLog[]} => {
     return client;
 };
 
+const TEST_LANGUAGE_SERVICE: RpaLanguageService = Object.freeze({
+    analyze: async () => ({
+        diagnostics: [],
+        symbols: [],
+        folds: [],
+        definitionAt: () => null,
+        referencesAt: () => [],
+        renameAt: () => [],
+        selectionRangesAt: () => [],
+        breadcrumbsAt: () => [],
+        completionsAt: () => [],
+    }),
+    dispose: () => undefined,
+});
+
+const mountProductFromContent = (options: ProductMountOptions): ProductMountHandle =>
+    mountProductFromContentImpl({
+        ...options,
+        languageService: options.languageService ?? Promise.resolve(TEST_LANGUAGE_SERVICE),
+    });
+
 const setupDom = (): { dom: JSDOM; shadowFor: (host: HTMLElement) => ShadowRoot; restore: () => void } => {
     const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://example.test/orders' });
     const nativeAttachShadow = dom.window.Element.prototype.attachShadow;
     const closedRoots = new WeakMap<Element, ShadowRoot>();
+    const localStorageState: Record<string, unknown> = {};
+    const existingChrome = globalThis.chrome as unknown as Record<string, unknown> | undefined;
+    const existingChromeStorage = existingChrome?.storage as Record<string, unknown> | undefined;
     dom.window.Element.prototype.attachShadow = function(this: Element, init: ShadowRootInit): ShadowRoot {
         const root = nativeAttachShadow.call(this, init);
         closedRoots.set(this, root);
@@ -198,6 +223,7 @@ const setupDom = (): { dom: JSDOM; shadowFor: (host: HTMLElement) => ShadowRoot;
         HTMLTextAreaElement: globalThis.HTMLTextAreaElement,
         HTMLSelectElement: globalThis.HTMLSelectElement,
         HTMLOptionElement: globalThis.HTMLOptionElement,
+        chrome: globalThis.chrome,
     };
     Object.assign(globalThis, {
         window: dom.window,
@@ -212,6 +238,21 @@ const setupDom = (): { dom: JSDOM; shadowFor: (host: HTMLElement) => ShadowRoot;
         HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
         HTMLSelectElement: dom.window.HTMLSelectElement,
         HTMLOptionElement: dom.window.HTMLOptionElement,
+        chrome: {
+            ...(existingChrome ?? {}),
+            storage: {
+                ...(existingChromeStorage ?? {}),
+                local: {
+                    get: async (keys: string[]) => Object.fromEntries(
+                        keys.filter((key) => Object.hasOwn(localStorageState, key))
+                            .map((key) => [key, localStorageState[key]]),
+                    ),
+                    set: async (items: Record<string, unknown>) => {
+                        Object.assign(localStorageState, items);
+                    },
+                },
+            },
+        } as unknown as typeof chrome,
     });
     return {
         dom,

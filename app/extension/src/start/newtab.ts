@@ -11,7 +11,7 @@ import { createWorkbenchDocuments } from '../content/workbench_documents.js';
 import { mountProductUI } from "@rpa/ex-workbench/shell";
 import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
-import {createChromeWorkbenchTabPreferenceStore} from "@rpa/ex-workbench/shell";
+import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
 
 type SessionConfig = {workspaceName: string; wsPort: number};
@@ -263,7 +263,7 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         initialLocale: 'en',
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
-        tabPreferences: createChromeWorkbenchTabPreferenceStore(session.workspaceName),
+        presentation: createChromeWorkbenchPresentationStore(session.workspaceName),
         keybindings: createChromeWorkbenchKeybindingStore(),
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),

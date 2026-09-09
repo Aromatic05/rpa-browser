@@ -21,8 +21,8 @@ export {deriveTitle, sanitizeActivityEvent, sanitizeTaskView} from '../shell/san
 export {sanitizeReservationValue, sanitizeReservationTeachKind, sanitizeWorkspaceView} from '../shell/sanitizeWorkspace';
 export {createSourceEditor} from '../shell/sourceEditor';
 export type {SourceEditorDiagnostic, SourceEditorOptions, SourceEditorInputElement, SourceEditorHandle} from '../shell/sourceEditor';
-export {createChromeWorkbenchTabPreferenceStore} from '../shell/tabPreferences';
-export type {WorkbenchTabPreferenceStore} from '../shell/tabPreferences';
+export {EMPTY_WORKBENCH_PRESENTATION, WORKBENCH_DEFAULT_WIDTH, WORKBENCH_MIN_WIDTH, WORKBENCH_MAX_WIDTH, clampWorkbenchWidth, normalizeWorkbenchPresentation, createWorkbenchPresentationStore, createChromeWorkbenchPresentationStore, withPresentationTabs, rememberPresentationWidth, rememberPresentationDocument, rememberPresentationComposerMode, rememberPresentationDraft} from '../shell/presentation';
+export type {WorkbenchPresentationPreferences, WorkbenchPresentationPersistence, WorkbenchPresentationStore} from '../shell/presentation';
 export {renderTabBar} from '../shell/tabs';
 export type {TabBarActions, TabBarContext} from '../shell/tabs';
 export {isWorkbenchRunTerminal} from '../shell/workbenchDocuments';

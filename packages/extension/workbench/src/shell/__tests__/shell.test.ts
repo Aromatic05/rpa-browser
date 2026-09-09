@@ -13,6 +13,7 @@ import {
     runningView,
     tabLabels,
 } from './harness.js';
+import {EMPTY_WORKBENCH_PRESENTATION} from '../presentation.js';
 
 test('the right-docked workbench starts open and collapse returns to the launcher', () => {
     const fixture = mount(idleView());
@@ -76,9 +77,9 @@ test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P opens Quick
 
 test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', async () => {
     const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
-    const fixture = mount(idleView(), {tabPreferences: {
-        read: async () => ({order: ['script', 'chat'], pinned: []}),
-        write: async (preferences) => {writes.push(preferences);},
+    const fixture = mount(idleView(), {presentation: {
+        read: async () => ({...EMPTY_WORKBENCH_PRESENTATION, tabs: {order: ['script', 'chat'], pinned: []}}),
+        write: async (preferences) => {writes.push(preferences.tabs);},
     }});
     try {
         await flush();
@@ -252,9 +253,9 @@ test('on-demand tabs can be pinned and pinned tabs refuse to close', () => {
 test('tab context menu exposes copy name and persists pin state through the same tab model', async () => {
     const copied: string[] = [];
     const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
-    const fixture = mount(idleView(), {tabPreferences: {
-        read: async () => ({order: ['script', 'chat'], pinned: []}),
-        write: async (preferences) => {writes.push(preferences);},
+    const fixture = mount(idleView(), {presentation: {
+        read: async () => ({...EMPTY_WORKBENCH_PRESENTATION, tabs: {order: ['script', 'chat'], pinned: []}}),
+        write: async (preferences) => {writes.push(preferences.tabs);},
     }});
     Object.defineProperty(fixture.dom.window.navigator, 'clipboard', {
         configurable: true,

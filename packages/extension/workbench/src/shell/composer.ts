@@ -40,6 +40,7 @@ export type ComposerContext = {
     addAttachmentFiles?(files: readonly File[]): void;
     removeAttachment?(attachmentId: string): void;
     clearAttachmentError?(): void;
+    draftChanged?(text: string): void;
     setMode(mode: ComposerMode): void;
     openSettings(): void;
     rerender: () => void;
@@ -234,6 +235,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     });
     textarea.addEventListener('input', () => {
         ctx.ui.composer = textarea.value;
+        ctx.draftChanged?.(textarea.value);
         refresh();
     });
     textarea.addEventListener('paste', (event: ClipboardEvent) => {

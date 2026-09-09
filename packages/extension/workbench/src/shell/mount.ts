@@ -33,7 +33,6 @@ import {
     closeDocument,
     createDocumentsState,
     applyTabPreferences,
-    EMPTY_TAB_PREFERENCES,
     findDocument,
     openDocument,
     rememberActiveChat,
@@ -79,7 +78,19 @@ import {
 } from './workbenchDocuments.js';
 import { productStyles } from "../ui/styles";
 import type { RpaLanguageService } from "../contracts/language";
-import type {WorkbenchTabPreferenceStore} from './tabPreferences.js';
+import {
+    EMPTY_WORKBENCH_PRESENTATION,
+    WORKBENCH_DEFAULT_WIDTH,
+    WORKBENCH_MIN_WIDTH,
+    clampWorkbenchWidth,
+    rememberPresentationComposerMode,
+    rememberPresentationDocument,
+    rememberPresentationDraft,
+    rememberPresentationWidth,
+    withPresentationTabs,
+    type WorkbenchPresentationPreferences,
+    type WorkbenchPresentationStore,
+} from './presentation.js';
 import {
     WORKBENCH_KEYBINDING_DEFINITIONS,
     findKeybindingConflict,
@@ -110,11 +121,6 @@ import {
 } from "../ui/ui_locale";
 
 const ROOT_ID = 'rpa-product-panel';
-const DEFAULT_WIDTH = 520;
-const MIN_WIDTH = 360;
-const MAX_WIDTH = 820;
-
-const clampWidth = (width: number): number => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
 
 export type ProductUIOptions = {
     view: WorkspaceProductView;
@@ -139,9 +145,10 @@ export type ProductUIOptions = {
      * active-task/history projections.
      */
     workbenchDocuments?: WorkbenchDocumentService;
-    /** Persistent tab presentation preferences. Runtime document existence is
-     *  still owned by the Workbench backend and is never restored from here. */
-    tabPreferences?: WorkbenchTabPreferenceStore;
+    /** Workspace-scoped durable presentation state. Runtime Run/Resource
+     * existence is still owned by the Workbench backend and is never restored
+     * from this store. */
+    presentation?: WorkbenchPresentationStore;
     /** Global product command bindings. Overrides are persisted separately
      * from runtime/document state and shared by ordinary-page/New Tab mounts. */
     keybindings?: WorkbenchKeybindingStore;
@@ -224,7 +231,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         view: WorkspaceProductView;
         ui: UiState;
         documents: WorkbenchDocumentsState;
-        tabPreferences: WorkbenchTabPreferences;
+        presentation: WorkbenchPresentationPreferences;
         keybindingOverrides: WorkbenchKeybindingOverrides;
         keybindingCapture: WorkbenchKeybindingCommandId | null;
         keybindingError: string | null;
@@ -292,11 +299,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         view: opts.view,
         ui: createUiState(),
         documents: createDocumentsState(),
-        tabPreferences: EMPTY_TAB_PREFERENCES,
+        presentation: EMPTY_WORKBENCH_PRESENTATION,
         keybindingOverrides: Object.freeze({}),
         keybindingCapture: null,
         keybindingError: null,
-        width: clampWidth(opts.initialWidth ?? DEFAULT_WIDTH),
+        width: clampWorkbenchWidth(opts.initialWidth ?? WORKBENCH_DEFAULT_WIDTH),
         collapsed: false,
         composerMode: 'agent',
         paletteOpen: false,
@@ -499,8 +506,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     document.documentElement.appendChild(host);
 
     const applyPanelWidth = (): void => {
-        const viewport = typeof window.innerWidth === 'number' ? window.innerWidth : DEFAULT_WIDTH;
-        const effective = viewport < 640 ? Math.min(state.width, Math.max(MIN_WIDTH, viewport)) : state.width;
+        const viewport = typeof window.innerWidth === 'number' ? window.innerWidth : WORKBENCH_DEFAULT_WIDTH;
+        const effective = viewport < 640 ? Math.min(state.width, Math.max(WORKBENCH_MIN_WIDTH, viewport)) : state.width;
         panel.style.width = `${String(effective)}px`;
     };
 
@@ -520,24 +527,29 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return null;
     };
 
+    type PresentationMutation = (preferences: WorkbenchPresentationPreferences) => WorkbenchPresentationPreferences;
     type TabPreferenceMutation = (preferences: WorkbenchTabPreferences) => WorkbenchTabPreferences;
-    let tabPreferencesLoaded = opts.tabPreferences === undefined;
-    let pendingTabPreferenceMutations: TabPreferenceMutation[] = [];
-    const persistTabPreferences = (): void => {
-        if (!opts.tabPreferences || !tabPreferencesLoaded) {return;}
-        void opts.tabPreferences.write(state.tabPreferences).catch(() => undefined);
+    let presentationLoaded = opts.presentation === undefined;
+    let pendingPresentationMutations: PresentationMutation[] = [];
+    const persistPresentation = (): void => {
+        if (!opts.presentation || !presentationLoaded) {return;}
+        void opts.presentation.write(state.presentation).catch(() => undefined);
     };
-    const mutateTabPreferences = (mutation: TabPreferenceMutation): void => {
-        state.tabPreferences = mutation(state.tabPreferences);
-        if (!tabPreferencesLoaded) {
-            pendingTabPreferenceMutations.push(mutation);
+    const mutatePresentation = (mutation: PresentationMutation): void => {
+        state.presentation = mutation(state.presentation);
+        if (!presentationLoaded) {
+            pendingPresentationMutations.push(mutation);
             return;
         }
-        persistTabPreferences();
+        persistPresentation();
+    };
+    const mutateTabPreferences = (mutation: TabPreferenceMutation): void => {
+        mutatePresentation((preferences) => withPresentationTabs(preferences, mutation(preferences.tabs)));
     };
     const openPreferredDocument = (document: WorkbenchDocument): void => {
         mutateTabPreferences((preferences) => rememberOpenedTab(preferences, document.id));
-        state.documents = applyTabPreferences(openDocument(state.documents, document), state.tabPreferences);
+        state.documents = applyTabPreferences(openDocument(state.documents, document), state.presentation.tabs);
+        mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
     };
     const togglePreferredPin = (id: string): void => {
         state.documents = togglePinned(state.documents, id);
@@ -655,10 +667,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     /** Bind/update a service-backed Run tab for a real backend run. */
-    const bindServiceRun = (run: WorkbenchAutomationRun): void => {
+    const bindServiceRun = (run: WorkbenchAutomationRun, rememberPresentation = true): void => {
         state.serviceRuns.set(run.runId, run);
         if (!isWorkbenchRunTerminal(run.status)) {opts.onWorkbenchActivityChange?.(true);}
-        openPreferredDocument({
+        const document: WorkbenchDocument = {
             kind: 'run',
             id: runDocumentId(run.runId),
             pinned: false,
@@ -666,7 +678,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             status: run.status,
             source: 'service',
             runId: run.runId,
-        });
+        };
+        if (rememberPresentation) {
+            openPreferredDocument(document);
+            return;
+        }
+        const preferredActiveId = state.presentation.activeDocumentId;
+        state.documents = applyTabPreferences(openDocument(state.documents, document), state.presentation.tabs);
+        if (preferredActiveId && findDocument(state.documents, preferredActiveId)) {
+            state.documents = {
+                ...state.documents,
+                activeId: preferredActiveId,
+                mru: [...state.documents.mru.filter((entry) => entry !== preferredActiveId), preferredActiveId],
+            };
+        }
     };
 
     /** Refresh a bound run in place without changing tab activation. */
@@ -818,6 +843,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const key = currentComposerDraftKey();
         return key === null ? null : state.chatSendError.get(key) ?? null;
     };
+    const setComposerDraftForKey = (key: string, draft: string): void => {
+        if (draft.length === 0) {state.composerDrafts.delete(key);}
+        else {state.composerDrafts.set(key, draft);}
+        mutatePresentation((preferences) => rememberPresentationDraft(preferences, key, draft));
+    };
     const rememberComposerInput = (chatId: string, mode: ComposerMode, input: string): void => {
         const text = input.trim();
         if (!text) {return;}
@@ -847,12 +877,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const previous = previousComposerInput();
         if (!previous) {return;}
         state.ui.composer = previous;
-        state.composerDrafts.set(composerDraftKey(state.chatId, state.composerMode), previous);
+        setComposerDraftForKey(composerDraftKey(state.chatId, state.composerMode), previous);
         renderComposerHost();
     };
     const saveComposerDraft = (): void => {
         if (state.chatId !== null) {
-            state.composerDrafts.set(composerDraftKey(state.chatId, state.composerMode), state.ui.composer);
+            setComposerDraftForKey(composerDraftKey(state.chatId, state.composerMode), state.ui.composer);
         }
     };
     const restoreComposerDraft = (chatId: string, mode: ComposerMode): void => {
@@ -1095,7 +1125,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     /** Restore presentation choice only while the Chat still exists. */
     const snapshotChatId = (snapshot: WorkbenchSnapshot): string | null => {
-        const preferred = state.tabPreferences.activeChatId;
+        const preferred = state.presentation.tabs.activeChatId;
         if (preferred !== undefined && snapshot.chats.some((chat) => chat.chatId === preferred)) {
             return preferred;
         }
@@ -1122,9 +1152,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
+            if (presentationLoaded) {restoreComposerDraft(chatId, state.composerMode);}
             loadChat(chatId);
             for (const run of snapshot.runs) {
-                if (!isWorkbenchRunTerminal(run.status)) {bindServiceRun(run);}
+                if (!isWorkbenchRunTerminal(run.status)) {bindServiceRun(run, false);}
             }
             if (snapshot.runs.some((run) => !isWorkbenchRunTerminal(run.status))) {renderAll();}
         }).catch(() => {
@@ -1288,12 +1319,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             developerEnabled: state.ui.devEnabled,
             actions: {
                 activate: (id) => {
-                    state.documents = state.documents.activeId === id
-                        ? state.documents
-                        : { ...state.documents, activeId: id, mru: [...state.documents.mru.filter((entry) => entry !== id), id] };
+                    activateDocument(id);
                     state.paletteOpen = false;
                     state.menuOpen = false;
-                    renderAll();
                 },
                 close: (id) => {
                     // All close requests must pass through the document-level
@@ -1989,6 +2017,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderComposerHost();
             },
         } : {}),
+        draftChanged: (text) => {
+            const key = currentComposerDraftKey();
+            if (key !== null) {setComposerDraftForKey(key, text);}
+        },
         amendInstruction: amendCurrentChat,
         restorePreviousInput: restorePreviousComposerInput,
         sendInstruction: (text, attachments) => {
@@ -2006,6 +2038,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         setMode: (mode) => {
             saveComposerDraft();
             state.composerMode = mode;
+            mutatePresentation((preferences) => rememberPresentationComposerMode(preferences, mode));
             if (state.chatId !== null) {
                 restoreComposerDraft(state.chatId, mode);
             }
@@ -2142,6 +2175,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         state.documents = { ...state.documents, activeId: id, mru: [...state.documents.mru.filter((entry) => entry !== id), id] };
+        mutatePresentation((preferences) => rememberPresentationDocument(preferences, id));
         state.paletteOpen = false;
         renderAll();
     };
@@ -2241,7 +2275,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const renamed = reidentifyResourceDocument(state.documents, id, {newId, name: document.name, title});
         if (!renamed) {return null;}
         mutateTabPreferences((preferences) => rememberTabRename(preferences, id, newId));
-        state.documents = applyTabPreferences(renamed, state.tabPreferences);
+        state.documents = applyTabPreferences(renamed, state.presentation.tabs);
+        mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
         const resourceState = state.resourceDocuments.get(id);
         if (resourceState) {
             state.resourceDocuments.delete(id);
@@ -2509,7 +2544,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             clearResourceClose(id, closeGeneration);
             retireResourceIdentity(id);
             const closedTab = closeDocument(state.documents, id);
-            if (closedTab.ok) {state.documents = closedTab.state;}
+            if (closedTab.ok) {
+                state.documents = closedTab.state;
+                mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
+            }
             if (closeOthersQueue !== null) {continueCloseOthersQueue();}
             else {renderAll();}
         }).catch((error: unknown) => {
@@ -2556,6 +2594,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const result = closeDocument(state.documents, id);
         if (!result.ok) {return 'ignored';}
         state.documents = result.state;
+        mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
         return 'closed';
     };
     continueCloseOthersQueue = (): void => {
@@ -2573,6 +2612,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.documents = state.documents.activeId === keepId
             ? state.documents
             : {...state.documents, activeId: keepId, mru: [...state.documents.mru.filter((entry) => entry !== keepId), keepId]};
+        mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
         closeOthersQueue = state.documents.documents
             .filter((document) => document.id !== keepId && !document.pinned)
             .map((document) => document.id);
@@ -3434,7 +3474,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 rememberComposerInput(chatId, 'build', instruction);
                 const buildDraftKey = composerDraftKey(chatId, 'build');
                 const storedBuildDraft = state.composerDrafts.get(buildDraftKey);
-                if (storedBuildDraft?.trim() === instruction) {state.composerDrafts.delete(buildDraftKey);}
+                if (storedBuildDraft?.trim() === instruction) {setComposerDraftForKey(buildDraftKey, '');}
                 if (state.chatId === chatId && state.composerMode === 'build' && state.ui.composer.trim() === instruction) {
                     state.ui.composer = '';
                 }
@@ -3482,7 +3522,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 const draftKey = composerDraftKey(chatId, submittedMode);
                 rememberComposerInput(chatId, submittedMode, submittedText);
                 const storedDraft = state.composerDrafts.get(draftKey);
-                if (storedDraft?.trim() === submittedText) {state.composerDrafts.delete(draftKey);}
+                if (storedDraft?.trim() === submittedText) {setComposerDraftForKey(draftKey, '');}
                 const retainedAttachments = (state.composerAttachmentDrafts.get(draftKey) ?? [])
                     .filter((attachment) => !submittedAttachmentIds.has(attachment.attachmentId));
                 setComposerAttachmentsForKey(draftKey, retainedAttachments);
@@ -3530,7 +3570,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 rememberComposerInput(chatId, amendMode, text);
                 if (state.composerMode === amendMode && state.ui.composer.trim() === text) {
                     state.ui.composer = '';
-                    state.composerDrafts.delete(amendKey);
+                    setComposerDraftForKey(amendKey, '');
                 }
                 opts.onWorkbenchActivityChange?.(true);
             })
@@ -3644,7 +3684,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         const delta = dragStartX - event.clientX;
-        state.width = clampWidth(dragStartWidth + delta);
+        state.width = clampWorkbenchWidth(dragStartWidth + delta);
         applyPanelWidth();
     };
     const onPointerUp = (): void => {
@@ -3652,6 +3692,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         dragging = false;
+        mutatePresentation((preferences) => rememberPresentationWidth(preferences, state.width));
         opts.commands.resize(state.width);
     };
     const onWindowResize = (): void => {
@@ -3887,32 +3928,43 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
     };
 
-    const loadTabPreferences = (): void => {
-        const store = opts.tabPreferences;
+    const loadPresentation = (): void => {
+        const store = opts.presentation;
         if (!store) {return;}
         void store.read().then((stored) => {
-            const pending = pendingTabPreferenceMutations;
-            pendingTabPreferenceMutations = [];
+            const pending = pendingPresentationMutations;
+            pendingPresentationMutations = [];
             let preferences = stored;
             for (const mutation of pending) {preferences = mutation(preferences);}
-            state.tabPreferences = preferences;
-            tabPreferencesLoaded = true;
-            state.documents = applyTabPreferences(state.documents, preferences);
+            state.presentation = preferences;
+            presentationLoaded = true;
+            state.width = preferences.width;
+            state.composerMode = preferences.composerMode;
+            state.composerDrafts = new Map(Object.entries(preferences.drafts));
+            state.documents = applyTabPreferences(state.documents, preferences.tabs);
+            const activeDocumentId = preferences.activeDocumentId;
+            if (activeDocumentId && findDocument(state.documents, activeDocumentId)) {
+                state.documents = {
+                    ...state.documents,
+                    activeId: activeDocumentId,
+                    mru: [...state.documents.mru.filter((entry) => entry !== activeDocumentId), activeDocumentId],
+                };
+            }
             const snapshot = state.workbenchSnapshot;
             const preferredChatId = snapshot === null ? null : snapshotChatId(snapshot);
             if (preferredChatId !== null && preferredChatId !== state.chatId) {
-                saveComposerDraft();
                 selectChat(preferredChatId);
-                restoreComposerDraft(preferredChatId, state.composerMode);
                 state.workbenchChat = {status: 'loading'};
                 loadChat(preferredChatId);
             }
+            if (state.chatId !== null) {restoreComposerDraft(state.chatId, state.composerMode);}
+            applyPanelWidth();
             renderAll();
-            if (pending.length > 0) {persistTabPreferences();}
+            if (pending.length > 0) {persistPresentation();}
         }).catch(() => {
-            pendingTabPreferenceMutations = [];
-            tabPreferencesLoaded = true;
-            persistTabPreferences();
+            pendingPresentationMutations = [];
+            presentationLoaded = true;
+            persistPresentation();
         });
     };
 
@@ -3954,7 +4006,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     }
     renderAll();
     if (state.menuOpen) {loadModelSettings();}
-    loadTabPreferences();
+    loadPresentation();
     loadKeybindings();
     loadInitialWorkbench();
 

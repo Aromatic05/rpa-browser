@@ -15,8 +15,8 @@ import {
 } from './harness.js';
 import type { MountResult } from './harness.js';
 import type { ProgramDocumentService } from '../programDocument.js';
-import type {WorkbenchTabPreferences} from '../documents.js';
 import type { RpaLanguageService } from "../../contracts/language";
+import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
 import type {
     WorkbenchChatBlock,
     WorkbenchChatDocument,
@@ -566,13 +566,16 @@ test('active Chat preference survives remount and stale async loads cannot overw
         openChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
         getChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
     };
-    let persisted: WorkbenchTabPreferences = {order: ['script', 'chat'], pinned: [], activeChatId: 'chat-2'};
+    let persisted: WorkbenchPresentationPreferences = {
+        ...EMPTY_WORKBENCH_PRESENTATION,
+        tabs: {order: ['script', 'chat'], pinned: [], activeChatId: 'chat-2'},
+    };
     const store = {
         read: async () => persisted,
         write: async (preferences: typeof persisted) => {persisted = preferences;},
     };
 
-    const first = mount(idleView(), {workbenchDocuments: service, tabPreferences: store});
+    const first = mount(idleView(), {workbenchDocuments: service, presentation: store});
     try {
         await flush();
         openPanel(first);
@@ -588,7 +591,7 @@ test('active Chat preference survives remount and stale async loads cannot overw
         select.dispatchEvent(new first.dom.window.Event('change', {bubbles: true}));
         resolvePrimary?.(chat1);
         await flush();
-        assert.equal(persisted.activeChatId, 'chat-1', 'user Chat selection is persisted as presentation state');
+        assert.equal(persisted.tabs.activeChatId, 'chat-1', 'user Chat selection is persisted as presentation state');
     } finally {
         first.cleanup();
     }
@@ -602,7 +605,7 @@ test('active Chat preference survives remount and stale async loads cannot overw
         openChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
         getChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
     };
-    const second = mount(idleView(), {workbenchDocuments: secondService, tabPreferences: store});
+    const second = mount(idleView(), {workbenchDocuments: secondService, presentation: store});
     try {
         await flush();
         openPanel(second);
@@ -611,6 +614,65 @@ test('active Chat preference survives remount and stale async loads cannot overw
             'chat-1',
             'remount restores the last explicit Chat instead of the backend default',
         );
+    } finally {
+        second.cleanup();
+    }
+});
+
+test('workspace presentation restores width active document composer mode and per-chat text draft across remount', async () => {
+    const service = minimalWorkbench([]);
+    let persisted: WorkbenchPresentationPreferences = {
+        tabs: {order: ['script', 'chat'], pinned: [], activeChatId: 'chat-1'},
+        width: 700,
+        activeDocumentId: 'script',
+        composerMode: 'build' as const,
+        drafts: {'chat-1:build': 'persisted build draft'},
+    };
+    const store = {
+        read: async () => persisted,
+        write: async (next: typeof persisted) => {persisted = next;},
+    };
+
+    const first = mount(idleView(), {workbenchDocuments: service, presentation: store});
+    try {
+        await flush();
+        openPanel(first);
+        assert.equal(first.panel.style.width, '700px');
+        assert.equal(first.body.dataset.rpaProductDocument, 'script');
+        assert.equal(
+            (first.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).getAttribute('aria-pressed'),
+            'true',
+        );
+        assert.equal(composerInput(first).value, 'persisted build draft');
+
+        clickTab(first, 'chat');
+        (first.shadow.querySelector('[data-rpa-product-mode="agent"]') as HTMLButtonElement).click();
+        typeIntoComposer(first, 'agent draft survives remount');
+        const resize = first.shadow.querySelector('[data-rpa-product-resize]') as HTMLElement;
+        resize.dispatchEvent(new first.dom.window.MouseEvent('pointerdown', {clientX: 1000, bubbles: true, cancelable: true}));
+        first.dom.window.dispatchEvent(new first.dom.window.MouseEvent('pointermove', {clientX: 3000, bubbles: true}));
+        first.dom.window.dispatchEvent(new first.dom.window.MouseEvent('pointerup', {bubbles: true}));
+        await flush();
+    } finally {
+        first.cleanup();
+    }
+
+    assert.equal(persisted.width, 360);
+    assert.equal(persisted.activeDocumentId, 'chat');
+    assert.equal(persisted.composerMode, 'agent');
+    assert.equal(persisted.drafts['chat-1:agent'], 'agent draft survives remount');
+
+    const second = mount(idleView(), {workbenchDocuments: service, presentation: store});
+    try {
+        await flush();
+        openPanel(second);
+        assert.equal(second.panel.style.width, '360px');
+        assert.equal(second.body.dataset.rpaProductDocument, 'chat');
+        assert.equal(
+            (second.shadow.querySelector('[data-rpa-product-mode="agent"]') as HTMLButtonElement).getAttribute('aria-pressed'),
+            'true',
+        );
+        assert.equal(composerInput(second).value, 'agent draft survives remount');
     } finally {
         second.cleanup();
     }
