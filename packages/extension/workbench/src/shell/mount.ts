@@ -79,6 +79,11 @@ import {
 import { interactionWaitingKind, isTerminalStatus } from './projection.js';
 import {projectChatTurnMachine} from './chatMachine.js';
 import {
+    createWorkbenchChatController,
+    type ChatControlOperation,
+    type ChatControlPending,
+} from './chatController.js';
+import {
     isWorkbenchRunTerminal,
     type WorkbenchAutomationRun,
     type WorkbenchChatAttachmentPayload,
@@ -123,13 +128,6 @@ import {
 
 type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
-type ChatControlOperation = 'pausing' | 'resuming' | 'stopping';
-type ChatControlPending = Readonly<{
-    operation: ChatControlOperation;
-    chatId: string;
-    sessionId: string;
-}>;
-type ChatMutationState = Readonly<{pending: boolean; error?: string}>;
 import {
     setUiLocale,
     uiText,
@@ -230,12 +228,6 @@ const noopHandle = (): ProductUIHandle => ({
 });
 
 type AuthoringOverlay = 'teach' | 'annotate';
-type ChatScrollSlot = {
-    scrollTop: number;
-    follow: boolean;
-    newActivity: boolean;
-    fingerprint: string;
-};
 
 export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     if (document.getElementById(ROOT_ID)) {
@@ -248,6 +240,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const attachmentStaging = opts.attachmentStaging ?? createMemoryWorkbenchAttachmentStagingStore();
     const presentation = createWorkbenchPresentationController(opts.presentation);
     const keybindings = createWorkbenchKeybindingController(opts.keybindings);
+    const chatController = createWorkbenchChatController();
 
     const state: {
         view: WorkspaceProductView;
@@ -282,15 +275,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerAttachmentGenerations: Map<string, number>;
         composerAttachmentError: Map<string, string>;
         composerAttachmentBusy: Set<string>;
-        chatScroll: Map<string, ChatScrollSlot>;
         resourceDocuments: Map<string, WorkbenchResourceState>;
         resourceClosePrompt: string | null;
-        chatId: string | null;
-        chatControlBusy: ChatControlPending | null;
         chatAmendBusy: Set<string>;
         chatAmendError: Map<string, string>;
         chatSendError: Map<string, string>;
-        chatMutations: Map<string, ChatMutationState>;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runMutations: Map<string, WorkbenchRunMutationState>;
         recentRuns: WorkbenchRunSummary[];
@@ -349,15 +338,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerAttachmentGenerations: new Map(),
         composerAttachmentError: new Map(),
         composerAttachmentBusy: new Set(),
-        chatScroll: new Map(),
         resourceDocuments: new Map(),
         resourceClosePrompt: null,
-        chatId: null,
-        chatControlBusy: null,
         chatAmendBusy: new Set(),
         chatAmendError: new Map(),
         chatSendError: new Map(),
-        chatMutations: new Map(),
         serviceRuns: new Map(),
         runMutations: new Map(),
         recentRuns: [],
@@ -393,16 +378,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const now = opts.now ?? (() => Date.now());
     const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const workbenchDocuments = opts.workbenchDocuments ?? null;
-    let activeChatSelectionGeneration = 0;
-    const nextChatSelectionGeneration = (): number => {
-        activeChatSelectionGeneration += 1;
-        return activeChatSelectionGeneration;
-    };
-    const selectChat = (chatId: string | null): number => {
-        const generation = nextChatSelectionGeneration();
-        state.chatId = chatId;
-        return generation;
-    };
+    const selectChat = (chatId: string | null): number => chatController.select(chatId);
     let scriptDocumentEpoch = 0;
     let scriptSourceGeneration = 0;
     let scriptRequestGeneration = 0;
@@ -758,60 +734,32 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const currentChatControlBusy = (): ChatControlOperation | null =>
-        state.chatControlBusy?.chatId === state.chatId ? state.chatControlBusy.operation : null;
-
-    const chatMutationKey = (
-        chatId: string | null,
-        operation: WorkbenchChatMutationOperation,
-        targetId?: string,
-    ): string => operation === 'create'
-        ? targetId ? `create:${targetId}` : 'create'
-        : `${chatId ?? 'none'}:${operation}${targetId ? `:${targetId}` : ''}`;
+        chatController.currentControlOperation();
 
     const chatMutationPending = (
         operation: WorkbenchChatMutationOperation,
         targetId?: string,
-    ): boolean => {
-        if (operation === 'create' && targetId === undefined) {
-            return [...state.chatMutations.entries()].some(([key, mutation]) =>
-                (key === 'create' || key.startsWith('create:')) && mutation.pending,
-            );
-        }
-        return state.chatMutations.get(chatMutationKey(state.chatId, operation, targetId))?.pending === true;
-    };
+    ): boolean => chatController.mutationPending(operation, targetId);
 
-    const currentChatMutationErrors = (): string[] => {
-        const prefix = state.chatId === null ? 'none:' : `${state.chatId}:`;
-        return [...state.chatMutations.entries()]
-            .filter(([key, mutation]) =>
-                (key === 'create' || key.startsWith('create:') || key.startsWith(prefix))
-                && !mutation.pending
-                && mutation.error,
-            )
-            .map(([, mutation]) => mutation.error as string);
-    };
+    const currentChatMutationErrors = (): readonly string[] => chatController.mutationErrors();
 
     const beginChatMutation = (
         chatId: string | null,
         operation: WorkbenchChatMutationOperation,
         targetId?: string,
     ): string | null => {
-        const key = chatMutationKey(chatId, operation, targetId);
-        if (state.chatMutations.get(key)?.pending === true) {return null;}
-        state.chatMutations.set(key, {pending: true});
+        const key = chatController.beginMutation(chatId, operation, targetId);
+        if (key === null) {return null;}
         renderBody();
         return key;
     };
 
     const completeChatMutation = (key: string): void => {
-        state.chatMutations.delete(key);
+        chatController.completeMutation(key);
     };
 
     const failChatMutation = (key: string, error: unknown, fallback: string): void => {
-        state.chatMutations.set(key, {
-            pending: false,
-            error: error instanceof Error ? error.message : fallback,
-        });
+        chatController.failMutation(key, error, fallback);
         renderBody();
     };
 
@@ -840,22 +788,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderBody();
     };
 
-    const chatControlConfirmedBySnapshot = (snapshot: WorkbenchSnapshot, pending: ChatControlPending): boolean => {
-        const turn = snapshot.activeTurns.find((candidate) =>
-            candidate.chatId === pending.chatId && candidate.sessionId === pending.sessionId,
-        );
-        if (turn === undefined) {return true;}
-        return (pending.operation === 'pausing' && turn.state === 'paused')
-            || (pending.operation === 'resuming' && turn.state === 'running')
-            || (pending.operation === 'stopping' && turn.state === 'cancelled');
-    };
-
     const applyWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): boolean => {
         if (snapshot.workspace !== state.view.workspace) {return false;}
         state.workbenchSnapshot = snapshot;
-        if (state.chatControlBusy !== null && chatControlConfirmedBySnapshot(snapshot, state.chatControlBusy)) {
-            state.chatControlBusy = null;
-        }
+        chatController.confirmControl(snapshot.activeTurns);
         const activeRunIds = new Set(snapshot.runs.map((run) => run.runId));
         for (const run of snapshot.runs) {
             if (state.serviceRuns.has(run.runId)) {
@@ -876,7 +812,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const activeChatTurn = () => state.workbenchSnapshot?.activeTurns.find((turn) =>
-        turn.chatId === state.chatId && (turn.state === 'running' || turn.state === 'paused'));
+        turn.chatId === chatController.selectedChatId() && (turn.state === 'running' || turn.state === 'paused'));
 
     const activeChatTask = () => {
         const turn = activeChatTurn();
@@ -892,8 +828,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     });
 
     const composerDraftKey = (chatId: string, mode: ComposerMode): string => `${chatId}:${mode}`;
-    const currentComposerDraftKey = (): string | null =>
-        state.chatId === null ? null : composerDraftKey(state.chatId, state.composerMode);
+    const currentComposerDraftKey = (): string | null => {
+        const chatId = chatController.selectedChatId();
+        return chatId === null ? null : composerDraftKey(chatId, state.composerMode);
+    };
     const currentComposerAttachmentBusy = (): boolean => {
         const key = currentComposerDraftKey();
         return key !== null && state.composerAttachmentBusy.has(key);
@@ -928,7 +866,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.composerInputHistory.set(key, [...history, text].slice(-50));
     };
     const previousComposerInput = (): string | undefined => {
-        const chatId = state.chatId;
+        const chatId = chatController.selectedChatId();
         if (chatId === null) {return undefined;}
         const local = state.composerInputHistory.get(composerDraftKey(chatId, state.composerMode))?.at(-1);
         if (local) {return local;}
@@ -944,17 +882,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return undefined;
     };
     const restorePreviousComposerInput = (): void => {
-        if (state.ui.composer.length !== 0 || state.chatId === null) {return;}
+        const chatId = chatController.selectedChatId();
+        if (state.ui.composer.length !== 0 || chatId === null) {return;}
         const previous = previousComposerInput();
         if (!previous) {return;}
         state.ui.composer = previous;
-        setComposerDraftForKey(composerDraftKey(state.chatId, state.composerMode), previous);
+        setComposerDraftForKey(composerDraftKey(chatId, state.composerMode), previous);
         renderComposerHost();
     };
     const saveComposerDraft = (): void => {
-        if (state.chatId !== null) {
-            setComposerDraftForKey(composerDraftKey(state.chatId, state.composerMode), state.ui.composer);
-        }
+        const chatId = chatController.selectedChatId();
+        if (chatId === null) {return;}
+        setComposerDraftForKey(composerDraftKey(chatId, state.composerMode), state.ui.composer);
     };
     const restoreComposerDraft = (chatId: string, mode: ComposerMode): void => {
         state.ui.composer = state.composerDrafts.get(composerDraftKey(chatId, mode)) ?? '';
@@ -965,8 +904,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const composerAttachments = (): readonly WorkbenchStagedAttachmentReference[] => {
-        if (state.chatId === null) {return [] as const;}
-        return state.composerAttachmentDrafts.get(composerDraftKey(state.chatId, state.composerMode)) ?? [];
+        const chatId = chatController.selectedChatId();
+        if (chatId === null) {return [] as const;}
+        return state.composerAttachmentDrafts.get(composerDraftKey(chatId, state.composerMode)) ?? [];
     };
 
     const setComposerAttachmentsForKey = (key: string, attachments: readonly WorkbenchStagedAttachmentReference[]): void => {
@@ -976,8 +916,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const setComposerAttachments = (attachments: readonly WorkbenchStagedAttachmentReference[]): void => {
-        if (state.chatId === null) {return;}
-        setComposerAttachmentsForKey(composerDraftKey(state.chatId, state.composerMode), attachments);
+        const chatId = chatController.selectedChatId();
+        if (chatId === null) {return;}
+        setComposerAttachmentsForKey(composerDraftKey(chatId, state.composerMode), attachments);
     };
 
     const composerAttachmentGeneration = (key: string): number => state.composerAttachmentGenerations.get(key) ?? 0;
@@ -1014,10 +955,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.chatSendError.delete(key);
             retireComposerAttachmentKey(key);
         }
-        for (const key of [...state.chatMutations.keys()]) {
-            if (key.startsWith(prefix)) {state.chatMutations.delete(key);}
-        }
-        state.chatScroll.delete(chatId);
+        chatController.retireChat(chatId);
         mutatePresentation((preferences) => forgetPresentationChatDrafts(preferences, chatId));
     };
 
@@ -1055,8 +993,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const addComposerFiles = (files: readonly File[]): void => {
-        if (files.length === 0 || state.chatId === null) {return;}
-        const draftKey = composerDraftKey(state.chatId, state.composerMode);
+        const chatId = chatController.selectedChatId();
+        if (files.length === 0 || chatId === null) {return;}
+        const draftKey = composerDraftKey(chatId, state.composerMode);
         if (state.composerAttachmentBusy.has(draftKey)) {return;}
         const generation = composerAttachmentGeneration(draftKey);
         const initial = [...(state.composerAttachmentDrafts.get(draftKey) ?? [])];
@@ -1104,17 +1043,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderComposerHost();
     };
 
-    const chatScrollSlot = (chatId: string): ChatScrollSlot => {
-        const existing = state.chatScroll.get(chatId);
-        if (existing) {return existing;}
-        const created: ChatScrollSlot = {scrollTop: 0, follow: true, newActivity: false, fingerprint: ''};
-        state.chatScroll.set(chatId, created);
-        return created;
+    const chatScrollSlot = (chatId: string) => chatController.scrollSlot(chatId);
+    const currentChatNewActivity = (): boolean => {
+        const chatId = chatController.selectedChatId();
+        return chatId === null ? false : chatScrollSlot(chatId).newActivity;
     };
     const maxBodyScrollTop = (): number => Math.max(0, body.scrollHeight - body.clientHeight);
     const bodyAtBottom = (): boolean => maxBodyScrollTop() - body.scrollTop <= 24;
     const captureCurrentChatScroll = (): void => {
-        const chatId = state.chatId;
+        const chatId = chatController.selectedChatId();
         if (chatId === null || attachedViewId !== CHAT_DOCUMENT_ID) {return;}
         const slot = chatScrollSlot(chatId);
         slot.scrollTop = body.scrollTop;
@@ -1122,7 +1059,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (slot.follow) {slot.newActivity = false;}
     };
     const acceptWorkbenchChat = (chat: WorkbenchChatDocument, forceFollow = false): void => {
-        if (chat.chatId !== state.chatId) {return;}
+        if (chat.chatId !== chatController.selectedChatId()) {return;}
         const slot = chatScrollSlot(chat.chatId);
         // The first load has no rendered Chat geometry yet. Capturing body
         // scroll at that point would interpret the initial scrollTop=0 as an
@@ -1163,7 +1100,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     body.addEventListener('scroll', () => {
         captureCurrentChatScroll();
-        const chatId = state.chatId;
+        const chatId = chatController.selectedChatId();
         if (chatId === null) {return;}
         const slot = chatScrollSlot(chatId);
         if (slot.follow && slot.newActivity) {
@@ -1172,22 +1109,17 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
     });
 
-    const chatLoadGenerations = new Map<string, number>();
-    const nextChatLoadGeneration = (chatId: string): number => {
-        const generation = (chatLoadGenerations.get(chatId) ?? 0) + 1;
-        chatLoadGenerations.set(chatId, generation);
-        return generation;
-    };
+    const nextChatLoadGeneration = (chatId: string): number => chatController.nextLoadGeneration(chatId);
     const loadChatFull = (chatId: string, generation: number): void => {
         if (!workbenchDocuments) {return;}
         void workbenchDocuments.getChat(chatId).then((chat) => {
-            if (chatLoadGenerations.get(chatId) !== generation) {return;}
-            if (state.chatId !== chatId) {return;}
+            if (!chatController.ownsLoad(chatId, generation)) {return;}
+            if (chatController.selectedChatId() !== chatId) {return;}
             acceptWorkbenchChat(chat);
             renderAll();
         }).catch(() => {
-            if (chatLoadGenerations.get(chatId) !== generation) {return;}
-            if (state.chatId !== chatId) {return;}
+            if (!chatController.ownsLoad(chatId, generation)) {return;}
+            if (chatController.selectedChatId() !== chatId) {return;}
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
             renderAll();
         });
@@ -1246,7 +1178,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         };
     };
     const refreshChatFromSummary = (summary: WorkbenchChatSummary): void => {
-        if (!workbenchDocuments || state.chatId !== summary.chatId) {return;}
+        if (!workbenchDocuments || chatController.selectedChatId() !== summary.chatId) {return;}
         const current = state.workbenchChat.status === 'ready' ? state.workbenchChat.chat : null;
         if (current?.chatId !== summary.chatId || current.lastSeq === undefined) {
             loadChat(summary.chatId);
@@ -1256,13 +1188,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
         const generation = nextChatLoadGeneration(summary.chatId);
         const fallback = (): void => {
-            if (chatLoadGenerations.get(summary.chatId) !== generation) {return;}
-            if (state.chatId !== summary.chatId) {return;}
+            if (!chatController.ownsLoad(summary.chatId, generation)) {return;}
+            if (chatController.selectedChatId() !== summary.chatId) {return;}
             loadChatFull(summary.chatId, generation);
         };
         void workbenchDocuments.chatEvents(summary.chatId, current.lastSeq).then((delta) => {
-            if (chatLoadGenerations.get(summary.chatId) !== generation) {return;}
-            if (state.chatId !== summary.chatId) {return;}
+            if (!chatController.ownsLoad(summary.chatId, generation)) {return;}
+            if (chatController.selectedChatId() !== summary.chatId) {return;}
             if (delta.status !== 'delta') {fallback(); return;}
             const latest = state.workbenchChat.status === 'ready' ? state.workbenchChat.chat : null;
             if (latest === null) {fallback(); return;}
@@ -1293,10 +1225,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!workbenchDocuments) {
             return;
         }
-        const selectionGeneration = nextChatSelectionGeneration();
+        const selectionGeneration = chatController.beginSelectionIntent();
         void fetchWorkbenchSnapshot().then((snapshot) => {
             if (snapshot === null) {return;}
-            if (state.chatId !== null || activeChatSelectionGeneration !== selectionGeneration) {return;}
+            if (chatController.selectedChatId() !== null || !chatController.ownsSelection(selectionGeneration)) {return;}
             applyWorkbenchSnapshot(snapshot);
             const chatId = snapshotChatId(snapshot);
             selectChat(chatId);
@@ -1312,7 +1244,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             if (snapshot.runs.some((run) => !isWorkbenchRunTerminal(run.status))) {renderAll();}
         }).catch(() => {
-            if (state.chatId !== null || activeChatSelectionGeneration !== selectionGeneration) {return;}
+            if (chatController.selectedChatId() !== null || !chatController.ownsSelection(selectionGeneration)) {return;}
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
             renderAll();
         });
@@ -1922,10 +1854,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 ui: state.ui,
                 chats: (state.workbenchSnapshot?.chats ?? []).map((chat) => ({
                     chatId: chat.chatId,
-                    title: chat.chatId === state.chatId && state.workbenchChat.status === 'ready'
+                    title: chat.chatId === chatController.selectedChatId() && state.workbenchChat.status === 'ready'
                         ? state.workbenchChat.chat.title
                         : chat.title,
-                    active: chat.chatId === state.chatId,
+                    active: chat.chatId === chatController.selectedChatId(),
                 })),
                 runs: workbenchDocuments
                     ? state.recentRuns.map((run) => ({
@@ -2052,7 +1984,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         scriptBusy: state.scriptBusy,
         scriptError: state.scriptError,
         workbenchChat: state.workbenchChat,
-        chatId: state.chatId,
+        chatId: chatController.selectedChatId(),
         chatIds: (state.workbenchSnapshot?.chats ?? []).map((chat) => chat.chatId),
         ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
         chatTurnMachine: activeChatTurnMachine(),
@@ -2061,7 +1993,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             pending: chatMutationPending,
             errors: currentChatMutationErrors(),
         },
-        chatNewActivity: state.chatId === null ? false : chatScrollSlot(state.chatId).newActivity,
+        chatNewActivity: currentChatNewActivity(),
         resourceDocuments: state.resourceDocuments,
         serviceRuns: [...state.serviceRuns.values()],
         runMutations: state.runMutations,
@@ -2189,8 +2121,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         updateDocumentView(view, active, ctx);
         mirrorBodyChrome(view.root);
-        if (active.kind === 'chat' && state.chatId !== null) {
-            const slot = chatScrollSlot(state.chatId);
+        const selectedChatId = chatController.selectedChatId();
+        if (active.kind === 'chat' && selectedChatId !== null) {
+            const slot = chatScrollSlot(selectedChatId);
             body.scrollTop = slot.follow
                 ? maxBodyScrollTop()
                 : Math.min(slot.scrollTop, maxBodyScrollTop());
@@ -2244,7 +2177,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         resumeChatTurn: () => {workbenchActions.resumeChatTurn();},
         stopChatTurn: () => {workbenchActions.stopChatTurn();},
         contextTokens: composerContextTokens(),
-        ...(workbenchDocuments && state.chatId !== null ? {
+        ...(workbenchDocuments && chatController.selectedChatId() !== null ? {
             attachments: composerAttachments(),
             attachmentError: currentComposerAttachmentBusy() ? 'Reading attachment…' : currentComposerAttachmentError(),
             addTextAttachment: addComposerPastedText,
@@ -2278,9 +2211,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             saveComposerDraft();
             state.composerMode = mode;
             mutatePresentation((preferences) => rememberPresentationComposerMode(preferences, mode));
-            if (state.chatId !== null) {
-                restoreComposerDraft(state.chatId, mode);
-            }
+            const chatId = chatController.selectedChatId();
+            if (chatId !== null) {restoreComposerDraft(chatId, mode);}
             renderComposerHost();
         },
         openSettings: () => {
@@ -2373,8 +2305,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const clearChatControl = (pending: ChatControlPending): void => {
-        if (state.chatControlBusy !== pending) {return;}
-        state.chatControlBusy = null;
+        if (!chatController.clearControl(pending)) {return;}
         renderAll();
     };
 
@@ -3437,10 +3368,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         createChat: () => {
             if (!workbenchDocuments) {return;}
-            const intentGeneration = nextChatSelectionGeneration();
+            const intentGeneration = chatController.beginSelectionIntent();
             saveComposerDraft();
             executeChatMutation(null, 'create', () => workbenchDocuments.createChat(), (chat) => {
-                if (activeChatSelectionGeneration !== intentGeneration) {return;}
+                if (!chatController.ownsSelection(intentGeneration)) {return;}
                 selectChat(chat.chatId);
                 mutateTabPreferences((preferences) => rememberActiveChat(preferences, chat.chatId));
                 acceptWorkbenchChat(chat, true);
@@ -3452,7 +3383,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }, 'A new conversation could not be created.', String(intentGeneration));
         },
         switchChat: (chatId) => {
-            if (!workbenchDocuments || chatId === state.chatId) {return;}
+            if (!workbenchDocuments || chatId === chatController.selectedChatId()) {return;}
             saveComposerDraft();
             captureCurrentChatScroll();
             selectChat(chatId);
@@ -3464,26 +3395,26 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             loadChat(chatId);
         },
         renameChat: (title) => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             const normalized = title.trim();
             if (!workbenchDocuments || chatId === null || !normalized) {return;}
             executeChatMutation(chatId, 'rename', () => workbenchDocuments.renameChat(chatId, normalized), (chat) => {
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 acceptWorkbenchChat(chat);
             }, 'The conversation could not be renamed.');
         },
         archiveChat: () => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             if (!workbenchDocuments || chatId === null || state.workbenchSnapshot === null) {return;}
             if (state.workbenchSnapshot.chats.length <= 1 || activeChatTurn() !== undefined) {return;}
-            const selectionGeneration = activeChatSelectionGeneration;
+            const selectionGeneration = chatController.selectionGeneration();
             saveComposerDraft();
             executeChatMutation(chatId, 'archive', () => workbenchDocuments.archiveChat(chatId), async (archived) => {
                 if (!archived) {throw new Error('The conversation could not be archived.');}
                 retireChatBackingState(chatId);
-                if (activeChatSelectionGeneration !== selectionGeneration) {return;}
+                if (!chatController.ownsSelection(selectionGeneration)) {return;}
                 const snapshot = await fetchWorkbenchSnapshot();
-                if (snapshot === null || activeChatSelectionGeneration !== selectionGeneration) {return;}
+                if (snapshot === null || !chatController.ownsSelection(selectionGeneration)) {return;}
                 applyWorkbenchSnapshot(snapshot);
                 const nextChatId = snapshotChatId(snapshot);
                 selectChat(nextChatId);
@@ -3500,56 +3431,56 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }, 'The conversation could not be archived.');
         },
         branchChatTurn: (turnId) => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             const branchChat = workbenchDocuments?.branchChat;
             if (!workbenchDocuments || !branchChat || chatId === null || activeChatTurn() !== undefined) {return;}
             executeChatMutation(chatId, 'branch', () => branchChat(chatId, turnId), (chat) => {
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 acceptWorkbenchChat(chat, true);
             }, 'The conversation branch could not be created.');
         },
         selectChatBranch: (branchId) => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             const selectBranch = workbenchDocuments?.selectChatBranch;
             if (!workbenchDocuments || !selectBranch || chatId === null || activeChatTurn() !== undefined) {return;}
             captureCurrentChatScroll();
             executeChatMutation(chatId, 'selectBranch', () => selectBranch(chatId, branchId), (chat) => {
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 acceptWorkbenchChat(chat, true);
             }, 'The conversation branch could not be selected.');
         },
         editChatTurn: (turnId, text) => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             const editUserMessage = workbenchDocuments?.editUserMessage;
             const normalized = text.trim();
             if (!workbenchDocuments || !editUserMessage || chatId === null || !normalized || activeChatTurn() !== undefined) {return;}
             executeChatMutation(chatId, 'edit', () => editUserMessage(chatId, turnId, normalized), async (result) => {
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
                 const snapshot = await fetchWorkbenchSnapshot();
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 if (snapshot !== null) {applyWorkbenchSnapshot(snapshot);}
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
             }, 'The message could not be edited.');
         },
         regenerateChatTurn: (turnId) => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             const regenerateAssistant = workbenchDocuments?.regenerateAssistant;
             if (!workbenchDocuments || !regenerateAssistant || chatId === null || activeChatTurn() !== undefined) {return;}
             executeChatMutation(chatId, 'regenerate', () => regenerateAssistant(chatId, turnId), async (result) => {
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
                 const snapshot = await fetchWorkbenchSnapshot();
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 if (snapshot !== null) {applyWorkbenchSnapshot(snapshot);}
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
             }, 'The response could not be regenerated.');
         },
         pauseChatTurn: () => {
             const turn = activeChatTurn();
             if (!workbenchDocuments || turn?.state !== 'running' || currentChatControlBusy() !== null) {return;}
             const pending: ChatControlPending = {operation: 'pausing', chatId: turn.chatId, sessionId: turn.sessionId};
-            state.chatControlBusy = pending;
+            chatController.setControl(pending);
             renderComposerHost();
             void workbenchDocuments.pauseChatTurn(turn.sessionId).then(() => {
                 clearChatControl(pending);
@@ -3566,7 +3497,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const turn = activeChatTurn();
             if (!workbenchDocuments || turn?.state !== 'paused' || !turn.resumable || currentChatControlBusy() !== null) {return;}
             const pending: ChatControlPending = {operation: 'resuming', chatId: turn.chatId, sessionId: turn.sessionId};
-            state.chatControlBusy = pending;
+            chatController.setControl(pending);
             renderComposerHost();
             void workbenchDocuments.resumeChatTurn(turn.sessionId).then(() => {
                 clearChatControl(pending);
@@ -3583,7 +3514,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const turn = activeChatTurn();
             if (!workbenchDocuments || turn === undefined || currentChatControlBusy() !== null) {return;}
             const pending: ChatControlPending = {operation: 'stopping', chatId: turn.chatId, sessionId: turn.sessionId};
-            state.chatControlBusy = pending;
+            chatController.setControl(pending);
             renderComposerHost();
             void workbenchDocuments.stopChatTurn(turn.sessionId).then(() => {
                 clearChatControl(pending);
@@ -3597,7 +3528,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             });
         },
         followChat: () => {
-            const chatId = state.chatId;
+            const chatId = chatController.selectedChatId();
             if (chatId === null) {return;}
             const slot = chatScrollSlot(chatId);
             slot.follow = true;
@@ -3735,12 +3666,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const resolveChatId = async (): Promise<string> => {
         if (!workbenchDocuments) {throw new Error('Workbench document service is unavailable.');}
-        if (state.chatId !== null) {return state.chatId;}
-        const selectionGeneration = nextChatSelectionGeneration();
+        const currentChatId = chatController.selectedChatId();
+        if (currentChatId !== null) {return currentChatId;}
+        const selectionGeneration = chatController.beginSelectionIntent();
         const snapshot = await workbenchDocuments.snapshot();
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- another async completion can select a Chat while snapshot() is pending.
-        if (state.chatId !== null) {return state.chatId;}
-        if (activeChatSelectionGeneration !== selectionGeneration) {
+        const resolvedWhilePending = chatController.selectedChatId();
+        if (resolvedWhilePending !== null) {return resolvedWhilePending;}
+        if (!chatController.ownsSelection(selectionGeneration)) {
             throw new Error('Chat selection changed while resolving the conversation.');
         }
         const chatId = snapshotChatId(snapshot);
@@ -3774,7 +3707,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         void resolveChatId()
             .then(async (chatId) => {
                 const proposal = await workbenchDocuments.buildPropose(chatId, baseSource, instruction, baseName);
-                if (state.chatId === chatId) {acceptWorkbenchChat(proposal.chat);}
+                if (chatController.selectedChatId() === chatId) {acceptWorkbenchChat(proposal.chat);}
                 const current = state.script;
                 const contextMatches = current !== null
                     && current.source === baseSource
@@ -3784,19 +3717,19 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         proposal.proposalId,
                         'The Script changed while Build was authoring, so the proposed source was not applied.',
                     );
-                    if (state.chatId === chatId) {
+                    if (chatController.selectedChatId() === chatId) {
                         acceptWorkbenchChat(chat);
                         state.buildError = 'Build did not overwrite your newer Script edit.';
                     }
                     return;
                 }
                 const chat = await workbenchDocuments.buildCommit(proposal.proposalId);
-                if (state.chatId === chatId) {acceptWorkbenchChat(chat);}
+                if (chatController.selectedChatId() === chatId) {acceptWorkbenchChat(chat);}
                 rememberComposerInput(chatId, 'build', instruction);
                 const buildDraftKey = composerDraftKey(chatId, 'build');
                 const storedBuildDraft = state.composerDrafts.get(buildDraftKey);
                 if (storedBuildDraft?.trim() === instruction) {setComposerDraftForKey(buildDraftKey, '');}
-                if (state.chatId === chatId && state.composerMode === 'build' && state.ui.composer.trim() === instruction) {
+                if (chatController.selectedChatId() === chatId && state.composerMode === 'build' && state.ui.composer.trim() === instruction) {
                     state.ui.composer = '';
                 }
                 if (proposal.changed) {
@@ -3832,7 +3765,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const submittedText = prompt.trim();
         const submittedMode = state.composerMode;
         const submittedAttachmentIds = new Set(attachments.map((attachment) => attachment.attachmentId));
-        let requestChatId = state.chatId;
+        let requestChatId = chatController.selectedChatId();
         if (requestChatId !== null) {state.chatSendError.delete(composerDraftKey(requestChatId, submittedMode));}
         void resolveChatId()
             .then(async (chatId) => {
@@ -3853,7 +3786,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.composerAttachmentError.delete(draftKey);
                 state.chatSendError.delete(draftKey);
                 opts.onWorkbenchActivityChange?.(true);
-                if (state.chatId === chatId) {
+                if (chatController.selectedChatId() === chatId) {
                     acceptWorkbenchChat(result.chat, true);
                     if (state.composerMode === submittedMode && state.ui.composer.trim() === submittedText) {state.ui.composer = '';}
                 }
@@ -3870,7 +3803,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     /** Add text to the currently running Agent turn through Pi steer(). */
     const amendCurrentChat = (prompt: string): void => {
         const service = workbenchDocuments;
-        const chatId = state.chatId;
+        const chatId = chatController.selectedChatId();
         const text = prompt.trim();
         if (!service || chatId === null || !text) {return;}
         const amendMode = state.composerMode;
@@ -3889,7 +3822,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                             : 'The Agent could not accept this instruction.');
                     return;
                 }
-                if (state.chatId !== chatId) {return;}
+                if (chatController.selectedChatId() !== chatId) {return;}
                 acceptWorkbenchChat(result.chat, true);
                 rememberComposerInput(chatId, amendMode, text);
                 if (state.composerMode === amendMode && state.ui.composer.trim() === text) {
@@ -4190,12 +4123,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const setWorkbenchSnapshot = (snapshot: WorkbenchSnapshot): void => {
         snapshotRequestGeneration += 1;
         if (!applyWorkbenchSnapshot(snapshot)) {return;}
-        if (state.chatId === null) {
+        if (chatController.selectedChatId() === null) {
             const chatId = snapshotChatId(snapshot);
             if (chatId !== null) {selectChat(chatId);}
         }
-        if (state.chatId !== null) {
-            const summary = snapshot.chats.find((chat) => chat.chatId === state.chatId);
+        if (chatController.selectedChatId() !== null) {
+            const summary = snapshot.chats.find((chat) => chat.chatId === chatController.selectedChatId());
             if (summary !== undefined) {refreshChatFromSummary(summary);}
         }
         renderAll();
@@ -4237,12 +4170,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             const snapshot = state.workbenchSnapshot;
             const preferredChatId = snapshot === null ? null : snapshotChatId(snapshot);
-            if (preferredChatId !== null && preferredChatId !== state.chatId) {
+            if (preferredChatId !== null && preferredChatId !== chatController.selectedChatId()) {
                 selectChat(preferredChatId);
                 state.workbenchChat = {status: 'loading'};
                 loadChat(preferredChatId);
             }
-            if (state.chatId !== null) {restoreComposerDraft(state.chatId, state.composerMode);}
+            const selectedChatId = chatController.selectedChatId();
+            if (selectedChatId !== null) {restoreComposerDraft(selectedChatId, state.composerMode);}
             applyPanelWidth();
             renderAll();
         }).catch(() => undefined);
