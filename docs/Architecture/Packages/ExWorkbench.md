@@ -82,8 +82,12 @@ Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> co
 - `composer.ts` / `chatMachine.ts`：共享 Composer 与 Chat turn FSM；
 - `projection.ts` / `sanitize*.ts`：有限产品状态投影与前端防御边界；
 - `sourceEditor.ts`：persistent CodeMirror editor；
-- `mount.ts`：Workbench DOM composition root；
-- `tabs.ts` / `palette.ts` / `keybindings.ts`：交互 shell。
+- `chatController.ts`：Chat selection/full+delta load、mutation/control/send/amend request、scroll/backing lifecycle 的唯一 owner；
+- `scriptDocumentController.ts`：Script document/source/request generation、draft hydration、validate/save/reload lifecycle；
+- `resourceDocumentController.ts`：Resource map/load/mutation/close generation 与 validate/save/reload/rename lifecycle；
+- `presentation.ts` / `keybindings.ts`：durable presentation/keybinding hydration、mutation replay 与 persistence owner；
+- `tabs.ts` / `palette.ts`：交互 shell；
+- `mount.ts`：Workbench DOM composition root，只协调上述 owner、persistent document views 与跨 owner UI effect，不再直接持有 Chat/Script/Resource 的主要 async lifecycle。
 
 `shell` 不读取 Agent 内部 Session/Debugger 对象；输入必须先成为 frontend contract。
 

@@ -650,6 +650,8 @@ streaming/background refresh 不得破坏：focus、IME composition、selection�
 5. 完整 `pnpm test`；
 6. `git diff --check`，然后同步本文与 Architecture/Runtime 文档中的真实实现状态。
 
+实施状态（2026-09-09）：**已完成。** JSDOM/adversarial Workbench suite 为 **234/234**；真实 Chromium `product_gui` 为 **10/10**，其中 hostile-page security gate 覆盖 credential/private projection、Approval、Recovery，interaction gate 覆盖 page shortcut ownership、Quick Open focus return、IME + streaming refresh、trusted pointer resize、narrow viewport、native context-menu geometry/keyboard/focus return；reload/scaling gate 通过真实 page reload 恢复 active Chat 与 per-Chat draft，并连续创建 30 个真实 source-backed terminal Run，验证 `runHistory(limit=25)` 与 Quick Open 都只投影 25 条历史，terminal Run 不因 reload 自动复活、只能显式 reopen。完整根 `pnpm test` 最终通过（含 repo-contract **105/105**、typecheck、zero-warning lint、Extension/Workbench、Product GUI、dev-cdp **7/7**），`git diff --check` 通过。browser/scaling gate 分别提交为 `7319f9c1` / `cf00bff9`，最终静态门禁修复为 `aa140c00`。
+
 不得用真实 provider 做大量 UI smoke；浏览器 UI、安全、race、Run state machine 都应 deterministic/local。真实 provider 仍按 `ProductDeliverySpec` 只用于最后的长程 Agent 验收。
 
 ---

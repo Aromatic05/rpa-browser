@@ -318,6 +318,8 @@ Overlay 关闭后恢复：
 
 Escape 只关闭最高层 transient surface / authoring capture；没有 transient owner 时不自动 collapse Workbench。Collapse 由明确 button/command 触发，避免宿主网页或内部 editor 的 Escape 被 shell 抢占。
 
+ordinary `<all_urls>` content Workbench 挂载在 **closed ShadowRoot** 中，但 closed root 只负责 page-side projection 隔离，不被当作 secret authority 的唯一依据：普通网页侧 Settings 不创建 credential input，也不持有 credential value；Model credential 的读取/保存跳转 `chrome-extension://` trusted Settings。Approval 与 Recovery 的最终高风险语义/确认控件同样只在 extension-owned trusted confirmation surface 渲染，ordinary content 只显示 generic confirmation intent。privileged Product/Workbench mutation 还必须经过真实 Chromium user-activation authority；synthetic DOM event 不能继承先前真实点击的 authority。
+
 ## Keybindings
 
 Keybinding registry + persistent override：
@@ -325,7 +327,8 @@ Keybinding registry + persistent override：
 - portable `Mod`；
 - conflict detection；
 - invalid config fail closed；
-- editor/debugger 使用 effective registry，不硬编码第二套 F-key。
+- editor/debugger 使用 effective registry，不硬编码第二套 F-key；
+- Chromium 保留的 `Mod+Tab`、`Mod+W`、`Mod+1`、`Mod+2` 不作为 content Workbench 默认绑定，也不能通过 Settings 录制成一个浏览器会先截获的假 shortcut；`Mod+P` / Command Palette 等已通过真实 Chromium gate 的 binding 才拥有默认值。
 
 ## Snapshot-ignore
 

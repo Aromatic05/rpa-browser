@@ -380,6 +380,8 @@ takeover / return-control
 
 interaction 使用 opaque token/revision；stale token 只触发 authoritative refresh，不自动重试旧决定。
 
+trust boundary 现在按 rendering authority 分层：ordinary content Workbench 只消费 sanitized projection；credential entry 永远不在 page-side capability graph。Approval / Recovery 的最终高风险语义与决定控件只在 extension-owned trusted confirmation surface 重新读取 authoritative interaction 后渲染，普通 content 只显示 generic confirmation。real-user mutation 还经过 user-activation authority gate，因此 page script 的 synthetic click/input/keyboard 不能驱动 privileged command。
+
 ## 13. Product shell
 
 当前 Extension Workbench shell 已具备：
@@ -394,6 +396,7 @@ interaction 使用 opaque token/revision；stale token 只触发 authoritative r
 - Quick Open / Command Palette；
 - Settings overlay；
 - keybinding override/conflict detection；
+- browser-reserved shortcut fail-closed ownership；
 - developer surface；
 - reconnect；
 - snapshot-ignore；
@@ -437,8 +440,11 @@ packages/extension/workbench/src/pages/__tests__/
 app/extension/src/content/__tests__/
 packages/agent/workbench/src/**/**/*.test.ts
 app/agent/tests/e2e/product_gui/product_interaction.spec.ts
+app/agent/tests/e2e/product_gui/trust_boundary.spec.ts
+app/agent/tests/e2e/product_gui/workbench_interaction_gate.spec.ts
+app/agent/tests/e2e/product_gui/workbench_reload_scaling.spec.ts
 ```
 
-默认根门禁还会覆盖 Extension build、Product GUI 与 dev-cdp。
+默认根门禁还会覆盖 Extension build、Product GUI 与 dev-cdp。2026-09-09 Workbench UI review 收口时，frontend deterministic suite 为 234/234，真实 Chromium product GUI 为 10/10；reload/scaling 用真实 source-backed Run 验证了 bounded `runHistory(25)` 与显式 historical reopen。
 
 因此本文不再把已受这些测试保护的能力标为 Missing。

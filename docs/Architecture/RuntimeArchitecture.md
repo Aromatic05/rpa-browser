@@ -20,6 +20,8 @@ app/launcher    outer process supervisor
 
 Package DAG 见 [Packages.md](./Packages.md)。
 
+Extension Workbench 不进入上面的 backend ownership DAG：`@rpa/ex-workbench` 是浏览器侧 typed projection/UI runtime，`app/extension` 只做浏览器宿主、transport 与 mount lifecycle。ordinary `<all_urls>` content Workbench 是 low-authority surface，不拥有 credential，也不拥有 Approval/Recovery 的最终高风险授权语义；这些能力通过 extension-owned trusted route 重读 authoritative backend state 后执行。content-side privileged mutation 还要求真实浏览器 user activation，page script synthetic event 不能成为 runtime command authority。
+
 ## 1. Action contract 与 routing
 
 Action 单一协议源是 `@rpa/shared/action`：
