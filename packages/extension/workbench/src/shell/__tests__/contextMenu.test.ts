@@ -36,12 +36,12 @@ test('context menu clamps to viewport, focuses enabled items, supports arrow nav
         assert.ok(menu);
         assert.ok(Number.parseFloat(menu.style.left) <= 116, 'menu avoids the viewport right edge');
         assert.ok(Number.parseFloat(menu.style.top) <= 56, 'menu avoids the viewport bottom edge');
-        assert.equal(document.activeElement.textContent, 'First', 'first enabled item receives focus');
+        assert.equal(document.activeElement?.textContent, 'First', 'first enabled item receives focus');
 
         pressActive('ArrowDown');
-        assert.equal(document.activeElement.textContent, 'Second');
+        assert.equal(document.activeElement?.textContent, 'Second');
         pressActive('Home');
-        assert.equal(document.activeElement.textContent, 'First');
+        assert.equal(document.activeElement?.textContent, 'First');
         pressActive('Enter');
         assert.equal(chosen, 'first');
 
