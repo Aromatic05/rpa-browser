@@ -266,6 +266,14 @@ export const setBrowserViewport = async (
     `, {width, height});
 };
 
+/** Reload the current real product page and keep the same browser tab/workspace identity. */
+export const reloadBrowserPage = async (session: ClosedBetaSession): Promise<void> => {
+    await runOnPage(session, `
+        await page.reload({waitUntil: 'domcontentloaded'});
+        return true;
+    `, undefined, 30_000);
+};
+
 /** Real primary-pointer drag. Used for resize/drag ownership gates, never synthetic DOM dispatch. */
 export const dragUi = async (
     session: ClosedBetaSession,
@@ -331,6 +339,13 @@ export const uiValue = async (session: ClosedBetaSession, selector: string, urlI
         if (nodeIds.length === 0) throw new Error('UI target not found: ' + input.selector);
         return await cdpCall(nodeIds[0], 'function(){ if (this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement || this instanceof HTMLSelectElement) return this.value; if (this.classList.contains("cm-content") || this.getAttribute("contenteditable") === "true") return Array.from(this.querySelectorAll(":scope > .cm-line")).map((line) => line.textContent || "").join(String.fromCharCode(10)); throw new Error("product UI value target is neither a form control nor a CodeMirror content surface"); }');
     `, {selector}, 15_000, urlIncludes);
+
+export const uiSelectedIndex = async (session: ClosedBetaSession, selector: string): Promise<number> =>
+    await runOnPage<number>(session, `
+        const nodeIds = await cdpQueryAll(input.selector);
+        if (nodeIds.length === 0) throw new Error('UI target not found: ' + input.selector);
+        return await cdpCall(nodeIds[0], 'function(){ if (!(this instanceof HTMLSelectElement)) throw new Error("product UI selected-index target is not a select"); return this.selectedIndex; }');
+    `, {selector});
 
 export const uiCount = async (session: ClosedBetaSession, selector: string, urlIncludes?: string): Promise<number> =>
     await runOnPage<number>(session, 'return (await cdpQueryAll(input.selector)).length;', {selector}, 15_000, urlIncludes);
