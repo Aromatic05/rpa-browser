@@ -176,4 +176,96 @@ export const createChromeWorkbenchKeybindingStore = (): WorkbenchKeybindingStore
     },
 });
 
+export type WorkbenchKeybindingSetResult =
+    | Readonly<{ok: true}>
+    | Readonly<{ok: false; error: string}>;
+
+export type WorkbenchKeybindingController = Readonly<{
+    overrides(): WorkbenchKeybindingOverrides;
+    bindings(): WorkbenchKeybindings;
+    isLoaded(): boolean;
+    set(commandId: WorkbenchKeybindingCommandId, binding: string): WorkbenchKeybindingSetResult;
+    reset(commandId: WorkbenchKeybindingCommandId): void;
+    load(): Promise<Readonly<{overrides: WorkbenchKeybindingOverrides; hydrated: boolean}>>;
+}>;
+
+/** Owns durable override hydration plus the effective conflict-checked map. */
+export const createWorkbenchKeybindingController = (
+    store?: WorkbenchKeybindingStore,
+): WorkbenchKeybindingController => {
+    type Mutation = (current: WorkbenchKeybindingOverrides) => WorkbenchKeybindingOverrides;
+    let overrides: WorkbenchKeybindingOverrides = Object.freeze({});
+    let loaded = store === undefined;
+    let pending: Mutation[] = [];
+    let loading: Promise<Readonly<{overrides: WorkbenchKeybindingOverrides; hydrated: boolean}>> | null = null;
+
+    const persist = (): void => {
+        if (!store || !loaded) {return;}
+        void store.write(overrides).catch(() => undefined);
+    };
+    const mutate = (mutation: Mutation): void => {
+        overrides = mutation(overrides);
+        if (!loaded) {pending.push(mutation);}
+        else {persist();}
+    };
+    const set = (
+        commandId: WorkbenchKeybindingCommandId,
+        binding: string,
+    ): WorkbenchKeybindingSetResult => {
+        if (isBrowserReservedKeybinding(binding)) {
+            return {ok: false, error: `${formatKeybinding(binding)} is reserved by the browser.`};
+        }
+        const conflict = findKeybindingConflict(resolveKeybindings(overrides), commandId, binding);
+        if (conflict) {
+            return {ok: false, error: `${formatKeybinding(binding)} is already assigned to ${conflict.label}.`};
+        }
+        const definition = keybindingDefinition(commandId);
+        mutate((current) => {
+            const next = {...current};
+            if (binding === definition.defaultBinding) {Reflect.deleteProperty(next, commandId);}
+            else {next[commandId] = binding;}
+            return Object.freeze(next);
+        });
+        return {ok: true};
+    };
+    const reset = (commandId: WorkbenchKeybindingCommandId): void => {
+        mutate((current) => {
+            const next = {...current};
+            Reflect.deleteProperty(next, commandId);
+            return Object.freeze(next);
+        });
+    };
+    const load = (): Promise<Readonly<{overrides: WorkbenchKeybindingOverrides; hydrated: boolean}>> => {
+        if (!store) {return Promise.resolve({overrides, hydrated: false});}
+        if (loaded) {return Promise.resolve({overrides, hydrated: true});}
+        loading ??= (async () => {
+            try {
+                let next = await store.read();
+                const queued = pending;
+                pending = [];
+                for (const mutation of queued) {next = mutation(next);}
+                overrides = next;
+                loaded = true;
+                if (queued.length > 0) {persist();}
+                return {overrides, hydrated: true};
+            } catch {
+                pending = [];
+                loaded = true;
+                persist();
+                return {overrides, hydrated: false};
+            }
+        })().finally(() => {loading = null;});
+        return loading;
+    };
+
+    return Object.freeze({
+        overrides: () => overrides,
+        bindings: () => resolveKeybindings(overrides),
+        isLoaded: () => loaded,
+        set,
+        reset,
+        load,
+    });
+};
+
 export const isWorkbenchKeybindingCommandId = (value: string): value is WorkbenchKeybindingCommandId => COMMAND_IDS.has(value as WorkbenchKeybindingCommandId);

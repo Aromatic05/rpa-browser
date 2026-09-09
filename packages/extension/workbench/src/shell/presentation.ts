@@ -128,6 +128,75 @@ export type WorkbenchPresentationStore = Readonly<{
     write: (preferences: WorkbenchPresentationPreferences) => Promise<void>;
 }>;
 
+export type WorkbenchPresentationMutation = (
+    preferences: WorkbenchPresentationPreferences,
+) => WorkbenchPresentationPreferences;
+
+export type WorkbenchPresentationController = Readonly<{
+    current(): WorkbenchPresentationPreferences;
+    isLoaded(): boolean;
+    mutate(mutation: WorkbenchPresentationMutation): WorkbenchPresentationPreferences;
+    load(): Promise<Readonly<{
+        preferences: WorkbenchPresentationPreferences;
+        hydrated: boolean;
+    }>>;
+}>;
+
+/**
+ * Owns presentation hydration and mutations around the durable store. Mutations
+ * issued while the initial read is pending are replayed over the stored value;
+ * if the read fails, the already-visible local intent wins and is persisted.
+ */
+export const createWorkbenchPresentationController = (
+    store?: WorkbenchPresentationStore,
+    initial: WorkbenchPresentationPreferences = EMPTY_WORKBENCH_PRESENTATION,
+): WorkbenchPresentationController => {
+    let preferences = initial;
+    let loaded = store === undefined;
+    let pending: WorkbenchPresentationMutation[] = [];
+    let loading: Promise<Readonly<{preferences: WorkbenchPresentationPreferences; hydrated: boolean}>> | null = null;
+
+    const persist = (): void => {
+        if (!store || !loaded) {return;}
+        void store.write(preferences).catch(() => undefined);
+    };
+    const mutate = (mutation: WorkbenchPresentationMutation): WorkbenchPresentationPreferences => {
+        preferences = mutation(preferences);
+        if (!loaded) {pending.push(mutation);}
+        else {persist();}
+        return preferences;
+    };
+    const load = (): Promise<Readonly<{preferences: WorkbenchPresentationPreferences; hydrated: boolean}>> => {
+        if (!store) {return Promise.resolve({preferences, hydrated: false});}
+        if (loaded) {return Promise.resolve({preferences, hydrated: true});}
+        loading ??= (async () => {
+            try {
+                let next = await store.read();
+                const queued = pending;
+                pending = [];
+                for (const mutation of queued) {next = mutation(next);}
+                preferences = next;
+                loaded = true;
+                if (queued.length > 0) {persist();}
+                return {preferences, hydrated: true};
+            } catch {
+                pending = [];
+                loaded = true;
+                persist();
+                return {preferences, hydrated: false};
+            }
+        })().finally(() => {loading = null;});
+        return loading;
+    };
+
+    return Object.freeze({
+        current: () => preferences,
+        isLoaded: () => loaded,
+        mutate,
+        load,
+    });
+};
+
 /**
  * Serialization/coalescing lives in the store, not in individual UI callers.
  * While one physical write is pending, later presentation intents replace the

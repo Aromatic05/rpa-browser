@@ -95,10 +95,10 @@ import { productStyles } from "../ui/styles";
 import {handleActiveContextMenuKeyDown} from '../ui/contextMenu.js';
 import type { RpaLanguageService } from "../contracts/language";
 import {
-    EMPTY_WORKBENCH_PRESENTATION,
     WORKBENCH_DEFAULT_WIDTH,
     WORKBENCH_MIN_WIDTH,
     clampWorkbenchWidth,
+    createWorkbenchPresentationController,
     forgetPresentationChatDrafts,
     rememberPresentationAttachmentDraft,
     rememberPresentationComposerMode,
@@ -106,21 +106,17 @@ import {
     rememberPresentationDraft,
     rememberPresentationWidth,
     withPresentationTabs,
-    type WorkbenchPresentationPreferences,
+    type WorkbenchPresentationMutation,
     type WorkbenchPresentationStore,
 } from './presentation.js';
 import {
     WORKBENCH_KEYBINDING_DEFINITIONS,
-    findKeybindingConflict,
+    createWorkbenchKeybindingController,
     formatKeybinding,
-    isBrowserReservedKeybinding,
-    keybindingDefinition,
     keybindingFromKeyboardEvent,
     keyboardEventInitFromKeybinding,
     matchesKeybinding,
-    resolveKeybindings,
     type WorkbenchKeybindingCommandId,
-    type WorkbenchKeybindingOverrides,
     type WorkbenchKeybindingStore,
     type WorkbenchKeybindings,
 } from './keybindings.js';
@@ -250,13 +246,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     // the entire interaction vocabulary without mixed-language chrome.
     setUiLocale('en');
     const attachmentStaging = opts.attachmentStaging ?? createMemoryWorkbenchAttachmentStagingStore();
+    const presentation = createWorkbenchPresentationController(opts.presentation);
+    const keybindings = createWorkbenchKeybindingController(opts.keybindings);
 
     const state: {
         view: WorkspaceProductView;
         ui: UiState;
         documents: WorkbenchDocumentsState;
-        presentation: WorkbenchPresentationPreferences;
-        keybindingOverrides: WorkbenchKeybindingOverrides;
         keybindingCapture: WorkbenchKeybindingCommandId | null;
         keybindingError: string | null;
         width: number;
@@ -326,8 +322,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         view: opts.view,
         ui: createUiState(),
         documents: createDocumentsState(),
-        presentation: EMPTY_WORKBENCH_PRESENTATION,
-        keybindingOverrides: Object.freeze({}),
         keybindingCapture: null,
         keybindingError: null,
         width: clampWorkbenchWidth(opts.initialWidth ?? WORKBENCH_DEFAULT_WIDTH),
@@ -561,28 +555,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return null;
     };
 
-    type PresentationMutation = (preferences: WorkbenchPresentationPreferences) => WorkbenchPresentationPreferences;
     type TabPreferenceMutation = (preferences: WorkbenchTabPreferences) => WorkbenchTabPreferences;
-    let presentationLoaded = opts.presentation === undefined;
-    let pendingPresentationMutations: PresentationMutation[] = [];
-    const persistPresentation = (): void => {
-        if (!opts.presentation || !presentationLoaded) {return;}
-        void opts.presentation.write(state.presentation).catch(() => undefined);
-    };
-    const mutatePresentation = (mutation: PresentationMutation): void => {
-        state.presentation = mutation(state.presentation);
-        if (!presentationLoaded) {
-            pendingPresentationMutations.push(mutation);
-            return;
-        }
-        persistPresentation();
+    const mutatePresentation = (mutation: WorkbenchPresentationMutation): void => {
+        presentation.mutate(mutation);
     };
     const mutateTabPreferences = (mutation: TabPreferenceMutation): void => {
         mutatePresentation((preferences) => withPresentationTabs(preferences, mutation(preferences.tabs)));
     };
     const openPreferredDocument = (document: WorkbenchDocument): void => {
         mutateTabPreferences((preferences) => rememberOpenedTab(preferences, document.id));
-        state.documents = applyTabPreferences(openDocument(state.documents, document), state.presentation.tabs);
+        state.documents = applyTabPreferences(openDocument(state.documents, document), presentation.current().tabs);
         mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
     };
     const togglePreferredPin = (id: string): void => {
@@ -597,48 +579,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         mutateTabPreferences((preferences) => rememberTabReorder(preferences, id, targetId, placement));
     };
 
-    type KeybindingMutation = (overrides: WorkbenchKeybindingOverrides) => WorkbenchKeybindingOverrides;
-    let keybindingsLoaded = opts.keybindings === undefined;
-    let pendingKeybindingMutations: KeybindingMutation[] = [];
-    const currentKeybindings = (): WorkbenchKeybindings => resolveKeybindings(state.keybindingOverrides);
-    const persistKeybindings = (): void => {
-        if (!opts.keybindings || !keybindingsLoaded) {return;}
-        void opts.keybindings.write(state.keybindingOverrides).catch(() => undefined);
-    };
-    const mutateKeybindings = (mutation: KeybindingMutation): void => {
-        state.keybindingOverrides = mutation(state.keybindingOverrides);
-        if (!keybindingsLoaded) {
-            pendingKeybindingMutations.push(mutation);
-            return;
-        }
-        persistKeybindings();
-    };
+    const currentKeybindings = (): WorkbenchKeybindings => keybindings.bindings();
     const setKeybinding = (commandId: WorkbenchKeybindingCommandId, binding: string): boolean => {
-        if (isBrowserReservedKeybinding(binding)) {
-            state.keybindingError = `${formatKeybinding(binding)} is reserved by the browser.`;
+        const result = keybindings.set(commandId, binding);
+        if (!result.ok) {
+            state.keybindingError = result.error;
             return false;
         }
-        const conflict = findKeybindingConflict(currentKeybindings(), commandId, binding);
-        if (conflict) {
-            state.keybindingError = `${formatKeybinding(binding)} is already assigned to ${conflict.label}.`;
-            return false;
-        }
-        const definition = keybindingDefinition(commandId);
-        mutateKeybindings((current) => {
-            const next = {...current};
-            if (binding === definition.defaultBinding) {Reflect.deleteProperty(next, commandId);}
-            else {next[commandId] = binding;}
-            return Object.freeze(next);
-        });
         state.keybindingError = null;
         return true;
     };
     const resetKeybinding = (commandId: WorkbenchKeybindingCommandId): void => {
-        mutateKeybindings((current) => {
-            const next = {...current};
-            Reflect.deleteProperty(next, commandId);
-            return Object.freeze(next);
-        });
+        keybindings.reset(commandId);
         state.keybindingCapture = null;
         state.keybindingError = null;
     };
@@ -721,8 +673,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             openPreferredDocument(document);
             return;
         }
-        const preferredActiveId = state.presentation.activeDocumentId;
-        state.documents = applyTabPreferences(openDocument(state.documents, document), state.presentation.tabs);
+        const preferredActiveId = presentation.current().activeDocumentId;
+        state.documents = applyTabPreferences(openDocument(state.documents, document), presentation.current().tabs);
         if (preferredActiveId && findDocument(state.documents, preferredActiveId)) {
             state.documents = {
                 ...state.documents,
@@ -1326,7 +1278,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     /** Restore presentation choice only while the Chat still exists. */
     const snapshotChatId = (snapshot: WorkbenchSnapshot): string | null => {
-        const preferred = state.presentation.tabs.activeChatId;
+        const preferred = presentation.current().tabs.activeChatId;
         if (preferred !== undefined && snapshot.chats.some((chat) => chat.chatId === preferred)) {
             return preferred;
         }
@@ -1353,7 +1305,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
-            if (presentationLoaded) {restoreComposerDraft(chatId, state.composerMode);}
+            if (presentation.isLoaded()) {restoreComposerDraft(chatId, state.composerMode);}
             loadChat(chatId);
             for (const run of snapshot.runs) {
                 if (!isWorkbenchRunTerminal(run.status)) {bindServiceRun(run, false);}
@@ -1837,7 +1789,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 const capturing = state.keybindingCapture === definition.id;
                 row.capture.classList.toggle('rpa-settings-keybinding--capture', capturing);
                 row.capture.textContent = capturing ? 'Press keys…' : formatKeybinding(resolvedBindings[definition.id]);
-                row.reset.disabled = state.keybindingOverrides[definition.id] === undefined;
+                row.reset.disabled = keybindings.overrides()[definition.id] === undefined;
             }
             keybindingError.textContent = state.keybindingError ?? '';
             keybindingError.hidden = state.keybindingError === null;
@@ -2599,7 +2551,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const renamed = reidentifyResourceDocument(state.documents, id, {newId, name: document.name, title});
         if (!renamed) {return null;}
         mutateTabPreferences((preferences) => rememberTabRename(preferences, id, newId));
-        state.documents = applyTabPreferences(renamed, state.presentation.tabs);
+        state.documents = applyTabPreferences(renamed, presentation.current().tabs);
         mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
         const resourceState = state.resourceDocuments.get(id);
         if (resourceState) {
@@ -4265,15 +4217,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const loadPresentation = (): void => {
-        const store = opts.presentation;
-        if (!store) {return;}
-        void store.read().then((stored) => {
-            const pending = pendingPresentationMutations;
-            pendingPresentationMutations = [];
-            let preferences = stored;
-            for (const mutation of pending) {preferences = mutation(preferences);}
-            state.presentation = preferences;
-            presentationLoaded = true;
+        if (!opts.presentation) {return;}
+        void presentation.load().then(({preferences, hydrated}) => {
+            if (!hydrated) {return;}
             state.width = preferences.width;
             state.composerMode = preferences.composerMode;
             state.composerDrafts = new Map(Object.entries(preferences.drafts));
@@ -4299,31 +4245,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (state.chatId !== null) {restoreComposerDraft(state.chatId, state.composerMode);}
             applyPanelWidth();
             renderAll();
-            if (pending.length > 0) {persistPresentation();}
-        }).catch(() => {
-            pendingPresentationMutations = [];
-            presentationLoaded = true;
-            persistPresentation();
-        });
+        }).catch(() => undefined);
     };
 
     const loadKeybindings = (): void => {
-        const store = opts.keybindings;
-        if (!store) {return;}
-        void store.read().then((stored) => {
-            const pending = pendingKeybindingMutations;
-            pendingKeybindingMutations = [];
-            let overrides: WorkbenchKeybindingOverrides = stored;
-            for (const mutation of pending) {overrides = mutation(overrides);}
-            state.keybindingOverrides = overrides;
-            keybindingsLoaded = true;
-            renderAll();
-            if (pending.length > 0) {persistKeybindings();}
-        }).catch(() => {
-            pendingKeybindingMutations = [];
-            keybindingsLoaded = true;
-            persistKeybindings();
-        });
+        if (!opts.keybindings) {return;}
+        void keybindings.load().then(({hydrated}) => {
+            if (hydrated) {renderAll();}
+        }).catch(() => undefined);
     };
 
     const unmount = (): void => {

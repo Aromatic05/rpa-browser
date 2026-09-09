@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
     EMPTY_WORKBENCH_PRESENTATION,
+    createWorkbenchPresentationController,
     createWorkbenchPresentationStore,
     normalizeWorkbenchPresentation,
 } from '../presentation.js';
@@ -96,4 +97,39 @@ test('presentation writes are serialized and coalesce queued state to the last i
     firstWrite.resolve(undefined);
     await Promise.all([first, second, third]);
     assert.deepEqual(writes, [400, 600], 'queued intermediate presentation state is coalesced');
+});
+
+test('presentation controller replays pre-hydration intent over stored state', async () => {
+    const read = deferred<typeof EMPTY_WORKBENCH_PRESENTATION>();
+    const writes: number[] = [];
+    const controller = createWorkbenchPresentationController({
+        read: async () => await read.promise,
+        write: async (preferences) => {writes.push(preferences.width);},
+    });
+
+    const loading = controller.load();
+    controller.mutate((preferences) => ({...preferences, width: 640}));
+    read.resolve({...EMPTY_WORKBENCH_PRESENTATION, width: 410});
+    const result = await loading;
+    await new Promise<void>((resolve) => {setImmediate(resolve);});
+
+    assert.equal(result.hydrated, true);
+    assert.equal(controller.current().width, 640, 'local intent after mount wins over stale stored width');
+    assert.deepEqual(writes, [640], 'replayed local intent is written back after hydration');
+});
+
+test('presentation controller preserves visible local intent when hydration fails', async () => {
+    const writes: number[] = [];
+    const controller = createWorkbenchPresentationController({
+        read: async () => {throw new Error('storage unavailable');},
+        write: async (preferences) => {writes.push(preferences.width);},
+    });
+    controller.mutate((preferences) => ({...preferences, width: 610}));
+
+    const result = await controller.load();
+    await new Promise<void>((resolve) => {setImmediate(resolve);});
+
+    assert.equal(result.hydrated, false);
+    assert.equal(controller.current().width, 610);
+    assert.deepEqual(writes, [610], 'failed hydration never overwrites the already-visible local intent');
 });

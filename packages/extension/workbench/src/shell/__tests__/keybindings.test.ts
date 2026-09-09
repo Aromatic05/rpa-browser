@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    createWorkbenchKeybindingController,
     defaultKeybindings,
     findKeybindingConflict,
     keybindingFromKeyboardEvent,
@@ -62,4 +63,49 @@ test('persisted keybinding overrides fail closed on invalid or conflicting value
     }), {
         'workbench.quickOpen': 'Alt+Q',
     });
+});
+
+test('keybinding controller replays local changes over a delayed durable read', async () => {
+    let resolveRead!: (value: Readonly<Record<string, string>>) => void;
+    const read = new Promise<Readonly<Record<string, string>>>((resolve) => {resolveRead = resolve;});
+    const writes: Array<Readonly<Record<string, string>>> = [];
+    const controller = createWorkbenchKeybindingController({
+        read: async () => await read,
+        write: async (overrides) => {writes.push(overrides);},
+    });
+
+    const loading = controller.load();
+    assert.deepEqual(controller.set('debug.stepOver', 'F8'), {ok: true});
+    resolveRead({'workbench.quickOpen': 'Alt+Q'});
+    const result = await loading;
+    await new Promise<void>((resolve) => {setImmediate(resolve);});
+
+    assert.equal(result.hydrated, true);
+    assert.equal(controller.bindings()['debug.stepOver'], 'F8');
+    assert.equal(controller.bindings()['workbench.quickOpen'], 'Alt+Q');
+    assert.deepEqual(writes, [{'workbench.quickOpen': 'Alt+Q', 'debug.stepOver': 'F8'}]);
+});
+
+test('keybinding controller owns conflict checks and failed-read local recovery', async () => {
+    const writes: Array<Readonly<Record<string, string>>> = [];
+    const controller = createWorkbenchKeybindingController({
+        read: async () => {throw new Error('storage unavailable');},
+        write: async (overrides) => {writes.push(overrides);},
+    });
+
+    assert.deepEqual(controller.set('debug.stepOver', 'Mod+W'), {
+        ok: false,
+        error: 'Ctrl/Cmd + W is reserved by the browser.',
+    });
+    assert.deepEqual(controller.set('debug.stepOver', 'F11'), {
+        ok: false,
+        error: 'F11 is already assigned to Step Into.',
+    });
+    assert.deepEqual(controller.set('debug.stepOver', 'F8'), {ok: true});
+    const result = await controller.load();
+    await new Promise<void>((resolve) => {setImmediate(resolve);});
+
+    assert.equal(result.hydrated, false);
+    assert.equal(controller.bindings()['debug.stepOver'], 'F8');
+    assert.deepEqual(writes, [{'debug.stepOver': 'F8'}]);
 });
