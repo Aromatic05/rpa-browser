@@ -1032,7 +1032,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const refreshChatFromSummary = (summary: WorkbenchChatSummary): void => {
         if (!workbenchDocuments || state.chatId !== summary.chatId) {return;}
         const current = state.workbenchChat.status === 'ready' ? state.workbenchChat.chat : null;
-        if (current === null || current.chatId !== summary.chatId || current.lastSeq === undefined) {
+        if (current?.chatId !== summary.chatId || current.lastSeq === undefined) {
             loadChat(summary.chatId);
             return;
         }
@@ -1051,7 +1051,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const latest = state.workbenchChat.status === 'ready' ? state.workbenchChat.chat : null;
             if (latest === null) {fallback(); return;}
             const next = applyChatDelta(latest, delta);
-            if (next === null || next.lastSeq === undefined || next.lastSeq < summary.lastSeq) {
+            if (next?.lastSeq === undefined || next.lastSeq < summary.lastSeq) {
                 fallback();
                 return;
             }
