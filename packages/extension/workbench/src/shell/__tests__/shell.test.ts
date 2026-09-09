@@ -395,15 +395,12 @@ test('tab context menu exposes copy name and persists pin state through the same
     }
 });
 
-test('symbol-first chrome stays text-free when locale changes', () => {
-    const fixture = mount(idleView(), { locale: 'zh-CN' });
+test('symbol-first chrome stays text-free on the English-only product surface', () => {
+    const fixture = mount(idleView());
     try {
         openPanel(fixture);
         const collapse = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]');
         assert.equal(collapse?.textContent, '');
-        fixture.handle.setLocale('en');
-        const collapseEn = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]');
-        assert.equal(collapseEn?.textContent, '');
     } finally {
         fixture.cleanup();
     }

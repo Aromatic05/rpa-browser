@@ -7,7 +7,6 @@ import { createChatDocumentView } from '../../pages/chat.js';
 import { createResourceDocumentView } from '../../pages/resource.js';
 import { createRunDocumentView, createServiceRunDocumentView } from '../../pages/run.js';
 import { createScriptDocumentView } from '../../editor/script.js';
-import type {UiLocale} from "../../ui/ui_locale";
 import type {
     AgentTaskView,
     CommandPort,
@@ -76,7 +75,6 @@ export type MountOptions = {
     initialWidth?: number;
     now?: () => number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
-    locale?: UiLocale;
     programDocuments?: ProgramDocumentService;
     workbenchDocuments?: WorkbenchDocumentService;
     languageService?: Promise<RpaLanguageService>;
@@ -204,7 +202,6 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
             pages: {...workbenchPages, ...opts.pages},
             initialWidth: opts.initialWidth,
             now: opts.now,
-            initialLocale: opts.locale ?? 'en',
             renderDeveloperSurface: opts.renderDeveloperSurface,
             programDocuments: opts.programDocuments,
             workbenchDocuments: opts.workbenchDocuments,

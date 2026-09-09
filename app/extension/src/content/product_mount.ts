@@ -537,7 +537,6 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
                 },
             } : {}),
             now: options.now,
-            initialLocale: 'en',
             renderDeveloperSurface: (root) => {
                 renderDeveloperSurface(root, controller);
             },

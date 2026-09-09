@@ -129,7 +129,6 @@ type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
 import {
     setUiLocale,
     uiText,
-    type UiLocale,
 } from "../ui/ui_locale";
 
 const ROOT_ID = 'rpa-product-panel';
@@ -143,7 +142,6 @@ export type ProductUIOptions = {
     initialWidth?: number;
     renderDeveloperSurface?: (root: HTMLElement) => void;
     now?: () => number;
-    initialLocale?: UiLocale;
     /**
      * Program document service for the Script document (WorkbenchInfrastructure
      * §5.2). Optional until the hypervisor wires the real backend document API;
@@ -209,7 +207,6 @@ export type ProductUIHandle = {
      */
     setWorkbenchSnapshot(snapshot: WorkbenchSnapshot): void;
     setDeveloperEnabled(enabled: boolean): void;
-    setLocale(locale: UiLocale): void;
     unmount(): void;
     open(): void;
     close(): void;
@@ -219,7 +216,6 @@ const noopHandle = (): ProductUIHandle => ({
     setView: () => undefined,
     setWorkbenchSnapshot: () => undefined,
     setDeveloperEnabled: () => undefined,
-    setLocale: () => undefined,
     unmount: () => undefined,
     open: () => undefined,
     close: () => undefined,
@@ -3531,15 +3527,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         renderAll();
     };
 
-    const setLocale = (locale: UiLocale): void => {
-        const restoreComposerFocus = composerHasFocus();
-        setUiLocale(locale);
-        renderAll();
-        if (restoreComposerFocus) {
-            focusComposer();
-        }
-    };
-
     const loadPresentation = (): void => {
         if (!opts.presentation) {return;}
         void presentation.load().then(({preferences, hydrated}) => {
@@ -3611,7 +3598,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         setView,
         setWorkbenchSnapshot,
         setDeveloperEnabled,
-        setLocale,
         unmount,
         open: openPanel,
         close: collapsePanel,

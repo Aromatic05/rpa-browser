@@ -129,20 +129,9 @@ export const button = (
 };
 
 export const icon = (glyph: string): HTMLElement => {
-    const node = h('span', 'rpa-icon');
+    const node = el('span', 'rpa-icon');
     node.setAttribute('aria-hidden', 'true');
     node.textContent = glyph;
-    return node;
-};
-
-export const h = (tag: string, className?: string, children?: Array<Node | string>): HTMLElement => {
-    const node = document.createElement(tag);
-    if (className) {
-        node.className = className;
-    }
-    if (children) {
-        node.append(...children);
-    }
     return node;
 };
 
@@ -205,7 +194,7 @@ const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
 
 /** Small inline SVG icon with stable metrics inside the shadow-root UI. */
 export const productIcon = (name: ProductIconName): HTMLElement => {
-    const wrap = h('span', 'rpa-symbol');
+    const wrap = el('span', 'rpa-symbol');
     wrap.setAttribute('aria-hidden', 'true');
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
@@ -225,64 +214,64 @@ export const productIcon = (name: ProductIconName): HTMLElement => {
 };
 
 export const statusLine = (glyph: string, text: string, tone: string, pulse = false): HTMLElement => {
-    const node = h('span', `rpa-status rpa-status--${tone}`);
+    const node = el('span', `rpa-status rpa-status--${tone}`);
     if (pulse) {
         node.classList.add('rpa-pulse');
     }
-    node.append(icon(glyph), h('span', 'rpa-status-text', [uiText(text)]));
+    node.append(icon(glyph), el('span', 'rpa-status-text', [uiText(text)]));
     return node;
 };
 
 export const card = (children: Array<Node | string>): HTMLElement => {
-    const node = h('div', 'rpa-card');
+    const node = el('div', 'rpa-card');
     node.append(...children);
     return node;
 };
 
 export const cardTitle = (text: string): HTMLElement => {
-    const node = h('h3', 'rpa-card-title');
+    const node = el('h3', 'rpa-card-title');
     node.textContent = text;
     return node;
 };
 
 export const sectionTitle = (text: string): HTMLElement => {
-    const node = h('h2', 'rpa-section-title');
+    const node = el('h2', 'rpa-section-title');
     node.textContent = uiText(text);
     return node;
 };
 
 export const muted = (text: string): HTMLElement => {
-    const node = h('div', 'rpa-muted');
+    const node = el('div', 'rpa-muted');
     node.textContent = text;
     return node;
 };
 
 export const hint = (text: string): HTMLElement => {
-    const node = h('div', 'rpa-hint');
+    const node = el('div', 'rpa-hint');
     node.textContent = text;
     return node;
 };
 
 export const emptyState = (text: string): HTMLElement => {
-    const node = h('div', 'rpa-empty');
+    const node = el('div', 'rpa-empty');
     node.textContent = uiText(text);
     return node;
 };
 
 export const fieldLabel = (text: string): HTMLElement => {
-    const node = h('label', 'rpa-field-label');
+    const node = el('label', 'rpa-field-label');
     node.textContent = text;
     return node;
 };
 
 export const detailsBlock = (summary: string, lines: string[]): HTMLElement => {
-    const details = h('details', 'rpa-details');
-    const summaryNode = h('summary', undefined, [uiText(summary)]);
+    const details = el('details', 'rpa-details');
+    const summaryNode = el('summary', undefined, [uiText(summary)]);
     details.append(summaryNode);
     if (lines.length > 0) {
-        const list = h('ul', 'rpa-details-list');
+        const list = el('ul', 'rpa-details-list');
         for (const line of lines) {
-            list.append(h('li', undefined, [line]));
+            list.append(el('li', undefined, [line]));
         }
         details.append(list);
     }

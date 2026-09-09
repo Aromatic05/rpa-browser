@@ -261,7 +261,6 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         view: controller.getView(),
         commands: controller.commands,
         pages: workbenchPages,
-        initialLocale: 'en',
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
         presentation: createChromeWorkbenchPresentationStore(session.workspaceName),
