@@ -14,7 +14,7 @@ import {
     productIcon,
     type ProductIconName,
 } from "../ui/common";
-import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from "../shell/sourceEditor";
+import {createSourceEditor, type SourceEditorCommand, type SourceEditorDiagnostic, type SourceEditorHandle} from "../shell/sourceEditor";
 import type {LibraryHealth, WorkspaceProductView} from "../contracts/product";
 import {resourceDocumentId, type ResourceKind} from "../shell/documents";
 import {isActiveActivity} from "../shell/projection";
@@ -420,5 +420,19 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
         renderResourceContent(root, ctx, boundKind, boundName);
     };
 
-    return {kind: 'resource', root, update, destroy: () => {editor?.destroy(); editor = null;}};
+    const executeEditorCommand = (command: SourceEditorCommand): boolean => editor?.executeCommand(command) ?? false;
+    const revealEditorRange = (start: number, end: number): boolean => {
+        if (!editor) {return false;}
+        editor.revealRange(start, end);
+        return true;
+    };
+
+    return {
+        kind: 'resource',
+        root,
+        update,
+        executeEditorCommand,
+        revealEditorRange,
+        destroy: () => {editor?.destroy(); editor = null;},
+    };
 };

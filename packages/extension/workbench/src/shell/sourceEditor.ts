@@ -64,6 +64,8 @@ export type SourceEditorInputElement = HTMLElement & {
     setSelectionRange(start: number, end: number): void;
 };
 
+export type SourceEditorCommand = 'goToDefinition' | 'findReferences' | 'renameSymbol' | 'expandSelection';
+
 export type SourceEditorHandle = Readonly<{
     root: HTMLElement;
     input: SourceEditorInputElement;
@@ -73,6 +75,7 @@ export type SourceEditorHandle = Readonly<{
     setBreakpoints: (lines: readonly number[], disabledLines?: readonly number[], conditions?: ReadonlyMap<number, string>) => void;
     setNotice: (message: string | null, tone?: 'error' | 'warning' | 'info') => void;
     setKeybindings: (keybindings: WorkbenchKeybindings) => void;
+    executeCommand: (command: SourceEditorCommand) => boolean;
     revealRange: (start: number, end: number) => void;
     destroy: () => void;
 }>;
@@ -838,6 +841,17 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         if (next) {selectRange(next);}
     };
 
+    const expandSelection = (): void => {
+        const snapshot = languageSnapshot;
+        if (!snapshot) {return;}
+        const selection = view.state.selection.main;
+        const next = snapshot.selectionRangesAt(selection.from).find((range) =>
+            range.startOffset <= selection.from
+            && range.endOffset >= selection.to
+            && (range.startOffset < selection.from || range.endOffset > selection.to));
+        if (next) {selectRange(next);}
+    };
+
     const renderAuxiliary = (): void => {
         problemsAction.title = currentDiagnostics.length === 0
             ? 'Problems'
@@ -973,6 +987,15 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         renameBox.hidden = false;
         renameInput.focus({preventScroll: true});
         renameInput.select();
+    };
+
+    const executeCommand = (command: SourceEditorCommand): boolean => {
+        if (languageSnapshot === null) {return false;}
+        if (command === 'goToDefinition') {goToDefinition(); return true;}
+        if (command === 'findReferences') {goToNextReference(); return true;}
+        if (command === 'renameSymbol') {startRename(); return true;}
+        expandSelection();
+        return true;
     };
 
     const finishRename = (): void => {
@@ -1111,24 +1134,20 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             options.onToggleBreakpoint(line, !breakpointLines.has(line));
             return;
         }
-        if (matchesKeybinding(event, keybindings['editor.rename'])) {event.preventDefault(); startRename(); return;}
+        if (matchesKeybinding(event, keybindings['editor.rename'])) {event.preventDefault(); executeCommand('renameSymbol'); return;}
         if (matchesKeybinding(event, keybindings['editor.goToDefinition']) && languageSnapshot) {
             event.preventDefault();
-            goToDefinition();
+            executeCommand('goToDefinition');
             return;
         }
         if (matchesKeybinding(event, keybindings['editor.findReferences']) && languageSnapshot) {
             event.preventDefault();
-            goToNextReference();
+            executeCommand('findReferences');
             return;
         }
         if (event.altKey && event.shiftKey && event.key === 'ArrowRight' && languageSnapshot) {
-            const selection = view.state.selection.main;
-            const next = languageSnapshot.selectionRangesAt(selection.from).find((range) =>
-                range.startOffset <= selection.from
-                && range.endOffset >= selection.to
-                && (range.startOffset < selection.from || range.endOffset > selection.to));
-            if (next) {event.preventDefault(); selectRange(next);}
+            event.preventDefault();
+            executeCommand('expandSelection');
         }
     });
 
@@ -1195,6 +1214,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         setBreakpoints,
         setNotice,
         setKeybindings,
+        executeCommand,
         revealRange,
         destroy,
     };

@@ -40,7 +40,7 @@ import type {
     WorkbenchRunMutationOperation,
     WorkbenchRunMutationState,
 } from './context.js';
-import type {SourceEditorInputElement} from './sourceEditor.js';
+import type {SourceEditorCommand, SourceEditorInputElement} from './sourceEditor.js';
 import type { CommandPort, ProductSurface, WorkspaceProductView } from "../contracts/product";
 import {
     CHAT_DOCUMENT_ID,
@@ -118,7 +118,6 @@ import {
     createWorkbenchKeybindingController,
     formatKeybinding,
     keybindingFromKeyboardEvent,
-    keyboardEventInitFromKeybinding,
     matchesKeybinding,
     type WorkbenchKeybindingCommandId,
     type WorkbenchKeybindingStore,
@@ -1632,21 +1631,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return dialog;
     };
 
-    const dispatchEditorShortcut = (
-        commandId: 'editor.goToDefinition' | 'editor.findReferences' | 'editor.rename',
-    ): void => {
+    const executeActiveEditorCommand = (command: SourceEditorCommand): void => {
+        const active = findDocument(state.documents, state.documents.activeId);
+        if (active?.kind !== 'script' && active?.kind !== 'resource') {return;}
+        const documentId = active.id;
         state.paletteOpen = false;
         renderGlobalOverlay();
         queueMicrotask(() => {
-            const editor = body.querySelector('.rpa-editor-input');
-            if (!(editor instanceof HTMLElement)) {return;}
-            editor.focus({preventScroll: true});
-            const shortcut = keyboardEventInitFromKeybinding(currentKeybindings()[commandId]);
-            editor.dispatchEvent(new KeyboardEvent('keydown', {
-                bubbles: true,
-                cancelable: true,
-                ...shortcut,
-            }));
+            const view = documentViews.get(documentId);
+            if (view?.kind !== 'script' && view?.kind !== 'resource') {return;}
+            view.executeEditorCommand(command);
         });
     };
 
@@ -1729,21 +1723,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                           }
                         : undefined,
                     ...(hasLanguageEditor ? {
-                        goToDefinition: () => {dispatchEditorShortcut('editor.goToDefinition');},
-                        findReferences: () => {dispatchEditorShortcut('editor.findReferences');},
-                        renameSymbol: () => {dispatchEditorShortcut('editor.rename');},
-                        expandSelection: () => {
-                            state.paletteOpen = false;
-                            renderGlobalOverlay();
-                            queueMicrotask(() => {
-                                const editor = body.querySelector('.rpa-editor-input');
-                                if (!(editor instanceof HTMLElement)) {return;}
-                                editor.focus({preventScroll: true});
-                                editor.dispatchEvent(new KeyboardEvent('keydown', {
-                                    key: 'ArrowRight', altKey: true, shiftKey: true, bubbles: true, cancelable: true,
-                                }));
-                            });
-                        },
+                        goToDefinition: () => {executeActiveEditorCommand('goToDefinition');},
+                        findReferences: () => {executeActiveEditorCommand('findReferences');},
+                        renameSymbol: () => {executeActiveEditorCommand('renameSymbol');},
+                        expandSelection: () => {executeActiveEditorCommand('expandSelection');},
                     } : {}),
                     close: () => {
                         state.paletteOpen = false;
@@ -2450,10 +2433,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const focusScriptLocation = (location: Readonly<{line: number; column: number; endLine: number; endColumn: number}>): void => {
         const view = documentViews.get(SCRIPT_DOCUMENT_ID);
-        const editor = view?.root.querySelector<HTMLElement>('[data-rpa-product-field="script-source"]') as SourceEditorInputElement | null;
-        if (!editor) {return;}
+        if (view?.kind !== 'script') {return;}
+        const source = state.script?.source ?? '';
         const offsetAt = (line: number, column: number): number => {
-            const lines = editor.value.split('\n');
+            const lines = source.split('\n');
             const row = Math.max(1, Math.min(line, lines.length));
             let offset = 0;
             for (let index = 0; index < row - 1; index += 1) {
@@ -2463,10 +2446,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         };
         const start = offsetAt(location.line, location.column);
         const end = Math.max(start, offsetAt(location.endLine, location.endColumn));
-        editor.focus({preventScroll: true});
-        editor.setSelectionRange(start, end);
-        editor.scrollTop = Math.max(0, (location.line - 3) * 20);
-        editor.dispatchEvent(new Event('scroll'));
+        view.revealEditorRange(start, end);
     };
 
     const revealScriptLocation = (

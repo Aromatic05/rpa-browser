@@ -14,6 +14,7 @@ import type { UiState } from "../ui/common";
 import type { RpaLanguageService } from "../contracts/language";
 import type {ChatTurnMachine} from './chatMachine.js';
 import type {WorkbenchKeybindings} from './keybindings.js';
+import type {SourceEditorCommand} from './sourceEditor.js';
 
 /**
  * Persistent Chat document state. `disabled` means no Workbench document
@@ -165,11 +166,15 @@ export type DocumentContext = {
  * collapse. Run views receive their per-update task/run binding directly.
  */
 type PersistentDocumentView = Readonly<{root: HTMLElement; destroy?: () => void}>;
+type EditorDocumentView = Readonly<{
+    executeEditorCommand(command: SourceEditorCommand): boolean;
+    revealEditorRange(start: number, end: number): boolean;
+}>;
 
 export type DocumentView = PersistentDocumentView & (
-    | { kind: 'script'; update(ctx: DocumentContext): void }
+    | ({ kind: 'script'; update(ctx: DocumentContext): void } & EditorDocumentView)
     | { kind: 'chat'; update(ctx: DocumentContext): void }
-    | { kind: 'resource'; update(ctx: DocumentContext, resourceKind: ResourceKind, name: string): void }
+    | ({ kind: 'resource'; update(ctx: DocumentContext, resourceKind: ResourceKind, name: string): void } & EditorDocumentView)
     | { kind: 'run'; update(ctx: DocumentContext, task: AgentTaskView | undefined, readOnly: boolean): void }
     | {
           kind: 'service-run';

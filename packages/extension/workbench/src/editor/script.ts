@@ -4,7 +4,7 @@
  * textarea) is created once per Script document and only updated in place, so
  * cursor, selection, scroll and undo survive streaming/rerender/tab/collapse. */
 import {el, productIcon} from "../ui/common";
-import {createSourceEditor, type SourceEditorDiagnostic, type SourceEditorHandle} from "../shell/sourceEditor";
+import {createSourceEditor, type SourceEditorCommand, type SourceEditorDiagnostic, type SourceEditorHandle} from "../shell/sourceEditor";
 import {type ProgramDiagnostic, type ProgramDocumentState} from "../shell/programDocument";
 import type {DocumentContext, DocumentView} from "../shell/context";
 
@@ -265,5 +265,19 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
         syncBuildReview(next);
     };
 
-    return {kind: 'script', root, update, destroy: () => {editor?.destroy(); editor = null;}};
+    const executeEditorCommand = (command: SourceEditorCommand): boolean => editor?.executeCommand(command) ?? false;
+    const revealEditorRange = (start: number, end: number): boolean => {
+        if (!editor) {return false;}
+        editor.revealRange(start, end);
+        return true;
+    };
+
+    return {
+        kind: 'script',
+        root,
+        update,
+        executeEditorCommand,
+        revealEditorRange,
+        destroy: () => {editor?.destroy(); editor = null;},
+    };
 };

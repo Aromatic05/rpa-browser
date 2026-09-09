@@ -22,7 +22,7 @@ export type {WaitingKind} from '../shell/projection';
 export {deriveTitle, sanitizeActivityEvent, sanitizeTaskView} from '../shell/sanitize';
 export {sanitizeReservationValue, sanitizeReservationTeachKind, sanitizeWorkspaceView} from '../shell/sanitizeWorkspace';
 export {createSourceEditor} from '../shell/sourceEditor';
-export type {SourceEditorDiagnostic, SourceEditorOptions, SourceEditorInputElement, SourceEditorHandle} from '../shell/sourceEditor';
+export type {SourceEditorCommand, SourceEditorDiagnostic, SourceEditorOptions, SourceEditorInputElement, SourceEditorHandle} from '../shell/sourceEditor';
 export {EMPTY_WORKBENCH_PRESENTATION, WORKBENCH_DEFAULT_WIDTH, WORKBENCH_MIN_WIDTH, WORKBENCH_MAX_WIDTH, clampWorkbenchWidth, normalizeWorkbenchPresentation, createWorkbenchPresentationStore, createChromeWorkbenchPresentationStore, withPresentationTabs, rememberPresentationWidth, rememberPresentationDocument, rememberPresentationComposerMode, rememberPresentationDraft, rememberPresentationAttachmentDraft, forgetPresentationChatDrafts} from '../shell/presentation';
 export type {WorkbenchPresentationPreferences, WorkbenchPresentationPersistence, WorkbenchPresentationStore} from '../shell/presentation';
 export {renderTabBar} from '../shell/tabs';
