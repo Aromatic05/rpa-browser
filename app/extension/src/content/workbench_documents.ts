@@ -4,6 +4,7 @@ import type {
     BackendRunProgramNode,
     BackendChatBlock,
     BackendChatDocument,
+    BackendRunHistoryPage,
     BackendResourceDocument,
     BackendWorkbenchSnapshot,
     WorkbenchBackendClient,
@@ -17,6 +18,7 @@ import type {
     WorkbenchChatDocument,
     WorkbenchChatTurnControl,
     WorkbenchDocumentService,
+    WorkbenchRunHistoryPage,
     WorkbenchResourceDocument,
     WorkbenchSnapshot,
 } from "@rpa/ex-workbench/shell";
@@ -146,6 +148,8 @@ const chatBlockFrom = (block: BackendChatBlock): WorkbenchChatBlock => {
 const chatFrom = (chat: BackendChatDocument): WorkbenchChatDocument => ({
     chatId: chat.chatId,
     title: chat.title,
+    updatedAt: chat.updatedAt,
+    lastSeq: chat.lastSeq,
     activeBranchId: chat.activeBranchId,
     branches: chat.branches.map((branch) => ({...branch})),
     turns: chat.turns.map((turn) => ({...turn})),
@@ -230,7 +234,7 @@ const snapshotFrom = (snapshot: BackendWorkbenchSnapshot): WorkbenchSnapshot => 
     workspace: snapshot.workspace,
     modelConfigured: snapshot.modelConfigured,
     ...(snapshot.defaultChatId === undefined ? {} : {defaultChatId: snapshot.defaultChatId}),
-    chats: snapshot.chats,
+    chats: snapshot.chats.map((chat) => ({...chat})),
     activeTurns: snapshot.activeTurns,
     runs: snapshot.runs.map(runFrom),
 });
@@ -309,6 +313,19 @@ export const createWorkbenchDocuments = (
     getRun: async (runId) => {
         const run = await workbench.runGet(runId);
         return run ? runFrom(run) : null;
+    },
+    runHistory: async (query = {}): Promise<WorkbenchRunHistoryPage> => {
+        const page: BackendRunHistoryPage = await workbench.runHistory(query.limit, query.cursor);
+        return {
+            items: page.items.map((item) => ({
+                runId: item.runId,
+                automation: item.automation,
+                status: item.status,
+                startedAt: item.startedAt,
+                ...(item.endedAt === undefined ? {} : {endedAt: item.endedAt}),
+            })),
+            ...(page.nextCursor === undefined ? {} : {nextCursor: page.nextCursor}),
+        };
     },
     runEvents: async (runId) => await workbench.runEvents(runId),
     pauseRun: async (runId) => {

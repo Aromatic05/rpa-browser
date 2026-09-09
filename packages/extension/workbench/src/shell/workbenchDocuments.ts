@@ -122,6 +122,10 @@ export type WorkbenchChatBlock =
 export type WorkbenchChatDocument = Readonly<{
     chatId: string;
     title: string;
+    /** Authoritative freshness from the backend. Older embedders may omit
+     * these, but the production adapter always supplies both. */
+    updatedAt?: number;
+    lastSeq?: number;
     /** Branch metadata is present on the current backend. Optional here only
      * so older embedders/tests degrade to one implicit main branch. */
     activeBranchId?: string;
@@ -298,11 +302,31 @@ export type WorkbenchActiveTurn = Readonly<{
     resumable: boolean;
 }>;
 
+export type WorkbenchChatSummary = Readonly<{
+    chatId: string;
+    title: string;
+    updatedAt: number;
+    lastSeq: number;
+}>;
+
+export type WorkbenchRunSummary = Readonly<{
+    runId: string;
+    automation: WorkbenchAutomationRun['automation'];
+    status: WorkbenchRunStatus;
+    startedAt: number;
+    endedAt?: number;
+}>;
+
+export type WorkbenchRunHistoryPage = Readonly<{
+    items: readonly WorkbenchRunSummary[];
+    nextCursor?: string;
+}>;
+
 export type WorkbenchSnapshot = Readonly<{
     workspace: string;
     modelConfigured: boolean;
     defaultChatId?: string;
-    chats: readonly string[];
+    chats: readonly WorkbenchChatSummary[];
     activeTurns: readonly WorkbenchActiveTurn[];
     runs: readonly WorkbenchAutomationRun[];
 }>;
@@ -342,6 +366,7 @@ export type WorkbenchDocumentService = Readonly<{
     startRun(automationName: string, expectedRevision?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
     startRunSource(source: string, automationName?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
     getRun(runId: string): Promise<WorkbenchAutomationRun | null>;
+    runHistory(query?: Readonly<{limit?: number; cursor?: string}>): Promise<WorkbenchRunHistoryPage>;
     runEvents(runId: string): Promise<readonly WorkbenchRunEvent[]>;
     pauseRun(runId: string): Promise<WorkbenchRunControlResult>;
     resumeRun(runId: string): Promise<WorkbenchRunControlResult>;

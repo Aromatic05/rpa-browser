@@ -33,6 +33,7 @@ const WORKBENCH_READ_METHODS = new Set<string>([
     'resourceRead',
     'resourceValidate',
     'runGet',
+    'runHistory',
     'runEvents',
 ]);
 

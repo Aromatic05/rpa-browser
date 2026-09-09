@@ -22,7 +22,7 @@ import type {WorkbenchEntityService} from '../entity';
 import {createWorkbenchSessionRelay} from './session';
 import type {WorkbenchResourceService} from '../resource';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
-import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState} from './contracts';
+import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState, WorkbenchRunHistoryPage, WorkbenchRunHistoryQuery, WorkbenchRunSummary} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
     workspace: string;
@@ -115,6 +115,37 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     const runGet = (runId: string) => options.runService?.get(runId) ?? fallbackRuns.read(runId);
     const runEvents = (runId: string) => options.runService?.events(runId) ?? fallbackRuns.events(runId);
     const runList = () => options.runService?.list() ?? fallbackRuns.list();
+    const isTerminalRun = (run: ReturnType<typeof runList>[number]): boolean =>
+        run.status === 'completed' || run.status === 'failed' || run.status === 'stopped';
+    const summarizeRun = (run: ReturnType<typeof runList>[number]): WorkbenchRunSummary => Object.freeze({
+        runId: run.runId,
+        automation: run.automation,
+        status: run.status,
+        startedAt: run.startedAt,
+        ...(run.endedAt === undefined ? {} : {endedAt: run.endedAt}),
+    });
+    const runHistory = (query: WorkbenchRunHistoryQuery = {}): WorkbenchRunHistoryPage => {
+        const limit = query.limit ?? 25;
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            failDomain('ERR_BAD_ARGS', 'run history limit must be an integer between 1 and 100');
+        }
+        let offset = 0;
+        if (query.cursor !== undefined) {
+            const match = /^run-history:(\d+)$/u.exec(query.cursor);
+            if (!match) {failDomain('ERR_BAD_ARGS', 'invalid run history cursor');}
+            offset = Number(match[1]);
+        }
+        const historical = runList()
+            .filter(isTerminalRun)
+            .slice()
+            .sort((a, b) => b.startedAt - a.startedAt || a.runId.localeCompare(b.runId));
+        const items = historical.slice(offset, offset + limit).map(summarizeRun);
+        const nextOffset = offset + items.length;
+        return Object.freeze({
+            items: Object.freeze(items),
+            ...(nextOffset < historical.length ? {nextCursor: `run-history:${String(nextOffset)}`} : {}),
+        });
+    };
     const sessionRelay = createWorkbenchSessionRelay({
         manager: options.manager,
         chat,
@@ -299,18 +330,26 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
     return {
         snapshot: (): WorkbenchSnapshot => {
             reconcileSessions();
-            const chats = chat.list();
+            const chats = chat.list().map((chatId) => {
+                const document = requireChat(chatId);
+                return Object.freeze({
+                    chatId: document.chatId,
+                    title: document.title,
+                    updatedAt: document.updatedAt,
+                    lastSeq: document.lastSeq,
+                });
+            });
             return Object.freeze({
                 workspace: options.workspace,
                 modelConfigured: options.modelConfigured?.() ?? Boolean(options.defaults?.provider && options.defaults.model),
-                ...(chats[0] ? {defaultChatId: chats[0]} : {}),
+                ...(chats[0] ? {defaultChatId: chats[0].chatId} : {}),
                 chats,
                 programs: programsAvailable() ? programService().list() : [],
                 openPrograms: [...openProgramIds].flatMap((id) => {
                     try {return [programService().read(id)];} catch {return [];}
                 }),
                 activeTurns: sessionRelay.activeTurns(),
-                runs: runList(),
+                runs: runList().filter((run) => !isTerminalRun(run)),
                 connection: 'connected',
             });
         },
@@ -422,6 +461,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             return result;
         },
         runGet,
+        runHistory,
         runEvents,
         runPause: async (runId) => {
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}

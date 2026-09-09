@@ -25,6 +25,10 @@ import type {
     WorkbenchSnapshot,
 } from '../workbenchDocuments.js';
 
+const chatSummary = (chatId: string, title = 'Chat', updatedAt = 1, lastSeq = 0) => ({
+    chatId, title, updatedAt, lastSeq,
+});
+
 /**
  * Deterministic proof of the persistent document lifecycle (spec §4.1): normal
  * state updates — streaming projections, validation rerenders, tab switches
@@ -484,7 +488,7 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [],
         runs: [],
     });
@@ -530,6 +534,7 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
             runId: 'run-frozen', automation: {id: 'draft', revision: 'sha256:frozen'}, status: 'running', startedAt: 1,
         }}),
         getRun: () => Promise.resolve(null),
+        runHistory: () => Promise.resolve({items: []}),
         runEvents: () => Promise.resolve([]),
         pauseRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         resumeRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
@@ -551,7 +556,7 @@ test('active Chat preference survives remount and stale async loads cannot overw
         ...base,
         snapshot: () => Promise.resolve({
             workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
-            chats: ['chat-1', 'chat-2'], activeTurns: [], runs: [],
+            chats: [chatSummary('chat-1', 'Primary'), chatSummary('chat-2', 'Secondary')], activeTurns: [], runs: [],
         }),
         openChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
         getChat: (chatId) => chatId === 'chat-1' ? primary : Promise.resolve(chat2),
@@ -587,7 +592,7 @@ test('active Chat preference survives remount and stale async loads cannot overw
         ...base,
         snapshot: () => Promise.resolve({
             workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-2',
-            chats: ['chat-1', 'chat-2'], activeTurns: [], runs: [],
+            chats: [chatSummary('chat-1', 'Primary'), chatSummary('chat-2', 'Secondary')], activeTurns: [], runs: [],
         }),
         openChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
         getChat: (chatId) => Promise.resolve(chatId === 'chat-1' ? chat1 : chat2),
@@ -652,7 +657,7 @@ test('a service Run document keeps one persistent root across event streaming', 
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: ['chat-1'],
+            chats: [chatSummary('chat-1')],
             activeTurns: [],
             runs: [{
                 runId: 'run-1',
@@ -691,7 +696,7 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [],
         runs: [],
     });
@@ -735,6 +740,7 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
             runId: 'run-frozen', automation: {id: 'draft', revision: 'sha256:frozen'}, status: 'running', startedAt: 1,
         }}),
         getRun: () => Promise.resolve(null),
+        runHistory: () => Promise.resolve({items: []}),
         runEvents: () => Promise.resolve([]),
         pauseRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         resumeRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),

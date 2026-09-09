@@ -10,8 +10,92 @@ test('workbench facade exposes durable chat identity without task UI state', () 
     const snapshot = facade.snapshot();
     assert.equal(snapshot.workspace, 'ws-test');
     assert.equal(snapshot.defaultChatId, 'default');
-    assert.deepEqual(snapshot.chats, ['default', created.chatId]);
+    assert.deepEqual(snapshot.chats.map((chat) => chat.chatId), ['default', created.chatId]);
     assert.equal(facade.chatGet(created.chatId).title, 'Invoice');
+});
+
+test('Workbench snapshot carries renamed Chat summaries with title and freshness identity', () => {
+    const manager = {subscribeActivity: () => () => undefined} as never;
+    const facade = createWorkbenchFacade({workspace: 'ws-chat-summary', manager, now: () => 40});
+    const created = facade.chatCreate('First title');
+    facade.chatRename(created.chatId, 'Renamed invoices');
+
+    const snapshot = facade.snapshot();
+    const renamed = snapshot.chats.find((chat) => chat.chatId === created.chatId);
+    assert.ok(renamed, 'snapshot indexes each Chat by typed summary rather than bare id');
+    assert.equal(renamed.title, 'Renamed invoices');
+    assert.equal(typeof renamed.updatedAt, 'number');
+    assert.ok((renamed.lastSeq ?? 0) >= 2, 'summary exposes monotonic freshness for rename');
+});
+
+const testRunControls = Object.freeze({
+    pause: Object.freeze({supported: false}),
+    resume: Object.freeze({supported: false}),
+    stepInto: Object.freeze({supported: false}),
+    stepOver: Object.freeze({supported: false}),
+    stepOut: Object.freeze({supported: false}),
+    restart: Object.freeze({supported: false}),
+    stop: Object.freeze({supported: false}),
+});
+
+const testAutomationRun = (runId: string, status: AutomationRunStatus, startedAt: number): AutomationRun => Object.freeze({
+    runId,
+    automation: Object.freeze({id: 'invoice', name: 'invoice', revision: 'sha256:test'}),
+    input: Object.freeze({}),
+    status,
+    startedAt,
+    ...(status === 'completed' || status === 'failed' || status === 'stopped' ? {endedAt: startedAt + 1} : {}),
+    callStack: Object.freeze([]),
+    loops: Object.freeze([]),
+    hitl: Object.freeze({resolved: Object.freeze([])}),
+    recovery: Object.freeze({attempts: 0}),
+    provenance: Object.freeze({dependencies: Object.freeze([])}),
+    controls: testRunControls,
+    eventSequence: 1,
+});
+
+const fakeRunService = (runs: readonly AutomationRun[]): SavedAutomationRunService => {
+    const byId = new Map(runs.map((run) => [run.runId, run]));
+    const unsupported = async () => ({ok: false as const, run: null, reason: 'unsupported'});
+    return {
+        start: async () => {throw new Error('unused');},
+        startFrozen: async () => {throw new Error('unused');},
+        get: (runId) => byId.get(runId) ?? null,
+        events: () => [],
+        list: () => runs,
+        pause: unsupported,
+        resume: unsupported,
+        stepInto: unsupported,
+        stepOver: unsupported,
+        stepOut: unsupported,
+        restart: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        stop: unsupported,
+    };
+};
+
+test('Workbench snapshot excludes 100+ terminal Run history while bounded Run history still reopens full runs', () => {
+    const manager = {subscribeActivity: () => () => undefined} as never;
+    const terminalRuns = Array.from({length: 105}, (_, index) =>
+        testAutomationRun(`history-${String(index + 1)}`, 'completed', 1_000 - index));
+    const active = testAutomationRun('active-run', 'running', 2_000);
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-run-scaling',
+        manager,
+        runService: fakeRunService([active, ...terminalRuns]),
+    });
+
+    assert.deepEqual(facade.snapshot().runs.map((run) => run.runId), ['active-run'],
+        'high-frequency snapshot carries active/non-terminal Run detail only');
+
+    const first = facade.runHistory({limit: 25});
+    assert.equal(first.items.length, 25);
+    assert.ok(first.items.every((item) => item.status === 'completed'));
+    assert.ok(first.nextCursor, 'more historical runs are available through an explicit page cursor');
+    const second = facade.runHistory({limit: 25, cursor: first.nextCursor});
+    assert.equal(second.items.length, 25);
+    assert.notEqual(second.items[0]?.runId, first.items[0]?.runId);
+    assert.equal(facade.runGet(first.items[0]!.runId)?.runId, first.items[0]!.runId,
+        'historical detail remains authoritative through runGet(runId)');
 });
 
 import fs from 'node:fs';
@@ -20,6 +104,8 @@ import os from 'node:os';
 import {createWorkflowOnFs, deleteWorkflowFromFs} from '@rpa/workflow/storage';
 import type {CheckpointProvider} from '@rpa/script/checkpoint';
 import {createSavedAutomationRunService} from '../run/runtime';
+import type {SavedAutomationRunService} from '../run/runtime';
+import type {AutomationRun, AutomationRunStatus} from '../run';
 import type {AgentRunRequest} from '@rpa/harness/execution';
 import {
     createAgentConversationBranchId,
@@ -626,7 +712,8 @@ test('Workbench facade reopens durable Run history from the backend service afte
         const started = await first.runStart({automationName: 'invoice', input: {value: 11}});
         assert.equal(started.status, 'started');
         await new Promise<void>((resolve) => {setImmediate(resolve);});
-        assert.equal(first.snapshot().runs[0]?.status, 'completed');
+        assert.equal(first.snapshot().runs.length, 0, 'terminal Run leaves the high-frequency snapshot');
+        assert.equal(first.runHistory().items[0]?.status, 'completed');
 
         const second = createWorkbenchFacade({
             workspace: 'ws-run-history',
@@ -634,11 +721,12 @@ test('Workbench facade reopens durable Run history from the backend service afte
             dataDir,
             runService: createRunService('run-history-facade-2'),
         });
-        const restored = second.snapshot().runs;
-        assert.equal(restored.length, 1);
-        assert.equal(restored[0]?.runId, 'run-history-facade-1');
-        assert.equal(restored[0]?.automation.revision, 'sha256:v1');
-        assert.deepEqual(restored[0]?.output, {result: 11});
+        assert.equal(second.snapshot().runs.length, 0);
+        const restoredSummary = second.runHistory().items[0];
+        assert.equal(restoredSummary?.runId, 'run-history-facade-1');
+        const restored = second.runGet(restoredSummary!.runId);
+        assert.equal(restored?.automation.revision, 'sha256:v1');
+        assert.deepEqual(restored?.output, {result: 11});
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }

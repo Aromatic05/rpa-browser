@@ -187,6 +187,10 @@ export type BackendChatDocument = Readonly<{
     turns: readonly Readonly<{turnId: string; userMessageId: string; assistantMessageId: string}>[];
     blocks: readonly BackendChatBlock[];
 }>;
+export type BackendChatSummary = Readonly<Pick<
+    BackendChatDocument,
+    'chatId' | 'title' | 'updatedAt' | 'lastSeq'
+>>;
 export type BackendChatAppendResult = Readonly<{
     chat: BackendChatDocument;
     turn: Readonly<{turnId: string; sessionId?: string; userMessageId: string; assistantMessageId: string; createdAt: number}>;
@@ -302,11 +306,22 @@ export type BackendRunControlResult =
 export type BackendRunRestartResult =
     | Readonly<{ok: true; previousRun: BackendAutomationRun; run: BackendAutomationRun}>
     | Readonly<{ok: false; run: BackendAutomationRun | null; reason: string}>;
+export type BackendRunSummary = Readonly<{
+    runId: string;
+    automation: BackendAutomationRun['automation'];
+    status: BackendAutomationRun['status'];
+    startedAt: number;
+    endedAt?: number;
+}>;
+export type BackendRunHistoryPage = Readonly<{
+    items: readonly BackendRunSummary[];
+    nextCursor?: string;
+}>;
 export type BackendWorkbenchSnapshot = Readonly<{
     workspace: string;
     modelConfigured: boolean;
     defaultChatId?: string;
-    chats: readonly string[];
+    chats: readonly BackendChatSummary[];
     programs: readonly BackendProgramListItem[];
     openPrograms: readonly BackendProgramDocument[];
     activeTurns: readonly BackendActiveChatTurn[];
@@ -357,6 +372,7 @@ export type WorkbenchBackendClient = Readonly<{
     runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
     runStartSource(source: string, automationName?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
     runGet(runId: string): Promise<BackendAutomationRun | null>;
+    runHistory(limit?: number, cursor?: string): Promise<BackendRunHistoryPage>;
     runEvents(runId: string): Promise<readonly BackendRunEvent[]>;
     runPause(runId: string): Promise<BackendRunControlResult>;
     runResume(runId: string): Promise<BackendRunControlResult>;
@@ -593,7 +609,7 @@ export type WorkbenchProductRequest =
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number}
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
     | {verb: 'runStartSource'; source: string; automationName?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
-    | {verb: 'runGet'; runId: string} | {verb: 'runEvents'; runId: string}
+    | {verb: 'runGet'; runId: string} | {verb: 'runHistory'; limit?: number; cursor?: string} | {verb: 'runEvents'; runId: string}
     | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string}
     | {verb: 'runStepInto'; runId: string} | {verb: 'runStepOver'; runId: string} | {verb: 'runStepOut'; runId: string}
     | {verb: 'runRestart'; runId: string}
@@ -655,6 +671,10 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined, Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined);
             case 'runStartSource': return await wb.runStartSource(typeof body.source === 'string' ? body.source : '', typeof body.automationName === 'string' ? body.automationName : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined, Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined);
             case 'runGet': return await wb.runGet(String(body.runId));
+            case 'runHistory': return await wb.runHistory(
+                typeof body.limit === 'number' ? body.limit : undefined,
+                typeof body.cursor === 'string' ? body.cursor : undefined,
+            );
             case 'runEvents': return await wb.runEvents(String(body.runId));
             case 'runPause': return await wb.runPause(String(body.runId));
             case 'runResume': return await wb.runResume(String(body.runId));
@@ -848,6 +868,11 @@ export const createProductMessageClient = (): ProductBackendClient => {
         runStart: (automationName, expectedRevision, input, breakpoints) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
         runStartSource: (source, automationName, input, breakpoints) => call({verb: 'runStartSource', source, ...(automationName === undefined ? {} : {automationName}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
         runGet: (runId) => call({verb: 'runGet', runId}) as Promise<BackendAutomationRun | null>,
+        runHistory: (limit, cursor) => call({
+            verb: 'runHistory',
+            ...(limit === undefined ? {} : {limit}),
+            ...(cursor === undefined ? {} : {cursor}),
+        }) as Promise<BackendRunHistoryPage>,
         runEvents: (runId) => call({verb: 'runEvents', runId}) as Promise<readonly BackendRunEvent[]>,
         runPause: (runId) => call({verb: 'runPause', runId}) as Promise<BackendRunControlResult>,
         runResume: (runId) => call({verb: 'runResume', runId}) as Promise<BackendRunControlResult>,

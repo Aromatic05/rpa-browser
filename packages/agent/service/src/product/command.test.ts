@@ -62,6 +62,30 @@ test('Product command keeps active-turn amendment distinct from a new Chat turn'
     assert.deepEqual(calls, [{chatId: 'chat-1', text: 'change course'}]);
 });
 
+test('Product command keeps Run history bounded and dispatches only the typed page query', async () => {
+    assert.deepEqual(parseProductCommand({verb: 'runHistory', limit: 25, cursor: 'run-history:25'}), {
+        verb: 'runHistory', limit: 25, cursor: 'run-history:25',
+    });
+    assert.throws(() => parseProductCommand({verb: 'runHistory', limit: 101}), /integer between 1 and 100/u);
+    assert.throws(() => parseProductCommand({verb: 'runHistory', cursor: ''}), /non-empty string/u);
+    const calls: unknown[] = [];
+    const workbench = {
+        runHistory: (query: unknown) => {
+            calls.push(query);
+            return {items: [], nextCursor: 'run-history:50'};
+        },
+    } as unknown as WorkbenchFacade;
+    assert.deepEqual(
+        await dispatchProductCommand(
+            {} as never,
+            {verb: 'runHistory', limit: 25, cursor: 'run-history:25'},
+            workbench,
+        ),
+        {items: [], nextCursor: 'run-history:50'},
+    );
+    assert.deepEqual(calls, [{limit: 25, cursor: 'run-history:25'}]);
+});
+
 test('Workbench domain failures map to stable Product categories and internal failures stay internal', async () => {
     const domainError = (code: string, message: string): Error & {code: string} =>
         Object.assign(new Error(message), {code});

@@ -28,6 +28,10 @@ import type {ProgramDocumentState} from '../programDocument.js';
 
 type ServiceCall = { name: string; args: unknown[] };
 
+const chatSummary = (chatId: string, title = 'Chat', updatedAt = 1, lastSeq = 0) => ({
+    chatId, title, updatedAt, lastSeq,
+});
+
 
 const deferred = <T>() => {
     let resolve!: (value: T) => void;
@@ -65,7 +69,7 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [],
         runs: [...runs.values()],
     });
@@ -248,6 +252,7 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
             record('getRun')(runId);
             return Promise.resolve(runs.get(runId) ?? null);
         },
+        runHistory: () => Promise.resolve({items: []}),
         runEvents: (runId) => {
             record('runEvents')(runId);
             return Promise.resolve([]);
@@ -305,7 +310,10 @@ const chatSnapshot = (defaultChatId: string, chats: readonly string[]): Workbenc
     workspace: 'ws-1',
     modelConfigured: true,
     defaultChatId,
-    chats,
+    chats: chats.map((chatId) => chatSummary(
+        chatId,
+        chatId === 'chat-a' ? 'Primary' : chatId === 'chat-b' ? 'Secondary' : 'Chat',
+    )),
     activeTurns: [],
     runs: [],
 });
@@ -1314,7 +1322,7 @@ test('an inline Chat edit stays mounted across snapshot refreshes', async () => 
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [],
         runs: [],
     };
@@ -1363,7 +1371,7 @@ test('Chat rename input stays mounted across snapshot refreshes', async () => {
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [],
         runs: [],
     };
@@ -1402,7 +1410,7 @@ test('an active Chat turn drives Pause and the Composer Stop/Continue slot throu
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: turnState === null ? [] : [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}],
         runs: [],
     });
@@ -1461,7 +1469,7 @@ test('an unrelated snapshot never clears a pending Chat pause', async () => {
     const wb = memoryWorkbench();
     let turnState: 'running' | 'paused' = 'running';
     const snapshot = (): WorkbenchSnapshot => ({
-        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'],
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: [chatSummary('chat-1')],
         activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}], runs: [],
     });
     const pendingPause = deferred<Awaited<ReturnType<WorkbenchDocumentService['pauseChatTurn']>>>();
@@ -1503,7 +1511,7 @@ test('a confirming paused snapshot clears only the matching Chat pause', async (
     const wb = memoryWorkbench();
     let turnState: 'running' | 'paused' = 'running';
     const snapshot = (): WorkbenchSnapshot => ({
-        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'],
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: [chatSummary('chat-1')],
         activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}], runs: [],
     });
     const pendingPause = deferred<Awaited<ReturnType<WorkbenchDocumentService['pauseChatTurn']>>>();
@@ -1545,7 +1553,7 @@ test('running Chat Composer sends Enter as a same-turn amendment while Stop stay
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: 'running', resumable: false}],
         runs: [],
     });
@@ -1613,7 +1621,7 @@ test('a persistent content Chat waiting for approval renders trusted confirmatio
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: ['chat-1'],
+            chats: [chatSummary('chat-1')],
             activeTurns: [{chatId: 'chat-1', sessionId: 'task-1', state: 'paused', resumable: true}],
             runs: [],
         }),
@@ -1651,7 +1659,8 @@ test('New Chat and Chat switching preserve a separate composer draft without exp
     const service: WorkbenchDocumentService = {
         ...wb.service,
         snapshot: () => Promise.resolve({
-            workspace: 'ws-1', modelConfigured: true, defaultChatId: [...chats.keys()][0], chats: [...chats.keys()], activeTurns: [], runs: [],
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: [...chats.keys()][0],
+            chats: [...chats.values()].map((chat) => chatSummary(chat.chatId, chat.title)), activeTurns: [], runs: [],
         }),
         getChat: (chatId) => {
             wb.calls.push({name: 'getChat', args: [chatId]});
@@ -1660,7 +1669,7 @@ test('New Chat and Chat switching preserve a separate composer draft without exp
         },
         createChat: () => {
             wb.calls.push({name: 'createChat', args: [undefined]});
-            const chat = {chatId: 'chat-3', title: 'New Chat', blocks: [] as const};
+            const chat = {chatId: 'chat-3', title: 'New Chat', updatedAt: 3, lastSeq: 0, blocks: [] as const};
             chats.set(chat.chatId, chat);
             return Promise.resolve(chat);
         },
@@ -1754,7 +1763,7 @@ test('Chat bottom-follow freezes the reading anchor and surfaces New activity un
         workspace: 'ws-1',
         modelConfigured: true,
         defaultChatId: 'chat-1',
-        chats: ['chat-1'],
+        chats: [chatSummary('chat-1')],
         activeTurns: [],
         runs: [],
     };
@@ -1984,7 +1993,7 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: ['chat-1'],
+            chats: [chatSummary('chat-1')],
             activeTurns: [],
             runs: [failed],
         });
@@ -2028,7 +2037,7 @@ test('setWorkbenchSnapshot refreshes bound runs and the chat without remounting'
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: ['chat-1'],
+            chats: [chatSummary('chat-1')],
             activeTurns: [],
             runs: [{ ...wb.runs.get('run-1') as WorkbenchAutomationRun, status: 'paused' }],
         });
@@ -2060,7 +2069,7 @@ test('a snapshot from a foreign workspace is rejected before touching shell stat
             workspace: 'ws-2',
             modelConfigured: true,
             defaultChatId: 'chat-foreign',
-            chats: ['chat-foreign'],
+            chats: [chatSummary('chat-foreign', 'Foreign')],
             activeTurns: [],
             runs: [],
         });
@@ -2071,7 +2080,7 @@ test('a snapshot from a foreign workspace is rejected before touching shell stat
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: ['chat-1'],
+            chats: [chatSummary('chat-1')],
             activeTurns: [],
             runs: [],
         });
@@ -2093,7 +2102,7 @@ test('out-of-order getChat responses for the same chat never roll back the trans
         },
     };
     const snap = (): WorkbenchSnapshot => ({
-        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'], activeTurns: [], runs: [],
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: [chatSummary('chat-1')], activeTurns: [], runs: [],
     });
     const chatWith = (blockId: string, text: string): WorkbenchChatDocument => ({
         chatId: 'chat-1', title: 'Chat', blocks: [{kind: 'user_message', blockId, text, createdAt: 1}],
@@ -2125,7 +2134,7 @@ test('a stale internal snapshot response never overwrites a newer pushed snapsho
     const wb = memoryWorkbench();
     let turnState: 'running' | 'paused' = 'running';
     const snapshot = (): WorkbenchSnapshot => ({
-        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'],
+        workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: [chatSummary('chat-1')],
         activeTurns: [{chatId: 'chat-1', sessionId: 'session-1', state: turnState, resumable: true}],
         runs: [],
     });
@@ -2597,7 +2606,7 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: ['chat-1'],
+            chats: [chatSummary('chat-1')],
             activeTurns: [],
             runs: [{
                 runId: 'run-tree',
@@ -2774,7 +2783,7 @@ test('Run Program overview renders the exact backend node-link graph and shares 
         overview.open = false;
         overview.dispatchEvent(new fixture.dom.window.Event('toggle'));
         fixture.handle.setWorkbenchSnapshot({
-            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'], activeTurns: [],
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1', chats: [chatSummary('chat-1')], activeTurns: [],
             runs: [{
                 runId: 'run-overview',
                 automation: {id: 'Submit weekly report', name: 'Submit weekly report', revision: 'rev-overview'},
@@ -2989,9 +2998,9 @@ test('rapid New Chat completions honor intent order rather than resolve order', 
         clickAction(fixture, 'new-chat');
         assert.equal(chatCalls(wb, 'createChat').length, 2);
 
-        secondCreate.resolve({chatId: 'chat-d', title: 'Fourth Chat', blocks: []});
+        secondCreate.resolve({chatId: 'chat-d', title: 'Fourth Chat', updatedAt: 4, lastSeq: 0, blocks: []});
         await flush();
-        firstCreate.resolve({chatId: 'chat-c', title: 'Third Chat', blocks: []});
+        firstCreate.resolve({chatId: 'chat-c', title: 'Third Chat', updatedAt: 3, lastSeq: 0, blocks: []});
         await flush();
 
         assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).value, 'chat-d');

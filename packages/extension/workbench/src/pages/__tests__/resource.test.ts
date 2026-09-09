@@ -20,6 +20,8 @@ import {createRpaLanguageService} from '../../editor/rpaLanguageService';
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
 const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
 
+const chatSummary = (chatId: string, title = 'Chat') => ({chatId, title, updatedAt: 1, lastSeq: 0});
+
 const deferred = <T>() => {
     let resolve!: (value: T) => void;
     let reject!: (reason?: unknown) => void;
@@ -48,7 +50,7 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
     const chat = {chatId: 'chat-1', title: 'Chat', blocks: [] as const};
     const emptyRun = {runId: 'run-unused', automation: {id: 'unused', revision: 'r0'}, status: 'completed' as const, startedAt: 1};
     return {
-        snapshot: async () => ({workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-1', chats: ['chat-1'], activeTurns: [], runs: []}),
+        snapshot: async () => ({workspace: 'ws', modelConfigured: true, defaultChatId: 'chat-1', chats: [chatSummary('chat-1')], activeTurns: [], runs: []}),
         openChat: async () => chat,
         createChat: async () => chat,
         renameChat: async () => chat,
@@ -80,6 +82,7 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         startRun: async () => ({status: 'started', run: emptyRun}),
         startRunSource: async () => ({status: 'started', run: emptyRun}),
         getRun: async () => null,
+        runHistory: async () => ({items: []}),
         runEvents: async () => [],
         pauseRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         resumeRun: async () => ({ok: false, run: null, reason: 'unsupported'}),

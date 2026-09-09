@@ -63,7 +63,7 @@ const snapshot: BackendWorkbenchSnapshot = {
     workspace: 'workspace',
     modelConfigured: true,
     defaultChatId: 'default',
-    chats: ['default'],
+    chats: [{chatId: 'default', title: 'Renamed invoices', updatedAt: 9, lastSeq: 4}],
     programs: [],
     openPrograms: [],
     activeTurns: [],
@@ -100,6 +100,15 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     entityReveal: async (revealTarget) => ({status: 'highlighted', entity: {entityId: 'private-entity', label: 'Order Form', revealTarget, resolvable: true}}),
     runStart: async () => ({status: 'started', run: run()}),
     runGet: async () => run(),
+    runHistory: async () => ({
+        items: [{
+            runId: 'run-history-1',
+            automation: {id: 'invoice', name: 'Invoice run', revision: 'rev-7'},
+            status: 'completed',
+            startedAt: 1,
+            endedAt: 2,
+        }],
+    }),
     runEvents: async () => [{runId: 'run-1', sequence: 1, occurredAt: 10, kind: 'run_started'}],
     runPause: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runResume: async () => ({ok: true, run: run({status: 'running'})}),
@@ -125,6 +134,41 @@ test('maps persistent Chat blocks without exposing transport metadata', async ()
     const serialized = JSON.stringify(mapped);
     assert.equal(serialized.includes('presentationActionId'), false);
     assert.equal(serialized.includes('private-entity'), false, 'backend entity identity remains private');
+});
+
+test('maps typed Chat summaries and bounded Run history without reopening full Run detail', async () => {
+    const calls: unknown[] = [];
+    const service = createWorkbenchDocuments(backend({
+        runHistory: async (limit, cursor) => {
+            calls.push({limit, cursor});
+            return {
+                items: [{
+                    runId: 'history-1',
+                    automation: {id: 'invoice', name: 'Invoice run', revision: 'rev-7'},
+                    status: 'completed',
+                    startedAt: 1,
+                    endedAt: 2,
+                }],
+                nextCursor: 'run-history:1',
+            };
+        },
+    }));
+    const mappedSnapshot = await service.snapshot();
+    assert.deepEqual(mappedSnapshot.chats, [
+        {chatId: 'default', title: 'Renamed invoices', updatedAt: 9, lastSeq: 4},
+    ]);
+    const history = await service.runHistory({limit: 1, cursor: 'run-history:0'});
+    assert.deepEqual(history, {
+        items: [{
+            runId: 'history-1',
+            automation: {id: 'invoice', name: 'Invoice run', revision: 'rev-7'},
+            status: 'completed',
+            startedAt: 1,
+            endedAt: 2,
+        }],
+        nextCursor: 'run-history:1',
+    });
+    assert.deepEqual(calls, [{limit: 1, cursor: 'run-history:0'}]);
 });
 
 test('delegates Chat create and active-turn controls through the typed adapter', async () => {

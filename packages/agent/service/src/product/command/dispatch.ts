@@ -65,6 +65,10 @@ export const dispatchProductCommand = async (
             case 'runStart': return await workbench.runStart(parsed);
             case 'runStartSource': return await workbench.runStartSource(parsed);
             case 'runGet': return workbench.runGet(parsed.runId);
+            case 'runHistory': return workbench.runHistory({
+                ...(parsed.limit === undefined ? {} : {limit: parsed.limit}),
+                ...(parsed.cursor === undefined ? {} : {cursor: parsed.cursor}),
+            });
             case 'runEvents': return workbench.runEvents(parsed.runId);
             case 'runPause': return await workbench.runPause(parsed.runId);
             case 'runResume': return await workbench.runResume(parsed.runId);

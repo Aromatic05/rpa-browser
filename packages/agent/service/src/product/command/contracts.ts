@@ -81,6 +81,7 @@ export type WorkbenchRunCommand =
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
     | {verb: 'runStartSource'; source: string; automationName?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
     | {verb: 'runGet'; runId: string}
+    | {verb: 'runHistory'; limit?: number; cursor?: string}
     | {verb: 'runEvents'; runId: string}
     | {verb: 'runPause'; runId: string}
     | {verb: 'runResume'; runId: string}

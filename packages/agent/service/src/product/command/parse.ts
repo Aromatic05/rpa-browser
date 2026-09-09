@@ -81,6 +81,7 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input', 'breakpoints']),
     runStartSource: new Set(['verb', 'source', 'automationName', 'input', 'breakpoints']),
     runGet: new Set(['verb', 'runId']),
+    runHistory: new Set(['verb', 'limit', 'cursor']),
     runEvents: new Set(['verb', 'runId']),
     runPause: new Set(['verb', 'runId']),
     runResume: new Set(['verb', 'runId']),
@@ -316,6 +317,22 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
             };
         }
         case 'runGet': return {verb, runId: text('runId')};
+        case 'runHistory': {
+            const limit = record.limit;
+            if (limit !== undefined && (
+                typeof limit !== 'number'
+                || !Number.isInteger(limit)
+                || limit < 1
+                || limit > 100
+            )) {
+                reject('limit must be an integer between 1 and 100 when provided');
+            }
+            return {
+                verb,
+                ...(limit === undefined ? {} : {limit}),
+                ...(record.cursor === undefined ? {} : {cursor: text('cursor')}),
+            };
+        }
         case 'runEvents': return {verb, runId: text('runId')};
         case 'runPause': return {verb, runId: text('runId')};
         case 'runResume': return {verb, runId: text('runId')};

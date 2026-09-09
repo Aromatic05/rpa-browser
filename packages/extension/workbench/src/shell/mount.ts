@@ -890,6 +890,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         slot.fingerprint = fingerprint;
         state.workbenchChat = {status: 'ready', chat};
+        if (
+            state.workbenchSnapshot !== null
+            && chat.updatedAt !== undefined
+            && chat.lastSeq !== undefined
+        ) {
+            const summary = {
+                chatId: chat.chatId,
+                title: chat.title,
+                updatedAt: chat.updatedAt,
+                lastSeq: chat.lastSeq,
+            };
+            const exists = state.workbenchSnapshot.chats.some((item) => item.chatId === chat.chatId);
+            state.workbenchSnapshot = {
+                ...state.workbenchSnapshot,
+                chats: exists
+                    ? state.workbenchSnapshot.chats.map((item) => item.chatId === chat.chatId ? summary : item)
+                    : [...state.workbenchSnapshot.chats, summary],
+            };
+        }
     };
 
     body.addEventListener('scroll', () => {
@@ -926,13 +945,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     /** Restore presentation choice only while the Chat still exists. */
     const snapshotChatId = (snapshot: WorkbenchSnapshot): string | null => {
         const preferred = state.tabPreferences.activeChatId;
-        if (preferred !== undefined && snapshot.chats.includes(preferred)) {
+        if (preferred !== undefined && snapshot.chats.some((chat) => chat.chatId === preferred)) {
             return preferred;
         }
         if (snapshot.defaultChatId !== undefined) {
             return snapshot.defaultChatId;
         }
-        return snapshot.chats.length > 0 ? snapshot.chats[0] : null;
+        return snapshot.chats[0]?.chatId ?? null;
     };
 
     /** Single initial async load: snapshot → default chat (spec §5). */
@@ -1485,12 +1504,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderPalette(paletteHost, {
                 view: state.view,
                 ui: state.ui,
-                chats: (state.workbenchSnapshot?.chats ?? []).map((chatId, index) => ({
-                    chatId,
-                    title: chatId === state.chatId && state.workbenchChat.status === 'ready'
+                chats: (state.workbenchSnapshot?.chats ?? []).map((chat) => ({
+                    chatId: chat.chatId,
+                    title: chat.chatId === state.chatId && state.workbenchChat.status === 'ready'
                         ? state.workbenchChat.chat.title
-                        : `Chat ${String(index + 1)}`,
-                    active: chatId === state.chatId,
+                        : chat.title,
+                    active: chat.chatId === state.chatId,
                 })),
                 rerender: renderGlobalOverlay,
                 now,
@@ -1603,7 +1622,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         scriptError: state.scriptError,
         workbenchChat: state.workbenchChat,
         chatId: state.chatId,
-        chatIds: state.workbenchSnapshot?.chats ?? [],
+        chatIds: (state.workbenchSnapshot?.chats ?? []).map((chat) => chat.chatId),
         ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
         chatTurnMachine: activeChatTurnMachine(),
         chatControlBusy: currentChatControlBusy(),
@@ -2927,13 +2946,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 selectChat(chat.chatId);
                 mutateTabPreferences((preferences) => rememberActiveChat(preferences, chat.chatId));
                 acceptWorkbenchChat(chat, true);
-                state.workbenchSnapshot = state.workbenchSnapshot === null
-                    ? null
-                    : {
-                        ...state.workbenchSnapshot,
-                        defaultChatId: chat.chatId,
-                        chats: [...state.workbenchSnapshot.chats.filter((id) => id !== chat.chatId), chat.chatId],
-                    };
+                if (state.workbenchSnapshot !== null) {
+                    state.workbenchSnapshot = {...state.workbenchSnapshot, defaultChatId: chat.chatId};
+                }
                 restoreComposerDraft(chat.chatId, state.composerMode);
                 state.documents = {...state.documents, activeId: CHAT_DOCUMENT_ID};
                 renderAll();

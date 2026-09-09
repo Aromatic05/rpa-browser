@@ -43,6 +43,7 @@ const fakeWorkbench = (overrides: Partial<WorkbenchBackendClient> = {}): Workben
     programClose: async () => ({ok: true, document: backendDocument({lifecycle: 'closed'})}),
     runStart: async () => ({status: 'not_found', automationName: 'unused'}),
     runGet: async () => null,
+    runHistory: async () => ({items: []}),
     runEvents: async () => [],
     runPause: async () => ({ok: false, run: null, reason: 'unused'}),
     runResume: async () => ({ok: false, run: null, reason: 'unused'}),

@@ -14,11 +14,34 @@ export type ChatTurnControlState = Readonly<{
 
 export type ActiveChatTurn = ChatTurnControlState & Readonly<{chatId: ChatId}>;
 
+export type WorkbenchChatSummary = Readonly<Pick<
+    ChatDocumentView,
+    'chatId' | 'title' | 'updatedAt' | 'lastSeq'
+>>;
+
+export type WorkbenchRunSummary = Readonly<{
+    runId: AutomationRun['runId'];
+    automation: AutomationRun['automation'];
+    status: AutomationRun['status'];
+    startedAt: AutomationRun['startedAt'];
+    endedAt?: AutomationRun['endedAt'];
+}>;
+
+export type WorkbenchRunHistoryPage = Readonly<{
+    items: readonly WorkbenchRunSummary[];
+    nextCursor?: string;
+}>;
+
+export type WorkbenchRunHistoryQuery = Readonly<{
+    limit?: number;
+    cursor?: string;
+}>;
+
 export type WorkbenchSnapshot = Readonly<{
     workspace: string;
     modelConfigured: boolean;
     defaultChatId?: ChatId;
-    chats: readonly ChatId[];
+    chats: readonly WorkbenchChatSummary[];
     programs: readonly ProgramListItem[];
     openPrograms: readonly ProgramDocument[];
     activeTurns: readonly ActiveChatTurn[];
@@ -74,6 +97,7 @@ export type WorkbenchFacade = Readonly<{
     runStart: (input: StartSavedAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
     runStartSource: (input: StartFrozenAutomationRunInput) => Promise<StartSavedAutomationRunResult>;
     runGet: (runId: string) => AutomationRun | null;
+    runHistory: (query?: WorkbenchRunHistoryQuery) => WorkbenchRunHistoryPage;
     runEvents: (runId: string) => readonly RunEvent[];
     runPause: (runId: string) => Promise<RunControlResult>;
     runResume: (runId: string) => Promise<RunControlResult>;
