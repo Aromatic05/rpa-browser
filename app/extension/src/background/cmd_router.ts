@@ -11,12 +11,18 @@ import { createRouterState, type RouterState } from './state.js';
 import { createLifecycleRuntime } from './life.js';
 import { dispatchActionRequest } from '../actions/dispatcher.js';
 import { projectInboundAction } from './projection.js';
+import {
+    createIndexedDbWorkbenchAttachmentStagingRepository,
+    type WorkbenchAttachmentStagingRepository,
+} from './workbench_attachment_staging.js';
+import type {WorkbenchChatAttachmentPayload} from '@rpa/ex-workbench/shell';
 
 export type CmdRouterOptions = {
     actionClient: ActionClient;
     sessionWorkspaceName: string;
     onRefresh: () => void;
     logger?: Logger;
+    attachmentStaging?: WorkbenchAttachmentStagingRepository;
 };
 
 
@@ -54,10 +60,26 @@ type TypedRuntimeMessage = {
     key?: unknown;
     value?: unknown;
     request?: unknown;
+    workspaceName?: unknown;
+    stageId?: unknown;
+    attachment?: unknown;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null;
+
+const asAttachmentPayload = (value: unknown): WorkbenchChatAttachmentPayload | null => {
+    if (!isRecord(value)
+        || typeof value.attachmentId !== 'string'
+        || typeof value.name !== 'string'
+        || typeof value.mediaType !== 'string'
+        || typeof value.size !== 'number'
+        || !Number.isFinite(value.size)
+        || value.size < 0) {return null;}
+    if (value.kind === 'text' && typeof value.text === 'string') {return value as WorkbenchChatAttachmentPayload;}
+    if (value.kind === 'image' && typeof value.data === 'string') {return value as WorkbenchChatAttachmentPayload;}
+    return null;
+};
 
 const WORKSPACE_SCOPED_ACTION_PREFIXES = [
     'tab.',
@@ -84,6 +106,7 @@ const shouldRefreshAfterContentAction = (action: Record<string, unknown>): boole
 export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
     const log = options.logger ?? createLogger('sw');
     const state = createRouterState(log);
+    const attachmentStaging = options.attachmentStaging ?? createIndexedDbWorkbenchAttachmentStagingRepository();
 
     const sendAction = async (action: Action): Promise<Action> => await options.actionClient.sendAction(action);
 
@@ -180,6 +203,41 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                 const url = chrome.runtime.getURL('newtab.html?rpaInteractionConfirmation=1');
                 await chrome.tabs.create({url, active: true});
                 sendResponse({ok: true});
+            })().catch((error: unknown) => {
+                sendResponse({ok: false, error: error instanceof Error ? error.message : String(error)});
+            });
+            return true;
+        }
+
+        if (typedMessage.type === MSG.WORKBENCH_ATTACHMENT_STAGING) {
+            const workspaceName = typeof typedMessage.workspaceName === 'string' ? typedMessage.workspaceName.trim() : '';
+            if (!workspaceName || workspaceName !== options.sessionWorkspaceName) {
+                sendResponse({ok: false, error: 'attachment staging workspace mismatch'});
+                return;
+            }
+            const operation = typedMessage.operation;
+            (async () => {
+                if (operation === 'stage') {
+                    const attachment = asAttachmentPayload(typedMessage.attachment);
+                    if (!attachment) {sendResponse({ok: false, error: 'invalid attachment payload'}); return;}
+                    const stageId = await attachmentStaging.stage(workspaceName, attachment);
+                    sendResponse({ok: true, data: {stageId}});
+                    return;
+                }
+                const stageId = typeof typedMessage.stageId === 'string' ? typedMessage.stageId.trim() : '';
+                if (!stageId) {sendResponse({ok: false, error: 'attachment stage id is required'}); return;}
+                if (operation === 'resolve') {
+                    const attachment = await attachmentStaging.resolve(workspaceName, stageId);
+                    if (!attachment) {sendResponse({ok: false, error: 'staged attachment not found'}); return;}
+                    sendResponse({ok: true, data: attachment});
+                    return;
+                }
+                if (operation === 'release') {
+                    await attachmentStaging.release(workspaceName, stageId);
+                    sendResponse({ok: true, data: null});
+                    return;
+                }
+                sendResponse({ok: false, error: 'unsupported attachment staging operation'});
             })().catch((error: unknown) => {
                 sendResponse({ok: false, error: error instanceof Error ? error.message : String(error)});
             });

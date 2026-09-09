@@ -13,6 +13,7 @@ import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
+import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_attachment_staging.js';
 
 type SessionConfig = {workspaceName: string; wsPort: number};
 type WorkbenchMountOptions = Readonly<{
@@ -264,6 +265,7 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
         ...(workbenchDocuments ? {workbenchDocuments} : {}),
         presentation: createChromeWorkbenchPresentationStore(session.workspaceName),
+        attachmentStaging: createRuntimeWorkbenchAttachmentStagingStore(session.workspaceName),
         keybindings: createChromeWorkbenchKeybindingStore(),
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),

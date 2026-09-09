@@ -40,6 +40,7 @@ test('presentation normalization migrates legacy tab preferences and validates d
         activeDocumentId: 'script',
         composerMode: 'build',
         drafts: {'chat-b:build': 'keep this draft'},
+        attachmentDrafts: {},
     });
 
     assert.equal(normalizeWorkbenchPresentation({width: 9}).width, 360);
@@ -47,8 +48,36 @@ test('presentation normalization migrates legacy tab preferences and validates d
     assert.equal(normalizeWorkbenchPresentation({composerMode: 'invalid'}).composerMode, 'agent');
 });
 
+test('presentation retains only staged attachment references and never attachment bodies', () => {
+    const normalized = normalizeWorkbenchPresentation({
+        attachmentDrafts: {
+            'chat-b:agent': [{
+                stageId: 'stage-1',
+                attachmentId: 'attachment-1',
+                name: 'diagram.png',
+                kind: 'image',
+                mediaType: 'image/png',
+                size: 4096,
+                data: 'BASE64_BODY_MUST_NOT_PERSIST',
+                text: 'TEXT_BODY_MUST_NOT_PERSIST',
+            }],
+        },
+    }) as unknown as {attachmentDrafts?: Record<string, readonly Record<string, unknown>[]>};
+
+    assert.deepEqual(normalized.attachmentDrafts?.['chat-b:agent'], [{
+        stageId: 'stage-1',
+        attachmentId: 'attachment-1',
+        name: 'diagram.png',
+        kind: 'image',
+        mediaType: 'image/png',
+        size: 4096,
+    }]);
+    assert.equal(JSON.stringify(normalized).includes('BASE64_BODY_MUST_NOT_PERSIST'), false);
+    assert.equal(JSON.stringify(normalized).includes('TEXT_BODY_MUST_NOT_PERSIST'), false);
+});
+
 test('presentation writes are serialized and coalesce queued state to the last intent', async () => {
-    const firstWrite = deferred<void>();
+    const firstWrite = deferred<undefined>();
     const writes: number[] = [];
     const store = createWorkbenchPresentationStore({
         read: async () => null,
@@ -64,7 +93,7 @@ test('presentation writes are serialized and coalesce queued state to the last i
     await new Promise<void>((resolve) => {setImmediate(resolve);});
     assert.deepEqual(writes, [400], 'only the first physical write may start while it is unresolved');
 
-    firstWrite.resolve();
+    firstWrite.resolve(undefined);
     await Promise.all([first, second, third]);
     assert.deepEqual(writes, [400, 600], 'queued intermediate presentation state is coalesced');
 });

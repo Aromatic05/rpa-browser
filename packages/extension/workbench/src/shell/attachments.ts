@@ -1,4 +1,4 @@
-import type {WorkbenchChatAttachmentPayload} from './workbenchDocuments.js';
+import type {WorkbenchChatAttachment, WorkbenchChatAttachmentPayload} from './workbenchDocuments.js';
 
 export const COMPOSER_ATTACHMENT_LIMITS = Object.freeze({
     maxCount: 8,
@@ -67,11 +67,11 @@ const readBase64 = (file: File): Promise<string> => new Promise((resolve, reject
     reader.readAsDataURL(file);
 });
 
-const totalSize = (attachments: readonly WorkbenchChatAttachmentPayload[]): number =>
+const totalSize = (attachments: readonly WorkbenchChatAttachment[]): number =>
     attachments.reduce((sum, attachment) => sum + attachment.size, 0);
 
 const assertCapacity = (
-    current: readonly WorkbenchChatAttachmentPayload[],
+    current: readonly WorkbenchChatAttachment[],
     nextBytes: number,
 ): void => {
     if (current.length >= COMPOSER_ATTACHMENT_LIMITS.maxCount) {
@@ -85,7 +85,7 @@ const assertCapacity = (
 export const pastedTextAttachment = (
     text: string,
     ordinal: number,
-    current: readonly WorkbenchChatAttachmentPayload[],
+    current: readonly WorkbenchChatAttachment[],
 ): WorkbenchChatAttachmentPayload => {
     const size = new TextEncoder().encode(text).byteLength;
     if (size > COMPOSER_ATTACHMENT_LIMITS.maxTextBytes) {throw new Error('Pasted text is too large to attach.');}
@@ -102,7 +102,7 @@ export const pastedTextAttachment = (
 
 export const fileAttachment = async (
     file: File,
-    current: readonly WorkbenchChatAttachmentPayload[],
+    current: readonly WorkbenchChatAttachment[],
 ): Promise<WorkbenchChatAttachmentPayload> => {
     const imageType = imageMediaType(file);
     if (imageType) {

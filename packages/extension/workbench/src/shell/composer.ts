@@ -7,14 +7,15 @@
  */
 import type { CommandPort, WorkspaceProductView } from "../contracts/product";
 import { isActiveActivity } from './projection.js';
-import type {WorkbenchActiveTurn, WorkbenchChatAttachmentPayload} from './workbenchDocuments.js';
+import type {WorkbenchActiveTurn} from './workbenchDocuments.js';
+import type {WorkbenchStagedAttachmentReference} from './attachmentStaging.js';
 import type {ChatTurnMachine} from './chatMachine.js';
 import { el, productIcon, type UiState } from "../ui/common";
 import {readableAttachmentSize} from './attachments.js';
 
 export type ComposerMode = 'agent' | 'build' | 'run';
 
-export type ComposerAttachment = WorkbenchChatAttachmentPayload;
+export type ComposerAttachment = WorkbenchStagedAttachmentReference;
 
 export const LARGE_PASTE_THRESHOLD = 2_000;
 

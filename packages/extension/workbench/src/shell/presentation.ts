@@ -1,11 +1,11 @@
 import type {ComposerMode} from './composer.js';
 import {
-    CHAT_DOCUMENT_ID,
     EMPTY_TAB_PREFERENCES,
     normalizeTabPreferences,
     type WorkbenchTabPreferences,
 } from './documents.js';
 import {chromeLocalStorage} from './chromeStorage.js';
+import type {WorkbenchStagedAttachmentReference} from './attachmentStaging.js';
 
 export const WORKBENCH_DEFAULT_WIDTH = 520;
 export const WORKBENCH_MIN_WIDTH = 360;
@@ -20,6 +20,7 @@ export type WorkbenchPresentationPreferences = Readonly<{
     activeDocumentId?: string;
     composerMode: ComposerMode;
     drafts: Readonly<Record<string, string>>;
+    attachmentDrafts: Readonly<Record<string, readonly WorkbenchStagedAttachmentReference[]>>;
 }>;
 
 export const EMPTY_WORKBENCH_PRESENTATION: WorkbenchPresentationPreferences = Object.freeze({
@@ -27,6 +28,7 @@ export const EMPTY_WORKBENCH_PRESENTATION: WorkbenchPresentationPreferences = Ob
     width: WORKBENCH_DEFAULT_WIDTH,
     composerMode: 'agent',
     drafts: Object.freeze({}),
+    attachmentDrafts: Object.freeze({}),
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -44,6 +46,35 @@ const normalizeDrafts = (value: unknown): Readonly<Record<string, string>> => {
     for (const [key, draft] of Object.entries(value)) {
         if (key.trim().length === 0 || typeof draft !== 'string' || draft.length === 0) {continue;}
         drafts[key] = draft;
+    }
+    return Object.freeze(drafts);
+};
+
+const normalizeStagedAttachment = (value: unknown): WorkbenchStagedAttachmentReference | null => {
+    if (!isRecord(value)) {return null;}
+    const stageId = nonEmptyString(value.stageId);
+    const attachmentId = nonEmptyString(value.attachmentId);
+    const name = nonEmptyString(value.name);
+    const mediaType = nonEmptyString(value.mediaType);
+    const kind = value.kind;
+    const size = value.size;
+    if (!stageId || !attachmentId || !name || !mediaType || (kind !== 'text' && kind !== 'image')) {return null;}
+    if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) {return null;}
+    return Object.freeze({stageId, attachmentId, name, mediaType, kind, size});
+};
+
+const normalizeAttachmentDrafts = (
+    value: unknown,
+): Readonly<Record<string, readonly WorkbenchStagedAttachmentReference[]>> => {
+    if (!isRecord(value)) {return Object.freeze({});}
+    const drafts: Record<string, readonly WorkbenchStagedAttachmentReference[]> = {};
+    for (const [key, raw] of Object.entries(value)) {
+        if (!key.trim() || !Array.isArray(raw)) {continue;}
+        const references = raw
+            .slice(0, 8)
+            .map(normalizeStagedAttachment)
+            .filter((entry): entry is WorkbenchStagedAttachmentReference => entry !== null);
+        if (references.length > 0) {drafts[key] = Object.freeze(references);}
     }
     return Object.freeze(drafts);
 };
@@ -67,6 +98,7 @@ export const normalizeWorkbenchPresentation = (value: unknown): WorkbenchPresent
             : {activeDocumentId: nonEmptyString(value.activeDocumentId)}),
         composerMode: normalizeComposerMode(value.composerMode),
         drafts: normalizeDrafts(value.drafts),
+        attachmentDrafts: normalizeAttachmentDrafts(value.attachmentDrafts),
     });
 };
 
@@ -120,9 +152,7 @@ export const createWorkbenchPresentationStore = (
         read: async () => normalizeWorkbenchPresentation(await persistence.read()),
         write: (preferences) => {
             queued = boundedPresentation(preferences);
-            if (draining === null) {
-                draining = drain().finally(() => {draining = null;});
-            }
+            draining ??= drain().finally(() => {draining = null;});
             return draining;
         },
     });
@@ -171,8 +201,35 @@ export const rememberPresentationDraft = (
     key: string,
     draft: string,
 ): WorkbenchPresentationPreferences => {
-    const drafts = {...preferences.drafts};
-    if (draft.length === 0) {delete drafts[key];}
-    else {drafts[key] = draft;}
+    const drafts = draft.length === 0
+        ? Object.fromEntries(Object.entries(preferences.drafts).filter(([entryKey]) => entryKey !== key))
+        : {...preferences.drafts, [key]: draft};
     return Object.freeze({...preferences, drafts: Object.freeze(drafts)});
+};
+
+export const rememberPresentationAttachmentDraft = (
+    preferences: WorkbenchPresentationPreferences,
+    key: string,
+    attachments: readonly WorkbenchStagedAttachmentReference[],
+): WorkbenchPresentationPreferences => {
+    const attachmentDrafts = attachments.length === 0
+        ? Object.fromEntries(Object.entries(preferences.attachmentDrafts).filter(([entryKey]) => entryKey !== key))
+        : {...preferences.attachmentDrafts, [key]: Object.freeze([...attachments])};
+    return Object.freeze({...preferences, attachmentDrafts: Object.freeze(attachmentDrafts)});
+};
+
+export const forgetPresentationChatDrafts = (
+    preferences: WorkbenchPresentationPreferences,
+    chatId: string,
+): WorkbenchPresentationPreferences => {
+    const prefix = `${chatId}:`;
+    const drafts = Object.fromEntries(Object.entries(preferences.drafts).filter(([key]) => !key.startsWith(prefix)));
+    const attachmentDrafts = Object.fromEntries(
+        Object.entries(preferences.attachmentDrafts).filter(([key]) => !key.startsWith(prefix)),
+    );
+    return Object.freeze({
+        ...preferences,
+        drafts: Object.freeze(drafts),
+        attachmentDrafts: Object.freeze(attachmentDrafts),
+    });
 };

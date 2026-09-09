@@ -1,4 +1,6 @@
 export {COMPOSER_ATTACHMENT_LIMITS, pastedTextAttachment, fileAttachment, readableAttachmentSize} from '../shell/attachments';
+export {createMemoryWorkbenchAttachmentStagingStore, stagedAttachmentReference} from '../shell/attachmentStaging';
+export type {WorkbenchAttachmentStagingStore, WorkbenchStagedAttachmentReference} from '../shell/attachmentStaging';
 export {projectChatTurnMachine} from '../shell/chatMachine';
 export type {ChatTurnMachineState, ChatTurnPrimaryAction, ChatTurnMachine} from '../shell/chatMachine';
 export {LARGE_PASTE_THRESHOLD, COMPOSER_FIELD, createComposer} from '../shell/composer';
@@ -21,7 +23,7 @@ export {deriveTitle, sanitizeActivityEvent, sanitizeTaskView} from '../shell/san
 export {sanitizeReservationValue, sanitizeReservationTeachKind, sanitizeWorkspaceView} from '../shell/sanitizeWorkspace';
 export {createSourceEditor} from '../shell/sourceEditor';
 export type {SourceEditorDiagnostic, SourceEditorOptions, SourceEditorInputElement, SourceEditorHandle} from '../shell/sourceEditor';
-export {EMPTY_WORKBENCH_PRESENTATION, WORKBENCH_DEFAULT_WIDTH, WORKBENCH_MIN_WIDTH, WORKBENCH_MAX_WIDTH, clampWorkbenchWidth, normalizeWorkbenchPresentation, createWorkbenchPresentationStore, createChromeWorkbenchPresentationStore, withPresentationTabs, rememberPresentationWidth, rememberPresentationDocument, rememberPresentationComposerMode, rememberPresentationDraft} from '../shell/presentation';
+export {EMPTY_WORKBENCH_PRESENTATION, WORKBENCH_DEFAULT_WIDTH, WORKBENCH_MIN_WIDTH, WORKBENCH_MAX_WIDTH, clampWorkbenchWidth, normalizeWorkbenchPresentation, createWorkbenchPresentationStore, createChromeWorkbenchPresentationStore, withPresentationTabs, rememberPresentationWidth, rememberPresentationDocument, rememberPresentationComposerMode, rememberPresentationDraft, rememberPresentationAttachmentDraft, forgetPresentationChatDrafts} from '../shell/presentation';
 export type {WorkbenchPresentationPreferences, WorkbenchPresentationPersistence, WorkbenchPresentationStore} from '../shell/presentation';
 export {renderTabBar} from '../shell/tabs';
 export type {TabBarActions, TabBarContext} from '../shell/tabs';

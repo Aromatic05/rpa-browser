@@ -18,6 +18,7 @@ import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
+import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_attachment_staging.js';
 import type {RpaLanguageService} from "@rpa/ex-workbench/contracts";
 import type { BusinessArea } from "@rpa/ex-workbench/contracts";
 import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
@@ -525,6 +526,7 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
             ...(workbenchDocuments ? {workbenchDocuments} : {}),
             presentation: createChromeWorkbenchPresentationStore(workspaceName),
+            attachmentStaging: createRuntimeWorkbenchAttachmentStagingStore(workspaceName),
             keybindings: createChromeWorkbenchKeybindingStore(),
             onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
             pageContextLabel: document.title.trim() || location.hostname,

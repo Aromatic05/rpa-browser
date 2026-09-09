@@ -25,6 +25,7 @@ import type {
     WorkbenchSnapshot,
 } from '../workbenchDocuments.js';
 import type {ProgramDocumentState} from '../programDocument.js';
+import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
 
 type ServiceCall = { name: string; args: unknown[] };
 
@@ -1665,6 +1666,11 @@ test('a persistent content Chat waiting for approval renders trusted confirmatio
 
 test('New Chat and Chat switching preserve a separate composer draft without exposing chat ids', async () => {
     const wb = memoryWorkbench();
+    let persistedPresentation: WorkbenchPresentationPreferences = EMPTY_WORKBENCH_PRESENTATION;
+    const presentation = {
+        read: async () => persistedPresentation,
+        write: async (value: WorkbenchPresentationPreferences) => {persistedPresentation = value;},
+    };
     const chats = new Map<string, WorkbenchChatDocument>([
         ['chat-1', {chatId: 'chat-1', title: 'Primary', blocks: []}],
         ['chat-2', {chatId: 'chat-2', title: 'Secondary', blocks: []}],
@@ -1699,7 +1705,7 @@ test('New Chat and Chat switching preserve a separate composer draft without exp
             return Promise.resolve(chats.delete(chatId));
         },
     };
-    const fixture = mount(idleView(), {workbenchDocuments: service});
+    const fixture = mount(idleView(), {workbenchDocuments: service, presentation});
     Object.defineProperty(fixture.body, 'clientHeight', {value: 200, configurable: true});
     Object.defineProperty(fixture.body, 'scrollHeight', {value: 1000, configurable: true});
     try {
@@ -1714,6 +1720,7 @@ test('New Chat and Chat switching preserve a separate composer draft without exp
             value: {files: [], getData: () => 'primary-attachment'.repeat(140)},
         });
         composerInput(fixture).dispatchEvent(primaryPaste);
+        await flush();
         assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), 'primary Chat owns its attachment draft');
 
         let select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
@@ -1750,6 +1757,12 @@ test('New Chat and Chat switching preserve a separate composer draft without exp
         assert.equal((fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement).value, 'chat-2');
         assert.equal(composerInput(fixture).value, 'draft for secondary', 'archiving switches to the next Chat and restores its draft');
         assert.equal(fixture.body.scrollTop, 600, 'archiving restores the next Chat scroll anchor');
+        assert.equal(persistedPresentation.drafts['chat-1:agent'], undefined, 'archived Chat releases durable text draft ownership');
+        assert.equal(
+            (persistedPresentation as unknown as {attachmentDrafts?: Record<string, unknown>}).attachmentDrafts?.['chat-1:agent'],
+            undefined,
+            'archived Chat releases durable staged attachment ownership',
+        );
 
         clickAction(fixture, 'new-chat');
         await flush();
@@ -3059,6 +3072,15 @@ test('multiple Run compare stays inside the Run document and compares only autho
         stopComparing.click();
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-run-compare="true"]'), null);
         assert.equal(tabLabels(fixture).filter((label) => label === 'Submit weekly report').length, 2, 'compare never merges or closes Run tabs');
+
+        const closeFirst = fixture.shadow.querySelector('[data-rpa-product-tab-close="run:opaque-run-a"]') as HTMLButtonElement;
+        assert.ok(closeFirst);
+        closeFirst.click();
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-action="compare-run"]'),
+            null,
+            'closing a service Run releases its cached projection so it is no longer a compare candidate',
+        );
     } finally {
         fixture.cleanup();
     }

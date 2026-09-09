@@ -17,6 +17,7 @@ import type { MountResult } from './harness.js';
 import type { ProgramDocumentService } from '../programDocument.js';
 import type { RpaLanguageService } from "../../contracts/language";
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
+import {createMemoryWorkbenchAttachmentStagingStore} from '../attachmentStaging.js';
 import type {
     WorkbenchChatBlock,
     WorkbenchChatDocument,
@@ -627,6 +628,7 @@ test('workspace presentation restores width active document composer mode and pe
         activeDocumentId: 'script',
         composerMode: 'build' as const,
         drafts: {'chat-1:build': 'persisted build draft'},
+        attachmentDrafts: {},
     };
     const store = {
         read: async () => persisted,
@@ -673,6 +675,56 @@ test('workspace presentation restores width active document composer mode and pe
             'true',
         );
         assert.equal(composerInput(second).value, 'agent draft survives remount');
+    } finally {
+        second.cleanup();
+    }
+});
+
+test('attachment draft persists as staged metadata without storing its body in presentation state', async () => {
+    const base = minimalWorkbench([]);
+    let sentAttachmentText = '';
+    const service: WorkbenchDocumentService = {
+        ...base,
+        appendUserMessage: async (chatId, text, attachments) => {
+            const first = attachments?.[0];
+            if (first?.kind === 'text') {sentAttachmentText = first.text;}
+            return await base.appendUserMessage(chatId, text, attachments);
+        },
+    };
+    const attachmentStaging = createMemoryWorkbenchAttachmentStagingStore();
+    let persisted: WorkbenchPresentationPreferences = EMPTY_WORKBENCH_PRESENTATION;
+    const store = {
+        read: async () => persisted,
+        write: async (value: WorkbenchPresentationPreferences) => {persisted = value;},
+    };
+    const body = 'STAGED_ATTACHMENT_BODY'.repeat(160);
+    const first = mount(idleView(), {workbenchDocuments: service, presentation: store, attachmentStaging});
+    try {
+        await flush();
+        openPanel(first);
+        const paste = new first.dom.window.Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, 'clipboardData', {value: {files: [], getData: () => body}});
+        composerInput(first).dispatchEvent(paste);
+        await flush();
+        assert.ok(first.shadow.querySelector('[data-rpa-composer-attachment]'));
+    } finally {
+        first.cleanup();
+    }
+
+    const serialized = JSON.stringify(persisted);
+    assert.equal(serialized.includes(body.slice(0, 80)), false, 'presentation must never persist attachment body bytes/text');
+    const persistedAttachments = persisted.attachmentDrafts['chat-1:agent'];
+    assert.equal(persistedAttachments.length, 1, 'presentation persists one staged attachment reference');
+    assert.ok(persistedAttachments[0].stageId, 'staged attachment reference has an opaque stage id');
+
+    const second = mount(idleView(), {workbenchDocuments: service, presentation: store, attachmentStaging});
+    try {
+        await flush();
+        openPanel(second);
+        assert.ok(second.shadow.querySelector('[data-rpa-composer-attachment]'), 'remount restores staged attachment metadata');
+        clickAction(second, 'send');
+        await flush();
+        assert.equal(sentAttachmentText, body, 'send after remount resolves the staged body from the staging owner');
     } finally {
         second.cleanup();
     }

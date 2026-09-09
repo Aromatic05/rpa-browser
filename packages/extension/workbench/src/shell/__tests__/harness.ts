@@ -19,6 +19,7 @@ import type { ProgramDocumentService } from '../programDocument.js';
 import type { WorkbenchDocumentService } from '../workbenchDocuments.js';
 import type {RpaLanguageService} from "../../contracts/language";
 import type {WorkbenchPresentationStore} from '../presentation.js';
+import type {WorkbenchAttachmentStagingStore} from '../attachmentStaging.js';
 
 const workbenchPages: WorkbenchPageFactories = {
     createScriptDocumentView,
@@ -85,6 +86,7 @@ export type MountOptions = {
     workbenchDocuments?: WorkbenchDocumentService;
     languageService?: Promise<RpaLanguageService>;
     presentation?: WorkbenchPresentationStore;
+    attachmentStaging?: WorkbenchAttachmentStagingStore;
     keybindings?: ProductUIOptions['keybindings'];
     pageContextLabel?: string;
     modelSettings?: ProductUIOptions['modelSettings'];
@@ -212,6 +214,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
             programDocuments: opts.programDocuments,
             workbenchDocuments: opts.workbenchDocuments,
             presentation: opts.presentation,
+            attachmentStaging: opts.attachmentStaging,
             keybindings: opts.keybindings,
             pageContextLabel: opts.pageContextLabel,
             languageService: opts.languageService,

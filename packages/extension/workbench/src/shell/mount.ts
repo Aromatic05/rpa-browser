@@ -23,6 +23,11 @@ import {
 } from "../ui/common";
 import { createComposer, type ComposerContext, type ComposerMode, type ComposerView } from './composer.js';
 import {fileAttachment, pastedTextAttachment} from './attachments.js';
+import {
+    createMemoryWorkbenchAttachmentStagingStore,
+    type WorkbenchAttachmentStagingStore,
+    type WorkbenchStagedAttachmentReference,
+} from './attachmentStaging.js';
 import { renderPalette } from './palette.js';
 import { renderTabBar } from './tabs.js';
 import type { DocumentContext, DocumentView, WorkbenchActions, WorkbenchChatState, WorkbenchPageFactories, WorkbenchResourceState } from './context.js';
@@ -83,6 +88,8 @@ import {
     WORKBENCH_DEFAULT_WIDTH,
     WORKBENCH_MIN_WIDTH,
     clampWorkbenchWidth,
+    forgetPresentationChatDrafts,
+    rememberPresentationAttachmentDraft,
     rememberPresentationComposerMode,
     rememberPresentationDocument,
     rememberPresentationDraft,
@@ -149,6 +156,9 @@ export type ProductUIOptions = {
      * existence is still owned by the Workbench backend and is never restored
      * from this store. */
     presentation?: WorkbenchPresentationStore;
+    /** Attachment bodies are staged outside Presentation. Production extension
+     * composition supplies an extension-owned durable store. */
+    attachmentStaging?: WorkbenchAttachmentStagingStore;
     /** Global product command bindings. Overrides are persisted separately
      * from runtime/document state and shared by ordinary-page/New Tab mounts. */
     keybindings?: WorkbenchKeybindingStore;
@@ -226,6 +236,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     // The redesigned IDE surface is English-only until localization can cover
     // the entire interaction vocabulary without mixed-language chrome.
     setUiLocale('en');
+    const attachmentStaging = opts.attachmentStaging ?? createMemoryWorkbenchAttachmentStagingStore();
 
     const state: {
         view: WorkspaceProductView;
@@ -258,7 +269,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         workbenchSnapshot: WorkbenchSnapshot | null;
         composerDrafts: Map<string, string>;
         composerInputHistory: Map<string, string[]>;
-        composerAttachmentDrafts: Map<string, WorkbenchChatAttachmentPayload[]>;
+        composerAttachmentDrafts: Map<string, WorkbenchStagedAttachmentReference[]>;
+        composerAttachmentGenerations: Map<string, number>;
         composerAttachmentError: Map<string, string>;
         composerAttachmentBusy: Set<string>;
         chatScroll: Map<string, ChatScrollSlot>;
@@ -325,6 +337,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerDrafts: new Map(),
         composerInputHistory: new Map(),
         composerAttachmentDrafts: new Map(),
+        composerAttachmentGenerations: new Map(),
         composerAttachmentError: new Map(),
         composerAttachmentBusy: new Set(),
         chatScroll: new Map(),
@@ -893,59 +906,138 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.chatSendError.delete(key);
     };
 
-    const composerAttachments = (): readonly WorkbenchChatAttachmentPayload[] => {
+    const composerAttachments = (): readonly WorkbenchStagedAttachmentReference[] => {
         if (state.chatId === null) {return [] as const;}
         return state.composerAttachmentDrafts.get(composerDraftKey(state.chatId, state.composerMode)) ?? [];
     };
 
-    const setComposerAttachmentsForKey = (key: string, attachments: readonly WorkbenchChatAttachmentPayload[]): void => {
+    const setComposerAttachmentsForKey = (key: string, attachments: readonly WorkbenchStagedAttachmentReference[]): void => {
         if (attachments.length === 0) {state.composerAttachmentDrafts.delete(key);}
         else {state.composerAttachmentDrafts.set(key, [...attachments]);}
+        mutatePresentation((preferences) => rememberPresentationAttachmentDraft(preferences, key, attachments));
     };
 
-    const setComposerAttachments = (attachments: readonly WorkbenchChatAttachmentPayload[]): void => {
+    const setComposerAttachments = (attachments: readonly WorkbenchStagedAttachmentReference[]): void => {
         if (state.chatId === null) {return;}
         setComposerAttachmentsForKey(composerDraftKey(state.chatId, state.composerMode), attachments);
     };
 
+    const composerAttachmentGeneration = (key: string): number => state.composerAttachmentGenerations.get(key) ?? 0;
+
+    const retireComposerAttachmentKey = (key: string): void => {
+        const references = state.composerAttachmentDrafts.get(key) ?? [];
+        const wasBusy = state.composerAttachmentBusy.has(key);
+        state.composerAttachmentDrafts.delete(key);
+        if (wasBusy) {state.composerAttachmentGenerations.set(key, composerAttachmentGeneration(key) + 1);}
+        else {state.composerAttachmentGenerations.delete(key);}
+        state.composerAttachmentBusy.delete(key);
+        state.composerAttachmentError.delete(key);
+        for (const reference of references) {void attachmentStaging.release(reference).catch(() => undefined);}
+    };
+
+    const retireChatBackingState = (chatId: string): void => {
+        const prefix = `${chatId}:`;
+        const keys = new Set<string>([
+            ...[...state.composerDrafts.keys()].filter((key) => key.startsWith(prefix)),
+            ...[...state.composerInputHistory.keys()].filter((key) => key.startsWith(prefix)),
+            ...[...state.composerAttachmentDrafts.keys()].filter((key) => key.startsWith(prefix)),
+            ...[...state.composerAttachmentGenerations.keys()].filter((key) => key.startsWith(prefix)),
+            ...[...state.composerAttachmentError.keys()].filter((key) => key.startsWith(prefix)),
+            ...[...state.composerAttachmentBusy].filter((key) => key.startsWith(prefix)),
+            ...[...state.chatAmendBusy].filter((key) => key.startsWith(prefix)),
+            ...[...state.chatAmendError.keys()].filter((key) => key.startsWith(prefix)),
+            ...[...state.chatSendError.keys()].filter((key) => key.startsWith(prefix)),
+        ]);
+        for (const key of keys) {
+            state.composerDrafts.delete(key);
+            state.composerInputHistory.delete(key);
+            state.chatAmendBusy.delete(key);
+            state.chatAmendError.delete(key);
+            state.chatSendError.delete(key);
+            retireComposerAttachmentKey(key);
+        }
+        state.chatScroll.delete(chatId);
+        mutatePresentation((preferences) => forgetPresentationChatDrafts(preferences, chatId));
+    };
+
     const addComposerPastedText = (content: string): void => {
         const current = composerAttachments();
+        const key = currentComposerDraftKey();
+        if (key === null || state.composerAttachmentBusy.has(key)) {return;}
+        const generation = composerAttachmentGeneration(key);
         try {
             const ordinal = current.filter((attachment) => attachment.kind === 'text' && attachment.name.startsWith('Pasted text ')).length + 1;
-            setComposerAttachments([...current, pastedTextAttachment(content, ordinal, current)]);
-            const key = currentComposerDraftKey();
-            if (key !== null) {state.composerAttachmentError.delete(key);}
-        } catch (error) {
-            const key = currentComposerDraftKey();
-            if (key !== null) {
+            const payload = pastedTextAttachment(content, ordinal, current);
+            state.composerAttachmentBusy.add(key);
+            state.composerAttachmentError.delete(key);
+            renderComposerHost();
+            void attachmentStaging.stage(payload).then((reference) => {
+                if (composerAttachmentGeneration(key) !== generation) {
+                    void attachmentStaging.release(reference).catch(() => undefined);
+                    return;
+                }
+                const latest = state.composerAttachmentDrafts.get(key) ?? [];
+                setComposerAttachmentsForKey(key, [...latest, reference]);
+            }).catch((error: unknown) => {
                 state.composerAttachmentError.set(key, error instanceof Error ? error.message : 'The pasted text could not be attached.');
-            }
+            }).finally(() => {
+                state.composerAttachmentBusy.delete(key);
+                if (composerAttachmentGeneration(key) !== generation && !state.composerAttachmentDrafts.has(key)) {
+                    state.composerAttachmentGenerations.delete(key);
+                }
+                renderComposerHost();
+            });
+        } catch (error) {
+            state.composerAttachmentError.set(key, error instanceof Error ? error.message : 'The pasted text could not be attached.');
+            renderComposerHost();
         }
-        renderComposerHost();
     };
 
     const addComposerFiles = (files: readonly File[]): void => {
         if (files.length === 0 || state.chatId === null) {return;}
         const draftKey = composerDraftKey(state.chatId, state.composerMode);
         if (state.composerAttachmentBusy.has(draftKey)) {return;}
+        const generation = composerAttachmentGeneration(draftKey);
         const initial = [...(state.composerAttachmentDrafts.get(draftKey) ?? [])];
         state.composerAttachmentBusy.add(draftKey);
         state.composerAttachmentError.delete(draftKey);
         renderComposerHost();
         void (async () => {
-            const next = [...initial];
-            for (const file of files) {next.push(await fileAttachment(file, next));}
-            setComposerAttachmentsForKey(draftKey, next);
+            const staged: WorkbenchStagedAttachmentReference[] = [];
+            const validation = [...initial];
+            try {
+                for (const file of files) {
+                    const payload = await fileAttachment(file, validation);
+                    const reference = await attachmentStaging.stage(payload);
+                    staged.push(reference);
+                    validation.push(reference);
+                }
+                if (composerAttachmentGeneration(draftKey) !== generation) {
+                    await Promise.all(staged.map((reference) => attachmentStaging.release(reference).catch(() => undefined)));
+                    return;
+                }
+                const latest = state.composerAttachmentDrafts.get(draftKey) ?? [];
+                setComposerAttachmentsForKey(draftKey, [...latest, ...staged]);
+            } catch (error) {
+                await Promise.all(staged.map((reference) => attachmentStaging.release(reference).catch(() => undefined)));
+                throw error;
+            }
         })().catch((error: unknown) => {
             state.composerAttachmentError.set(draftKey, error instanceof Error ? error.message : 'The attachment could not be read.');
         }).finally(() => {
             state.composerAttachmentBusy.delete(draftKey);
+            if (composerAttachmentGeneration(draftKey) !== generation && !state.composerAttachmentDrafts.has(draftKey)) {
+                state.composerAttachmentGenerations.delete(draftKey);
+            }
             renderComposerHost();
         });
     };
 
     const removeComposerAttachment = (attachmentId: string): void => {
-        setComposerAttachments(composerAttachments().filter((attachment) => attachment.attachmentId !== attachmentId));
+        const current = composerAttachments();
+        const removed = current.find((attachment) => attachment.attachmentId === attachmentId);
+        setComposerAttachments(current.filter((attachment) => attachment.attachmentId !== attachmentId));
+        if (removed) {void attachmentStaging.release(removed).catch(() => undefined);}
         const key = currentComposerDraftKey();
         if (key !== null) {state.composerAttachmentError.delete(key);}
         renderComposerHost();
@@ -2594,6 +2686,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const result = closeDocument(state.documents, id);
         if (!result.ok) {return 'ignored';}
         state.documents = result.state;
+        if (document.kind === 'run' && document.source === 'service' && document.runId !== undefined) {
+            invalidateServiceRunRefresh(document.runId);
+            state.serviceRuns.delete(document.runId);
+            for (const [runId, targetRunId] of [...state.runCompareTargets]) {
+                if (runId === document.runId || targetRunId === document.runId) {state.runCompareTargets.delete(runId);}
+            }
+        }
         mutatePresentation((preferences) => rememberPresentationDocument(preferences, state.documents.activeId));
         return 'closed';
     };
@@ -3197,7 +3296,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const selectionGeneration = activeChatSelectionGeneration;
             saveComposerDraft();
             void workbenchDocuments.archiveChat(chatId).then(async (archived) => {
-                if (!archived || activeChatSelectionGeneration !== selectionGeneration) {return;}
+                if (!archived) {return;}
+                retireChatBackingState(chatId);
+                if (activeChatSelectionGeneration !== selectionGeneration) {return;}
                 const snapshot = await fetchWorkbenchSnapshot();
                 if (snapshot === null || activeChatSelectionGeneration !== selectionGeneration) {return;}
                 applyWorkbenchSnapshot(snapshot);
@@ -3505,7 +3606,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     /** Append a user message to the current persistent Chat document. */
-    const appendToChat = (prompt: string, attachments: readonly WorkbenchChatAttachmentPayload[] = []): void => {
+    const appendToChat = (prompt: string, attachments: readonly WorkbenchStagedAttachmentReference[] = []): void => {
         if (!workbenchDocuments) {return;}
         const service = workbenchDocuments;
         const submittedText = prompt.trim();
@@ -3516,7 +3617,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         void resolveChatId()
             .then(async (chatId) => {
                 requestChatId = chatId;
-                return {chatId, result: await service.appendUserMessage(chatId, prompt, attachments)};
+                const payloads: WorkbenchChatAttachmentPayload[] = [];
+                for (const reference of attachments) {payloads.push(await attachmentStaging.resolve(reference));}
+                return {chatId, result: await service.appendUserMessage(chatId, prompt, payloads)};
             })
             .then(({chatId, result}) => {
                 const draftKey = composerDraftKey(chatId, submittedMode);
@@ -3526,6 +3629,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 const retainedAttachments = (state.composerAttachmentDrafts.get(draftKey) ?? [])
                     .filter((attachment) => !submittedAttachmentIds.has(attachment.attachmentId));
                 setComposerAttachmentsForKey(draftKey, retainedAttachments);
+                for (const reference of attachments) {void attachmentStaging.release(reference).catch(() => undefined);}
                 state.composerAttachmentError.delete(draftKey);
                 state.chatSendError.delete(draftKey);
                 opts.onWorkbenchActivityChange?.(true);
@@ -3941,6 +4045,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.width = preferences.width;
             state.composerMode = preferences.composerMode;
             state.composerDrafts = new Map(Object.entries(preferences.drafts));
+            state.composerAttachmentDrafts = new Map(
+                Object.entries(preferences.attachmentDrafts).map(([key, references]) => [key, [...references]]),
+            );
             state.documents = applyTabPreferences(state.documents, preferences.tabs);
             const activeDocumentId = preferences.activeDocumentId;
             if (activeDocumentId && findDocument(state.documents, activeDocumentId)) {

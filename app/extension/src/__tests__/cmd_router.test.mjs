@@ -142,6 +142,87 @@ await log('interaction confirmation command opens an extension-owned route with 
     assert.deepEqual(reply, {ok: true});
 });
 
+await log('attachment staging is extension-owned, workspace-bound, and supports stage resolve release', async () => {
+    globalThis.chrome = createChromeMock();
+    const stored = new Map();
+    const calls = [];
+    const attachmentStaging = {
+        stage: async (workspaceName, attachment) => {
+            calls.push(['stage', workspaceName, attachment.attachmentId]);
+            stored.set('stage-1', attachment);
+            return 'stage-1';
+        },
+        resolve: async (workspaceName, stageId) => {
+            calls.push(['resolve', workspaceName, stageId]);
+            return stored.get(stageId) ?? null;
+        },
+        release: async (workspaceName, stageId) => {
+            calls.push(['release', workspaceName, stageId]);
+            stored.delete(stageId);
+        },
+    };
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        actionClient: withActionReplies(async () => ({ok: true, data: {}})),
+        onRefresh: () => undefined,
+        attachmentStaging,
+    });
+    const attachment = {
+        attachmentId: 'attachment-1',
+        name: 'notes.txt',
+        kind: 'text',
+        mediaType: 'text/plain',
+        size: 5,
+        text: 'hello',
+    };
+    const send = async (message) => {
+        let reply;
+        const pending = router.handleMessage(message, {tab: {id: 11, windowId: 7}}, (value) => {reply = value;});
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return {pending, reply};
+    };
+
+    const staged = await send({
+        type: MSG.WORKBENCH_ATTACHMENT_STAGING,
+        operation: 'stage',
+        workspaceName: 'ws-bound',
+        attachment,
+    });
+    assert.equal(staged.pending, true);
+    assert.deepEqual(staged.reply, {ok: true, data: {stageId: 'stage-1'}});
+
+    const resolved = await send({
+        type: MSG.WORKBENCH_ATTACHMENT_STAGING,
+        operation: 'resolve',
+        workspaceName: 'ws-bound',
+        stageId: 'stage-1',
+    });
+    assert.deepEqual(resolved.reply, {ok: true, data: attachment});
+
+    const released = await send({
+        type: MSG.WORKBENCH_ATTACHMENT_STAGING,
+        operation: 'release',
+        workspaceName: 'ws-bound',
+        stageId: 'stage-1',
+    });
+    assert.deepEqual(released.reply, {ok: true, data: null});
+    assert.deepEqual(calls, [
+        ['stage', 'ws-bound', 'attachment-1'],
+        ['resolve', 'ws-bound', 'stage-1'],
+        ['release', 'ws-bound', 'stage-1'],
+    ]);
+
+    const forged = await send({
+        type: MSG.WORKBENCH_ATTACHMENT_STAGING,
+        operation: 'stage',
+        workspaceName: 'ws-other',
+        attachment,
+    });
+    assert.equal(forged.pending, undefined);
+    assert.deepEqual(forged.reply, {ok: false, error: 'attachment staging workspace mismatch'});
+    assert.equal(calls.length, 3, 'forged workspace never reaches the staging repository');
+});
+
 await log('workspace.list action triggers refresh dispatch', async () => {
     globalThis.chrome = createChromeMock();
     const sent = [];
