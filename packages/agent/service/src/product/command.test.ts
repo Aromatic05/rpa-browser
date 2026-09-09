@@ -62,6 +62,31 @@ test('Product command keeps active-turn amendment distinct from a new Chat turn'
     assert.deepEqual(calls, [{chatId: 'chat-1', text: 'change course'}]);
 });
 
+test('Product command exposes Chat growth only through the bounded sequence delta query', async () => {
+    assert.deepEqual(parseProductCommand({verb: 'chatEvents', chatId: 'chat-1', afterSeq: 41}), {
+        verb: 'chatEvents', chatId: 'chat-1', afterSeq: 41,
+    });
+    assert.throws(() => parseProductCommand({verb: 'chatEvents', chatId: 'chat-1', afterSeq: -1}), /non-negative integer/u);
+    assert.throws(() => parseProductCommand({verb: 'chatEvents', chatId: 'chat-1', afterSeq: 1.5}), /non-negative integer/u);
+    const calls: unknown[] = [];
+    const workbench = {
+        chatEvents: (chatId: string, afterSeq: number) => {
+            calls.push({chatId, afterSeq});
+            return {
+                chatId, afterSeq, lastSeq: afterSeq, title: 'Chat', updatedAt: 1, activeBranchId: 'main',
+                status: 'unchanged', branchUpserts: [], turnUpserts: [], blockUpserts: [],
+            };
+        },
+    } as unknown as WorkbenchFacade;
+    const result = await dispatchProductCommand(
+        {} as never,
+        {verb: 'chatEvents', chatId: 'chat-1', afterSeq: 41},
+        workbench,
+    );
+    assert.equal((result as {status?: string}).status, 'unchanged');
+    assert.deepEqual(calls, [{chatId: 'chat-1', afterSeq: 41}]);
+});
+
 test('Product command keeps Run history bounded and dispatches only the typed page query', async () => {
     assert.deepEqual(parseProductCommand({verb: 'runHistory', limit: 25, cursor: 'run-history:25'}), {
         verb: 'runHistory', limit: 25, cursor: 'run-history:25',

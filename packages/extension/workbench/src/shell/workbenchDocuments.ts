@@ -145,6 +145,29 @@ export type WorkbenchChatAppendResult = Readonly<{
     turnId: string;
 }>;
 
+export type WorkbenchChatDelta = Readonly<{
+    chatId: string;
+    afterSeq: number;
+    lastSeq: number;
+    title: string;
+    updatedAt: number;
+    activeBranchId: string;
+    status: 'unchanged' | 'delta' | 'reset_required';
+    reason?: 'client_ahead' | 'seq_gap' | 'structural_change' | 'too_large';
+    branchUpserts: readonly Readonly<{
+        index: number;
+        branch: NonNullable<WorkbenchChatDocument['branches']>[number];
+    }>[];
+    turnUpserts: readonly Readonly<{
+        index: number;
+        turn: NonNullable<WorkbenchChatDocument['turns']>[number];
+    }>[];
+    blockUpserts: readonly Readonly<{
+        index: number;
+        block: WorkbenchChatBlock;
+    }>[];
+}>;
+
 export type WorkbenchChatAmendResult =
     | Readonly<{ok: true; sessionId: string; chat: WorkbenchChatDocument}>
     | Readonly<{ok: false; reason: 'no_active_turn' | 'not_running' | 'rejected'}>;
@@ -343,6 +366,7 @@ export type WorkbenchDocumentService = Readonly<{
     renameChat(chatId: string, title: string): Promise<WorkbenchChatDocument>;
     archiveChat(chatId: string): Promise<boolean>;
     getChat(chatId: string): Promise<WorkbenchChatDocument>;
+    chatEvents(chatId: string, afterSeq: number): Promise<WorkbenchChatDelta>;
     appendUserMessage(chatId: string, text: string, attachments?: readonly WorkbenchChatAttachmentPayload[]): Promise<WorkbenchChatAppendResult>;
     amendChatTurn(chatId: string, text: string): Promise<WorkbenchChatAmendResult>;
     branchChat?(chatId: string, turnId: string): Promise<WorkbenchChatDocument>;

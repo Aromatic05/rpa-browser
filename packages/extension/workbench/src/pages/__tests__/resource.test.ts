@@ -56,6 +56,11 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         renameChat: async () => chat,
         archiveChat: async () => false,
         getChat: async () => chat,
+        chatEvents: async (_chatId, afterSeq) => ({
+            chatId: chat.chatId, afterSeq, lastSeq: afterSeq, title: chat.title,
+            updatedAt: 1, activeBranchId: 'main', status: 'unchanged',
+            branchUpserts: [], turnUpserts: [], blockUpserts: [],
+        }),
         appendUserMessage: async () => ({chat, turnId: 'turn-1'}),
         amendChatTurn: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
         pauseChatTurn: async () => null,

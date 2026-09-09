@@ -3,6 +3,7 @@ import type {
     BackendChatEntityRef,
     BackendRunProgramNode,
     BackendChatBlock,
+    BackendChatDelta,
     BackendChatDocument,
     BackendRunHistoryPage,
     BackendResourceDocument,
@@ -15,6 +16,7 @@ import type {
     WorkbenchRunProgramNode,
     WorkbenchChatBlock,
     WorkbenchChatAttachmentPayload,
+    WorkbenchChatDelta,
     WorkbenchChatDocument,
     WorkbenchChatTurnControl,
     WorkbenchDocumentService,
@@ -248,6 +250,22 @@ export const createWorkbenchDocuments = (
     renameChat: async (chatId, title) => chatFrom(await workbench.chatRename(chatId, title)),
     archiveChat: async (chatId) => await workbench.chatArchive(chatId),
     getChat: async (chatId) => chatFrom(await workbench.chatGet(chatId)),
+    chatEvents: async (chatId, afterSeq): Promise<WorkbenchChatDelta> => {
+        const delta: BackendChatDelta = await workbench.chatEvents(chatId, afterSeq);
+        return {
+            chatId: delta.chatId,
+            afterSeq: delta.afterSeq,
+            lastSeq: delta.lastSeq,
+            title: delta.title,
+            updatedAt: delta.updatedAt,
+            activeBranchId: delta.activeBranchId,
+            status: delta.status,
+            ...(delta.reason === undefined ? {} : {reason: delta.reason}),
+            branchUpserts: delta.branchUpserts.map((item) => ({index: item.index, branch: {...item.branch}})),
+            turnUpserts: delta.turnUpserts.map((item) => ({index: item.index, turn: {...item.turn}})),
+            blockUpserts: delta.blockUpserts.map((item) => ({index: item.index, block: chatBlockFrom(item.block)})),
+        };
+    },
     appendUserMessage: async (chatId, text, attachments?: readonly WorkbenchChatAttachmentPayload[]) => {
         const result = await workbench.chatAppendUser(chatId, text, attachments);
         return {chat: chatFrom(result.chat), turnId: result.turn.turnId};

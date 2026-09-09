@@ -1,4 +1,4 @@
-import type {BranchId, ChatAttachmentPayload, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
+import type {BranchId, ChatAttachmentPayload, ChatDeltaView, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
 import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult, UntitledProgramDraft} from '../program';
 import type {SessionState} from '@rpa/harness/session';
 import type {AutomationRun, RunEvent, RunControlResult} from '../run';
@@ -82,6 +82,7 @@ export type WorkbenchFacade = Readonly<{
     chatRename: (chatId: ChatId, title: string) => ChatDocumentView;
     chatArchive: (chatId: ChatId) => boolean;
     chatGet: (chatId: ChatId) => ChatDocumentView;
+    chatEvents: (chatId: ChatId, afterSeq: number) => ChatDeltaView;
     chatAppendUser: (input: ChatAppendInput) => ChatAppendResult;
     chatAmend: (input: ChatAmendInput) => Promise<ChatAmendResult>;
     chatBranch: (input: ChatBranchInput) => Promise<ChatDocumentView>;

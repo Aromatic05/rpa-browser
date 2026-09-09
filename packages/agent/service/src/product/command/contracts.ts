@@ -43,6 +43,7 @@ export type WorkbenchDocumentCommand =
     | {verb: 'chatRename'; chatId: string; title: string}
     | {verb: 'chatArchive'; chatId: string}
     | {verb: 'chatGet'; chatId: string}
+    | {verb: 'chatEvents'; chatId: string; afterSeq: number}
     | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly ChatAttachmentPayload[]; tabName?: string}
     | {verb: 'chatAmend'; chatId: string; text: string}
     | {verb: 'chatBranch'; chatId: string; turnId: string}

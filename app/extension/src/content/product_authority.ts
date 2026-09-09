@@ -23,6 +23,7 @@ const WORKBENCH_READ_METHODS = new Set<string>([
     'snapshot',
     'chatOpen',
     'chatGet',
+    'chatEvents',
     'programDraftGet',
     'programList',
     'programOpen',

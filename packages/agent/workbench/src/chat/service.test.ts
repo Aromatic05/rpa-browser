@@ -199,6 +199,46 @@ test('service: sanitized public view excludes raw tool internals', () => {
     assert.equal('sessionId' in updated.turns[0], false);
 });
 
+test('service: Chat delta is unchanged at the same seq, bounded for growth, and resets on a retention gap', () => {
+    const storage = createInMemoryChatStorage();
+    const service = createChatService({storage, now: () => 100});
+    service.create({chatId: 'chat-delta', title: 'Delta'});
+    assert.deepEqual(service.delta('chat-delta', 1), {
+        chatId: 'chat-delta', afterSeq: 1, lastSeq: 1, title: 'Delta', updatedAt: 100,
+        activeBranchId: 'main', status: 'unchanged', branchUpserts: [], turnUpserts: [], blockUpserts: [],
+    });
+
+    service.appendUserMessage('chat-delta', {
+        text: 'hello',
+        sessionId: 'session-private',
+        attachments: [{
+            attachmentId: 'a1', name: 'secret.txt', kind: 'text', mediaType: 'text/plain', size: 12, text: 'PRIVATE BODY',
+        }],
+    });
+    const assistantId = service.beginAssistant('chat-delta', 101);
+    service.streamAssistant('chat-delta', assistantId, 'working');
+    const delta = service.delta('chat-delta', 1);
+    assert.equal(delta.status, 'delta');
+    assert.equal(delta.lastSeq, 4);
+    assert.deepEqual(delta.blockUpserts.map((item) => item.block.kind), ['user_message', 'assistant_message']);
+    assert.equal(delta.turnUpserts.length, 1);
+    const serialized = JSON.stringify(delta);
+    assert.equal(serialized.includes('session-private'), false);
+    assert.equal(serialized.includes('PRIVATE BODY'), false);
+
+    service.prune('chat-delta', 2);
+    const replayed = service.get('chat-delta');
+    assert.equal(replayed?.lastSeq, 4, 'pruning never leaves a dependent event tail that cannot replay');
+    assert.equal(replayed?.blocks.find((block) => block.kind === 'assistant_message')?.kind, 'assistant_message');
+
+    service.create({chatId: 'chat-gap', title: 'Gap'});
+    service.appendUserMessage('chat-gap', {text: 'one'});
+    service.appendUserMessage('chat-gap', {text: 'two'});
+    service.prune('chat-gap', 2);
+    assert.equal(service.delta('chat-gap', 1).status, 'reset_required');
+    assert.equal(service.delta('chat-gap', 1).reason, 'seq_gap');
+});
+
 test('service: full ChatEvent transcript for a rich turn (spec §13.1)', () => {
     const storage = createInMemoryChatStorage();
     const repo = createChatRepository({storage, now: () => 100});

@@ -496,6 +496,11 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
         snapshot: () => Promise.resolve(snapshot()),
         openChat: () => Promise.resolve(chat),
         getChat: () => Promise.resolve(chat),
+        chatEvents: (_chatId, afterSeq) => Promise.resolve({
+            chatId: chat.chatId, afterSeq, lastSeq: afterSeq, title: chat.title,
+            updatedAt: 1, activeBranchId: 'main',
+            status: 'unchanged', branchUpserts: [], turnUpserts: [], blockUpserts: [],
+        }),
         createChat: (title) => {
             chat = {chatId: 'chat-new', title: title ?? 'New Chat', blocks: []};
             return Promise.resolve(chat);
@@ -704,6 +709,11 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
         snapshot: () => Promise.resolve(snapshot()),
         openChat: () => Promise.resolve(chat),
         getChat: () => Promise.resolve(chat),
+        chatEvents: (_chatId, afterSeq) => Promise.resolve({
+            chatId: chat.chatId, afterSeq, lastSeq: afterSeq, title: chat.title,
+            updatedAt: 1, activeBranchId: 'main',
+            status: 'unchanged', branchUpserts: [], turnUpserts: [], blockUpserts: [],
+        }),
         createChat: (title) => Promise.resolve({
             chatId: 'chat-new',
             title: title ?? 'New Chat',

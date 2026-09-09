@@ -247,6 +247,37 @@ export type ChatDocumentView = Readonly<{
     blocks: ReadonlyArray<ChatBlock>;
 }>;
 
+export type ChatDeltaResetReason = 'client_ahead' | 'seq_gap' | 'structural_change' | 'too_large';
+
+/**
+ * Bounded, sanitized incremental projection. The durable ChatEvent log stays
+ * backend-private: callers receive only current public-view rows touched by a
+ * contiguous event tail. Structural branch changes and retention gaps require
+ * a full Chat get instead of guessing state.
+ */
+export type ChatDeltaView = Readonly<{
+    chatId: ChatId;
+    afterSeq: number;
+    lastSeq: number;
+    title: string;
+    updatedAt: number;
+    activeBranchId: BranchId;
+    status: 'unchanged' | 'delta' | 'reset_required';
+    reason?: ChatDeltaResetReason;
+    branchUpserts: ReadonlyArray<Readonly<{
+        index: number;
+        branch: ChatDocumentView['branches'][number];
+    }>>;
+    turnUpserts: ReadonlyArray<Readonly<{
+        index: number;
+        turn: ChatDocumentView['turns'][number];
+    }>>;
+    blockUpserts: ReadonlyArray<Readonly<{
+        index: number;
+        block: ChatBlock;
+    }>>;
+}>;
+
 /**
  * Durable chat events. Each event is immutable and carries a monotonic
  * `seq`; appending is idempotent by `seq` so a reconnect/retry never

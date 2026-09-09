@@ -492,10 +492,26 @@ export const createChatRepository = (options: ChatRepositoryOptions = {}): ChatR
             if (!policy.maxEventsPerChat) {return;}
             if ((loadProjected(chatId)?.branches.length ?? 1) > 1) {return;}
             const lastSeq = loadProjected(chatId)?.lastSeq ?? 0;
-            // Always retain seq 1 (chat_created); storage keeps it. The tail is
-            // bounded to maxEventsPerChat - 1 additional events.
-            const minSeq = Math.max(2, lastSeq - policy.maxEventsPerChat + 2);
-            const log = (logs.get(chatId) ?? []).filter((event) => event.seq === 1 || event.seq >= minSeq);
+            const current = logs.get(chatId) ?? [];
+            // Start at the desired bounded tail, then expand backwards until
+            // the retained log is independently replayable. Update events such
+            // as assistant deltas depend on their corresponding start event;
+            // correctness wins over the requested event cap.
+            const desiredMinSeq = Math.max(2, lastSeq - policy.maxEventsPerChat + 2);
+            let minSeq = desiredMinSeq;
+            let log = current.filter((event) => event.seq === 1 || event.seq >= minSeq);
+            while (minSeq > 2) {
+                try {
+                    projectChat(log);
+                    break;
+                } catch {
+                    minSeq -= 1;
+                    log = current.filter((event) => event.seq === 1 || event.seq >= minSeq);
+                }
+            }
+            // The unpruned single-branch log is already the repository source
+            // of truth; reaching seq 2 must therefore be replayable.
+            projectChat(log);
             if (storage) {storage.prune(chatId, minSeq);}
             logs.set(chatId, log);
             cache.delete(chatId);

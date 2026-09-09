@@ -44,6 +44,7 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     chatRename: new Set(['verb', 'chatId', 'title']),
     chatArchive: new Set(['verb', 'chatId']),
     chatGet: new Set(['verb', 'chatId']),
+    chatEvents: new Set(['verb', 'chatId', 'afterSeq']),
     chatAppendUser: new Set(['verb', 'chatId', 'text', 'attachments', 'tabName']),
     chatAmend: new Set(['verb', 'chatId', 'text']),
     chatBranch: new Set(['verb', 'chatId', 'turnId']),
@@ -210,6 +211,13 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'workbenchSnapshot': return {verb};
         case 'chatOpen': return {verb, chatId: text('chatId')};
         case 'chatGet': return {verb, chatId: text('chatId')};
+        case 'chatEvents': {
+            const afterSeq = record.afterSeq;
+            if (typeof afterSeq !== 'number' || !Number.isInteger(afterSeq) || afterSeq < 0) {
+                reject('afterSeq must be a non-negative integer');
+            }
+            return {verb, chatId: text('chatId'), afterSeq};
+        }
         case 'chatCreate': return {verb, ...(record.title === undefined ? {} : {title: text('title')})};
         case 'chatRename': return {verb, chatId: text('chatId'), title: text('title')};
         case 'chatArchive': return {verb, chatId: text('chatId')};

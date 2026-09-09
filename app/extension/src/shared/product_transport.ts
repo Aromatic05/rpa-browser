@@ -191,6 +191,28 @@ export type BackendChatSummary = Readonly<Pick<
     BackendChatDocument,
     'chatId' | 'title' | 'updatedAt' | 'lastSeq'
 >>;
+export type BackendChatDelta = Readonly<{
+    chatId: string;
+    afterSeq: number;
+    lastSeq: number;
+    title: string;
+    updatedAt: number;
+    activeBranchId: string;
+    status: 'unchanged' | 'delta' | 'reset_required';
+    reason?: 'client_ahead' | 'seq_gap' | 'structural_change' | 'too_large';
+    branchUpserts: readonly Readonly<{
+        index: number;
+        branch: BackendChatDocument['branches'][number];
+    }>[];
+    turnUpserts: readonly Readonly<{
+        index: number;
+        turn: BackendChatDocument['turns'][number];
+    }>[];
+    blockUpserts: readonly Readonly<{
+        index: number;
+        block: BackendChatBlock;
+    }>[];
+}>;
 export type BackendChatAppendResult = Readonly<{
     chat: BackendChatDocument;
     turn: Readonly<{turnId: string; sessionId?: string; userMessageId: string; assistantMessageId: string; createdAt: number}>;
@@ -335,6 +357,7 @@ export type WorkbenchBackendClient = Readonly<{
     chatRename(chatId: string, title: string): Promise<BackendChatDocument>;
     chatArchive(chatId: string): Promise<boolean>;
     chatGet(chatId: string): Promise<BackendChatDocument>;
+    chatEvents(chatId: string, afterSeq: number): Promise<BackendChatDelta>;
     chatAppendUser(chatId: string, text: string, attachments?: readonly BackendChatAttachmentPayload[], tabName?: string): Promise<BackendChatAppendResult>;
     chatAmend(chatId: string, text: string): Promise<BackendChatAmendResult>;
     chatBranch(chatId: string, turnId: string): Promise<BackendChatDocument>;
@@ -586,7 +609,8 @@ export type ProductRequest =
 export type WorkbenchProductRequest =
     | {verb: 'workbenchSnapshot'} | {verb: 'chatOpen'; chatId: string} | {verb: 'chatCreate'; title?: string}
     | {verb: 'chatRename'; chatId: string; title: string} | {verb: 'chatArchive'; chatId: string}
-    | {verb: 'chatGet'; chatId: string} | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly BackendChatAttachmentPayload[]; tabName?: string}
+    | {verb: 'chatGet'; chatId: string} | {verb: 'chatEvents'; chatId: string; afterSeq: number}
+    | {verb: 'chatAppendUser'; chatId: string; text: string; attachments?: readonly BackendChatAttachmentPayload[]; tabName?: string}
     | {verb: 'chatAmend'; chatId: string; text: string}
     | {verb: 'chatBranch'; chatId: string; turnId: string} | {verb: 'chatSelectBranch'; chatId: string; branchId: string}
     | {verb: 'chatEditUser'; chatId: string; turnId: string; text: string; tabName?: string}
@@ -629,6 +653,10 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'chatRename': return await wb.chatRename(String(body.chatId), String(body.title));
             case 'chatArchive': return await wb.chatArchive(String(body.chatId));
             case 'chatGet': return await wb.chatGet(String(body.chatId));
+            case 'chatEvents': return await wb.chatEvents(
+                String(body.chatId),
+                typeof body.afterSeq === 'number' ? body.afterSeq : 0,
+            );
             case 'chatAppendUser': return await wb.chatAppendUser(
                 String(body.chatId),
                 typeof body.text === 'string' ? body.text : '',
@@ -825,6 +853,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
         chatRename: (chatId, title) => call({verb: 'chatRename', chatId, title}) as Promise<BackendChatDocument>,
         chatArchive: (chatId) => call({verb: 'chatArchive', chatId}) as Promise<boolean>,
         chatGet: (chatId) => call({verb: 'chatGet', chatId}) as Promise<BackendChatDocument>,
+        chatEvents: (chatId, afterSeq) => call({verb: 'chatEvents', chatId, afterSeq}) as Promise<BackendChatDelta>,
         chatAppendUser: (chatId, text, attachments, tabName) => call({
             verb: 'chatAppendUser',
             chatId,

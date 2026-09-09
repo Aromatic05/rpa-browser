@@ -20,6 +20,8 @@ export type {
     ChatBlock,
     ChatDocument,
     ChatDocumentView,
+    ChatDeltaResetReason,
+    ChatDeltaView,
     ChatEvent,
 } from './contracts';
 export {CHAT_ATTACHMENT_LIMITS, ChatAttachmentValidationError, normalizeChatAttachments} from './attachments';

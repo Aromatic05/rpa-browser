@@ -28,6 +28,7 @@ export const dispatchProductCommand = async (
             case 'chatRename': return workbench.chatRename(parsed.chatId, parsed.title);
             case 'chatArchive': return workbench.chatArchive(parsed.chatId);
             case 'chatGet': return workbench.chatGet(parsed.chatId);
+            case 'chatEvents': return workbench.chatEvents(parsed.chatId, parsed.afterSeq);
             case 'chatAppendUser': return workbench.chatAppendUser(parsed);
             case 'chatAmend': return await workbench.chatAmend({chatId: parsed.chatId, text: parsed.text});
             case 'chatBranch': return await workbench.chatBranch(parsed);

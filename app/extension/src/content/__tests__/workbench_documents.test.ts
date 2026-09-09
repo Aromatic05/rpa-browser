@@ -76,6 +76,11 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     chatOpen: async () => chat,
     chatCreate: async () => chat,
     chatGet: async () => chat,
+    chatEvents: async (_chatId, afterSeq) => ({
+        chatId: 'default', afterSeq, lastSeq: afterSeq, title: chat.title, updatedAt: chat.updatedAt,
+        activeBranchId: chat.activeBranchId, status: 'unchanged',
+        branchUpserts: [], turnUpserts: [], blockUpserts: [],
+    }),
     chatAppendUser: async () => ({chat, turn: {turnId: 'turn-2', userMessageId: 'u2', assistantMessageId: 'a2', createdAt: 4}, assistantMessageId: 'a2', sessionId: 'session-2'}),
     chatAmend: async () => ({ok: false as const, reason: 'no_active_turn' as const}),
     chatBranch: async () => chat,
@@ -134,6 +139,24 @@ test('maps persistent Chat blocks without exposing transport metadata', async ()
     const serialized = JSON.stringify(mapped);
     assert.equal(serialized.includes('presentationActionId'), false);
     assert.equal(serialized.includes('private-entity'), false, 'backend entity identity remains private');
+});
+
+test('maps Chat delta block upserts through the same private-metadata sanitizer as full Chat documents', async () => {
+    const service = createWorkbenchDocuments(backend({
+        chatEvents: async (chatId, afterSeq) => ({
+            chatId, afterSeq, lastSeq: afterSeq + 1, title: 'Renamed invoices', updatedAt: 10,
+            activeBranchId: 'main', status: 'delta', branchUpserts: [], turnUpserts: [],
+            blockUpserts: [{index: 3, block: chat.blocks[3]!}],
+        }),
+    }));
+    const delta = await service.chatEvents('default', 4);
+    assert.equal(delta.status, 'delta');
+    const action = delta.blockUpserts[0]?.block;
+    assert.equal(action?.kind, 'browser_action');
+    const serialized = JSON.stringify(delta);
+    assert.equal(serialized.includes('presentationActionId'), false);
+    assert.equal(serialized.includes('private-entity'), false);
+    assert.equal(serialized.includes('opaque-reveal'), true, 'opaque reveal capability remains available to the trusted Workbench');
 });
 
 test('maps typed Chat summaries and bounded Run history without reopening full Run detail', async () => {

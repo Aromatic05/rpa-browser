@@ -364,6 +364,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             return true;
         },
         chatGet: (chatId) => {reconcileSessions(); return requireChat(chatId);},
+        chatEvents: (chatId, afterSeq) => {reconcileSessions(); return chat.delta(chatId, afterSeq);},
         chatAppendUser: appendUser,
         chatAmend: async (input) => {
             reconcileSessions();

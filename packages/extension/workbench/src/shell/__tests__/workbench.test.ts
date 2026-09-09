@@ -109,6 +109,19 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
             record('getChat')(chatId);
             return Promise.resolve(chat);
         },
+        chatEvents: (chatId, afterSeq) => {
+            record('chatEvents')(chatId, afterSeq);
+            return Promise.resolve({
+                chatId,
+                afterSeq,
+                lastSeq: chat.lastSeq ?? afterSeq,
+                title: chat.title,
+                updatedAt: chat.updatedAt ?? 1,
+                activeBranchId: chat.activeBranchId ?? 'main',
+                status: 'unchanged',
+                branchUpserts: [], turnUpserts: [], blockUpserts: [],
+            });
+        },
         appendUserMessage: (chatId, text, attachments) => {
             if (attachments?.length) {record('appendUserMessage')(chatId, text, attachments);}
             else {record('appendUserMessage')(chatId, text);}
@@ -2019,32 +2032,38 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
     }
 });
 
-test('setWorkbenchSnapshot refreshes bound runs and the chat without remounting', async () => {
+test('an unchanged Chat summary issues no Chat transport while bound Runs still refresh without remounting', async () => {
     const wb = memoryWorkbench([{ kind: 'user_message', blockId: 'b1', text: 'First', createdAt: 1 }]);
-    const fixture = mount(libraryView(), { workbenchDocuments: wb.service });
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        getChat: async (chatId) => ({
+            ...(await wb.service.getChat(chatId)),
+            updatedAt: 1,
+            lastSeq: 1,
+        }),
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
     try {
         await flush();
         openPanel(fixture);
         await startAutomationRun(fixture);
 
         clickTab(fixture, 'chat');
-        wb.setChat([
-            { kind: 'user_message', blockId: 'b1', text: 'First', createdAt: 1 },
-            { kind: 'assistant_message', blockId: 'b2', text: 'Second reply', status: 'complete', startedAt: 2 },
-        ]);
         const getChatBefore = chatCalls(wb, 'getChat').length;
+        const chatEventsBefore = chatCalls(wb, 'chatEvents').length;
         fixture.handle.setWorkbenchSnapshot({
             workspace: 'ws-1',
             modelConfigured: true,
             defaultChatId: 'chat-1',
-            chats: [chatSummary('chat-1')],
+            chats: [chatSummary('chat-1', 'Chat', 1, 1)],
             activeTurns: [],
             runs: [{ ...wb.runs.get('run-1') as WorkbenchAutomationRun, status: 'paused' }],
         });
         await flush();
 
-        assert.ok(chatCalls(wb, 'getChat').length > getChatBefore, 'chat is re-pulled on outer refresh');
-        assert.match(bodyText(fixture), /Second reply/);
+        assert.equal(chatCalls(wb, 'getChat').length, getChatBefore, 'unchanged summary never re-pulls full Chat');
+        assert.equal(chatCalls(wb, 'chatEvents').length, chatEventsBefore, 'unchanged summary needs no delta query');
+        assert.match(bodyText(fixture), /First/);
         clickTab(fixture, 'run:run-1');
         assert.match(bodyText(fixture), /Paused/, 'bound run reflects the pushed snapshot');
         assert.deepEqual(
@@ -2052,6 +2071,85 @@ test('setWorkbenchSnapshot refreshes bound runs and the chat without remounting'
             ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
             'no remount: tabs survive the refresh',
         );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat summary growth applies one sequence delta without a full Chat get', async () => {
+    const first: WorkbenchChatBlock = {kind: 'user_message', blockId: 'b1', text: 'First', createdAt: 1};
+    const second: WorkbenchChatBlock = {kind: 'assistant_message', blockId: 'b2', text: 'Second reply', status: 'complete', startedAt: 2};
+    const wb = memoryWorkbench([first]);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        getChat: async (chatId) => {
+            wb.calls.push({name: 'getChat', args: [chatId]});
+            return {chatId, title: 'Chat', updatedAt: 1, lastSeq: 1, activeBranchId: 'main', blocks: [first]};
+        },
+        chatEvents: async (chatId, afterSeq) => {
+            wb.calls.push({name: 'chatEvents', args: [chatId, afterSeq]});
+            return {
+                chatId, afterSeq, lastSeq: 2, title: 'Chat', updatedAt: 2, activeBranchId: 'main',
+                status: 'delta', branchUpserts: [], turnUpserts: [], blockUpserts: [{index: 1, block: second}],
+            };
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const getChatBefore = chatCalls(wb, 'getChat').length;
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1', 'Chat', 2, 2)], activeTurns: [], runs: [],
+        });
+        await flush();
+
+        assert.equal(chatCalls(wb, 'getChat').length, getChatBefore, 'contiguous growth never reloads the transcript');
+        assert.deepEqual(chatCalls(wb, 'chatEvents').at(-1)?.args, ['chat-1', 1]);
+        assert.match(bodyText(fixture), /Second reply/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a Chat sequence gap falls back to exactly one authoritative full get', async () => {
+    const first: WorkbenchChatBlock = {kind: 'user_message', blockId: 'b1', text: 'First', createdAt: 1};
+    const second: WorkbenchChatBlock = {kind: 'assistant_message', blockId: 'b2', text: 'Authoritative reply', status: 'complete', startedAt: 2};
+    const wb = memoryWorkbench([first]);
+    let getCount = 0;
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        getChat: async (chatId) => {
+            wb.calls.push({name: 'getChat', args: [chatId]});
+            getCount += 1;
+            return getCount === 1
+                ? {chatId, title: 'Chat', updatedAt: 1, lastSeq: 1, activeBranchId: 'main', blocks: [first]}
+                : {chatId, title: 'Chat', updatedAt: 2, lastSeq: 3, activeBranchId: 'main', blocks: [first, second]};
+        },
+        chatEvents: async (chatId, afterSeq) => {
+            wb.calls.push({name: 'chatEvents', args: [chatId, afterSeq]});
+            return {
+                chatId, afterSeq, lastSeq: 3, title: 'Chat', updatedAt: 2, activeBranchId: 'main',
+                status: 'reset_required', reason: 'seq_gap', branchUpserts: [], turnUpserts: [], blockUpserts: [],
+            };
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const getChatBefore = chatCalls(wb, 'getChat').length;
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1', 'Chat', 2, 3)], activeTurns: [], runs: [],
+        });
+        await flush();
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'chatEvents').at(-1)?.args, ['chat-1', 1]);
+        assert.equal(chatCalls(wb, 'getChat').length, getChatBefore + 1, 'gap recovery performs one full refresh');
+        assert.match(bodyText(fixture), /Authoritative reply/);
     } finally {
         fixture.cleanup();
     }

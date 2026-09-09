@@ -68,7 +68,9 @@ import {
     isWorkbenchRunTerminal,
     type WorkbenchAutomationRun,
     type WorkbenchChatAttachmentPayload,
+    type WorkbenchChatDelta,
     type WorkbenchChatDocument,
+    type WorkbenchChatSummary,
     type WorkbenchDocumentService,
     type WorkbenchResourceDocument,
     type WorkbenchRunControlResult,
@@ -923,12 +925,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     });
 
     const chatLoadGenerations = new Map<string, number>();
-    const loadChat = (chatId: string): void => {
-        if (!workbenchDocuments) {
-            return;
-        }
+    const nextChatLoadGeneration = (chatId: string): number => {
         const generation = (chatLoadGenerations.get(chatId) ?? 0) + 1;
         chatLoadGenerations.set(chatId, generation);
+        return generation;
+    };
+    const loadChatFull = (chatId: string, generation: number): void => {
+        if (!workbenchDocuments) {return;}
         void workbenchDocuments.getChat(chatId).then((chat) => {
             if (chatLoadGenerations.get(chatId) !== generation) {return;}
             if (state.chatId !== chatId) {return;}
@@ -940,6 +943,89 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
             renderAll();
         });
+    };
+    const loadChat = (chatId: string): void => {
+        loadChatFull(chatId, nextChatLoadGeneration(chatId));
+    };
+
+    const upsertIndexed = <T>(
+        source: readonly T[],
+        upserts: readonly Readonly<{index: number; value: T}>[],
+        identity: (value: T) => string,
+    ): T[] => {
+        const next = [...source];
+        for (const upsert of upserts) {
+            const key = identity(upsert.value);
+            const existing = next.findIndex((value) => identity(value) === key);
+            if (existing >= 0) {next.splice(existing, 1);}
+            const target = Math.max(0, Math.min(upsert.index, next.length));
+            next.splice(target, 0, upsert.value);
+        }
+        return next;
+    };
+    const applyChatDelta = (
+        current: WorkbenchChatDocument,
+        delta: WorkbenchChatDelta,
+    ): WorkbenchChatDocument | null => {
+        if (
+            delta.status !== 'delta'
+            || current.chatId !== delta.chatId
+            || current.lastSeq === undefined
+            || delta.afterSeq !== current.lastSeq
+            || delta.lastSeq <= current.lastSeq
+        ) {return null;}
+        return {
+            ...current,
+            title: delta.title,
+            updatedAt: delta.updatedAt,
+            lastSeq: delta.lastSeq,
+            activeBranchId: delta.activeBranchId,
+            branches: upsertIndexed(
+                current.branches ?? [],
+                delta.branchUpserts.map((item) => ({index: item.index, value: item.branch})),
+                (branch) => branch.branchId,
+            ),
+            turns: upsertIndexed(
+                current.turns ?? [],
+                delta.turnUpserts.map((item) => ({index: item.index, value: item.turn})),
+                (turn) => turn.turnId,
+            ),
+            blocks: upsertIndexed(
+                current.blocks,
+                delta.blockUpserts.map((item) => ({index: item.index, value: item.block})),
+                (block) => block.blockId,
+            ),
+        };
+    };
+    const refreshChatFromSummary = (summary: WorkbenchChatSummary): void => {
+        if (!workbenchDocuments || state.chatId !== summary.chatId) {return;}
+        const current = state.workbenchChat.status === 'ready' ? state.workbenchChat.chat : null;
+        if (current === null || current.chatId !== summary.chatId || current.lastSeq === undefined) {
+            loadChat(summary.chatId);
+            return;
+        }
+        if (summary.lastSeq <= current.lastSeq) {return;}
+
+        const generation = nextChatLoadGeneration(summary.chatId);
+        const fallback = (): void => {
+            if (chatLoadGenerations.get(summary.chatId) !== generation) {return;}
+            if (state.chatId !== summary.chatId) {return;}
+            loadChatFull(summary.chatId, generation);
+        };
+        void workbenchDocuments.chatEvents(summary.chatId, current.lastSeq).then((delta) => {
+            if (chatLoadGenerations.get(summary.chatId) !== generation) {return;}
+            if (state.chatId !== summary.chatId) {return;}
+            if (delta.status !== 'delta') {fallback(); return;}
+            const latest = state.workbenchChat.status === 'ready' ? state.workbenchChat.chat : null;
+            if (latest === null) {fallback(); return;}
+            const next = applyChatDelta(latest, delta);
+            if (next === null || next.lastSeq === undefined || next.lastSeq < summary.lastSeq) {
+                fallback();
+                return;
+            }
+            acceptWorkbenchChat(next);
+            renderAll();
+        }).catch(fallback);
     };
 
     /** Restore presentation choice only while the Chat still exists. */
@@ -3694,7 +3780,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (chatId !== null) {selectChat(chatId);}
         }
         if (state.chatId !== null) {
-            loadChat(state.chatId);
+            const summary = snapshot.chats.find((chat) => chat.chatId === state.chatId);
+            if (summary !== undefined) {refreshChatFromSummary(summary);}
         }
         renderAll();
     };

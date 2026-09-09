@@ -9,14 +9,17 @@ import {
     type BrowserAction,
     type ChatAttachmentPayload,
     type ChatBlock,
+    type ChatDeltaView,
     type ChatDocument,
     type ChatDocumentView,
+    type ChatEvent,
     type ChatId,
     type ChatTurn,
     type MessageId,
     type ProgramChange,
     type ToolCallPresentation,
     type ToolOutputPresentation,
+    MAIN_CHAT_BRANCH_ID,
 } from './contracts';
 import {createChatRepository, type ChatRepository, type CreateChatBranchInput, type UserAmendmentInput, type UserMessageInput} from './repository';
 import type {ChatStorage} from './storage';
@@ -36,6 +39,7 @@ export type CreateChatServiceInput = Readonly<{
 export type ChatService = Readonly<{
     create: (input?: CreateChatServiceInput) => ChatDocumentView;
     get: (chatId: ChatId) => ChatDocumentView | null;
+    delta: (chatId: ChatId, afterSeq: number) => ChatDeltaView;
     list: () => ReadonlyArray<ChatId>;
     rename: (chatId: ChatId, title: string) => ChatDocumentView;
     archive: (chatId: ChatId) => void;
@@ -127,6 +131,76 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
         return chat;
     };
 
+    const MAX_DELTA_EVENTS = 128;
+    const structuralDeltaEvent = (event: ChatEvent): boolean =>
+        event.kind === 'chat_created'
+        || event.kind === 'chat_archived'
+        || event.kind === 'chat_branch_created'
+        || event.kind === 'chat_branch_selected';
+    const emptyDeltaRows = () => ({
+        branchUpserts: Object.freeze([]),
+        turnUpserts: Object.freeze([]),
+        blockUpserts: Object.freeze([]),
+    });
+    const deltaBase = (view: ChatDocumentView, afterSeq: number) => ({
+        chatId: view.chatId,
+        afterSeq,
+        lastSeq: view.lastSeq,
+        title: view.title,
+        updatedAt: view.updatedAt,
+        activeBranchId: view.activeBranchId,
+    });
+    const resetDelta = (
+        view: ChatDocumentView,
+        afterSeq: number,
+        reason: ChatDeltaView['reason'],
+    ): ChatDeltaView => Object.freeze({
+        ...deltaBase(view, afterSeq),
+        status: 'reset_required',
+        reason,
+        ...emptyDeltaRows(),
+    });
+    const delta = (chatId: ChatId, afterSeq: number): ChatDeltaView => {
+        if (!Number.isInteger(afterSeq) || afterSeq < 0) {
+            throw new Error('chat delta afterSeq must be a non-negative integer');
+        }
+        const view = toChatView(requireGet(chatId));
+        if (afterSeq === view.lastSeq) {
+            return Object.freeze({...deltaBase(view, afterSeq), status: 'unchanged', ...emptyDeltaRows()});
+        }
+        if (afterSeq > view.lastSeq) {return resetDelta(view, afterSeq, 'client_ahead');}
+        const events = repository.events(chatId).filter((event) => event.seq > afterSeq);
+        if (events.length === 0 || events[0]?.seq !== afterSeq + 1) {
+            return resetDelta(view, afterSeq, 'seq_gap');
+        }
+        if (events.length > MAX_DELTA_EVENTS) {return resetDelta(view, afterSeq, 'too_large');}
+        if (events.some(structuralDeltaEvent)) {return resetDelta(view, afterSeq, 'structural_change');}
+
+        const blockIds = new Set<string>();
+        const turnIds = new Set<string>();
+        const branchIds = new Set<BranchId>();
+        for (const event of events) {
+            if ('blockId' in event && typeof event.blockId === 'string') {blockIds.add(event.blockId);}
+            if (event.kind === 'user_message_added') {turnIds.add(event.turnId);}
+            if ('branchId' in event || 'blockId' in event) {
+                branchIds.add('branchId' in event && event.branchId ? event.branchId : MAIN_CHAT_BRANCH_ID);
+            }
+        }
+        const branchUpserts = view.branches.flatMap((branch, index) =>
+            branchIds.has(branch.branchId) ? [Object.freeze({index, branch})] : []);
+        const turnUpserts = view.turns.flatMap((turn, index) =>
+            turnIds.has(turn.turnId) ? [Object.freeze({index, turn})] : []);
+        const blockUpserts = view.blocks.flatMap((block, index) =>
+            blockIds.has(block.blockId) ? [Object.freeze({index, block})] : []);
+        return Object.freeze({
+            ...deltaBase(view, afterSeq),
+            status: 'delta',
+            branchUpserts: Object.freeze(branchUpserts),
+            turnUpserts: Object.freeze(turnUpserts),
+            blockUpserts: Object.freeze(blockUpserts),
+        });
+    };
+
     return {
         create: (input) => {
             const chat = repository.create({
@@ -140,6 +214,7 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
             const chat = repository.get(chatId);
             return chat === null ? null : toChatView(chat);
         },
+        delta,
         list: () => repository.list(),
         rename: (chatId, title) => {
             requireGet(chatId);
