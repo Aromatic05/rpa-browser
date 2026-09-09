@@ -328,7 +328,7 @@ export const typeInto = (fixture: MountResult, field: string, value: string): vo
     input.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
 };
 
-export const keydown = (fixture: MountResult, key: string, opts: { ctrl?: boolean; meta?: boolean } = {}): void => {
+export const keydown = (fixture: MountResult, key: string, opts: { ctrl?: boolean; meta?: boolean; shift?: boolean } = {}): void => {
     fixture.dom.window.document.dispatchEvent(
         new fixture.dom.window.KeyboardEvent('keydown', {
             key,
@@ -336,6 +336,7 @@ export const keydown = (fixture: MountResult, key: string, opts: { ctrl?: boolea
             cancelable: true,
             ctrlKey: opts.ctrl ?? false,
             metaKey: opts.meta ?? false,
+            shiftKey: opts.shift ?? false,
         }),
     );
 };

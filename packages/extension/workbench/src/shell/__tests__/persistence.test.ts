@@ -188,6 +188,22 @@ test('Script undo and redo history survive streaming, tab switches and collapse'
     }
 });
 
+test('collapse and reopen restore the previous Script editor focus owner', () => {
+    const fixture = mount(libraryView(), {programDocuments: memoryProgramService()});
+    try {
+        const editor = openScriptEditor(fixture);
+        editor.focus();
+        editor.value = 'output result = "focus-owner"\n';
+        editor.setSelectionRange(3, 7);
+        clickAction(fixture, 'collapse-panel');
+        fixture.launcher.click();
+        assert.equal(fixture.shadow.activeElement, editor, 'reopen restores the connected document/editor focus owner');
+        assert.deepEqual([editor.selectionStart, editor.selectionEnd], [3, 7]);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Script supports basic multi-cursor editing through the CodeMirror default keymap', () => {
     const fixture = mount(libraryView(), {programDocuments: memoryProgramService()});
     try {

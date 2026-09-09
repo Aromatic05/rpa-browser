@@ -7,6 +7,7 @@ import {
     keyboardEventInitFromKeybinding,
     normalizeKeybindingOverrides,
     resolveKeybindings,
+    isValidKeybinding,
 } from '../keybindings.js';
 
 const event = (input: Partial<KeyboardEvent> & Pick<KeyboardEvent, 'key'>): KeyboardEvent => ({
@@ -33,6 +34,17 @@ test('keybinding overrides resolve over defaults without changing the command re
     assert.equal(defaults['debug.stepOver'], 'F10');
     assert.equal(resolved['debug.stepOver'], 'F8');
     assert.equal(resolved['debug.stepInto'], 'F11');
+    assert.equal(defaults['workbench.previousDocument'], '', 'browser-reserved Mod+Tab is not a content Workbench default');
+    assert.equal(defaults['workbench.closeDocument'], '', 'browser-reserved Mod+W is not a content Workbench default');
+    assert.equal(defaults['workbench.openScript'], '', 'browser-reserved Mod+1 is not a content Workbench default');
+    assert.equal(defaults['workbench.openChat'], '', 'browser-reserved Mod+2 is not a content Workbench default');
+});
+
+test('unmodified printable keys are never valid global Workbench bindings', () => {
+    assert.equal(isValidKeybinding('Q'), false);
+    assert.equal(isValidKeybinding('1'), false);
+    assert.equal(isValidKeybinding('Mod+Q'), true);
+    assert.equal(isValidKeybinding('F8'), true);
 });
 
 test('keybinding conflicts are reported against the effective command map', () => {

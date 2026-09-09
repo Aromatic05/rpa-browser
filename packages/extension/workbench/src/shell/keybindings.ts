@@ -29,10 +29,10 @@ export type WorkbenchKeybindingDefinition = Readonly<{
 export const WORKBENCH_KEYBINDING_DEFINITIONS: readonly WorkbenchKeybindingDefinition[] = Object.freeze([
     {id: 'workbench.quickOpen', label: 'Quick Open', category: 'Workbench', defaultBinding: 'Mod+P'},
     {id: 'workbench.commandPalette', label: 'Command Palette', category: 'Workbench', defaultBinding: 'Mod+Shift+P'},
-    {id: 'workbench.previousDocument', label: 'Previous document', category: 'Workbench', defaultBinding: 'Mod+Tab'},
-    {id: 'workbench.closeDocument', label: 'Close document', category: 'Workbench', defaultBinding: 'Mod+W'},
-    {id: 'workbench.openScript', label: 'Open Script', category: 'Workbench', defaultBinding: 'Mod+1'},
-    {id: 'workbench.openChat', label: 'Open Chat', category: 'Workbench', defaultBinding: 'Mod+2'},
+    {id: 'workbench.previousDocument', label: 'Previous document', category: 'Workbench', defaultBinding: ''},
+    {id: 'workbench.closeDocument', label: 'Close document', category: 'Workbench', defaultBinding: ''},
+    {id: 'workbench.openScript', label: 'Open Script', category: 'Workbench', defaultBinding: ''},
+    {id: 'workbench.openChat', label: 'Open Chat', category: 'Workbench', defaultBinding: ''},
     {id: 'editor.save', label: 'Save', category: 'Editor', defaultBinding: 'Mod+S'},
     {id: 'editor.rename', label: 'Rename symbol', category: 'Editor', defaultBinding: 'F2'},
     {id: 'editor.toggleBreakpoint', label: 'Toggle breakpoint', category: 'Editor', defaultBinding: 'F9'},
@@ -58,6 +58,7 @@ export type WorkbenchKeybindingStore = Readonly<{
 
 const STORAGE_KEY = 'rpaWorkbenchKeybindings:v1';
 const MODIFIER_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift']);
+const BROWSER_RESERVED_BINDINGS = new Set(['Mod+Tab', 'Mod+W', 'Mod+1', 'Mod+2']);
 
 const normalizeBaseKey = (key: string): string | null => {
     if (MODIFIER_KEYS.has(key)) {return null;}
@@ -87,8 +88,12 @@ export const isValidKeybinding = (binding: string): boolean => {
     if (!base || normalizeBaseKey(base) !== base) {return false;}
     const modifiers = parts.slice(0, -1);
     if (new Set(modifiers).size !== modifiers.length) {return false;}
-    return modifiers.every((part) => part === 'Mod' || part === 'Alt' || part === 'Shift');
+    if (!modifiers.every((part) => part === 'Mod' || part === 'Alt' || part === 'Shift')) {return false;}
+    if (base.length === 1 && modifiers.length === 0) {return false;}
+    return true;
 };
+
+export const isBrowserReservedKeybinding = (binding: string): boolean => BROWSER_RESERVED_BINDINGS.has(binding);
 
 export const matchesKeybinding = (event: KeyboardEvent, binding: string): boolean =>
     keybindingFromKeyboardEvent(event) === binding;
@@ -112,10 +117,19 @@ export const defaultKeybindings = (): WorkbenchKeybindings => Object.freeze(Obje
 export const normalizeKeybindingOverrides = (raw: unknown): WorkbenchKeybindingOverrides => {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {return Object.freeze({});}
     const overrides: Partial<Record<WorkbenchKeybindingCommandId, string>> = {};
-    const used = new Map(WORKBENCH_KEYBINDING_DEFINITIONS.map((definition) => [definition.defaultBinding, definition.id]));
+    const used = new Map(
+        WORKBENCH_KEYBINDING_DEFINITIONS
+            .filter((definition) => definition.defaultBinding.length > 0)
+            .map((definition) => [definition.defaultBinding, definition.id]),
+    );
     for (const definition of WORKBENCH_KEYBINDING_DEFINITIONS) {
         const value = (raw as Record<string, unknown>)[definition.id];
-        if (typeof value !== 'string' || !isValidKeybinding(value) || value === definition.defaultBinding) {continue;}
+        if (
+            typeof value !== 'string'
+            || !isValidKeybinding(value)
+            || isBrowserReservedKeybinding(value)
+            || value === definition.defaultBinding
+        ) {continue;}
         const owner = used.get(value);
         if (owner !== undefined && owner !== definition.id) {continue;}
         used.delete(definition.defaultBinding);
@@ -141,9 +155,9 @@ export const findKeybindingConflict = (
 ): WorkbenchKeybindingDefinition | null =>
     WORKBENCH_KEYBINDING_DEFINITIONS.find((definition) => definition.id !== commandId && bindings[definition.id] === binding) ?? null;
 
-export const formatKeybinding = (binding: string): string => binding
-    .replace('Mod', 'Ctrl/Cmd')
-    .replaceAll('+', ' + ');
+export const formatKeybinding = (binding: string): string => binding.length === 0
+    ? 'Unassigned'
+    : binding.replace('Mod', 'Ctrl/Cmd').replaceAll('+', ' + ');
 
 export const keybindingDefinition = (id: WorkbenchKeybindingCommandId): WorkbenchKeybindingDefinition => {
     const definition = DEFINITION_BY_ID.get(id);

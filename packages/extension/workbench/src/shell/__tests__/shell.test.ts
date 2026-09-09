@@ -54,14 +54,14 @@ test('the shell is a document workbench: pinned Script and Chat tabs, no page-ro
     }
 });
 
-test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P opens Quick Open over the active document', () => {
+test('browser-reserved document shortcuts are unassigned by default while Ctrl/Cmd+P still opens Quick Open', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
         keydown(fixture, '1', { ctrl: true });
-        assert.equal(activeDocumentKind(fixture), 'script');
+        assert.equal(activeDocumentKind(fixture), 'chat', 'Ctrl+1 stays owned by the browser');
         keydown(fixture, '2', { ctrl: true });
-        assert.equal(activeDocumentKind(fixture), 'chat');
+        assert.equal(activeDocumentKind(fixture), 'chat', 'Ctrl+2 stays owned by the browser');
         keydown(fixture, 'p', { meta: true });
         assert.ok(fixture.shadow.querySelector('.rpa-palette'));
         assert.equal(activeDocumentKind(fixture), 'chat', 'Quick Open overlays the active document instead of replacing it');
@@ -75,12 +75,18 @@ test('Ctrl/Cmd+1 and Ctrl/Cmd+2 activate Script and Chat; Ctrl/Cmd+P opens Quick
     }
 });
 
-test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', async () => {
+test('a reachable custom binding switches by MRU while drag reorder changes only tab order', async () => {
     const writes: Array<{order: readonly string[]; pinned: readonly string[]}> = [];
-    const fixture = mount(idleView(), {presentation: {
-        read: async () => ({...EMPTY_WORKBENCH_PRESENTATION, tabs: {order: ['script', 'chat'], pinned: []}}),
-        write: async (preferences) => {writes.push(preferences.tabs);},
-    }});
+    const fixture = mount(idleView(), {
+        presentation: {
+            read: async () => ({...EMPTY_WORKBENCH_PRESENTATION, tabs: {order: ['script', 'chat'], pinned: []}}),
+            write: async (preferences) => {writes.push(preferences.tabs);},
+        },
+        keybindings: {
+            read: async () => ({'workbench.previousDocument': 'Mod+Shift+M'}),
+            write: async () => undefined,
+        },
+    });
     try {
         await flush();
         openPanel(fixture);
@@ -93,9 +99,9 @@ test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', a
 
         clickTab(fixture, 'script');
         clickTab(fixture, 'chat');
-        keydown(fixture, 'Tab', {ctrl: true});
+        keydown(fixture, 'm', {ctrl: true, shift: true});
         assert.equal(activeDocumentKind(fixture), 'script', 'MRU switches to the previously used document');
-        keydown(fixture, 'Tab', {ctrl: true});
+        keydown(fixture, 'm', {ctrl: true, shift: true});
         assert.equal(activeDocumentKind(fixture), 'chat', 'a second MRU switch toggles back');
 
         const source = fixture.shadow.querySelector('[data-rpa-product-tab="run:task-order"]') as HTMLElement;
@@ -119,20 +125,23 @@ test('Ctrl/Cmd+Tab switches by MRU while drag reorder changes only tab order', a
         await flush();
         assert.deepEqual(writes.at(-1)?.order, ['script', 'run:task-order', 'chat'], 'drag order is persisted independently from MRU');
 
-        keydown(fixture, 'Tab', {ctrl: true});
+        keydown(fixture, 'm', {ctrl: true, shift: true});
         assert.equal(activeDocumentKind(fixture), 'script', 'MRU is unchanged by tab drag order');
     } finally {
         fixture.cleanup();
     }
 });
 
-test('Ctrl/Cmd+W closes the active on-demand document but never the pinned Script/Chat documents', () => {
-    const fixture = mount(idleView());
+test('a reachable custom close binding closes on-demand documents while browser Mod+W remains unowned', async () => {
+    const fixture = mount(idleView(), {keybindings: {
+        read: async () => ({'workbench.closeDocument': 'Mod+Shift+K'}),
+        write: async () => undefined,
+    }});
     try {
+        await flush();
         openPanel(fixture);
-        keydown(fixture, '1', {ctrl: true});
         keydown(fixture, 'w', {ctrl: true});
-        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat'], 'pinned Script refuses keyboard close');
+        assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat'], 'Ctrl+W stays owned by the browser');
 
         fixture.handle.setView({
             ...idleView(),
@@ -143,7 +152,9 @@ test('Ctrl/Cmd+W closes the active on-demand document but never the pinned Scrip
         assert.ok(runTab);
         runTab.click();
         keydown(fixture, 'w', {meta: true});
-        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]'), null, 'Cmd+W closes the active on-demand tab');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]'), 'Cmd+W does not enter the content Workbench');
+        keydown(fixture, 'k', {meta: true, shift: true});
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="run:task-old"]'), null, 'custom reachable binding closes the active on-demand tab');
         assert.deepEqual(tabLabels(fixture), ['Script · Untitled', 'Chat']);
     } finally {
         fixture.cleanup();
@@ -200,7 +211,7 @@ test('host, launcher and panel all carry the snapshot-ignore attribute', () => {
     }
 });
 
-test('Escape closes overlays first and only then collapses the workbench', () => {
+test('Escape closes only the top transient surface and never bare-collapses the Workbench', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
@@ -211,9 +222,60 @@ test('Escape closes overlays first and only then collapses the workbench', () =>
         assert.equal(fixture.shadow.querySelector('.rpa-palette'), null, 'Escape closes the top overlay');
         assert.equal(fixture.panel.hidden, false, 'panel is still open');
         keydown(fixture, 'Escape');
-        assert.equal(fixture.panel.hidden, false, 'focus restored to the composer is cleared before collapsing the Workbench');
+        assert.equal(fixture.panel.hidden, false, 'bare Escape does not collapse the Workbench');
         keydown(fixture, 'Escape');
-        assert.equal(fixture.panel.hidden, true, 'the next Escape collapses the Workbench');
+        assert.equal(fixture.panel.hidden, false, 'repeated bare Escape remains a no-op for panel visibility');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('global shortcuts ignore page editables and IME composition', async () => {
+    const fixture = mount(idleView(), {keybindings: {
+        read: async () => ({'workbench.quickOpen': 'Alt+Q'}),
+        write: async () => undefined,
+    }});
+    try {
+        await flush();
+        openPanel(fixture);
+        const pageInput = fixture.dom.window.document.createElement('input');
+        fixture.dom.window.document.body.append(pageInput);
+        pageInput.focus();
+        pageInput.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'q', altKey: true, bubbles: true, cancelable: true, composed: true,
+        }));
+        assert.equal(fixture.shadow.querySelector('.rpa-palette'), null, 'page input owns its key event');
+
+        fixture.dom.window.document.body.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'q', altKey: true, bubbles: true, cancelable: true, composed: true, isComposing: true,
+        }));
+        assert.equal(fixture.shadow.querySelector('.rpa-palette'), null, 'IME composition never enters the global command router');
+
+        fixture.dom.window.document.body.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'q', altKey: true, bubbles: true, cancelable: true, composed: true,
+        }));
+        assert.ok(fixture.shadow.querySelector('.rpa-palette'), 'the same reachable binding works outside editable/composition ownership');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('tab context menu Escape closes the menu, restores focus, and never collapses the Workbench', () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        const trigger = fixture.shadow.querySelector('[data-rpa-product-tab="chat"] .rpa-tab-activate') as HTMLButtonElement;
+        trigger.focus();
+        trigger.dispatchEvent(new fixture.dom.window.MouseEvent('contextmenu', {
+            bubbles: true, cancelable: true, clientX: 10, clientY: 10,
+        }));
+        assert.ok(fixture.shadow.querySelector('.rpa-context-menu'));
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'Escape', bubbles: true, cancelable: true,
+        }));
+        assert.equal(fixture.shadow.querySelector('.rpa-context-menu'), null);
+        assert.equal(fixture.panel.hidden, false, 'context-menu Escape never falls through to panel collapse');
+        assert.equal(fixture.shadow.activeElement, trigger, 'closing the context menu returns focus to its trigger');
     } finally {
         fixture.cleanup();
     }
@@ -348,7 +410,7 @@ test('entering Annotate auto-collapses the workbench and leaving restores the ac
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
-        keydown(fixture, '1', { ctrl: true });
+        clickTab(fixture, 'script');
         assert.equal(activeDocumentKind(fixture), 'script');
 
         fixture.handle.setView({

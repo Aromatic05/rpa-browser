@@ -82,6 +82,7 @@ import {
     type WorkbenchSnapshot,
 } from './workbenchDocuments.js';
 import { productStyles } from "../ui/styles";
+import {handleActiveContextMenuKeyDown} from '../ui/contextMenu.js';
 import type { RpaLanguageService } from "../contracts/language";
 import {
     EMPTY_WORKBENCH_PRESENTATION,
@@ -102,6 +103,7 @@ import {
     WORKBENCH_KEYBINDING_DEFINITIONS,
     findKeybindingConflict,
     formatKeybinding,
+    isBrowserReservedKeybinding,
     keybindingDefinition,
     keybindingFromKeyboardEvent,
     keyboardEventInitFromKeybinding,
@@ -597,6 +599,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         persistKeybindings();
     };
     const setKeybinding = (commandId: WorkbenchKeybindingCommandId, binding: string): boolean => {
+        if (isBrowserReservedKeybinding(binding)) {
+            state.keybindingError = `${formatKeybinding(binding)} is reserved by the browser.`;
+            return false;
+        }
         const conflict = findKeybindingConflict(currentKeybindings(), commandId, binding);
         if (conflict) {
             state.keybindingError = `${formatKeybinding(binding)} is already assigned to ${conflict.label}.`;
@@ -2328,18 +2334,58 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const composerHasFocus = (): boolean =>
         shadow.activeElement?.getAttribute('data-rpa-product-composer') === 'true';
 
+    let lastPanelFocusOwner: HTMLElement | null = null;
+    type PanelFocusReturn = Readonly<{
+        target: HTMLElement;
+        selection?: readonly [number, number];
+    }>;
+    let collapsedFocusReturn: PanelFocusReturn | null = null;
+    const onPanelFocusIn = (event: Event): void => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement)) {return;}
+        if (body.contains(target) || composerHost.contains(target)) {lastPanelFocusOwner = target;}
+    };
+    shadow.addEventListener('focusin', onPanelFocusIn);
+
     const openPanel = (): void => {
+        const wasCollapsed = state.collapsed;
+        const focusReturn = wasCollapsed ? collapsedFocusReturn : null;
+        collapsedFocusReturn = null;
         state.collapsed = false;
         launcher.hidden = true;
         panel.hidden = false;
         applyPanelWidth();
         renderAll();
-        if (!authoringLocked() && state.view.activeTask === undefined) {
+        if (focusReturn?.target.isConnected && !authoringLocked()) {
+            focusReturn.target.focus({preventScroll: true});
+            if (focusReturn.selection) {
+                const editableTarget = focusReturn.target as HTMLInputElement | HTMLTextAreaElement;
+                editableTarget.setSelectionRange(focusReturn.selection[0], focusReturn.selection[1]);
+            }
+        } else if (!authoringLocked() && state.view.activeTask === undefined) {
             focusComposer();
         }
     };
 
     const collapsePanel = (): void => {
+        if (lastPanelFocusOwner?.isConnected === true) {
+            const target = lastPanelFocusOwner;
+            const selectionTarget = target as Partial<SourceEditorInputElement>;
+            const hasSelectionContract = typeof selectionTarget.selectionStart === 'number'
+                && typeof selectionTarget.selectionEnd === 'number'
+                && typeof selectionTarget.setSelectionRange === 'function';
+            collapsedFocusReturn = Object.freeze({
+                target,
+                ...(hasSelectionContract
+                    ? {selection: [
+                        selectionTarget.selectionStart ?? 0,
+                        selectionTarget.selectionEnd ?? 0,
+                    ] as const}
+                    : {}),
+            });
+        } else {
+            collapsedFocusReturn = null;
+        }
         state.collapsed = true;
         state.paletteOpen = false;
         state.menuOpen = false;
@@ -3904,6 +3950,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (state.collapsed) {
             return;
         }
+        if (handleActiveContextMenuKeyDown(document, event)) {return;}
+        if (event.isComposing) {return;}
         if (state.keybindingCapture) {
             if (event.key === 'Escape') {
                 event.preventDefault();
@@ -3923,6 +3971,53 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             return;
         }
+        const path = event.composedPath();
+        const editable = path.some((entry) => entry instanceof HTMLElement && (
+            entry instanceof HTMLInputElement
+            || entry instanceof HTMLTextAreaElement
+            || entry instanceof HTMLSelectElement
+            || entry.isContentEditable
+            || entry.getAttribute('role') === 'textbox'
+        ));
+        if (event.key === 'Escape') {
+            let handled = true;
+            if (state.resourceClosePrompt) {
+                state.resourceClosePrompt = null;
+                renderGlobalOverlay();
+            } else if (state.ui.stopArmed) {
+                state.ui.stopArmed = false;
+                if (state.ui.stopArmTimer !== null) {
+                    clearTimeout(state.ui.stopArmTimer);
+                    state.ui.stopArmTimer = null;
+                }
+                renderAll();
+            } else if (state.ui.devConfirm) {
+                state.ui.devConfirm = false;
+                renderAll();
+            } else if (state.ui.denyOpen) {
+                state.ui.denyOpen = false;
+                renderAll();
+            } else if (state.menuOpen) {
+                state.menuOpen = false;
+                renderGlobalOverlay();
+                restoreOverlayReturnFocus();
+            } else if (state.paletteOpen) {
+                state.paletteOpen = false;
+                renderGlobalOverlay();
+                restoreOverlayReturnFocus();
+            } else if (state.overlay && state.view.reservation !== state.overlay) {
+                state.overlay = null;
+                renderAll();
+            } else {
+                handled = false;
+            }
+            if (handled) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            return;
+        }
+        if (editable) {return;}
         const bindings = currentKeybindings();
         const run = activeServiceRun();
         if (matchesKeybinding(event, bindings['debug.runContinue'])) {
@@ -3995,55 +4090,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             workbenchActions.closeDocument(state.documents.activeId);
             return;
         }
-        if (event.key !== 'Escape') {
-            return;
-        }
-        if (state.resourceClosePrompt) {
-            state.resourceClosePrompt = null;
-            renderGlobalOverlay();
-            return;
-        }
-        if (state.ui.stopArmed) {
-            state.ui.stopArmed = false;
-            if (state.ui.stopArmTimer !== null) {
-                clearTimeout(state.ui.stopArmTimer);
-                state.ui.stopArmTimer = null;
-            }
-            renderAll();
-            return;
-        }
-        if (state.ui.devConfirm) {
-            state.ui.devConfirm = false;
-            renderAll();
-            return;
-        }
-        if (state.ui.denyOpen) {
-            state.ui.denyOpen = false;
-            renderAll();
-            return;
-        }
-        if (state.menuOpen) {
-            state.menuOpen = false;
-            renderGlobalOverlay();
-            restoreOverlayReturnFocus();
-            return;
-        }
-        if (state.paletteOpen) {
-            state.paletteOpen = false;
-            renderGlobalOverlay();
-            restoreOverlayReturnFocus();
-            return;
-        }
-        if (state.overlay && state.view.reservation !== state.overlay) {
-            state.overlay = null;
-            renderAll();
-            return;
-        }
-        if (shadow.activeElement?.getAttribute('data-rpa-product-composer') === 'true') {
-            (shadow.activeElement as HTMLElement).blur();
-            return;
-        }
-        collapsePanel();
     };
     document.addEventListener('keydown', onKeyDown, true);
 
@@ -4185,6 +4231,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             clearTimeout(state.ui.stopArmTimer);
         }
         document.removeEventListener('keydown', onKeyDown, true);
+        shadow.removeEventListener('focusin', onPanelFocusIn);
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('resize', onWindowResize);
