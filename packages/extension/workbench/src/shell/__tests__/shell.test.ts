@@ -300,7 +300,7 @@ test('tab context menu Escape closes the menu, restores focus, and never collaps
     }
 });
 
-test('resize clamp keeps the panel within 360-820 and emits a resize intent', () => {
+test('resize clamp keeps the panel within 360-820 without a backend resize command', () => {
     const fixture = mount(idleView(), { initialWidth: 4000 });
     try {
         openPanel(fixture);
@@ -317,7 +317,7 @@ test('resize clamp keeps the panel within 360-820 and emits a resize intent', ()
         fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointermove', { clientX: 3000, bubbles: true }));
         assert.equal(fixture.panel.style.width, '360px', 'min clamp holds during drag');
         fixture.dom.window.dispatchEvent(new fixture.dom.window.MouseEvent('pointerup', { bubbles: true }));
-        assert.equal(fixture.calls.some((call) => call.name === 'resize'), true, 'resize intent fires on drag end');
+        assert.equal(fixture.calls.some((call) => call.name === 'resize'), false, 'resize is shell-owned presentation state');
     } finally {
         fixture.cleanup();
     }

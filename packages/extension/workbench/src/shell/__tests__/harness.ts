@@ -68,11 +68,6 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
         reconnect: record('reconnect'),
         openModelSettings: record('openModelSettings'),
         openInteractionConfirmation: record('openInteractionConfirmation'),
-        navigate: record('navigate'),
-        collapse: record('collapse'),
-        openDeveloper: record('openDeveloper'),
-        closeDeveloper: record('closeDeveloper'),
-        resize: record('resize'),
     };
     return { commands, calls };
 };

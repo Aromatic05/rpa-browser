@@ -1668,7 +1668,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         developerToggle.addEventListener('click', () => {
             state.ui.devEnabled = !state.ui.devEnabled;
             state.ui.devConfirm = false;
-            if (state.ui.devEnabled) {commands.openDeveloper();} else {commands.closeDeveloper();}
             renderAll();
         });
         developerRow.append(developerCopy, developerToggle);
@@ -3956,9 +3955,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             });
     };
 
-    // Compat adapter: the legacy page-router CommandPort verbs map onto
-    // document/workbench actions so the existing controller keeps working
-    // unchanged (no backend or transport changes).
+    // Compat adapter for backend/product intents only. Shell-local document,
+    // overlay and presentation actions stay on their dedicated shell owners.
     const commands: CommandPort = {
         ...opts.commands,
         startTask: (prompt: string) => {
@@ -4000,40 +3998,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             opts.commands.newTask();
             activateDocument(CHAT_DOCUMENT_ID);
         },
-        collapse: () => {
-            collapsePanel();
-            opts.commands.collapse();
-        },
-        navigate: (surface: ProductSurface) => {
-            switch (surface) {
-                case 'home':
-                    activateDocument(CHAT_DOCUMENT_ID);
-                    break;
-                case 'task': {
-                    const liveRun = state.liveRunTaskId ? runDocumentId(state.liveRunTaskId) : null;
-                    activateDocument(liveRun && findDocument(state.documents, liveRun) ? liveRun : CHAT_DOCUMENT_ID);
-                    break;
-                }
-                case 'library':
-                case 'history':
-                    captureOverlayReturnFocus();
-                    loadRecentRuns();
-                    state.paletteOpen = true;
-                    renderAll();
-                    break;
-                case 'teach':
-                    commands.openTeach();
-                    break;
-                case 'annotate':
-                    commands.openAnnotate();
-                    break;
-                case 'developer':
-                    if (state.ui.devEnabled) {
-                        renderAll();
-                    }
-                    break;
-            }
-        },
     };
 
     launcher.addEventListener('click', () => {
@@ -4066,7 +4030,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         dragging = false;
         mutatePresentation((preferences) => rememberPresentationWidth(preferences, state.width));
-        opts.commands.resize(state.width);
     };
     const onWindowResize = (): void => {
         applyPanelWidth();

@@ -1292,11 +1292,6 @@ export const createProductController = (options: ProductControllerOptions): Prod
         },
         openModelSettings: () => {options.openModelSettings?.();},
         openInteractionConfirmation: () => {options.openInteractionConfirmation?.();},
-        navigate: () => undefined,
-        collapse: () => undefined,
-        openDeveloper: () => undefined,
-        closeDeveloper: () => undefined,
-        resize: () => undefined,
     };
 
     /** Begins a standalone authoring activity: the backend reservation first,

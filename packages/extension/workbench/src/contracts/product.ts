@@ -325,9 +325,4 @@ export type CommandPort = {
     /** Opens the extension-owned surface that re-reads and resolves the
      * authoritative high-risk interaction. No interaction payload crosses this intent. */
     openInteractionConfirmation(): void;
-    navigate(surface: ProductSurface): void;
-    collapse(): void;
-    openDeveloper(): void;
-    closeDeveloper(): void;
-    resize(width: number): void;
 };
