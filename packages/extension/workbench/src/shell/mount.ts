@@ -69,12 +69,12 @@ import {
     type WorkbenchTabPreferences,
 } from './documents.js';
 import {
-    applySourceEdit,
     isProgramDirty,
     unavailableProgramDocuments,
     type ProgramDocumentService,
     type ProgramDocumentState,
 } from './programDocument.js';
+import {createScriptDocumentController} from './scriptDocumentController.js';
 import { interactionWaitingKind, isTerminalStatus } from './projection.js';
 import {projectChatTurnMachine} from './chatMachine.js';
 import {
@@ -239,6 +239,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const presentation = createWorkbenchPresentationController(opts.presentation);
     const keybindings = createWorkbenchKeybindingController(opts.keybindings);
     const chatController = createWorkbenchChatController(opts.workbenchDocuments ?? undefined);
+    const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
+    const scriptController = createScriptDocumentController(programDocuments);
 
     const state: {
         view: WorkspaceProductView;
@@ -316,11 +318,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         overlayReturnFocus: null,
         overlay: null,
         annotateAutoCollapsed: false,
-        script: null,
+        get script() {return scriptController.document();},
         scriptSelection: null,
         scriptBreakpoints: new Map(),
-        scriptBusy: null,
-        scriptError: null,
+        get scriptBusy() {return scriptController.busy();},
+        get scriptError() {return scriptController.error();},
         pendingRunName: null,
         liveRunTaskId: null,
         historyRunTaskId: null,
@@ -366,63 +368,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     let closeOthersQueue: string[] | null = null;
     let continueCloseOthersQueue: () => void = () => undefined;
     const now = opts.now ?? (() => Date.now());
-    const programDocuments = opts.programDocuments ?? unavailableProgramDocuments();
     const workbenchDocuments = opts.workbenchDocuments ?? null;
     const selectChat = (chatId: string | null): number => chatController.select(chatId);
-    let scriptDocumentEpoch = 0;
-    let scriptSourceGeneration = 0;
-    let scriptRequestGeneration = 0;
-    type ScriptRequestToken = Readonly<{
-        requestGeneration: number;
-        documentEpoch: number;
-        sourceGeneration: number;
-        requestedAutomation?: string;
-    }>;
-    let requestedScriptAutomation: string | undefined;
-    const beginScriptRequest = (requestedAutomation?: string): ScriptRequestToken => {
-        requestedScriptAutomation = requestedAutomation;
-        return {
-            requestGeneration: ++scriptRequestGeneration,
-            documentEpoch: scriptDocumentEpoch,
-            sourceGeneration: scriptSourceGeneration,
-            ...(requestedAutomation === undefined ? {} : {requestedAutomation}),
-        };
-    };
-    const ownsScriptRequest = (token: ScriptRequestToken): boolean =>
-        token.requestGeneration === scriptRequestGeneration
-        && token.documentEpoch === scriptDocumentEpoch
-        && token.requestedAutomation === requestedScriptAutomation;
-    const ownsScriptSource = (token: ScriptRequestToken): boolean =>
-        ownsScriptRequest(token) && token.sourceGeneration === scriptSourceGeneration;
-    const applyScriptSourceEdit = (current: ProgramDocumentState, source: string): ProgramDocumentState => {
-        const next = applySourceEdit(current, source);
-        if (next !== current) {scriptSourceGeneration += 1;}
-        state.script = next;
-        return next;
-    };
-    const replaceScriptDocument = (document: ProgramDocumentState | null): void => {
-        scriptDocumentEpoch += 1;
-        scriptSourceGeneration += 1;
-        scriptRequestGeneration += 1;
-        state.script = document;
-    };
-    if (programDocuments.available && state.script === null) {
-        const hydrationTarget = programDocuments.createDraft();
-        replaceScriptDocument(hydrationTarget);
-        if (hydrationTarget.automationName === undefined) {
-            const hydrationRequestGeneration = scriptRequestGeneration;
-            void programDocuments.loadDraft().then((document) => {
-                if (state.script !== hydrationTarget || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
-                scriptSourceGeneration += 1;
-                state.script = document;
-                syncScriptTab();
-                renderAll();
-            }).catch(() => {
-                if (state.script !== hydrationTarget || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
-                state.scriptError = 'The Untitled Script draft could not be restored.';
-                renderAll();
-            });
-        }
+    const initialScriptHydration = scriptController.initializeDraft();
+    if (initialScriptHydration !== null) {
+        void initialScriptHydration.then((outcome) => {
+            if (outcome.status === 'stale') {return;}
+            syncScriptTab();
+            renderAll();
+        });
     }
 
     // Persistent document views (spec §4.1): one stable root + in-place update
@@ -1825,7 +1779,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         trustedInteractionSurface: opts.trustedInteractionSurface === true,
         documents: state.documents,
         script: state.script,
-        scriptDocumentEpoch,
+        scriptDocumentEpoch: scriptController.documentEpoch(),
         keybindings: currentKeybindings(),
         scriptDebug: (() => {
             const scriptName = state.script?.automationName ?? 'Untitled draft';
@@ -2759,37 +2713,30 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         if (currentScriptTab?.kind === 'script' && currentScriptTab.dirty) {
-            state.scriptError = `Run source belongs to ${automationName}. Save or discard the current Script edits before opening it.`;
+            scriptController.setError(`Run source belongs to ${automationName}. Save or discard the current Script edits before opening it.`);
             activateDocument(SCRIPT_DOCUMENT_ID);
             return;
         }
         if (!programDocuments.available) {
-            state.scriptError = `Run source belongs to ${automationName}, but that Automation source is unavailable.`;
+            scriptController.setError(`Run source belongs to ${automationName}, but that Automation source is unavailable.`);
             activateDocument(SCRIPT_DOCUMENT_ID);
             return;
         }
-        const request = beginScriptRequest(automationName);
-        state.scriptBusy = 'reloading';
-        state.scriptError = null;
+        const request = scriptController.open(automationName, {
+            busy: true,
+            errorMessage: `The Run source Automation ${automationName} could not be opened.`,
+        });
+        if (request === null) {return;}
         renderAll();
-        void programDocuments.openProgram(automationName).then((document) => {
-            if (!ownsScriptRequest(request)) {return;}
-            state.scriptBusy = null;
-            if (!ownsScriptSource(request)) {
-                renderAll();
+        void request.then((outcome) => {
+            if (outcome.status === 'applied') {
+                state.ui.automationName = '';
+                syncScriptTab();
+                activateAndFocus();
                 return;
             }
-            state.ui.automationName = '';
-            replaceScriptDocument(document);
-            syncScriptTab();
-            activateAndFocus();
-        }).catch(() => {
-            if (!ownsScriptRequest(request)) {return;}
-            state.scriptBusy = null;
-            if (request.sourceGeneration === scriptSourceGeneration) {
-                state.scriptError = `The Run source Automation ${automationName} could not be opened.`;
-            }
-            activateDocument(SCRIPT_DOCUMENT_ID);
+            if (outcome.status === 'error') {activateDocument(SCRIPT_DOCUMENT_ID);}
+            renderAll();
         });
     };
 
@@ -2829,23 +2776,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
-            const request = beginScriptRequest(name);
-            state.scriptBusy = null;
-            state.scriptError = null;
-            void programDocuments.openProgram(name).then((document) => {
-                if (!ownsScriptSource(request)) {return;}
-                state.ui.automationName = '';
-                replaceScriptDocument(document);
-                syncScriptTab();
-                state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
-                renderAll();
-            }).catch(() => {
-                if (!ownsScriptSource(request)) {return;}
-                state.scriptError = 'The automation source could not be loaded.';
-                renderAll();
+            const request = scriptController.open(name, {
+                errorMessage: 'The automation source could not be loaded.',
             });
             state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
             renderAll();
+            if (request !== null) {
+                void request.then((outcome) => {
+                    if (outcome.status === 'applied') {
+                        state.ui.automationName = '';
+                        syncScriptTab();
+                    }
+                    if (outcome.status !== 'stale') {renderAll();}
+                });
+            }
         },
         openResource: (kind: ResourceKind, name: string) => {
             state.paletteOpen = false;
@@ -2965,20 +2909,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (!state.script) {
                 return;
             }
-            const previous = state.script;
-            applyScriptSourceEdit(previous, source);
-            if (previous.automationName === undefined && previous.source !== source && programDocuments.available) {
-                const sourceGeneration = scriptSourceGeneration;
-                void programDocuments.updateDraft(source).catch((error: unknown) => {
-                    const current = state.script;
-                    if (current?.automationName !== undefined || scriptSourceGeneration !== sourceGeneration || current?.source !== source) {return;}
-                    state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be persisted.';
-                    renderAll();
-                });
-            }
+            const persistence = scriptController.applySource(source, true);
             // Only the tab dirty marker re-renders; the editor keeps focus.
             syncScriptTab();
             renderTabs();
+            if (persistence !== null) {
+                void persistence.then((outcome) => {
+                    if (outcome.status === 'error') {renderAll();}
+                });
+            }
         },
         setScriptSelection: (selection) => {
             const current = state.scriptSelection;
@@ -3023,147 +2962,71 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
-            applyScriptSourceEdit(current, review.baseSource);
+            scriptController.applySource(review.baseSource);
             state.buildReview = null;
             state.buildError = null;
             syncScriptTab();
             renderAll();
         },
         validateScript: () => {
-            if (!state.script || state.scriptBusy !== null) {
-                return;
-            }
-            const request = beginScriptRequest();
-            const source = state.script.source;
-            state.scriptBusy = 'validating';
+            const request = scriptController.validate();
+            if (request === null) {return;}
             renderAll();
-            void programDocuments.validateProgram(source).then((diagnostics) => {
-                if (!ownsScriptRequest(request)) {return;}
-                state.scriptBusy = null;
-                if (ownsScriptSource(request) && state.script) {
-                    state.script = {
-                        ...state.script,
-                        diagnostics,
-                        compileState: diagnostics.some((diagnostic) => diagnostic.severity === 'error') ? 'invalid' : 'valid',
-                    };
-                }
-                renderAll();
-            }).catch(() => {
-                if (!ownsScriptRequest(request)) {return;}
-                state.scriptBusy = null;
-                if (request.sourceGeneration === scriptSourceGeneration) {state.scriptError = 'Validation is unavailable.';}
-                renderAll();
-            });
+            void request.then(() => {renderAll();});
         },
         saveScript: () => {
-            if (!state.script || state.scriptBusy !== null) {
-                return;
-            }
-            const submitted = state.script;
-            const request = beginScriptRequest();
-            const name = submitted.automationName ?? state.ui.automationName.trim();
-            state.scriptBusy = 'saving';
-            state.scriptError = null;
+            const current = state.script;
+            if (!current) {return;}
+            const name = current.automationName ?? state.ui.automationName.trim();
+            const request = scriptController.save(name || undefined);
+            if (request === null) {return;}
             renderAll();
-            void programDocuments.saveProgram(submitted, name || undefined).then((document) => {
-                if (!ownsScriptRequest(request) || !state.script) {return;}
-                const current = state.script;
-                state.scriptBusy = null;
-                state.ui.automationName = '';
-                if (request.sourceGeneration === scriptSourceGeneration) {
-                    state.script = document;
-                } else {
-                    state.script = {
-                        ...current,
-                        automationName: document.automationName ?? current.automationName,
-                        savedSource: document.savedSource,
-                        revision: document.revision,
-                    };
-                }
-                syncScriptTab();
-                renderAll();
-            }).catch((error: unknown) => {
-                if (!ownsScriptRequest(request)) {return;}
-                state.scriptBusy = null;
-                if (request.sourceGeneration === scriptSourceGeneration) {
-                    state.scriptError = error instanceof Error ? error.message : 'Saving failed.';
+            void request.then((outcome) => {
+                if (outcome.status === 'applied') {
+                    state.ui.automationName = '';
+                    syncScriptTab();
                 }
                 renderAll();
             });
         },
         reloadScript: () => {
-            // Reload replaces the buffer with the persisted source (discarding
-            // unsaved edits) and refreshes the revision identity.
-            const name = state.script?.automationName;
-            if (!programDocuments.available || state.scriptBusy !== null || name === undefined) {
-                return;
-            }
-            const request = beginScriptRequest(name);
-            state.scriptBusy = 'reloading';
+            const request = scriptController.reload();
+            if (request === null) {return;}
             renderAll();
-            void programDocuments.openProgram(name).then((document) => {
-                if (!ownsScriptRequest(request)) {return;}
-                state.scriptBusy = null;
-                if (!ownsScriptSource(request)) {
-                    renderAll();
-                    return;
+            void request.then((outcome) => {
+                if (outcome.status === 'applied') {
+                    state.ui.automationName = '';
+                    syncScriptTab();
                 }
-                state.ui.automationName = '';
-                replaceScriptDocument(document);
-                syncScriptTab();
-                renderAll();
-            }).catch(() => {
-                if (!ownsScriptRequest(request)) {return;}
-                state.scriptBusy = null;
-                if (request.sourceGeneration === scriptSourceGeneration) {state.scriptError = 'The automation source could not be loaded.';}
                 renderAll();
             });
         },
         discardScriptDraft: () => {
-            const current = state.script;
-            if (current?.automationName === undefined && programDocuments.available) {
-                state.scriptBusy = 'reloading';
+            const request = scriptController.discard();
+            if (request === null) {
+                syncScriptTab();
                 renderAll();
-                void programDocuments.discardDraft().then(() => {
-                    if (state.script !== current) {return;}
-                    replaceScriptDocument(null);
-                    state.scriptBusy = null;
-                    state.scriptError = null;
-                    syncScriptTab();
-                    renderAll();
-                }).catch((error: unknown) => {
-                    if (state.script !== current) {return;}
-                    state.scriptBusy = null;
-                    state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be discarded.';
-                    renderAll();
-                });
                 return;
             }
-            replaceScriptDocument(null);
-            state.scriptError = null;
-            syncScriptTab();
             renderAll();
+            void request.then((outcome) => {
+                if (outcome.status === 'applied') {syncScriptTab();}
+                renderAll();
+            });
         },
         createDraft: () => {
-            const local = programDocuments.createDraft();
-            replaceScriptDocument(local);
-            state.scriptError = null;
+            const request = scriptController.createDraft();
             syncScriptTab();
             state.documents = { ...state.documents, activeId: SCRIPT_DOCUMENT_ID };
             renderAll();
-            if (!programDocuments.available || local.automationName !== undefined) {return;}
-            const hydrationRequestGeneration = scriptRequestGeneration;
-            void programDocuments.loadDraft().then((document) => {
-                if (state.script !== local || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
-                scriptSourceGeneration += 1;
-                state.script = document;
-                syncScriptTab();
-                renderAll();
-            }).catch((error: unknown) => {
-                if (state.script !== local || scriptRequestGeneration !== hydrationRequestGeneration) {return;}
-                state.scriptError = error instanceof Error ? error.message : 'The Untitled Script draft could not be restored.';
-                renderAll();
-            });
+            if (request !== null) {
+                void request.then((outcome) => {
+                    if (outcome.status !== 'stale') {
+                        syncScriptTab();
+                        renderAll();
+                    }
+                });
+            }
         },
         runAutomation: (name) => {
             state.paletteOpen = false;
@@ -3528,8 +3391,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         let script = state.script;
         if (script === null) {
-            script = programDocuments.createDraft();
-            replaceScriptDocument(script);
+            script = scriptController.createLocalDraft();
             syncScriptTab();
         }
         const baseSource = script.source;
@@ -3569,7 +3431,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     state.ui.composer = '';
                 }
                 if (proposal.changed) {
-                    applyScriptSourceEdit(current, proposal.source);
+                    scriptController.applySource(proposal.source);
                     const before = baseSource.split('\n');
                     const after = proposal.source.split('\n');
                     let index = 0;
