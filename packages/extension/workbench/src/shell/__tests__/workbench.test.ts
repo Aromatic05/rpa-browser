@@ -1988,6 +1988,190 @@ test('Restart keeps the old Run terminal and opens a NEW Run from the backend re
     }
 });
 
+test('initial Workbench snapshot restores an authoritative active Formal Run after reload', async () => {
+    const wb = memoryWorkbench();
+    const restored: WorkbenchAutomationRun = {
+        runId: 'run-restored',
+        automation: {id: 'invoice-sync', name: 'Invoice sync', revision: 'rev-restored'},
+        status: 'paused',
+        startedAt: 900,
+        location: 'invoice_sync · Line 12',
+        controls: {
+            pause: {supported: true}, resume: {supported: true},
+            stepInto: {supported: true}, stepOver: {supported: true}, stepOut: {supported: true},
+            restart: {supported: true}, stop: {supported: true},
+        },
+    };
+    wb.runs.set(restored.runId, restored);
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-tab="run:run-restored"]'),
+            'a non-terminal Run from the initial authoritative snapshot is rebound after reload',
+        );
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+        assert.match(bodyText(fixture), /Paused/);
+        assert.match(bodyText(fixture), /invoice_sync · Line 12/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a Run first seen in a pushed snapshot does not auto-open and Run history stays off heartbeat', async () => {
+    const wb = memoryWorkbench();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        runHistory: async (query) => {
+            wb.calls.push({name: 'runHistory', args: [query]});
+            return {items: []};
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    const external: WorkbenchAutomationRun = {
+        runId: 'run-external',
+        automation: {id: 'external', name: 'External run', revision: 'rev-external'},
+        status: 'running',
+        startedAt: 500,
+        controls: {
+            pause: {supported: true}, resume: {supported: true},
+            stepInto: {supported: false}, stepOver: {supported: false}, stepOut: {supported: false},
+            restart: {supported: false}, stop: {supported: true},
+        },
+    };
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.equal(chatCalls(wb, 'runHistory').length, 0, 'initial heartbeat never loads historical Run summaries');
+
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1')], activeTurns: [], runs: [external],
+        });
+        await flush();
+
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-tab="run:run-external"]'),
+            null,
+            'a Run that appears after mount does not steal a document tab without an explicit user Run action',
+        );
+        assert.equal(chatCalls(wb, 'runHistory').length, 0, 'pushed Run heartbeat remains independent from historical index loading');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Quick Open uses bounded Workbench Run history and historical getRun, never legacy Task history', async () => {
+    const wb = memoryWorkbench();
+    const historical: WorkbenchAutomationRun = {
+        runId: 'run-historical',
+        automation: {id: 'weekly-invoice', name: 'Weekly invoice run', revision: 'rev-history'},
+        status: 'completed',
+        startedAt: 100,
+        endedAt: 200,
+        output: '42 invoices processed',
+        controls: {
+            pause: {supported: false}, resume: {supported: false},
+            ...unsupportedStepControls,
+            restart: {supported: true}, stop: {supported: false},
+        },
+    };
+    wb.runs.set(historical.runId, historical);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({...(await wb.service.snapshot()), runs: []}),
+        runHistory: async (query) => {
+            wb.calls.push({name: 'runHistory', args: [query]});
+            return {
+                items: [{
+                    runId: historical.runId,
+                    automation: historical.automation,
+                    status: historical.status,
+                    startedAt: historical.startedAt,
+                    endedAt: historical.endedAt,
+                }],
+            };
+        },
+        getRun: async (runId) => {
+            wb.calls.push({name: 'getRun', args: [runId]});
+            return runId === historical.runId ? historical : null;
+        },
+    };
+    const view = {
+        ...libraryView(),
+        history: [{taskId: 'legacy-task', outcome: 'completed' as const, title: 'Legacy task run', endedAt: 300}],
+    };
+    const fixture = mount(view, {workbenchDocuments: service, now: () => 1_000});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'open-palette');
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'runHistory').at(-1)?.args, [{limit: 25}]);
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-palette-item="run:legacy-task"]'),
+            null,
+            'legacy TaskHistoryEntry never enters Recent Run when Workbench service exists',
+        );
+        const entry = fixture.shadow.querySelector('[data-rpa-product-palette-item="run:run-historical"]') as HTMLButtonElement;
+        assert.ok(entry, 'bounded Workbench-native Run summary is shown');
+        entry.click();
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'getRun').at(-1)?.args, ['run-historical']);
+        assert.equal(fixture.calls.some((call) => call.name === 'openHistoryTask'), false);
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-historical"]'));
+        assert.match(bodyText(fixture), /42 invoices processed/);
+
+        clickAction(fixture, 'restart-run');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'restartRun').at(-1)?.args, ['run-historical']);
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-tab="run:run-historical-restart"]'),
+            'historical service Run restart opens a distinct typed Run document',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Quick Open uses authoritative renamed titles for multiple Chats instead of Chat N identities', async () => {
+    const wb = memoryWorkbench();
+    const chats = new Map<string, WorkbenchChatDocument>([
+        ['chat-a', {chatId: 'chat-a', title: 'Invoices renamed', updatedAt: 7, lastSeq: 11, blocks: []}],
+        ['chat-b', {chatId: 'chat-b', title: 'Vendors renamed', updatedAt: 8, lastSeq: 13, blocks: []}],
+    ]);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-a',
+            chats: [
+                chatSummary('chat-a', 'Invoices renamed', 7, 11),
+                chatSummary('chat-b', 'Vendors renamed', 8, 13),
+            ],
+            activeTurns: [], runs: [],
+        }),
+        getChat: async (chatId) => chats.get(chatId) ?? chats.get('chat-a')!,
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'open-palette');
+        await flush();
+
+        const first = fixture.shadow.querySelector('[data-rpa-product-palette-item="chat:chat-a"]');
+        const second = fixture.shadow.querySelector('[data-rpa-product-palette-item="chat:chat-b"]');
+        assert.match(first?.textContent ?? '', /Invoices renamed/);
+        assert.match(second?.textContent ?? '', /Vendors renamed/);
+        assert.doesNotMatch(`${first?.textContent ?? ''}${second?.textContent ?? ''}`, /Chat [12]/u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('a failed saved run retries as a NEW run with the pinned revision, never retryTask', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(libraryView(), { workbenchDocuments: wb.service });

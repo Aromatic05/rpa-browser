@@ -28,6 +28,7 @@ export type PaletteContext = {
     view: WorkspaceProductView;
     ui: UiState;
     chats: readonly Readonly<{chatId: string; title: string; active: boolean}>[];
+    runs: readonly Readonly<{runId: string; title: string; endedAt: number}>[];
     actions: PaletteActions;
     rerender: () => void;
     now: () => number;
@@ -103,14 +104,14 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
 };
 
 const runItems = (ctx: PaletteContext): PaletteItem[] =>
-    [...ctx.view.history]
+    [...ctx.runs]
         .sort((a, b) => b.endedAt - a.endedAt)
         .map((entry) => ({
-            key: `run:${entry.taskId}`,
+            key: `run:${entry.runId}`,
             title: entry.title,
             meta: `Run · ${relativeTimeLabel(entry.endedAt, ctx.now())}`,
             icon: 'run' as const,
-            action: () => {ctx.actions.openRecentRun(entry.taskId);},
+            action: () => {ctx.actions.openRecentRun(entry.runId);},
         }));
 
 const commandItems = (ctx: PaletteContext): PaletteItem[] => {

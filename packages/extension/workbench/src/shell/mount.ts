@@ -74,6 +74,7 @@ import {
     type WorkbenchDocumentService,
     type WorkbenchResourceDocument,
     type WorkbenchRunControlResult,
+    type WorkbenchRunSummary,
     type WorkbenchSnapshot,
 } from './workbenchDocuments.js';
 import { productStyles } from "../ui/styles";
@@ -262,6 +263,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatAmendError: Map<string, string>;
         chatSendError: Map<string, string>;
         serviceRuns: Map<string, WorkbenchAutomationRun>;
+        recentRuns: WorkbenchRunSummary[];
         runCompareTargets: Map<string, string>;
         runStartError: string | null;
         buildBusy: boolean;
@@ -327,6 +329,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         chatAmendError: new Map(),
         chatSendError: new Map(),
         serviceRuns: new Map(),
+        recentRuns: [],
         runCompareTargets: new Map(),
         runStartError: null,
         buildBusy: false,
@@ -621,8 +624,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.liveRunTaskId = null;
             }
         }
-        // A history detail projection opens as a read-only Run tab (spec §20).
-        if (view.historyDetail) {
+        // Compatibility only: service-backed Workbench history is opened via
+        // runHistory -> getRun and must never re-enter legacy Task history.
+        if (!workbenchDocuments && view.historyDetail) {
             const detail = view.historyDetail;
             if (state.historyRunTaskId !== detail.taskId) {
                 if (state.historyRunTaskId) {
@@ -671,6 +675,34 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.documents = updateDocument(state.documents, runDocumentId(run.runId), (document) =>
             document.kind === 'run' && document.source === 'service' ? { ...document, status: run.status } : document,
         );
+    };
+
+    let recentRunHistoryGeneration = 0;
+    let recentRunOpenGeneration = 0;
+    const loadRecentRuns = (): void => {
+        if (!workbenchDocuments) {return;}
+        const generation = ++recentRunHistoryGeneration;
+        void workbenchDocuments.runHistory({limit: 25}).then((page) => {
+            if (recentRunHistoryGeneration !== generation) {return;}
+            state.recentRuns = [...page.items];
+            if (state.paletteOpen) {renderGlobalOverlay();}
+        }).catch(() => {
+            if (recentRunHistoryGeneration !== generation) {return;}
+            state.recentRuns = [];
+            if (state.paletteOpen) {renderGlobalOverlay();}
+        });
+    };
+    const openRecentServiceRun = (runId: string): void => {
+        if (!workbenchDocuments) {
+            commands.openHistoryTask(runId);
+            return;
+        }
+        const generation = ++recentRunOpenGeneration;
+        void workbenchDocuments.getRun(runId).then((run) => {
+            if (recentRunOpenGeneration !== generation || run === null) {return;}
+            bindServiceRun(run);
+            renderAll();
+        }).catch(() => undefined);
     };
 
     // Snapshot freshness: every internal fetch and every external push bumps
@@ -1058,6 +1090,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 return;
             }
             loadChat(chatId);
+            for (const run of snapshot.runs) {
+                if (!isWorkbenchRunTerminal(run.status)) {bindServiceRun(run);}
+            }
+            if (snapshot.runs.some((run) => !isWorkbenchRunTerminal(run.status))) {renderAll();}
         }).catch(() => {
             if (state.chatId !== null || activeChatSelectionGeneration !== selectionGeneration) {return;}
             state.workbenchChat = { status: 'error', message: 'The conversation could not be loaded.' };
@@ -1245,7 +1281,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 },
                 openPalette: () => {
                     const opening = !state.paletteOpen;
-                    if (opening) {captureOverlayReturnFocus();}
+                    if (opening) {
+                        captureOverlayReturnFocus();
+                        loadRecentRuns();
+                    }
                     state.paletteOpen = opening;
                     state.menuOpen = false;
                     renderGlobalOverlay();
@@ -1597,6 +1636,17 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         : chat.title,
                     active: chat.chatId === state.chatId,
                 })),
+                runs: workbenchDocuments
+                    ? state.recentRuns.map((run) => ({
+                        runId: run.runId,
+                        title: run.automation.name ?? run.automation.id,
+                        endedAt: run.endedAt ?? run.startedAt,
+                    }))
+                    : state.view.history.map((entry) => ({
+                        runId: entry.taskId,
+                        title: entry.title,
+                        endedAt: entry.endedAt,
+                    })),
                 rerender: renderGlobalOverlay,
                 now,
                 actions: {
@@ -2578,6 +2628,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         openPalette: () => {
             captureOverlayReturnFocus();
+            loadRecentRuns();
             state.paletteOpen = true;
             state.menuOpen = false;
             renderAll();
@@ -2729,9 +2780,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
             });
         },
-        openRecentRun: (taskId) => {
+        openRecentRun: (runId) => {
             state.paletteOpen = false;
-            commands.openHistoryTask(taskId);
+            openRecentServiceRun(runId);
         },
         editScriptSource: (source) => {
             if (!state.script) {
@@ -3520,6 +3571,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 case 'library':
                 case 'history':
                     captureOverlayReturnFocus();
+                    loadRecentRuns();
                     state.paletteOpen = true;
                     renderAll();
                     break;
@@ -3648,6 +3700,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (matchesKeybinding(event, bindings['workbench.quickOpen']) || matchesKeybinding(event, bindings['workbench.commandPalette'])) {
             event.preventDefault();
             captureOverlayReturnFocus();
+            loadRecentRuns();
             state.paletteOpen = true;
             state.menuOpen = false;
             state.ui.paletteFilter = matchesKeybinding(event, bindings['workbench.commandPalette']) ? '>' : '';
