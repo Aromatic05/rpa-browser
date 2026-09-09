@@ -2,7 +2,7 @@
 
 本文既是审查记录，也是后续 coding agent 的**直接实施规格**。审查对象为 `packages/extension/workbench`（右侧常驻 Workbench 面板，类 VS Code shell），并向外追到 `app/extension` 的 Workbench mount/adapter、content-script trust boundary 与 `packages/agent/workbench` 的 Run/Chat typed contract。范围为人机交互、UI 状态正确性、凭据/UI 安全边界、长期运行性能、可维护性与规格一致性。
 
-初始结论来自源码静态审查与既有 JSDOM tests；Phase 0-2 对应的 Chromium/security、adversarial concurrency 与 Run/Chat scaling gate 已按阶段要求执行，后续 Phase 3-5 仍按本文计划补齐。**后续 agent 不应重新从“这些问题是否成立”开始泛审，而应按本文优先级实施、补测试并用真实浏览器收尾。**若实施过程中发现证据推翻某条结论，应先把反证与替代不变量写回本文，再调整实现；不得默默绕开。
+初始结论来自源码静态审查与既有 JSDOM tests；Phase 0-3 的 correctness/security/concurrency/scaling gate 已按各阶段前置关系完成，Phase 3 的真实 focus/IME/shortcut/drag/context-menu/narrow-viewport Chromium 验收仍按计划留在 Phase 5 统一收尾。**后续 agent 不应重新从“这些问题是否成立”开始泛审，而应按本文优先级实施、补测试并用真实浏览器收尾。**若实施过程中发现证据推翻某条结论，应先把反证与替代不变量写回本文，再调整实现；不得默默绕开。
 
 涉及的核心文件：
 
@@ -601,6 +601,8 @@ streaming/background refresh 不得破坏：focus、IME composition、selection�
 ### Phase 3 — Presentation durability 与交互语义
 
 覆盖：严重 1-3、11；中等 13-16、20-24；轻微项中与 keyboard/focus/modal 直接相关的部分。
+
+实施状态（2026-09-09）：**已完成 correctness 实施，允许进入 Phase 4。** workspace-scoped presentation store 已统一 width、active document、tab order/pin、activeChatId、composer mode 与 per-chat/per-mode draft，并使用 serialized/coalesced write；attachment draft 改为 extension-owned staged reference，presentation 只持有小型引用；Settings/Quick Open/tab bar 已改为 persistent renderer。Escape/focus return、统一 context menu、editable/composition/shortcut ownership 均已有 deterministic regression，浏览器保留的 `Ctrl/Cmd+Tab` / `Ctrl/Cmd+W` 不再作为默认 content binding。Run mode 不再接受会被丢弃的自由文本；Chat/Run mutation 使用局部 pending/error owner；无真实 count 的 Launcher 只显示 attention dot；archive/close 回收 Chat draft/attachment、Run cache/compare/mutation backing state。Workbench package typecheck + 217 tests、全仓 `pnpm typecheck`、完整 `pnpm test:extension` 均通过。真实浏览器的 focus/IME/drag/context-menu/narrow-viewport gate 仍归 Phase 5，不在此阶段提前做重复验收。
 
 必须完成：
 
