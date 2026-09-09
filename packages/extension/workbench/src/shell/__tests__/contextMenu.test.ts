@@ -39,9 +39,9 @@ test('context menu clamps to viewport, focuses enabled items, supports arrow nav
         assert.equal(document.activeElement?.textContent, 'First', 'first enabled item receives focus');
 
         pressActive('ArrowDown');
-        assert.equal(document.activeElement?.textContent, 'Second');
+        assert.equal(document.activeElement.textContent, 'Second');
         pressActive('Home');
-        assert.equal(document.activeElement?.textContent, 'First');
+        assert.equal(document.activeElement.textContent, 'First');
         pressActive('Enter');
         assert.equal(chosen, 'first');
 
@@ -79,12 +79,16 @@ test('context menu keyboard navigation reads focus from its closed ShadowRoot in
         ]);
         await Promise.resolve();
         assert.equal(document.activeElement, host, 'document sees only the closed shadow host');
-        assert.equal(shadow.activeElement?.textContent, 'First');
+        const firstActive = shadow.activeElement;
+        assert.ok(firstActive);
+        assert.equal(firstActive.textContent, 'First');
 
-        shadow.activeElement?.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+        firstActive.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
             key: 'ArrowDown', bubbles: true, cancelable: true, composed: true,
         }));
-        assert.equal(shadow.activeElement?.textContent, 'Second', 'ArrowDown advances from the actual shadow-root focused item');
+        const secondActive = shadow.activeElement;
+        assert.ok(secondActive);
+        assert.equal(secondActive.textContent, 'Second', 'ArrowDown advances from the actual shadow-root focused item');
     } finally {
         dom.window.close();
     }

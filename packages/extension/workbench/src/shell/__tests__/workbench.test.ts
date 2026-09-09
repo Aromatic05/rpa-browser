@@ -1970,7 +1970,7 @@ test('service Run control pending/error is owned by the run and blocks duplicate
         await flush();
         assert.match(fixture.shadow.querySelector('.rpa-run-mutation-error')?.textContent ?? '', /Pause failed locally/u);
         assert.equal(
-            fixture.shadow.querySelector('[data-rpa-composer-hint]')?.textContent?.includes('Pause failed locally') ?? false,
+            (fixture.shadow.querySelector('[data-rpa-composer-hint]')?.textContent ?? '').includes('Pause failed locally'),
             false,
             'Run control errors stay with their Run instead of leaking into the global Composer start-error slot',
         );

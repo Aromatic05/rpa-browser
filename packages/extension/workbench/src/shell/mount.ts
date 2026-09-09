@@ -41,7 +41,7 @@ import type {
     WorkbenchRunMutationState,
 } from './context.js';
 import type {SourceEditorCommand, SourceEditorInputElement} from './sourceEditor.js';
-import type { CommandPort, ProductSurface, WorkspaceProductView } from "../contracts/product";
+import type { CommandPort, WorkspaceProductView } from "../contracts/product";
 import {
     CHAT_DOCUMENT_ID,
     closeDocument,
@@ -2664,7 +2664,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderAll();
                 return;
             }
-            scriptController.applySource(review.baseSource);
+            void scriptController.applySource(review.baseSource);
             state.buildReview = null;
             state.buildError = null;
             syncScriptTab();
@@ -3071,7 +3071,6 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (currentChatId !== null) {return currentChatId;}
         const selectionGeneration = chatController.beginSelectionIntent();
         const snapshot = await workbenchDocuments.snapshot();
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- another async completion can select a Chat while snapshot() is pending.
         const resolvedWhilePending = chatController.selectedChatId();
         if (resolvedWhilePending !== null) {return resolvedWhilePending;}
         if (!chatController.ownsSelection(selectionGeneration)) {
@@ -3133,7 +3132,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     state.ui.composer = '';
                 }
                 if (proposal.changed) {
-                    scriptController.applySource(proposal.source);
+                    void scriptController.applySource(proposal.source);
                     const before = baseSource.split('\n');
                     const after = proposal.source.split('\n');
                     let index = 0;

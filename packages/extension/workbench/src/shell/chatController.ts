@@ -321,31 +321,43 @@ export const createWorkbenchChatController = (
         chatId: string,
         turnId: string,
         onSuccess: ChatMutationCallback<WorkbenchChatDocument>,
-    ): ChatMutationRequest => service?.branchChat
-        ? executeMutation(chatId, 'branch', () => service.branchChat!(chatId, turnId), onSuccess, 'The conversation branch could not be created.')
-        : null;
+    ): ChatMutationRequest => {
+        const branchChat = service?.branchChat;
+        return branchChat
+            ? executeMutation(chatId, 'branch', () => branchChat(chatId, turnId), onSuccess, 'The conversation branch could not be created.')
+            : null;
+    };
     const selectBranch = (
         chatId: string,
         branchId: string,
         onSuccess: ChatMutationCallback<WorkbenchChatDocument>,
-    ): ChatMutationRequest => service?.selectChatBranch
-        ? executeMutation(chatId, 'selectBranch', () => service.selectChatBranch!(chatId, branchId), onSuccess, 'The conversation branch could not be selected.')
-        : null;
+    ): ChatMutationRequest => {
+        const selectChatBranch = service?.selectChatBranch;
+        return selectChatBranch
+            ? executeMutation(chatId, 'selectBranch', () => selectChatBranch(chatId, branchId), onSuccess, 'The conversation branch could not be selected.')
+            : null;
+    };
     const edit = (
         chatId: string,
         turnId: string,
         text: string,
         onSuccess: ChatMutationCallback<WorkbenchChatAppendResult>,
-    ): ChatMutationRequest => service?.editUserMessage
-        ? executeMutation(chatId, 'edit', () => service.editUserMessage!(chatId, turnId, text), onSuccess, 'The message could not be edited.')
-        : null;
+    ): ChatMutationRequest => {
+        const editUserMessage = service?.editUserMessage;
+        return editUserMessage
+            ? executeMutation(chatId, 'edit', () => editUserMessage(chatId, turnId, text), onSuccess, 'The message could not be edited.')
+            : null;
+    };
     const regenerate = (
         chatId: string,
         turnId: string,
         onSuccess: ChatMutationCallback<WorkbenchChatAppendResult>,
-    ): ChatMutationRequest => service?.regenerateAssistant
-        ? executeMutation(chatId, 'regenerate', () => service.regenerateAssistant!(chatId, turnId), onSuccess, 'The response could not be regenerated.')
-        : null;
+    ): ChatMutationRequest => {
+        const regenerateAssistant = service?.regenerateAssistant;
+        return regenerateAssistant
+            ? executeMutation(chatId, 'regenerate', () => regenerateAssistant(chatId, turnId), onSuccess, 'The response could not be regenerated.')
+            : null;
+    };
     const clearControl = (pending: ChatControlPending): boolean => {
         if (controlPending !== pending) {return false;}
         controlPending = null;
@@ -368,21 +380,27 @@ export const createWorkbenchChatController = (
             }
         })();
     };
-    const pause = (turn: WorkbenchActiveTurn): ChatControlRequest =>
-        executeControl(
+    const pause = (turn: WorkbenchActiveTurn): ChatControlRequest => {
+        const owner = service;
+        return owner ? executeControl(
             {operation: 'pausing', chatId: turn.chatId, sessionId: turn.sessionId},
-            () => service!.pauseChatTurn(turn.sessionId),
-        );
-    const resume = (turn: WorkbenchActiveTurn): ChatControlRequest =>
-        executeControl(
+            () => owner.pauseChatTurn(turn.sessionId),
+        ) : null;
+    };
+    const resume = (turn: WorkbenchActiveTurn): ChatControlRequest => {
+        const owner = service;
+        return owner ? executeControl(
             {operation: 'resuming', chatId: turn.chatId, sessionId: turn.sessionId},
-            () => service!.resumeChatTurn(turn.sessionId),
-        );
-    const stop = (turn: WorkbenchActiveTurn): ChatControlRequest =>
-        executeControl(
+            () => owner.resumeChatTurn(turn.sessionId),
+        ) : null;
+    };
+    const stop = (turn: WorkbenchActiveTurn): ChatControlRequest => {
+        const owner = service;
+        return owner ? executeControl(
             {operation: 'stopping', chatId: turn.chatId, sessionId: turn.sessionId},
-            () => service!.stopChatTurn(turn.sessionId),
-        );
+            () => owner.stopChatTurn(turn.sessionId),
+        ) : null;
+    };
     const append = async (
         chatId: string,
         text: string,

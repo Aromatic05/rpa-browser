@@ -77,8 +77,8 @@ test('Resource validation never overwrites a newer draft and releases busy state
     await request;
 
     const latest = controller.get(id);
-    assert.equal(latest?.status, 'ready');
-    if (latest?.status !== 'ready') {return;}
+    assert.ok(latest);
+    assert.equal(latest.status, 'ready');
     assert.equal(latest.document.draftSource, 'source B');
     assert.deepEqual(latest.document.diagnostics, []);
     assert.equal(latest.busy, null);
@@ -99,8 +99,8 @@ test('Resource save preserves edits made while saving and advances only persiste
     await request;
 
     const latest = controller.get(id);
-    assert.equal(latest?.status, 'ready');
-    if (latest?.status !== 'ready') {return;}
+    assert.ok(latest);
+    assert.equal(latest.status, 'ready');
     assert.equal(latest.document.draftSource, 'source B');
     assert.equal(latest.document.dirty, true);
     assert.equal(latest.savedSource, 'source A');
@@ -138,8 +138,8 @@ test('Resource close with a concurrent edit reopens and reattaches the newer dra
     assert.equal(openCalls, 2);
     assert.deepEqual(reattachedSources, ['source B']);
     const latest = controller.get(id);
-    assert.equal(latest?.status, 'ready');
-    if (latest?.status !== 'ready') {return;}
+    assert.ok(latest);
+    assert.equal(latest.status, 'ready');
     assert.equal(latest.document.draftSource, 'source B');
     assert.equal(controller.isClosing(id), false);
 });

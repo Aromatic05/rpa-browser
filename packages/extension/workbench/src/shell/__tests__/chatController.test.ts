@@ -84,7 +84,7 @@ test('Chat controller scopes mutation pending/errors and keeps independent creat
 });
 
 test('Chat mutation stays pending until its cross-owner success callback completes', async () => {
-    const callback = deferred<void>();
+    const callback = deferred<undefined>();
     const chat = createWorkbenchChatController(serviceOf({
         renameChat: async () => chatDocument('chat-a', 'Renamed'),
     }));
@@ -94,7 +94,7 @@ test('Chat mutation stays pending until its cross-owner success callback complet
     assert.equal(chat.mutationPending('rename'), true);
     await new Promise<void>((resolve) => {setImmediate(resolve);});
     assert.equal(chat.mutationPending('rename'), true, 'pending covers shell coordination after backend completion');
-    callback.resolve();
+    callback.resolve(undefined);
     await request;
     assert.equal(chat.mutationPending('rename'), false);
 });
