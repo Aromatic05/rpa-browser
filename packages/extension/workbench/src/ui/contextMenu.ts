@@ -41,7 +41,7 @@ export const handleActiveContextMenuKeyDown = (document: Document, event: Keyboa
     const active = ACTIVE_MENUS.get(document);
     if (!active) {return false;}
     const buttons = enabledButtons(active);
-    const focused = document.activeElement;
+    const focused = activeElementFor(active.menu);
     const index = buttons.findIndex((button) => button === focused);
     switch (event.key) {
         case 'Escape':

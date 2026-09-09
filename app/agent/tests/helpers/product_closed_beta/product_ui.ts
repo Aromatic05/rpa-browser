@@ -227,6 +227,97 @@ export const pressUi = async (session: ClosedBetaSession, selector: string, key:
     `, {selector, key});
 };
 
+/** Trusted browser key input without changing the current focus owner. */
+export const pressBrowserKey = async (session: ClosedBetaSession, key: string): Promise<void> => {
+    await runOnPage(session, `
+        await page.keyboard.press(input.key);
+        return true;
+    `, {key});
+};
+
+/** Real Chromium IME composition on a closed-root text control. */
+export const startImeCompositionUi = async (
+    session: ClosedBetaSession,
+    selector: string,
+    text: string,
+): Promise<void> => {
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        await cdpCall(nodeId, 'function(){ this.scrollIntoView({block: "center", inline: "center"}); this.focus(); }');
+        await cdp.send('Input.imeSetComposition', {
+            text: input.text,
+            selectionStart: input.text.length,
+            selectionEnd: input.text.length,
+        });
+        return true;
+    `, {selector, text});
+};
+
+/** Resize the real Chromium viewport used by the extension-loaded product page. */
+export const setBrowserViewport = async (
+    session: ClosedBetaSession,
+    width: number,
+    height: number,
+): Promise<void> => {
+    await runOnPage(session, `
+        await page.setViewportSize({width: input.width, height: input.height});
+        return true;
+    `, {width, height});
+};
+
+/** Real primary-pointer drag. Used for resize/drag ownership gates, never synthetic DOM dispatch. */
+export const dragUi = async (
+    session: ClosedBetaSession,
+    selector: string,
+    deltaX: number,
+    deltaY = 0,
+): Promise<void> => {
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        await cdpCall(nodeId, 'function(){ this.scrollIntoView({block: "center", inline: "center"}); }');
+        const point = await cdpCall(nodeId, 'function(){ const box = this.getBoundingClientRect(); return {x: box.left + box.width / 2, y: box.top + box.height / 2}; }');
+        await cdp.send('Input.dispatchMouseEvent', {
+            type: 'mousePressed', x: point.x, y: point.y, button: 'left', buttons: 1, clickCount: 1,
+        });
+        const steps = 6;
+        for (let index = 1; index <= steps; index += 1) {
+            await cdp.send('Input.dispatchMouseEvent', {
+                type: 'mouseMoved',
+                x: point.x + input.deltaX * index / steps,
+                y: point.y + input.deltaY * index / steps,
+                button: 'left',
+                buttons: 1,
+            });
+        }
+        await cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseReleased',
+            x: point.x + input.deltaX,
+            y: point.y + input.deltaY,
+            button: 'left', buttons: 0, clickCount: 1,
+        });
+        return true;
+    `, {selector, deltaX, deltaY});
+};
+
+/** Real Chromium secondary click, preserving native contextmenu/isTrusted semantics. */
+export const rightClickUi = async (session: ClosedBetaSession, selector: string): Promise<void> => {
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        await cdpCall(nodeId, 'function(){ this.scrollIntoView({block: "center", inline: "center"}); }');
+        const point = await cdpCall(nodeId, 'function(){ const box = this.getBoundingClientRect(); return {x: box.left + box.width / 2, y: box.top + box.height / 2}; }');
+        await cdp.send('Input.dispatchMouseEvent', {
+            type: 'mousePressed', x: point.x, y: point.y, button: 'right', buttons: 2, clickCount: 1,
+        });
+        await cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseReleased', x: point.x, y: point.y, button: 'right', buttons: 0, clickCount: 1,
+        });
+        return true;
+    `, {selector});
+};
+
 export const uiText = async (session: ClosedBetaSession, selector = '#rpa-product-panel', urlIncludes?: string): Promise<string> =>
     await runOnPage<string>(session, `
         const nodeIds = await cdpQueryAll(input.selector);
@@ -295,6 +386,23 @@ export const uiMetric = async (
         const nodeIds = await cdpQueryAll(input.selector);
         if (nodeIds.length === 0) throw new Error('UI target not found: ' + input.selector);
         return await cdpCall(nodeIds[0], 'function(){ const box = this.getBoundingClientRect(); return {width: box.width, height: box.height, scrollWidth: this.scrollWidth, scrollHeight: this.scrollHeight}; }');
+    `, {selector});
+
+export const uiRect = async (
+    session: ClosedBetaSession,
+    selector: string,
+): Promise<{left: number; top: number; right: number; bottom: number; width: number; height: number}> =>
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
+        return await cdpCall(nodeId, 'function(){ const box = this.getBoundingClientRect(); return {left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height}; }');
+    `, {selector});
+
+export const uiFocused = async (session: ClosedBetaSession, selector: string): Promise<boolean> =>
+    await runOnPage(session, `
+        const nodeId = await cdpFindVisible(input.selector);
+        if (!nodeId) return false;
+        return Boolean(await cdpCall(nodeId, 'function(){ const root = this.getRootNode(); const active = root.activeElement; return active === this || (active instanceof Node && this.contains(active)); }'));
     `, {selector});
 
 export const screenshotUi = async (session: ClosedBetaSession): Promise<Buffer> => {

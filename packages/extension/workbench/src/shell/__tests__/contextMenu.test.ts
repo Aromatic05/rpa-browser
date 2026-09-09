@@ -59,3 +59,33 @@ test('context menu clamps to viewport, focuses enabled items, supports arrow nav
         dom.window.close();
     }
 });
+
+test('context menu keyboard navigation reads focus from its closed ShadowRoot instead of document.activeElement', async () => {
+    const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>');
+    const document = dom.window.document;
+    const host = document.querySelector('#host') as HTMLElement;
+    const shadow = host.attachShadow({mode: 'closed'});
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Trigger';
+    shadow.append(trigger);
+    trigger.focus();
+
+    try {
+        showContextMenu(trigger, new dom.window.MouseEvent('contextmenu', {
+            bubbles: true, cancelable: true, composed: true, clientX: 20, clientY: 20,
+        }), [
+            {label: 'First', action: () => undefined},
+            {label: 'Second', action: () => undefined},
+        ]);
+        await Promise.resolve();
+        assert.equal(document.activeElement, host, 'document sees only the closed shadow host');
+        assert.equal(shadow.activeElement?.textContent, 'First');
+
+        shadow.activeElement?.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+            key: 'ArrowDown', bubbles: true, cancelable: true, composed: true,
+        }));
+        assert.equal(shadow.activeElement?.textContent, 'Second', 'ArrowDown advances from the actual shadow-root focused item');
+    } finally {
+        dom.window.close();
+    }
+});
