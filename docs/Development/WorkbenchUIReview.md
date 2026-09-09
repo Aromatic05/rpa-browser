@@ -405,9 +405,9 @@ Document body 已经逐步走向 persistent view；Composer/Chat 的实现证明
 
 ### 次要观察
 
-- `ui/common.ts` 的 `el` 与 `h` 是同构 helper 且都在使用，是未收尾的重构痕迹。
-- i18n 公共 API 自相矛盾：mount option 暴露 `initialLocale`，但 `mountProductUI()` 开头硬编码 `setUiLocale('en')`，而 handle 又暴露 `setLocale()`。如果当前产品明确 English-only，就应收掉假配置入口；如果准备 i18n，就应尊重传入 locale。
-- `styles.ts` 超过 2600 行，基础、semantic、IDE override 三层 cascade 叠在一个字符串模块中；一个 selector 的最终值需要跨多个大段追踪。更适合按 shell/editor/chat/run/overlay owner 拆 stylesheet source，而不是再叠第四层 override。
+- `ui/common.ts` 的 `el` / `h` 同构 helper 已在 Phase 4 收口为单一 `el`，public barrel 也不再导出 `h`。
+- Workbench 当前明确是 English-only surface；Phase 4 已删除无效的 mount `initialLocale` 与 handle `setLocale()` 假配置入口，保留内部 `uiText` seam 但不再伪装成已支持运行时 locale 切换。
+- `styles.ts` 仍约 2600 行，但当前实际是“base/semantic 层 + 2026 IDE reset override 层”的有序 cascade，同一 shell/editor/chat/run/overlay owner 分散在前后两层。Phase 4 **不机械按 owner 搬文件**，因为这会重排 cascade 并改变最终 selector precedence；后续若整理 CSS，应先建立显式 layer/cascade contract，再按 owner source 拆分。这不是 Phase 4 blocker，也不能以文件行数为理由继续结构调整。
 - `WorkbenchSnapshot` 没有 revision/version，使 UI 无法从 contract 层判断 freshness；这不是纯前端实现细节，typed boundary 本身需要补语义。
 
 ## 四、规格漂移 / 文档自身冲突
@@ -619,6 +619,8 @@ streaming/background refresh 不得破坏：focus、IME composition、selection�
 ### Phase 4 — Owner-oriented maintainability 收口
 
 只有 Phase 0-3 的 correctness tests 绿后才做。
+
+实施状态（2026-09-09）：**已完成，允许进入 Phase 5。** `PresentationController` / `KeybindingController` 已接管持久化与 hydration lifecycle，并删除 shell-local `CommandPort` 假 facade；Chat 由 `ChatController` 统一持有 selection/load generation、persistent view、mutation/control/send/amend request state 与 scroll/backing lifecycle；Script 与 Resource 分别由 `ScriptDocumentController` / `ResourceDocumentController` 持有 document/source/load/mutation/close lifecycle。Resource 原先两套 validate/save async 管线已合并为 controller 单一路径，并新增 late validate/save、close+edit reattach regression。SourceEditor 新增 typed command API，Script/Resource persistent `DocumentView` 直接转发 command/range reveal，`mount.ts` 不再通过 editor DOM query + synthetic `KeyboardEvent` 跨组件调用。`el/h` 重复 helper 与无效 `initialLocale` / `setLocale()` public option 已删除。`styles.ts` 因 base + IDE-reset 两层 cascade 交错而按停止条件保留单文件，避免为了行数重排 CSS precedence。当前 Workbench **233/233**、全仓 `pnpm typecheck`、`pnpm test:extension`（content **114/114** + Workbench **233/233**）与 `git diff --check` 均通过；真实 Chromium focus/IME/shortcut/drag/context-menu/narrow-viewport、long-history browser regression 与完整 `pnpm test` 仍按计划归 Phase 5。
 
 目标不是“把 3352 行拆小”，而是让 mutable lifecycle 有唯一 owner：
 
