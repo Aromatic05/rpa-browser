@@ -677,6 +677,32 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         );
     };
 
+    const serviceRunRefreshGenerations = new Map<string, number>();
+    const serviceRunRefreshInFlight = new Map<string, number>();
+    const invalidateServiceRunRefresh = (runId: string): void => {
+        serviceRunRefreshGenerations.set(runId, (serviceRunRefreshGenerations.get(runId) ?? 0) + 1);
+        serviceRunRefreshInFlight.delete(runId);
+    };
+    const refreshMissingServiceRun = (runId: string): void => {
+        if (!workbenchDocuments || serviceRunRefreshInFlight.has(runId)) {return;}
+        const generation = (serviceRunRefreshGenerations.get(runId) ?? 0) + 1;
+        serviceRunRefreshGenerations.set(runId, generation);
+        serviceRunRefreshInFlight.set(runId, generation);
+        void workbenchDocuments.getRun(runId).then((run) => {
+            if (serviceRunRefreshGenerations.get(runId) !== generation) {return;}
+            if (run === null) {
+                state.serviceRuns.delete(runId);
+            } else {
+                updateServiceRun(run);
+            }
+            renderAll();
+        }).catch(() => undefined).finally(() => {
+            if (serviceRunRefreshInFlight.get(runId) === generation) {
+                serviceRunRefreshInFlight.delete(runId);
+            }
+        });
+    };
+
     let recentRunHistoryGeneration = 0;
     let recentRunOpenGeneration = 0;
     const loadRecentRuns = (): void => {
@@ -734,9 +760,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (state.chatControlBusy !== null && chatControlConfirmedBySnapshot(snapshot, state.chatControlBusy)) {
             state.chatControlBusy = null;
         }
+        const activeRunIds = new Set(snapshot.runs.map((run) => run.runId));
         for (const run of snapshot.runs) {
             if (state.serviceRuns.has(run.runId)) {
+                invalidateServiceRunRefresh(run.runId);
                 updateServiceRun(run);
+            }
+        }
+        for (const [runId, run] of state.serviceRuns) {
+            if (!activeRunIds.has(runId) && !isWorkbenchRunTerminal(run.status)) {
+                refreshMissingServiceRun(runId);
             }
         }
         opts.onWorkbenchActivityChange?.(

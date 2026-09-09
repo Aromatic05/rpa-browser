@@ -2216,6 +2216,38 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
     }
 });
 
+test('a bound Formal Run that disappears from active snapshot converges through getRun to terminal detail', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        assert.match(bodyText(fixture), /Running/);
+
+        const running = wb.runs.get('run-1') as WorkbenchAutomationRun;
+        wb.runs.set('run-1', {
+            ...running,
+            status: 'completed',
+            endedAt: 2_000,
+            output: 'terminal output from authoritative getRun',
+        });
+        const getRunBefore = chatCalls(wb, 'getRun').length;
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1')], activeTurns: [], runs: [],
+        });
+        await flush();
+        await flush();
+
+        assert.equal(chatCalls(wb, 'getRun').length, getRunBefore + 1, 'missing active Run triggers one authoritative detail read');
+        assert.match(bodyText(fixture), /Completed/);
+        assert.match(bodyText(fixture), /terminal output from authoritative getRun/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('an unchanged Chat summary issues no Chat transport while bound Runs still refresh without remounting', async () => {
     const wb = memoryWorkbench([{ kind: 'user_message', blockId: 'b1', text: 'First', createdAt: 1 }]);
     const service: WorkbenchDocumentService = {
