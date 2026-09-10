@@ -89,6 +89,8 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     runStepInto: new Set(['verb', 'runId']),
     runStepOver: new Set(['verb', 'runId']),
     runStepOut: new Set(['verb', 'runId']),
+    runApprove: new Set(['verb', 'runId', 'interactionId']),
+    runDeny: new Set(['verb', 'runId', 'interactionId', 'reason']),
     runRestart: new Set(['verb', 'runId']),
     runStop: new Set(['verb', 'runId', 'reason']),
 };
@@ -347,6 +349,13 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         case 'runStepInto': return {verb, runId: text('runId')};
         case 'runStepOver': return {verb, runId: text('runId')};
         case 'runStepOut': return {verb, runId: text('runId')};
+        case 'runApprove': return {verb, runId: text('runId'), interactionId: text('interactionId')};
+        case 'runDeny': return {
+            verb,
+            runId: text('runId'),
+            interactionId: text('interactionId'),
+            ...(record.reason === undefined ? {} : {reason: text('reason')}),
+        };
         case 'runRestart': return {verb, runId: text('runId')};
         case 'runStop': return {verb, runId: text('runId'), ...(record.reason === undefined ? {} : {reason: text('reason')})};
     }

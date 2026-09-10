@@ -32,7 +32,7 @@ export type WorkbenchResourceState =
     | Readonly<{status: 'ready'; document: WorkbenchResourceDocument; savedSource?: string; busy: 'validating' | 'saving' | 'reloading' | 'renaming' | null; error?: string}>
     | Readonly<{status: 'error'; message: string}>;
 
-export type WorkbenchRunMutationOperation = 'pause' | 'resume' | 'stepInto' | 'stepOver' | 'stepOut' | 'restart' | 'stop' | 'retry';
+export type WorkbenchRunMutationOperation = 'pause' | 'resume' | 'stepInto' | 'stepOver' | 'stepOut' | 'approve' | 'deny' | 'restart' | 'stop' | 'retry';
 export type WorkbenchRunMutationState = Readonly<{
     operation: WorkbenchRunMutationOperation;
     pending: boolean;
@@ -86,6 +86,8 @@ export type WorkbenchActions = {
     stepIntoRun(runId: string): void;
     stepOverRun(runId: string): void;
     stepOutRun(runId: string): void;
+    approveRun(runId: string, interactionId: string): void;
+    denyRun(runId: string, interactionId: string, reason?: string): void;
     restartRun(runId: string): void;
     stopRun(runId: string): void;
     setRunCompareTarget(runId: string, targetRunId: string | null): void;

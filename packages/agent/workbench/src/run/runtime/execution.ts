@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type {DslDebugAdvanceResult, PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {DslBreakpoint} from '@rpa/executor/debug';
 import type {DslRunProjectionOptions, RunEventInput, RunExecutionPort} from '../contracts';
@@ -8,7 +9,7 @@ import type {
     SavedAutomationObservedSessionPort,
 } from './contracts';
 
-type RuntimePhase = 'prepared' | 'running' | 'paused' | 'terminal';
+type RuntimePhase = 'prepared' | 'running' | 'debug_paused' | 'waiting_for_interaction' | 'stopping' | 'terminal';
 
 type RuntimeEventInput<T = RunEventInput> = T extends RunEventInput
     ? Omit<T, 'runId' | 'occurredAt'>
@@ -33,6 +34,7 @@ type RuntimeExecution = {
     phase: RuntimePhase;
     session?: SavedAutomationObservedSessionPort;
     paused?: NonNullable<SavedAutomationExecutionStart['debug']>;
+    interactionId?: string;
     task?: Promise<void>;
     pauseRequested: boolean;
     stopRequested: boolean;
@@ -83,7 +85,11 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
     };
 
     const projectPause = async (execution: RuntimeExecution, pause: PausedDslDebugExecution): Promise<void> => {
-        if (pause.reason === 'effect' || pause.reason === 'barrier') {
+        // A governed barrier is still pre-effect. Do not project the browser
+        // action as started until an approved decision actually crosses the
+        // barrier and the real executor emits beforeEffect. In particular a
+        // denied interaction must never claim that its effect started.
+        if (pause.reason === 'effect') {
             const projection = createDslRunDebugPort({
                 runId: execution.runId,
                 now: options.now,
@@ -92,6 +98,24 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
             });
             await projection.beforeEffect?.({location: pause.location, scope: pause.scope, effect: pause.effect});
         }
+        if (pause.reason === 'barrier') {
+            execution.phase = 'waiting_for_interaction';
+            const interactionId = crypto.randomUUID();
+            execution.interactionId = interactionId;
+            const semantic = options.semanticAction?.(pause.effect, pause.location);
+            append(execution, {
+                kind: 'interaction_requested',
+                interaction: {
+                    interactionId,
+                    kind: 'approval',
+                    summary: semantic?.verb ? `Approve ${semantic.verb}` : 'Approve the pending browser action',
+                    risk: pause.effect.semantics.reversibility,
+                },
+            });
+            return;
+        }
+        execution.phase = 'debug_paused';
+        execution.interactionId = undefined;
         append(execution, {kind: 'run_paused', pause: toRunPause(pause)});
     };
 
@@ -103,7 +127,6 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
         execution.paused = start.debug;
         execution.session = undefined;
         execution.pauseRequested = false;
-        execution.phase = 'paused';
         await projectPause(execution, start.debug.pause);
     };
 
@@ -187,16 +210,19 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
             case 'completed':
                 execution.phase = 'terminal';
                 execution.paused = undefined;
+                execution.interactionId = undefined;
                 execution.session = undefined;
                 append(execution, {kind: 'run_completed', output: result.output});
                 return;
             case 'failed':
                 execution.paused = undefined;
+                execution.interactionId = undefined;
                 fail(execution, result.failure.code, result.failure.message);
                 return;
             case 'aborted':
                 execution.phase = 'terminal';
                 execution.paused = undefined;
+                execution.interactionId = undefined;
                 execution.session = undefined;
                 append(execution, {kind: 'run_stopped'});
                 return;
@@ -204,11 +230,9 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
             case 'barrier':
             case 'recompute_required':
                 execution.paused = {...retained, pause: result.pause};
-                execution.phase = 'paused';
                 await projectPause(execution, result.pause);
                 return;
             case 'conflict':
-                execution.phase = 'paused';
                 execution.paused = retained;
                 await projectPause(execution, retained.pause);
                 return;
@@ -220,17 +244,16 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
         mode: 'continue' | 'step' | 'step-over' | 'step-out',
     ): void => {
         const retained = execution.paused;
-        if (execution.phase !== 'paused' || !retained) {
-            throw new Error(`run is not retained at a resumable pause (${execution.phase})`);
+        if (execution.phase !== 'debug_paused' || !retained) {
+            throw new Error(`run is not retained at a debugger pause (${execution.phase})`);
         }
+        if (retained.pause.reason === 'barrier') {throw new Error('commit barriers require a typed interaction decision');}
         if (mode !== 'continue' && retained.pause.reason !== 'statement') {
             throw new Error(`run is paused at ${retained.pause.reason}; statement stepping is unavailable`);
         }
         execution.phase = 'running';
         setImmediate(() => {
-            const advance = mode === 'continue' && retained.pause.reason === 'barrier'
-                ? retained.session.crossBarrier(retained.pause.continuationId)
-                : retained.session.advance(retained.pause.continuationId, mode);
+            const advance = retained.session.advance(retained.pause.continuationId, mode);
             const task = advance
                 .then(async (result) => {await applyAdvanceResult(execution, result, retained);})
                 .catch((error: unknown) => {
@@ -247,6 +270,23 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
         return execution;
     };
 
+    const resolveInteraction: NonNullable<RunExecutionPort['resolveInteraction']> = async (run, interaction, decision) => {
+        const execution = requireExecution(run.runId);
+        const retained = execution.paused;
+        if (execution.phase !== 'waiting_for_interaction' || !retained || retained.pause.reason !== 'barrier') {
+            throw new Error(`run is not retained at an interaction barrier (${execution.phase})`);
+        }
+        if (execution.interactionId !== interaction.interactionId) {
+            throw new Error(`interaction ${interaction.interactionId} does not own the retained barrier`);
+        }
+        execution.interactionId = undefined;
+        execution.phase = decision.kind === 'approved' ? 'running' : 'stopping';
+        const result = decision.kind === 'approved'
+            ? await retained.session.crossBarrier(retained.pause.continuationId)
+            : await retained.session.advance(retained.pause.continuationId, 'abort');
+        await applyAdvanceResult(execution, result, retained);
+    };
+
     const pauseExecution: NonNullable<RunExecutionPort['pause']> = (run) => {
         const execution = requireExecution(run.runId);
         if (execution.phase !== 'running') {throw new Error(`run is not running (${execution.phase})`);}
@@ -261,8 +301,10 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
         const execution = requireExecution(run.runId);
         execution.stopRequested = true;
         execution.pauseRequested = false;
-        if (execution.phase === 'paused' && execution.paused) {
+        if ((execution.phase === 'debug_paused' || execution.phase === 'waiting_for_interaction') && execution.paused) {
             const retained = execution.paused;
+            execution.interactionId = undefined;
+            execution.phase = 'stopping';
             const result = await retained.session.advance(retained.pause.continuationId, 'abort');
             await applyAdvanceResult(execution, result, retained);
             return;
@@ -282,6 +324,7 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
         stepInto: (run) => {scheduleAdvance(requireExecution(run.runId), 'step');},
         stepOver: (run) => {scheduleAdvance(requireExecution(run.runId), 'step-over');},
         stepOut: (run) => {scheduleAdvance(requireExecution(run.runId), 'step-out');},
+        resolveInteraction,
     };
 
     return Object.freeze({

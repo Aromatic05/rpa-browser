@@ -120,6 +120,8 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     runStepInto: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runStepOver: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runStepOut: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runApprove: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runDeny: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runRestart: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     runStop: async () => ({ok: false, run: run(), reason: 'unsupported'}),
     ...overrides,
@@ -261,6 +263,34 @@ test('maps real Run state, controls and true progress', async () => {
     assert.equal(mapped.controls?.pause.supported, false);
 });
 
+test('maps only the pending formal Run interaction into the Workbench projection', async () => {
+    const service = createWorkbenchDocuments(backend({
+        runGet: async () => run({
+            status: 'waiting_for_user',
+            hitl: {
+                pending: {
+                    interactionId: 'interaction-7',
+                    kind: 'approval',
+                    summary: 'Approve submit invoice',
+                    risk: 'irreversible',
+                },
+                resolved: [{
+                    interactionId: 'interaction-old',
+                    decision: {kind: 'approved', decidedBy: 'product-user'},
+                }],
+            },
+        }),
+    }));
+    const mapped = await service.getRun('run-1');
+    assert.deepEqual(mapped?.interaction, {
+        interactionId: 'interaction-7',
+        kind: 'approval',
+        summary: 'Approve submit invoice',
+        risk: 'irreversible',
+    });
+    assert.equal(JSON.stringify(mapped).includes('decidedBy'), false, 'resolved audit actor stays out of ordinary Workbench projection');
+});
+
 test('renders structured Run output as prose-like lines, never a JSON dump', async () => {
     const service = createWorkbenchDocuments(backend({
         runGet: async () => run({
@@ -285,6 +315,8 @@ test('delegates Run start and controls to the typed backend', async () => {
         runStepInto: async (runId) => {calls.push(`step-into:${runId}`); return {ok: true, run: run()};},
         runStepOver: async (runId) => {calls.push(`step-over:${runId}`); return {ok: true, run: run()};},
         runStepOut: async (runId) => {calls.push(`step-out:${runId}`); return {ok: true, run: run()};},
+        runApprove: async (runId, interactionId) => {calls.push(`approve:${runId}:${interactionId}`); return {ok: true, run: run({status: 'running'})};},
+        runDeny: async (runId, interactionId, reason) => {calls.push(`deny:${runId}:${interactionId}:${String(reason)}`); return {ok: true, run: run({status: 'stopped'})};},
         runRestart: async (runId) => {calls.push(`restart:${runId}`); return {ok: true, previousRun: run({status: 'stopped'}), run: run({runId: 'run-2'})};},
     }));
     const started = await service.startRun('invoice', 'rev-7');
@@ -294,6 +326,8 @@ test('delegates Run start and controls to the typed backend', async () => {
     assert.equal((await service.stepIntoRun('run-1')).ok, true);
     assert.equal((await service.stepOverRun('run-1')).ok, true);
     assert.equal((await service.stepOutRun('run-1')).ok, true);
+    assert.equal((await service.approveRun('run-1', 'interaction-1')).ok, true);
+    assert.equal((await service.denyRun('run-1', 'interaction-2', 'not now')).ok, true);
     assert.equal((await service.restartRun('run-1')).ok, true);
     assert.deepEqual(calls, [
         'start:invoice:rev-7',
@@ -301,6 +335,8 @@ test('delegates Run start and controls to the typed backend', async () => {
         'step-into:run-1',
         'step-over:run-1',
         'step-out:run-1',
+        'approve:run-1:interaction-1',
+        'deny:run-1:interaction-2:not now',
         'restart:run-1',
     ]);
 });

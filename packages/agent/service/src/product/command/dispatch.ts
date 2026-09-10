@@ -1,5 +1,5 @@
 import type {WorkbenchFacade} from '@rpa/workbench/facade';
-import {ProductCommandError, type ProductController} from '../controller';
+import {ProductCommandError, PRODUCT_USER_ACTOR, type ProductController} from '../controller';
 import {isWorkbenchProductCommand, parseProductCommand} from './parse';
 import {classifyWorkbenchProductError} from './error';
 
@@ -76,6 +76,8 @@ export const dispatchProductCommand = async (
             case 'runStepInto': return await workbench.runStepInto(parsed.runId);
             case 'runStepOver': return await workbench.runStepOver(parsed.runId);
             case 'runStepOut': return await workbench.runStepOut(parsed.runId);
+            case 'runApprove': return await workbench.runApprove(parsed.runId, parsed.interactionId, PRODUCT_USER_ACTOR);
+            case 'runDeny': return await workbench.runDeny(parsed.runId, parsed.interactionId, PRODUCT_USER_ACTOR, parsed.reason);
             case 'runRestart': return await workbench.runRestart(parsed.runId);
             case 'runStop': return await workbench.runStop(parsed.runId, parsed.reason);
             }

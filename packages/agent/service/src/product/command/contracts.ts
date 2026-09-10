@@ -89,6 +89,8 @@ export type WorkbenchRunCommand =
     | {verb: 'runStepInto'; runId: string}
     | {verb: 'runStepOver'; runId: string}
     | {verb: 'runStepOut'; runId: string}
+    | {verb: 'runApprove'; runId: string; interactionId: string}
+    | {verb: 'runDeny'; runId: string; interactionId: string; reason?: string}
     | {verb: 'runRestart'; runId: string}
     | {verb: 'runStop'; runId: string; reason?: string};
 export type WorkbenchProductCommand = WorkbenchDocumentCommand | WorkbenchRunCommand;

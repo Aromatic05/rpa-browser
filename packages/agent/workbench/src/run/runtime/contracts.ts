@@ -81,6 +81,8 @@ export type SavedAutomationRunService = Readonly<{
     stepInto: (runId: string) => Promise<RunControlResult>;
     stepOver: (runId: string) => Promise<RunControlResult>;
     stepOut: (runId: string) => Promise<RunControlResult>;
+    approve: (runId: string, interactionId: string, decidedBy: string) => Promise<RunControlResult>;
+    deny: (runId: string, interactionId: string, decidedBy: string, reason?: string) => Promise<RunControlResult>;
     restart: (runId: string) => Promise<RestartAutomationRunResult>;
     stop: (runId: string, reason?: string) => Promise<RunControlResult>;
 }>;

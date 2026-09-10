@@ -15,6 +15,7 @@
 import { uiText } from "../ui/ui_locale";
 import {
     button,
+    card,
     cardTitle,
     el,
     muted,
@@ -250,6 +251,55 @@ const SERVICE_STATUS_META: Record<WorkbenchRunStatus, { glyph: string; label: st
     completed: { glyph: '✓', label: 'Completed', tone: 'success', pulse: false },
     failed: { glyph: '✗', label: 'Failed', tone: 'error', pulse: false },
     stopped: { glyph: '⊘', label: 'Stopped', tone: 'muted', pulse: false },
+};
+
+const renderServiceRunInteraction = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
+    const interaction = run.interaction;
+    if (run.status !== 'waiting_for_user' || !interaction) {return null;}
+    const pending = ctx.runMutations.get(run.runId)?.pending === true;
+    const disabled = ctx.view.connection !== 'connected' || pending;
+
+    if (ctx.trustedInteractionSurface !== true) {
+        return card([
+            statusLine('⚠', 'Confirmation required', 'waiting'),
+            muted(uiText('Review the pending action and make the final decision in the extension.')),
+            button(
+                'Open Confirmation',
+                () => {ctx.commands.openInteractionConfirmation();},
+                'primary',
+                {disabled, dataAction: 'open-run-interaction-confirmation'},
+            ),
+        ]);
+    }
+
+    if (interaction.kind !== 'approval') {
+        return card([
+            statusLine('⚠', 'Interaction required', 'waiting'),
+            muted(uiText('This Run interaction cannot be resolved from the current product surface.')),
+        ]);
+    }
+
+    const decisions = el('div', 'rpa-row');
+    decisions.append(
+        button(
+            'Approve',
+            () => {ctx.actions.approveRun(run.runId, interaction.interactionId);},
+            'primary',
+            {disabled, dataAction: 'approve-run-interaction'},
+        ),
+        button(
+            'Deny',
+            () => {ctx.actions.denyRun(run.runId, interaction.interactionId);},
+            'ghost',
+            {disabled, dataAction: 'deny-run-interaction'},
+        ),
+    );
+    return card([
+        statusLine('⚠', 'Approval needed', 'waiting'),
+        cardTitle(uiText(interaction.summary)),
+        muted(uiText(interaction.risk ?? 'unknown')),
+        decisions,
+    ]);
 };
 
 const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
@@ -655,6 +705,8 @@ const renderServiceRunContent = (
             : mutation.operation === 'stepInto' ? 'Stepping into…'
             : mutation.operation === 'stepOver' ? 'Stepping over…'
             : mutation.operation === 'stepOut' ? 'Stepping out…'
+            : mutation.operation === 'approve' ? 'Approving…'
+            : mutation.operation === 'deny' ? 'Denying…'
             : mutation.operation === 'restart' ? 'Restarting…'
             : mutation.operation === 'stop' ? 'Stopping…'
             : 'Retrying…';
@@ -662,6 +714,9 @@ const renderServiceRunContent = (
     } else if (mutation?.error) {
         root.append(el('div', 'rpa-run-mutation-error', [uiText(mutation.error)]));
     }
+
+    const interaction = renderServiceRunInteraction(ctx, run);
+    if (interaction) {root.append(interaction);}
 
     const controls = renderServiceRunControls(ctx, run);
     const compareCandidates = ctx.serviceRuns.filter((candidate) => candidate.runId !== run.runId);

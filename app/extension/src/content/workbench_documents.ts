@@ -228,6 +228,7 @@ const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
         }),
         ...(output === undefined ? {} : {output}),
         ...(run.failure === undefined ? {} : {failure: {code: run.failure.code, message: run.failure.message}}),
+        ...(run.hitl.pending === undefined ? {} : {interaction: {...run.hitl.pending}}),
         controls: run.controls,
     };
 };
@@ -380,6 +381,22 @@ export const createWorkbenchDocuments = (
     },
     stepOutRun: async (runId) => {
         const result = await workbench.runStepOut(runId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    approveRun: async (runId, interactionId) => {
+        const result = await workbench.runApprove(runId, interactionId);
+        return result.ok ? {ok: true, run: runFrom(result.run)} : {
+            ok: false,
+            run: result.run ? runFrom(result.run) : null,
+            reason: result.reason,
+        };
+    },
+    denyRun: async (runId, interactionId, reason) => {
+        const result = await workbench.runDeny(runId, interactionId, reason);
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,

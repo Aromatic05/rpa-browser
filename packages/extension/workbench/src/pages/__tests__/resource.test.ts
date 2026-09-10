@@ -95,6 +95,8 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         stepIntoRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         stepOverRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         stepOutRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        approveRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        denyRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         restartRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
         stopRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
     };

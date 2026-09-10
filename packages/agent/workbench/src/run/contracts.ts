@@ -98,9 +98,17 @@ export type RunHitlRequest = Readonly<{
     risk?: EffectReversibility;
 }>;
 
+/** A user decision is an authorization record, not a debugger control. The
+ * actor is written by the trusted product boundary; page callers never supply
+ * it. Formal Run currently resolves only approval interactions through this
+ * contract. */
+export type RunInteractionDecision =
+    | Readonly<{kind: 'approved'; decidedBy: string}>
+    | Readonly<{kind: 'denied'; decidedBy: string; reason?: string}>;
+
 export type RunHitlState = Readonly<{
     pending?: RunHitlRequest;
-    resolved: readonly Readonly<{interactionId: string; status: string}>[];
+    resolved: readonly Readonly<{interactionId: string; decision: RunInteractionDecision}>[];
 }>;
 
 export type RunRecoveryState = Readonly<{
@@ -182,7 +190,7 @@ export type RunEvent =
     | (RunEventBase & Readonly<{kind: 'browser_action_finished'; actionId: string; status: 'succeeded' | 'failed'; location: DslStatementLocation}>)
     | (RunEventBase & Readonly<{kind: 'iteration_changed'; location: DslStatementLocation; frames: readonly DslExecutionFrameSnapshot[]}>)
     | (RunEventBase & Readonly<{kind: 'interaction_requested'; interaction: RunHitlRequest}>)
-    | (RunEventBase & Readonly<{kind: 'interaction_resolved'; interactionId: string; status: string}>)
+    | (RunEventBase & Readonly<{kind: 'interaction_resolved'; interactionId: string; decision: RunInteractionDecision}>)
     | (RunEventBase & Readonly<{kind: 'recovery_started'; checkpointId: string; name?: string}>)
     | (RunEventBase & Readonly<{kind: 'recovery_finished'; outcome: 'recovered' | 'failed' | 'blocked' | 'none'}>)
     | (RunEventBase & Readonly<{kind: 'run_paused'; pause: RunPause}>)
@@ -205,6 +213,14 @@ export type RunExecutionPort = Readonly<{
     stepInto?: (run: AutomationRun) => Promise<void> | void;
     stepOver?: (run: AutomationRun) => Promise<void> | void;
     stepOut?: (run: AutomationRun) => Promise<void> | void;
+    /** Resolve a typed interaction after its decision has been durably
+     * appended to the Run event log. Implementations may cross a governed
+     * barrier only from the approved branch of this method. */
+    resolveInteraction?: (
+        run: AutomationRun,
+        interaction: RunHitlRequest,
+        decision: RunInteractionDecision,
+    ) => Promise<void> | void;
     stop?: (run: AutomationRun) => Promise<void> | void;
 }>;
 

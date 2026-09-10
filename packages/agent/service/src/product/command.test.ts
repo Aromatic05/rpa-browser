@@ -111,6 +111,32 @@ test('Product command keeps Run history bounded and dispatches only the typed pa
     assert.deepEqual(calls, [{limit: 25, cursor: 'run-history:25'}]);
 });
 
+test('Product command owns the formal Run approval actor and rejects caller-supplied authority metadata', async () => {
+    assert.deepEqual(parseProductCommand({verb: 'runApprove', runId: 'run-1', interactionId: 'interaction-1'}), {
+        verb: 'runApprove', runId: 'run-1', interactionId: 'interaction-1',
+    });
+    assert.deepEqual(parseProductCommand({verb: 'runDeny', runId: 'run-1', interactionId: 'interaction-2', reason: 'not now'}), {
+        verb: 'runDeny', runId: 'run-1', interactionId: 'interaction-2', reason: 'not now',
+    });
+    assert.throws(
+        () => parseProductCommand({verb: 'runApprove', runId: 'run-1', interactionId: 'interaction-1', decidedBy: 'hostile-page'}),
+        /unexpected field/u,
+        'untrusted callers cannot choose the audit actor',
+    );
+
+    const calls: unknown[] = [];
+    const workbench = {
+        runApprove: async (...args: unknown[]) => {calls.push({kind: 'approve', args}); return {ok: false, run: null, reason: 'fixture'};},
+        runDeny: async (...args: unknown[]) => {calls.push({kind: 'deny', args}); return {ok: false, run: null, reason: 'fixture'};},
+    } as unknown as WorkbenchFacade;
+    await dispatchProductCommand({} as never, {verb: 'runApprove', runId: 'run-1', interactionId: 'interaction-1'}, workbench);
+    await dispatchProductCommand({} as never, {verb: 'runDeny', runId: 'run-1', interactionId: 'interaction-2', reason: 'not now'}, workbench);
+    assert.deepEqual(calls, [
+        {kind: 'approve', args: ['run-1', 'interaction-1', 'product-user']},
+        {kind: 'deny', args: ['run-1', 'interaction-2', 'product-user', 'not now']},
+    ]);
+});
+
 test('Workbench domain failures map to stable Product categories and internal failures stay internal', async () => {
     const domainError = (code: string, message: string): Error & {code: string} =>
         Object.assign(new Error(message), {code});

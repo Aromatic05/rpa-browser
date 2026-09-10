@@ -221,6 +221,28 @@ test('Workbench Run transport preserves conditional breakpoint objects without f
     ]);
 });
 
+test('Workbench Run interaction decisions preserve exact Run and interaction identity', async () => {
+    const calls: Array<{name: string; args: unknown[]}> = [];
+    const client = {
+        workbench: {
+            runApprove: async (...args: unknown[]) => {
+                calls.push({name: 'approve', args});
+                return {ok: true, run: null};
+            },
+            runDeny: async (...args: unknown[]) => {
+                calls.push({name: 'deny', args});
+                return {ok: true, run: null};
+            },
+        },
+    } as unknown as ProductBackendClient;
+    await dispatchProductRequest(client, {verb: 'runApprove', runId: 'run-9', interactionId: 'interaction-3'});
+    await dispatchProductRequest(client, {verb: 'runDeny', runId: 'run-9', interactionId: 'interaction-4', reason: 'not now'});
+    assert.deepEqual(calls, [
+        {name: 'approve', args: ['run-9', 'interaction-3']},
+        {name: 'deny', args: ['run-9', 'interaction-4', 'not now']},
+    ]);
+});
+
 test('Workbench Chat transport forwards attachment payloads without flattening them into message text', async () => {
     const calls: unknown[][] = [];
     const client = {

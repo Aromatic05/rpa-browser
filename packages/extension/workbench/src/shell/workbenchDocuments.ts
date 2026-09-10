@@ -292,6 +292,14 @@ export type WorkbenchAutomationRun = Readonly<{
     /** Terminal output as display text. */
     output?: string;
     failure?: Readonly<{ code: string; message: string }>;
+    /** Pending product interaction. Final high-risk semantics and controls are
+     * rendered only on an extension-owned trusted interaction surface. */
+    interaction?: Readonly<{
+        interactionId: string;
+        kind: 'approval' | 'clarification' | 'recovery_decision' | 'takeover';
+        summary: string;
+        risk?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible';
+    }>;
     controls?: WorkbenchRunControls;
 }>;
 
@@ -397,6 +405,8 @@ export type WorkbenchDocumentService = Readonly<{
     stepIntoRun(runId: string): Promise<WorkbenchRunControlResult>;
     stepOverRun(runId: string): Promise<WorkbenchRunControlResult>;
     stepOutRun(runId: string): Promise<WorkbenchRunControlResult>;
+    approveRun(runId: string, interactionId: string): Promise<WorkbenchRunControlResult>;
+    denyRun(runId: string, interactionId: string, reason?: string): Promise<WorkbenchRunControlResult>;
     restartRun(runId: string): Promise<WorkbenchRunRestartResult>;
     stopRun(runId: string, reason?: string): Promise<WorkbenchRunControlResult>;
 }>;

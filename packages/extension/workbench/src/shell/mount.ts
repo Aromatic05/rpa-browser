@@ -1076,6 +1076,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             for (const run of snapshot.runs) {
                 if (!isWorkbenchRunTerminal(run.status)) {bindServiceRun(run, false);}
             }
+            if (opts.trustedInteractionSurface === true) {
+                const pendingRun = snapshot.runs.find((run) =>
+                    run.status === 'waiting_for_user' && run.interaction !== undefined);
+                const pendingId = pendingRun ? runDocumentId(pendingRun.runId) : undefined;
+                if (pendingId && findDocument(state.documents, pendingId)) {
+                    state.documents = {
+                        ...state.documents,
+                        activeId: pendingId,
+                        mru: [...state.documents.mru.filter((entry) => entry !== pendingId), pendingId],
+                    };
+                }
+            }
             if (snapshot.runs.some((run) => !isWorkbenchRunTerminal(run.status))) {renderAll();}
         }).catch(() => {
             if (chatController.selectedChatId() !== null || !chatController.ownsSelection(selectionGeneration)) {return;}
@@ -2775,6 +2787,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         stepOutRun: (runId) => {
             if (!workbenchDocuments) {return;}
             executeRunMutation(runId, 'stepOut', () => workbenchDocuments.stepOutRun(runId), applyRunControlResult, 'Step Out failed.');
+        },
+        approveRun: (runId, interactionId) => {
+            if (!workbenchDocuments) {return;}
+            executeRunMutation(runId, 'approve', () => workbenchDocuments.approveRun(runId, interactionId), applyRunControlResult, 'Approval failed.');
+        },
+        denyRun: (runId, interactionId, reason) => {
+            if (!workbenchDocuments) {return;}
+            executeRunMutation(runId, 'deny', () => workbenchDocuments.denyRun(runId, interactionId, reason), applyRunControlResult, 'Denial failed.');
         },
         restartRun: (runId) => {
             if (!workbenchDocuments) {return;}

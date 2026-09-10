@@ -8,6 +8,7 @@ import type {
     RunEventInput,
     RunEventStore,
     RunExecutionPort,
+    RunInteractionDecision,
 } from './contracts';
 import {applyRunEvent, createRunFromStarted, projectRunEvents, runSequence} from './reducer';
 import type {RunEventStorage} from './storage';
@@ -52,6 +53,8 @@ export type AutomationRunCoordinator = RunEventStore & Readonly<{
     stepInto: (runId: string) => Promise<RunControlResult>;
     stepOver: (runId: string) => Promise<RunControlResult>;
     stepOut: (runId: string) => Promise<RunControlResult>;
+    approve: (runId: string, interactionId: string, decidedBy: string) => Promise<RunControlResult>;
+    deny: (runId: string, interactionId: string, decidedBy: string, reason?: string) => Promise<RunControlResult>;
     stop: (runId: string, reason?: string) => Promise<RunControlResult>;
 }>;
 
@@ -139,6 +142,48 @@ export const createAutomationRunCoordinator = (options: Readonly<{execution?: Ru
         return {ok: true, run: read(runId)!};
     };
 
+    const resolveInteraction = async (
+        runId: string,
+        interactionId: string,
+        decision: RunInteractionDecision,
+    ): Promise<RunControlResult> => {
+        const run = read(runId);
+        if (!run) {return {ok: false, run: null, reason: 'run not found'};}
+        if (run.status !== 'waiting_for_user') {
+            return {ok: false, run, reason: `run is not waiting for interaction (${run.status})`};
+        }
+        const interaction = run.hitl.pending;
+        if (!interaction || interaction.interactionId !== interactionId) {
+            return {ok: false, run, reason: 'interaction is no longer pending'};
+        }
+        if (interaction.kind !== 'approval') {
+            return {ok: false, run, reason: `interaction ${interaction.kind} cannot be resolved as an approval`};
+        }
+        if (!execution.resolveInteraction) {
+            return {ok: false, run, reason: 'interaction resolution port unavailable'};
+        }
+
+        // This append is deliberately outside the execution try/catch. Run
+        // storage is storage-first: if the decision cannot be persisted, no
+        // runtime authorization is attempted and crossBarrier is unreachable.
+        append({runId, kind: 'interaction_resolved', occurredAt: now(), interactionId, decision});
+        try {
+            await execution.resolveInteraction(run, interaction, decision);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            const current = read(runId);
+            if (current && current.status !== 'completed' && current.status !== 'failed' && current.status !== 'stopped') {
+                append({
+                    runId,
+                    kind: 'run_failed',
+                    occurredAt: now(),
+                    failure: {kind: 'control', code: 'RUN_INTERACTION_RESOLUTION_FAILED', message},
+                });
+            }
+        }
+        return {ok: true, run: read(runId)!};
+    };
+
     return {
         append,
         read,
@@ -150,6 +195,12 @@ export const createAutomationRunCoordinator = (options: Readonly<{execution?: Ru
         stepInto: (id) => controlRun(id, 'stepInto'),
         stepOver: (id) => controlRun(id, 'stepOver'),
         stepOut: (id) => controlRun(id, 'stepOut'),
+        approve: (id, interactionId, decidedBy) => resolveInteraction(id, interactionId, {kind: 'approved', decidedBy}),
+        deny: (id, interactionId, decidedBy, reason) => resolveInteraction(id, interactionId, {
+            kind: 'denied',
+            decidedBy,
+            ...(reason === undefined ? {} : {reason}),
+        }),
         stop: (id, reason) => controlRun(id, 'stop', reason),
     };
 };

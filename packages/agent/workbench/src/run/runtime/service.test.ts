@@ -550,7 +550,7 @@ test('Restart of a live observed Run stops the old execution before starting a n
     await afterCallbacks();
 });
 
-test('projects only the observable start of an effect pause', async () => {
+test('projects a governed effect barrier as a typed approval interaction, not a debugger pause', async () => {
     const pause: PausedDslDebugExecution = {
         ...statementPause(),
         reason: 'barrier',
@@ -596,18 +596,19 @@ test('projects only the observable start of an effect pause', async () => {
 
     assert.deepEqual(service.events('run-effect').map((event) => event.kind), [
         'run_started',
-        'browser_action_started',
-        'run_paused',
+        'interaction_requested',
     ]);
-    assert.equal(service.get('run-effect')?.action?.id, 'effect-7');
-    assert.equal(service.get('run-effect')?.action?.verb, 'submit invoice');
-    assert.equal(service.get('run-effect')?.action?.risk, 'irreversible');
-    assert.equal(service.get('run-effect')?.action?.entity?.revealTarget, 'reveal-invoice');
-    assert.equal(service.get('run-effect')?.entity?.resolvable, true);
-    assert.equal('args' in (service.get('run-effect')?.action ?? {}), false);
+    assert.equal(service.get('run-effect')?.status, 'waiting_for_user');
+    assert.equal(service.get('run-effect')?.controls.resume.supported, false);
+    assert.equal(service.get('run-effect')?.hitl.pending?.kind, 'approval');
+    assert.equal(service.get('run-effect')?.hitl.pending?.summary, 'Approve submit invoice');
+    assert.equal(service.get('run-effect')?.hitl.pending?.risk, 'irreversible');
+    assert.equal(service.get('run-effect')?.action, undefined, 'a pre-effect approval barrier must not claim that the browser action already started');
+    assert.equal(service.get('run-effect')?.entity, undefined);
 });
 
-test('resume explicitly crosses a retained commit barrier instead of looping on debug.continue', async () => {
+test('approval is durably recorded before crossing a retained commit barrier and Resume cannot authorize it', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-run-approval-'));
     const pause: PausedDslDebugExecution = {
         ...statementPause(),
         reason: 'barrier',
@@ -619,34 +620,122 @@ test('resume explicitly crosses a retained commit barrier instead of looping on 
         },
     };
     const calls: string[] = [];
-    const session = debugSession({
-        advance: async () => {
-            calls.push('advance');
-            return {status: 'barrier' as const, pause};
-        },
-        crossBarrier: async () => {
-            calls.push('crossBarrier');
-            return {status: 'completed' as const, output: {clicked: true}};
-        },
-    });
-    const service = createSavedAutomationRunService({
-        loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
-        executor: async (program) => ({
-            summary: {source: program.source, input: program.input, status: 'paused', effects: []},
-            debug: {session, pause},
-        }),
-        createRunId: () => 'run-barrier',
-    });
+    try {
+        const session = debugSession({
+            advance: async () => {
+                calls.push('advance');
+                return {status: 'barrier' as const, pause};
+            },
+            crossBarrier: async () => {
+                const durable = createRunEventStorage({workspace: 'ws-approval', dataDir}).load('run-barrier');
+                const decision = durable.at(-1);
+                assert.equal(decision?.kind, 'interaction_resolved', 'approval must be durable before runtime authorization');
+                if (decision?.kind === 'interaction_resolved') {
+                    assert.equal(decision.decision.kind, 'approved');
+                    assert.equal(decision.decision.decidedBy, 'product-user');
+                }
+                calls.push('crossBarrier');
+                return {status: 'completed' as const, output: {clicked: true}};
+            },
+        });
+        const service = createSavedAutomationRunService({
+            workspaceName: 'ws-approval',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+            executor: async (program) => ({
+                summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+                debug: {session, pause},
+            }),
+            createRunId: () => 'run-barrier',
+        });
 
-    await service.start({automationName: 'invoice', input: {}});
-    await afterCallbacks();
-    assert.equal(service.get('run-barrier')?.status, 'paused');
-    const resumed = await service.resume('run-barrier');
-    assert.equal(resumed.ok, true);
-    await afterCallbacks();
-    assert.deepEqual(calls, ['crossBarrier']);
-    assert.equal(service.get('run-barrier')?.status, 'completed');
-    assert.deepEqual(service.get('run-barrier')?.output, {clicked: true});
+        await service.start({automationName: 'invoice', input: {}});
+        await afterCallbacks();
+        const waiting = service.get('run-barrier');
+        assert.equal(waiting?.status, 'waiting_for_user');
+        assert.equal(waiting?.controls.resume.supported, false);
+        const interactionId = waiting?.hitl.pending?.interactionId;
+        assert.ok(interactionId);
+
+        const resumed = await service.resume('run-barrier');
+        assert.equal(resumed.ok, false);
+        assert.deepEqual(calls, []);
+
+        const approved = await service.approve('run-barrier', interactionId, 'product-user');
+        assert.equal(approved.ok, true);
+        assert.deepEqual(calls, ['crossBarrier']);
+        assert.equal(service.get('run-barrier')?.status, 'completed');
+        assert.deepEqual(service.get('run-barrier')?.output, {clicked: true});
+        assert.deepEqual(service.events('run-barrier').map((event) => event.kind), [
+            'run_started',
+            'interaction_requested',
+            'interaction_resolved',
+            'run_completed',
+        ]);
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});
+
+test('denial is durably recorded before abort and never crosses the retained barrier', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-run-denial-'));
+    const pause: PausedDslDebugExecution = {
+        ...statementPause(),
+        reason: 'barrier',
+        effect: {
+            stepId: 'effect-deny',
+            stepName: 'browser.click',
+            args: {selector: '#private-selector'},
+            semantics: {reversibility: 'irreversible'},
+        },
+    };
+    let service: ReturnType<typeof createSavedAutomationRunService>;
+    let crossed = false;
+    try {
+        const session = debugSession({
+            advance: async (_continuationId, mode) => {
+                assert.equal(mode, 'abort');
+                const decision = createRunEventStorage({workspace: 'ws-denial', dataDir}).load('run-denial').at(-1);
+                assert.equal(decision?.kind, 'interaction_resolved', 'denial must be durable before abort');
+                if (decision?.kind === 'interaction_resolved') {
+                    assert.equal(decision.decision.kind, 'denied');
+                    assert.equal(decision.decision.decidedBy, 'product-user');
+                    assert.equal(decision.decision.reason, 'not now');
+                }
+                return {status: 'aborted' as const, at: {reason: 'barrier' as const, location: pause.location}};
+            },
+            crossBarrier: async () => {
+                crossed = true;
+                throw new Error('denied interaction must never cross barrier');
+            },
+        });
+        service = createSavedAutomationRunService({
+            workspaceName: 'ws-denial',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
+            executor: async (program) => ({
+                summary: {source: program.source, input: program.input, status: 'paused', effects: []},
+                debug: {session, pause},
+            }),
+            createRunId: () => 'run-denial',
+        });
+        await service.start({automationName: 'invoice', input: {}});
+        await afterCallbacks();
+        const interactionId = service.get('run-denial')?.hitl.pending?.interactionId;
+        assert.ok(interactionId);
+        const denied = await service.deny('run-denial', interactionId, 'product-user', 'not now');
+        assert.equal(denied.ok, true);
+        assert.equal(crossed, false);
+        assert.equal(service.get('run-denial')?.status, 'stopped');
+        assert.deepEqual(service.events('run-denial').map((event) => event.kind), [
+            'run_started',
+            'interaction_requested',
+            'interaction_resolved',
+            'run_stopped',
+        ]);
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
 });
 
 test('streams truthful loop cardinality from an observed Program executor before completion', async () => {

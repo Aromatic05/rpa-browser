@@ -483,6 +483,14 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
             return await options.runService.stepOut(runId);
         },
+        runApprove: async (runId, interactionId, decidedBy) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.approve(runId, interactionId, decidedBy);
+        },
+        runDeny: async (runId, interactionId, decidedBy, reason) => {
+            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
+            return await options.runService.deny(runId, interactionId, decidedBy, reason);
+        },
         runRestart: async (runId) => {
             if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
             const result = await options.runService.restart(runId);

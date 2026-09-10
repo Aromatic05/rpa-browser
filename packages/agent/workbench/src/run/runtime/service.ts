@@ -215,6 +215,8 @@ export const createSavedAutomationRunService = (
         stepInto: (runId) => projectControl(coordinator.stepInto(runId)),
         stepOver: (runId) => projectControl(coordinator.stepOver(runId)),
         stepOut: (runId) => projectControl(coordinator.stepOut(runId)),
+        approve: (runId, interactionId, decidedBy) => projectControl(coordinator.approve(runId, interactionId, decidedBy)),
+        deny: (runId, interactionId, decidedBy, reason) => projectControl(coordinator.deny(runId, interactionId, decidedBy, reason)),
         restart,
         stop: (runId, reason) => projectControl(coordinator.stop(runId, reason)),
     };

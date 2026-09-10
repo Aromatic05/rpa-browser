@@ -171,7 +171,9 @@ const controlsForStatus = (
     };
     return Object.freeze({
         pause: gate(controls.pause, status === 'running'),
-        resume: gate(controls.resume, status === 'paused' || status === 'waiting_for_user'),
+        // Resume is a debugger control only. HITL is resolved through the
+        // typed interaction path and can never borrow Resume as authorization.
+        resume: gate(controls.resume, status === 'paused'),
         stepInto: gate(controls.stepInto, status === 'paused' && pause?.reason === 'statement'),
         stepOver: gate(controls.stepOver, status === 'paused' && pause?.reason === 'statement'),
         stepOut: gate(controls.stepOut, status === 'paused' && pause?.reason === 'statement'),
@@ -236,13 +238,17 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
             return freeze({...base, action: base.action?.id === event.actionId ? {...base.action, state: event.status} : base.action});
         case 'interaction_requested':
             requireStatus(run, ['running', 'paused'], event.kind);
-            return freeze({...base, status: 'waiting_for_user', controls: controlsForStatus(run.controls, 'waiting_for_user'), hitl: {...base.hitl, pending: clone(event.interaction)}});
+            if (run.hitl.pending) {throw new Error(`run ${run.runId} already has a pending interaction`);}
+            return freeze({...base, status: 'waiting_for_user', pause: undefined, controls: controlsForStatus(run.controls, 'waiting_for_user'), hitl: {...base.hitl, pending: clone(event.interaction)}});
         case 'interaction_resolved': {
             requireStatus(run, ['waiting_for_user'], event.kind);
-            const status: AutomationRun['status'] = 'running';
-            return freeze({...base, status, controls: controlsForStatus(run.controls, status), hitl: {
-                pending: base.hitl.pending?.interactionId === event.interactionId ? undefined : base.hitl.pending,
-                resolved: [...base.hitl.resolved, Object.freeze({interactionId: event.interactionId, status: event.status})],
+            if (!run.hitl.pending || run.hitl.pending.interactionId !== event.interactionId) {
+                throw new Error(`interaction ${event.interactionId} is not pending on run ${run.runId}`);
+            }
+            const status: AutomationRun['status'] = event.decision.kind === 'approved' ? 'running' : 'stopping';
+            return freeze({...base, status, pause: undefined, controls: controlsForStatus(run.controls, status), hitl: {
+                pending: undefined,
+                resolved: [...base.hitl.resolved, Object.freeze({interactionId: event.interactionId, decision: clone(event.decision)})],
             }});
         }
         case 'recovery_started':
@@ -253,13 +259,13 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
             return freeze({...base, status: 'paused', pause: clone(event.pause), controls: controlsForStatus(run.controls, 'paused', event.pause), location: locationOf(event.pause.location), callStack: [...event.pause.location.callStack], ...(event.pause.failure ? {failure: clone(event.pause.failure)} : {})});
         }
         case 'run_resumed':
-            requireStatus(run, ['paused', 'waiting_for_user'], event.kind);
+            requireStatus(run, ['paused'], event.kind);
             return freeze({...base, status: 'running', pause: undefined, controls: controlsForStatus(run.controls, 'running')});
         case 'run_stop_requested':
             requireStatus(run, ['running', 'paused', 'waiting_for_user'], event.kind);
             return freeze({...base, status: 'stopping', controls: controlsForStatus(run.controls, 'stopping')});
         case 'run_completed':
-            requireStatus(run, ['running', 'paused', 'waiting_for_user'], event.kind);
+            requireStatus(run, ['running', 'paused'], event.kind);
             return freeze({...base, status: 'completed', controls: controlsForStatus(run.controls, 'completed'), output: clone(event.output), endedAt: event.occurredAt, program: settleSuccessfulProgram(run.program)});
         case 'run_failed':
             requireStatus(run, ['running', 'paused', 'waiting_for_user', 'stopping'], event.kind);

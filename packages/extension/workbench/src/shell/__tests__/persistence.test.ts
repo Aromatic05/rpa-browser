@@ -641,6 +641,8 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
         stepIntoRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         stepOverRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         stepOutRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
+        approveRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
+        denyRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         restartRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         stopRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
     };
@@ -965,6 +967,8 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
         stepIntoRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         stepOverRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         stepOutRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
+        approveRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
+        denyRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         restartRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
         stopRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
     };

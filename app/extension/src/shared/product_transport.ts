@@ -292,7 +292,10 @@ export type BackendAutomationRun = Readonly<{
     output?: Readonly<Record<string, unknown>>;
     hitl: Readonly<{
         pending?: Readonly<{interactionId: string; kind: 'approval' | 'clarification' | 'recovery_decision' | 'takeover'; summary: string; risk?: 'unknown' | 'reversible' | 'compensatable' | 'irreversible'}>;
-        resolved: readonly Readonly<{interactionId: string; status: string}>[];
+        resolved: readonly Readonly<{
+            interactionId: string;
+            decision: Readonly<{kind: 'approved' | 'denied'; decidedBy: string; reason?: string}>;
+        }>[];
     }>;
     recovery: Readonly<{
         active?: Readonly<{checkpointId: string; name?: string}>;
@@ -402,6 +405,8 @@ export type WorkbenchBackendClient = Readonly<{
     runStepInto(runId: string): Promise<BackendRunControlResult>;
     runStepOver(runId: string): Promise<BackendRunControlResult>;
     runStepOut(runId: string): Promise<BackendRunControlResult>;
+    runApprove(runId: string, interactionId: string): Promise<BackendRunControlResult>;
+    runDeny(runId: string, interactionId: string, reason?: string): Promise<BackendRunControlResult>;
     runRestart(runId: string): Promise<BackendRunRestartResult>;
     runStop(runId: string, reason?: string): Promise<BackendRunControlResult>;
 }>;
@@ -636,6 +641,8 @@ export type WorkbenchProductRequest =
     | {verb: 'runGet'; runId: string} | {verb: 'runHistory'; limit?: number; cursor?: string} | {verb: 'runEvents'; runId: string}
     | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string}
     | {verb: 'runStepInto'; runId: string} | {verb: 'runStepOver'; runId: string} | {verb: 'runStepOut'; runId: string}
+    | {verb: 'runApprove'; runId: string; interactionId: string}
+    | {verb: 'runDeny'; runId: string; interactionId: string; reason?: string}
     | {verb: 'runRestart'; runId: string}
     | {verb: 'runStop'; runId: string; reason?: string};
 
@@ -709,6 +716,8 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'runStepInto': return await wb.runStepInto(String(body.runId));
             case 'runStepOver': return await wb.runStepOver(String(body.runId));
             case 'runStepOut': return await wb.runStepOut(String(body.runId));
+            case 'runApprove': return await wb.runApprove(String(body.runId), String(body.interactionId));
+            case 'runDeny': return await wb.runDeny(String(body.runId), String(body.interactionId), typeof body.reason === 'string' ? body.reason : undefined);
             case 'runRestart': return await wb.runRestart(String(body.runId));
             case 'runStop': return await wb.runStop(String(body.runId), typeof body.reason === 'string' ? body.reason : undefined);
         }
@@ -908,6 +917,8 @@ export const createProductMessageClient = (): ProductBackendClient => {
         runStepInto: (runId) => call({verb: 'runStepInto', runId}) as Promise<BackendRunControlResult>,
         runStepOver: (runId) => call({verb: 'runStepOver', runId}) as Promise<BackendRunControlResult>,
         runStepOut: (runId) => call({verb: 'runStepOut', runId}) as Promise<BackendRunControlResult>,
+        runApprove: (runId, interactionId) => call({verb: 'runApprove', runId, interactionId}) as Promise<BackendRunControlResult>,
+        runDeny: (runId, interactionId, reason) => call({verb: 'runDeny', runId, interactionId, ...(reason === undefined ? {} : {reason})}) as Promise<BackendRunControlResult>,
         runRestart: (runId) => call({verb: 'runRestart', runId}) as Promise<BackendRunRestartResult>,
         runStop: (runId, reason) => call({verb: 'runStop', runId, ...(reason === undefined ? {} : {reason})}) as Promise<BackendRunControlResult>,
     };

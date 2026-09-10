@@ -134,7 +134,8 @@ test('projection emits sanitized semantic actions and HITL/recovery state', asyn
     assert.equal('args' in after.action, false);
     coordinator.append({runId: 'run-2', kind: 'interaction_requested', occurredAt: 2, interaction: {interactionId: 'i1', kind: 'approval', summary: 'Approve submit', risk: 'irreversible'}});
     assert.equal(coordinator.read('run-2')?.status, 'waiting_for_user');
-    coordinator.append({runId: 'run-2', kind: 'interaction_resolved', occurredAt: 3, interactionId: 'i1', status: 'approved'});
+    assert.equal(coordinator.read('run-2')?.controls.resume.supported, false);
+    coordinator.append({runId: 'run-2', kind: 'interaction_resolved', occurredAt: 3, interactionId: 'i1', decision: {kind: 'approved', decidedBy: 'product-user'}});
     coordinator.append({runId: 'run-2', kind: 'recovery_started', occurredAt: 4, checkpointId: 'recover-login', name: 'Login recovery'});
     assert.equal(coordinator.read('run-2')?.recovery.attempts, 1);
     coordinator.append({runId: 'run-2', kind: 'recovery_finished', occurredAt: 5, outcome: 'recovered'});

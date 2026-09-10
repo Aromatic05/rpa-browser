@@ -56,6 +56,25 @@ const unsupportedStepControls = {
     restart: {supported: false},
 } as const;
 
+const pendingApprovalRun = (runId = 'run-approval'): WorkbenchAutomationRun => ({
+    runId,
+    automation: {id: 'submit-order', name: 'Submit order', revision: 'rev-approval'},
+    status: 'waiting_for_user',
+    startedAt: 1000,
+    interaction: {
+        interactionId: 'interaction-approval',
+        kind: 'approval',
+        summary: 'Approve irreversible order submission',
+        risk: 'irreversible',
+    },
+    controls: {
+        pause: {supported: false},
+        resume: {supported: false},
+        ...unsupportedStepControls,
+        stop: {supported: true},
+    },
+});
+
 const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench => {
     const calls: ServiceCall[] = [];
     const runs = new Map<string, WorkbenchAutomationRun>();
@@ -290,6 +309,14 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
         stepOutRun: (runId) => {
             record('stepOutRun')(runId);
             return control(runId, 'running');
+        },
+        approveRun: (runId, interactionId) => {
+            record('approveRun')(runId, interactionId);
+            return control(runId, 'running');
+        },
+        denyRun: (runId, interactionId, reason) => {
+            record('denyRun')(runId, interactionId, reason);
+            return control(runId, 'stopped');
         },
         restartRun: (runId) => {
             record('restartRun')(runId);
@@ -1936,6 +1963,81 @@ test('run controls follow backend capabilities and call the run control service'
         assert.match(bodyText(fixture), /Stopped/);
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="stop-run"]'), null, 'terminal runs never offer Stop');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="restart-run"]'), 'terminal Run retains backend-supported Restart');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('formal Run approval on ordinary content exposes only the trusted confirmation route and never Continue', async () => {
+    const wb = memoryWorkbench();
+    const pending = pendingApprovalRun();
+    wb.runs.set(pending.runId, pending);
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, `run:${pending.runId}`);
+        const text = bodyText(fixture);
+        assert.match(text, /Confirmation required/u);
+        assert.equal(text.includes(pending.interaction!.summary), false, 'high-risk authorization semantics stay off ordinary page projection');
+        assert.equal(text.includes('irreversible'), false);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="resume-run"]'), null,
+            'waiting-for-interaction is not a debugger Continue state');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="approve-run-interaction"]'), null);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="deny-run-interaction"]'), null);
+        clickAction(fixture, 'open-run-interaction-confirmation');
+        assert.deepEqual(fixture.calls.at(-1), {name: 'openInteractionConfirmation', args: []});
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('trusted formal Run confirmation re-reads the pending Run and resolves its exact interaction identity', async () => {
+    const wb = memoryWorkbench();
+    const pending = pendingApprovalRun();
+    wb.runs.set(pending.runId, pending);
+    const fixture = mount(idleView(), {
+        workbenchDocuments: wb.service,
+        trustedInteractionSurface: true,
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'run', 'trusted confirmation route focuses the authoritative pending Run');
+        assert.match(bodyText(fixture), /Approval needed/u);
+        assert.match(bodyText(fixture), /Approve irreversible order submission/u);
+        assert.match(bodyText(fixture), /irreversible/u);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="resume-run"]'), null);
+        clickAction(fixture, 'approve-run-interaction');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'approveRun').map((call) => call.args), [
+            [pending.runId, pending.interaction!.interactionId],
+        ]);
+        assert.match(bodyText(fixture), /Running/u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('trusted formal Run Deny uses the decision path and never falls back to Stop or Resume', async () => {
+    const wb = memoryWorkbench();
+    const pending = pendingApprovalRun('run-deny');
+    wb.runs.set(pending.runId, pending);
+    const fixture = mount(idleView(), {
+        workbenchDocuments: wb.service,
+        trustedInteractionSurface: true,
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'deny-run-interaction');
+        await flush();
+        assert.deepEqual(chatCalls(wb, 'denyRun').map((call) => call.args), [
+            [pending.runId, pending.interaction!.interactionId, undefined],
+        ]);
+        assert.equal(chatCalls(wb, 'resumeRun').length, 0);
+        assert.equal(chatCalls(wb, 'stopRun').length, 0);
+        assert.match(bodyText(fixture), /Stopped/u);
     } finally {
         fixture.cleanup();
     }
