@@ -119,8 +119,8 @@ const createRouterWithStubs = () => {
     };
 };
 
-test('an active workspace Activity rejects foreign mutations before they reach a domain control', async () => {
-    const {router, recordControl, dslControl} = createRouterWithStubs();
+test('an active workspace Activity rejects foreign mutations but keeps the product control plane reachable', async () => {
+    const {router, recordControl, dslControl, agentControl} = createRouterWithStubs();
     const workspace = createMinimalWorkspace('ws-1');
     const acquired = workspace.activity.acquire({kind: 'recording', phase: 'recording'});
     assert.equal(acquired.ok, true);
@@ -133,6 +133,12 @@ test('an active workspace Activity rejects foreign mutations before they reach a
 
     await router.handle(stubAction('record.get', {workspaceName: 'ws-1'}), workspace);
     assert.equal(recordControl.calls.length, 1, 'the owning Activity action family remains reachable');
+
+    await router.handle(stubAction('agent.product', {
+        workspaceName: 'ws-1',
+        payload: {verb: 'workspaceView'},
+    }), workspace);
+    assert.equal(agentControl.calls.length, 1, 'Workbench control/projection must remain reachable during Activity');
 });
 
 test('workspace Activity guard admits each owner family and tab lifecycle only', async () => {

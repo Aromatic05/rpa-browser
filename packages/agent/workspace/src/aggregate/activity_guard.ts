@@ -6,8 +6,14 @@ const startsWithAny = (actionType: string, prefixes: readonly string[]): boolean
     prefixes.some((prefix) => actionType.startsWith(prefix));
 
 const TAB_LIFECYCLE_PREFIX = 'tab.';
+const PRODUCT_CONTROL_ACTION = 'agent.product';
 
 const actionOwnedByActivity = (activity: WorkspaceActivity, actionType: string): boolean => {
+    // agent.product is the control/projection envelope used by Workbench while
+    // an Activity is active. Browser-mutating Product commands acquire/validate
+    // their own Activity deeper in the owning service; blocking this envelope
+    // would also block workspaceView and the controls needed to finish Activity.
+    if (actionType === PRODUCT_CONTROL_ACTION) {return true;}
     // Tab lifecycle/control remains part of the currently owned Browser World.
     // The browser/runner may emit these while any high-level Activity is active.
     if (actionType.startsWith(TAB_LIFECYCLE_PREFIX)) {return true;}
