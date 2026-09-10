@@ -1820,7 +1820,7 @@ watch(
                     :disabled="entryChoiceBusy"
                     @click="requestFreshAnnotation"
                 >新建标注</button>
-                <button type="button" aria-label="退出标注" :disabled="entryChoiceBusy" @click="emit('exit')">×</button>
+                <button type="button" aria-label="关闭画布" :disabled="entryChoiceBusy" @click="emit('exit')">×</button>
             </template>
         </div>
 
@@ -1843,9 +1843,9 @@ watch(
             class="floating-dock edit-dock dock-bottom"
         >
             <div v-if="exitConfirmOpen" class="exit-confirm">
-                <span>有未保存修改，退出后仍保留为草稿。</span>
+                <span>有未保存修改，关闭画布后仍保留为草稿。</span>
                 <button type="button" @click="exitConfirmOpen = false">继续编辑</button>
-                <button type="button" class="exit-confirm-action" @click="confirmExit">退出</button>
+                <button type="button" class="exit-confirm-action" @click="confirmExit">关闭画布</button>
             </div>
             <template v-else>
                 <span v-if="guideVisible" class="dock-guide">
@@ -1907,8 +1907,8 @@ watch(
                 <button
                     type="button"
                     data-annotator-action="exit"
-                    aria-label="退出"
-                    title="退出"
+                    aria-label="关闭画布"
+                    title="关闭画布"
                     @click="requestExit"
                 >×</button>
             </template>

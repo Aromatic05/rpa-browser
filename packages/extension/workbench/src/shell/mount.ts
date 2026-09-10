@@ -3487,8 +3487,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const setView = (view: WorkspaceProductView): void => {
         const restoreComposerFocus = composerHasFocus();
         const previousActivityKind = state.view.activity.kind;
-        const enteringAnnotate = previousActivityKind !== 'annotate' && view.activity.kind === 'annotate';
-        const leavingAnnotate = previousActivityKind === 'annotate' && view.activity.kind !== 'annotate';
+        const previousAnnotateCanvasOpen = state.view.authoring?.annotate?.canvasOpen === true;
+        const nextAnnotateCanvasOpen = view.authoring?.annotate?.canvasOpen === true;
+        const enteringAnnotateCanvas = !previousAnnotateCanvasOpen && nextAnnotateCanvasOpen;
+        const leavingAnnotateCanvas = previousAnnotateCanvasOpen && !nextAnnotateCanvasOpen;
         const wasCollapsed = state.collapsed;
         state.view = view;
         // Authoring overlays persist through the idle setup phase: they clear
@@ -3501,17 +3503,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         } else if (state.overlay && previousActivityKind === state.overlay) {
             state.overlay = null;
         }
-        if (enteringAnnotate && !wasCollapsed) {
+        if (enteringAnnotateCanvas && !wasCollapsed) {
             state.documentBeforeAnnotate = state.documents.activeId;
             state.annotateAutoCollapsed = true;
             collapsePanel();
             return;
         }
-        if (leavingAnnotate && state.annotateAutoCollapsed) {
+        if (leavingAnnotateCanvas && state.annotateAutoCollapsed) {
             const restore = state.documentBeforeAnnotate;
             state.annotateAutoCollapsed = false;
             state.documentBeforeAnnotate = undefined;
-            state.overlay = null;
             syncDocuments(view);
             if (restore && findDocument(state.documents, restore)) {
                 state.documents = { ...state.documents, activeId: restore };

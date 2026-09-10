@@ -422,22 +422,40 @@ test('the disconnected state keeps the last-known projection with a truthful ban
     }
 });
 
-test('entering Annotate auto-collapses the workbench and leaving restores the active document', () => {
+test('Annotator canvas visibility controls panel collapse without ending the Annotate Activity', () => {
     const fixture = mount(idleView());
     try {
         openPanel(fixture);
         clickTab(fixture, 'script');
         assert.equal(activeDocumentKind(fixture), 'script');
 
-        fixture.handle.setView({
+        const annotateOpen = {
             ...idleView(),
             activity: {revision: 2, kind: 'annotate', phase: 'active', humanControl: 'none'},
             authoring: { annotate: { active: true, canvasOpen: true, dirty: false } },
-        });
+        } as const;
+        fixture.handle.setView(annotateOpen);
         assert.equal(fixture.panel.hidden, true, 'annotate capture takes over the page');
 
+        fixture.handle.setView({
+            ...annotateOpen,
+            activity: {...annotateOpen.activity, revision: 3},
+            authoring: {annotate: {active: true, canvasOpen: false, dirty: false}},
+        });
+        assert.equal(fixture.panel.hidden, false, 'closing only the canvas restores the Workbench');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="open-annotator"]'),
+            'the same active Annotate Activity can reopen its canvas');
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="close-annotator"]'),
+            'ending the Activity remains a separate explicit action');
+
+        fixture.handle.setView({
+            ...annotateOpen,
+            activity: {...annotateOpen.activity, revision: 4},
+        });
+        assert.equal(fixture.panel.hidden, true, 'reopening the canvas collapses the Workbench again');
+
         fixture.handle.setView(idleView());
-        assert.equal(fixture.panel.hidden, false, 'leaving annotate restores the panel');
+        assert.equal(fixture.panel.hidden, false, 'ending the Activity also restores the panel');
         assert.equal(activeDocumentKind(fixture), 'script', 'the previous document is restored');
     } finally {
         fixture.cleanup();

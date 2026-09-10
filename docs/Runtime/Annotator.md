@@ -272,13 +272,14 @@ Visual geometry 只是编辑显示，不成为持久 selector source of truth。
 
 进入 Annotate 时：
 
-1. backend 先取得 standalone_annotate reservation；
+1. backend 先取得 canonical `WorkspaceActivity(kind=annotate)`；
 2. Workbench 自动 collapse，释放页面空间；
 3. Annotator editor owner 打开；
-4. save/discard 后释放 reservation；
-5. Workbench 恢复原 document/focus。
+4. “关闭画布”只结束 view session，保留 Annotate Activity 与草稿，并自动恢复 Workbench；
+5. 用户可从 Workbench `Reopen Annotator` 重新打开同一 Activity；
+6. save/discard/`Close Activity` 才结束 Activity，随后恢复原 document/focus。
 
-失败 open 要释放 reservation，不能留下假的 annotating state。
+失败 open 要释放 Activity，不能留下假的 annotating state。Canvas visibility 不是 Activity ownership 的 source of truth。
 
 ## 关键不变量
 

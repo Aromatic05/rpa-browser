@@ -11,6 +11,9 @@ test('annotator bundle embeds compiled Vue component styles for Shadow DOM injec
     assert.match(bundle, /__rpaAnnotatorComponentCss/);
     assert.match(bundle, /\.annotator-canvas\[data-v-/);
     assert.match(bundle, /\.annotator-label-layer\[data-v-/);
+    assert.match(bundle, /关闭画布/);
+    assert.match(bundle, /关闭画布后仍保留为草稿/);
+    assert.doesNotMatch(bundle, /退出标注/);
     assert.doesNotMatch(bundle, /process\.env\.NODE_ENV/);
     await assert.rejects(stat(`${dist}annotator.css`));
 });
