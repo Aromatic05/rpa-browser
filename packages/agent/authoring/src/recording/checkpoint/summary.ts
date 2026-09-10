@@ -9,6 +9,7 @@ const RECORDED_STEP_LABELS: Partial<Record<StepName, string>> = {
     'browser.click': '点击',
     'browser.fill': '填写',
     'browser.type': '输入',
+    'browser.set_checked': '勾选状态',
     'browser.select_option': '选择',
     'browser.press_key': '按键',
     'browser.scroll': '滚动',
@@ -19,6 +20,7 @@ const RECORDED_STEP_LABELS: Partial<Record<StepName, string>> = {
 export const recordedValue = (step: StepUnion): unknown => {
     if (step.name === 'browser.fill') {return step.args.value;}
     if (step.name === 'browser.type') {return step.args.text;}
+    if (step.name === 'browser.set_checked') {return step.args.checked;}
     if (step.name === 'browser.select_option') {return structuredClone(step.args.values);}
     return undefined;
 };

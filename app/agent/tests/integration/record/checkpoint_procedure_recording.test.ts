@@ -133,6 +133,32 @@ const errorEntityRule: WorkflowEntityRules = {
     },
 };
 
+const orderIntakeEntityRule: WorkflowEntityRules = {
+    kind: 'entity_rules',
+    name: 'order-intake-rule',
+    page: {kind: 'form', urlPattern: '^https://example\\.test/order-intake'},
+    match: {
+        version: 2,
+        rules: [
+            {ruleId: 'root', source: 'region', expect: 'unique', match: {kind: 'form', idEquals: 'OrderForm'}},
+            {ruleId: 'customer', source: 'node', expect: 'unique', within: 'root', match: {idEquals: 'Customer'}},
+            {ruleId: 'priority', source: 'node', expect: 'unique', within: 'root', match: {idEquals: 'Priority'}},
+            {ruleId: 'confirm', source: 'node', expect: 'unique', within: 'root', match: {idEquals: 'Confirm'}},
+            {ruleId: 'submit', source: 'node', expect: 'unique', within: 'root', match: {idEquals: 'Submit'}},
+        ],
+    },
+    annotation: {
+        version: 2,
+        bindings: [
+            {ruleId: 'root', entityKey: 'formMain', businessTag: 'order.intake', entityKind: 'form', displayName: 'Order Intake'},
+            {ruleId: 'customer', fieldKey: 'customer', fieldRole: 'field', fieldName: 'Customer name'},
+            {ruleId: 'priority', fieldKey: 'priority', fieldRole: 'field', fieldName: 'Priority'},
+            {ruleId: 'confirm', fieldKey: 'confirm', fieldRole: 'field', fieldName: 'Confirm details'},
+            {ruleId: 'submit', actionIntent: 'submit', actionRole: 'form', actionText: 'Submit order'},
+        ],
+    },
+};
+
 const recoverySteps: StepUnion[] = [
     {id: 'click-dismiss', name: 'browser.click', args: {selector: '#dismiss'}} as StepUnion,
 ];
@@ -156,6 +182,7 @@ const recoveryEnhancements = {
 const artifacts = new Map<string, WorkflowArtifact>([
     [entityRule.name, entityRule],
     [errorEntityRule.name, errorEntityRule],
+    [orderIntakeEntityRule.name, orderIntakeEntityRule],
 ]);
 const workflow = {
     name: 'ws-1',
@@ -325,6 +352,47 @@ test('procedure recording emits a parameterized entity-rule DSL body', async () 
     assert.equal(artifact.bodyDsl.includes('SO-001'), false);
     assert.equal(artifact.bodyDsl.includes('王小虎'), false);
     assert.equal(artifact.bodyDsl.includes('#orderNo'), false);
+});
+
+test('procedure recording preserves checkbox state and emits Submit exactly once', () => {
+    const steps: StepUnion[] = [
+        {id: 'fill-customer', name: 'browser.fill', args: {selector: '#customer', value: 'Alice'}} as StepUnion,
+        {id: 'select-priority', name: 'browser.select_option', args: {selector: '#priority', kind: 'native_select', values: ['high']}} as StepUnion,
+        {id: 'check-confirm', name: 'browser.set_checked', args: {selector: '#confirm', checked: true}} as StepUnion,
+        {id: 'click-submit', name: 'browser.click', args: {selector: '#submit'}} as StepUnion,
+    ];
+    const enhancements = {
+        'fill-customer': {version: 1 as const, target: {nodeId: 'customer', semanticHints: {
+            profileName: 'order-intake-rule', businessTag: 'order.intake', entityKind: 'form', fieldKey: 'customer', fieldLabel: 'Customer name',
+        }}},
+        'select-priority': {version: 1 as const, target: {nodeId: 'priority', semanticHints: {
+            profileName: 'order-intake-rule', businessTag: 'order.intake', entityKind: 'form', fieldKey: 'priority', fieldLabel: 'Priority',
+        }}},
+        'check-confirm': {version: 1 as const, target: {nodeId: 'confirm', semanticHints: {
+            profileName: 'order-intake-rule', businessTag: 'order.intake', entityKind: 'form', fieldKey: 'confirm', fieldLabel: 'Confirm details',
+        }}},
+        'click-submit': {version: 1 as const, target: {nodeId: 'submit', semanticHints: {
+            profileName: 'order-intake-rule', businessTag: 'order.intake', entityKind: 'form', actionIntent: 'submit',
+        }}},
+    };
+    const artifact = buildRecordedCheckpoint(workspace, steps, enhancements, {
+        kind: 'procedure',
+        name: 'Submit confirmed order',
+        profileName: 'order-intake-rule',
+        businessTag: 'order.intake',
+        entityKind: 'form',
+        outputKind: 'none',
+    });
+
+    assert.equal(artifact.bodyDsl, [
+        'use entity_rules "order-intake-rule" as entity',
+        'fill entity.formMain.customer with input.customer',
+        'select entity.formMain.priority with input.priority',
+        'set_checked entity.formMain.confirm with input.confirm',
+        'click entity.formMain.submit',
+    ].join('\n'));
+    assert.equal(artifact.checkpoint.input?.confirm, true);
+    assert.equal(artifact.bodyDsl?.match(/click entity\.formMain\.submit/g)?.length, 1);
 });
 
 test('recorded snapshots compile to DSL without a resolve sidecar', () => {

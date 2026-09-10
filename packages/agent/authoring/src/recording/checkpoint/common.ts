@@ -13,6 +13,7 @@ const CHECKPOINT_RESOLVE_STEPS: ReadonlySet<StepName> = new Set([
     'browser.click',
     'browser.fill',
     'browser.type',
+    'browser.set_checked',
     'browser.select_option',
     'browser.hover',
     'browser.scroll',

@@ -24,6 +24,7 @@ const classifications = new Map<string, BrowserOperationStaticClassification>([
     ['browser.click', 'effect'],
     ['browser.fill', 'effect'],
     ['browser.type', 'effect'],
+    ['browser.set_checked', 'effect'],
     ['browser.select_option', 'effect'],
     ['browser.batch', 'effect'],
     ['browser.hover', 'effect'],

@@ -7,6 +7,7 @@ export {
     buildFillStep,
     buildQueryStep,
     buildSelectStep,
+    buildSetCheckedStep,
     buildSnapshotStep,
     buildTypeStep,
 } from '../dsl/emit/index';

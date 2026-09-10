@@ -56,9 +56,10 @@ export const buildRecordedProcedureCheckpoint = (
     return {kind: 'checkpoint', name: checkpointId, checkpoint, stepResolves, hints: {}, bodyDsl};
 };
 
-const actionForStep = (step: StepUnion): 'fill' | 'type' | 'select' => {
+const actionForStep = (step: StepUnion): 'fill' | 'type' | 'select' | 'set_checked' => {
     if (step.name === 'browser.fill') {return 'fill';}
     if (step.name === 'browser.type') {return 'type';}
+    if (step.name === 'browser.set_checked') {return 'set_checked';}
     if (step.name === 'browser.select_option') {return 'select';}
     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '输入步骤类型无效');
 };
@@ -72,7 +73,7 @@ const fallbackOperation = (step: StepUnion, index: number, enrichments: Recordin
     resolves[symbol] = resolves[resolveId];
     delete resolves[resolveId];
     if (step.name === 'browser.click') {return {kind: 'resolve', action: 'click', symbol};}
-    if (step.name === 'browser.fill' || step.name === 'browser.type' || step.name === 'browser.select_option') {
+    if (step.name === 'browser.fill' || step.name === 'browser.type' || step.name === 'browser.set_checked' || step.name === 'browser.select_option') {
         const key = `recordedValue${String(index + 1)}`;
         input[key] = structuredClone(recordedValue(step));
         return {kind: 'resolve', action: actionForStep(step), symbol, value: `input.${key}`};
@@ -83,7 +84,7 @@ const fallbackOperation = (step: StepUnion, index: number, enrichments: Recordin
 const inferProcedureMappings = (steps: readonly StepUnion[], enrichments: RecordingEnhancementMap, option: CheckpointEntityRuleOption): CheckpointProcedureMapping[] => steps.flatMap<CheckpointProcedureMapping>((step) => {
     const semantic = semanticHintsForStep(step.id, enrichments);
     if (!semanticBelongsToOption(semantic, option)) {return [];}
-    if (['browser.fill', 'browser.type', 'browser.select_option'].includes(step.name) && normalizeText(semantic?.fieldKey) && option.fields.some((field) => field.fieldKey === semantic!.fieldKey)) {
+    if (['browser.fill', 'browser.type', 'browser.set_checked', 'browser.select_option'].includes(step.name) && normalizeText(semantic?.fieldKey) && option.fields.some((field) => field.fieldKey === semantic!.fieldKey)) {
         return [{stepId: step.id, kind: 'input' as const, fieldKey: semantic!.fieldKey!}];
     }
     if (step.name === 'browser.click' && semantic?.actionRole === 'row' && semantic.actionIntent && semantic.rowPrimaryKey && option.primaryKey?.fieldKey === semantic.rowPrimaryKey.fieldKey && option.rowActions.some((action) => action.actionIntent === semantic.actionIntent)) {
@@ -108,7 +109,7 @@ const validateProcedureMappings = (steps: readonly StepUnion[], option: Checkpoi
     for (const mapping of mappings) {
         const step = byId.get(mapping.stepId);
         if (!step || result.has(mapping.stepId)) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '检查点步骤映射无效');}
-        if (mapping.kind === 'input' && (!['browser.fill', 'browser.type', 'browser.select_option'].includes(step.name) || !option.fields.some((field) => field.fieldKey === mapping.fieldKey))) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '输入字段不属于所选业务区域');}
+        if (mapping.kind === 'input' && (!['browser.fill', 'browser.type', 'browser.set_checked', 'browser.select_option'].includes(step.name) || !option.fields.some((field) => field.fieldKey === mapping.fieldKey))) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '输入字段不属于所选业务区域');}
         if (mapping.kind === 'action' && (step.name !== 'browser.click' || !option.actions.some((action) => action.actionIntent === mapping.actionIntent))) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '业务操作不属于所选业务区域');}
         if (mapping.kind === 'row_action' && (step.name !== 'browser.click' || option.entityKind !== 'table' || mapping.primaryKeyFieldKey !== option.primaryKey?.fieldKey || !option.rowActions.some((action) => action.actionIntent === mapping.actionIntent) || !normalizeText(mapping.inputKey))) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '行操作映射无效');}
         result.set(mapping.stepId, structuredClone(mapping));

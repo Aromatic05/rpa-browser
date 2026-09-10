@@ -105,10 +105,10 @@ export const toStep = (event: RecorderEvent): StepUnion | null => {
             buildResolveFromEvent(event),
         );
     }
-    if (event.type === 'check' && (event.selector || event.a11yHint)) {
+    if (event.type === 'check' && (event.selector || event.a11yHint) && typeof event.checked === 'boolean') {
         return createStep(
-            'browser.click',
-            { selector: event.selector },
+            'browser.set_checked',
+            {selector: event.selector, checked: event.checked},
             event.ts,
             { tabName: event.tabName },
             buildResolveFromEvent(event),

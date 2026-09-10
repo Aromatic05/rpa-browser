@@ -391,22 +391,22 @@ const parseStatement = (
             },
         };
     }
-    if (statement.startsWith('fill ') || statement.startsWith('type ') || statement.startsWith('select ')) {
-        const match = statement.match(/^(fill|type|select)\s+([A-Za-z0-9_.]+)\s+with\s+([A-Za-z0-9_.]+)$/);
+    if (statement.startsWith('fill ') || statement.startsWith('type ') || statement.startsWith('select ') || statement.startsWith('set_checked ')) {
+        const match = statement.match(/^(fill|type|select|set_checked)\s+([A-Za-z0-9_.]+)\s+with\s+([A-Za-z0-9_.]+)$/);
         if (!match) {
             throw new DslParseError(`invalid action statement: ${statement}`);
         }
         const entityReference = parseEntityReference(match[2], entityAliases);
         if (entityReference) {
-            return {kind: 'entity_act', action: match[1] as 'fill' | 'type' | 'select', target: entityReference, value: toRef(match[3])};
+            return {kind: 'entity_act', action: match[1] as 'fill' | 'type' | 'select' | 'set_checked', target: entityReference, value: toRef(match[3])};
         }
         const resolveReference = parseResolveReference(match[2], resolveAliases);
         if (resolveReference) {
-            return {kind: 'resolve_act', action: match[1] as 'fill' | 'type' | 'select', target: resolveReference, value: toRef(match[3])};
+            return {kind: 'resolve_act', action: match[1] as 'fill' | 'type' | 'select' | 'set_checked', target: resolveReference, value: toRef(match[3])};
         }
         return {
             kind: 'act',
-            action: match[1] as 'fill' | 'type' | 'select',
+            action: match[1] as 'fill' | 'type' | 'select' | 'set_checked',
             target: toRef(match[2]),
             value: toRef(match[3]),
         };

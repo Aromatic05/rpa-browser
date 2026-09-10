@@ -3,7 +3,7 @@ import type {BrowserQueryResult} from '@rpa/script/steps';
 import {evaluateComputeExpression} from '@rpa/script/compute';
 import {runDslCheckpointCall} from '../emit/checkpoint_call';
 import {getLogger, type Logger} from '@rpa/shared/logging';
-import {buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep} from '../emit/step_builder';
+import {buildClickStep, buildFillStep, buildPageInfoStep, buildQueryStep, buildSelectStep, buildSetCheckedStep, buildSnapshotStep, buildTypeStep} from '../emit/step_builder';
 import {DslRuntimeError} from '@rpa/script/syntax';
 import type {DslExpr, DslProgram, DslStmt} from '@rpa/script/syntax';
 import {collectDefinitelyAssignedVariables} from '@rpa/script/syntax';
@@ -237,8 +237,10 @@ const executeStmt = async (
                 stmt.action === 'fill'
                     ? buildFillStep(target, value, stmt.profileName)
                     : stmt.action === 'type'
-                      ? buildTypeStep(target, value, stmt.profileName)
-                      : buildSelectStep(target, value, stmt.profileName);
+                        ? buildTypeStep(target, value, stmt.profileName)
+                        : stmt.action === 'set_checked'
+                            ? buildSetCheckedStep(target, value, stmt.profileName)
+                            : buildSelectStep(target, value, stmt.profileName);
             await emitStepAndWait(step, execution, undefined, undefined, precondition);
             return;
         }
@@ -269,7 +271,9 @@ const executeStmt = async (
                 ? buildFillStep(target, value, profileName)
                 : stmt.action === 'type'
                     ? buildTypeStep(target, value, profileName)
-                    : buildSelectStep(target, value, profileName);
+                    : stmt.action === 'set_checked'
+                        ? buildSetCheckedStep(target, value, profileName)
+                        : buildSelectStep(target, value, profileName);
             await emitStepAndWait(step, execution, stmt.effect, logicalTarget);
             return;
         }
@@ -293,7 +297,9 @@ const executeStmt = async (
                 ? buildFillStep(target, value)
                 : stmt.action === 'type'
                     ? buildTypeStep(target, value)
-                    : buildSelectStep(target, value);
+                    : stmt.action === 'set_checked'
+                        ? buildSetCheckedStep(target, value)
+                        : buildSelectStep(target, value);
             await emitStepAndWait(step, execution);
             return;
         }

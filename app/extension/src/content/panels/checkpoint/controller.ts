@@ -251,7 +251,10 @@ export const entityOptionKey = (option: EntityRuleOption): string =>
     `${option.profileName}\u0000${option.businessTag}`;
 
 export const isInputStep = (step: RecordedStepSummary): boolean =>
-    step.stepName === 'browser.fill' || step.stepName === 'browser.type' || step.stepName === 'browser.select_option';
+    step.stepName === 'browser.fill'
+    || step.stepName === 'browser.type'
+    || step.stepName === 'browser.set_checked'
+    || step.stepName === 'browser.select_option';
 
 export const isActionStep = (step: RecordedStepSummary): boolean => step.stepName === 'browser.click';
 

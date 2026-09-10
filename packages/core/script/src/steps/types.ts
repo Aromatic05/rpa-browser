@@ -46,6 +46,7 @@ export type StepName =
     | 'browser.click'
     | 'browser.fill'
     | 'browser.type'
+    | 'browser.set_checked'
     | 'browser.select_option'
     | 'browser.hover'
     | 'browser.scroll'
@@ -219,6 +220,12 @@ export type StepArgsMap = {
         selector?: string;
         resolveId?: string;
         text: string;
+    };
+    'browser.set_checked': {
+        nodeId?: string;
+        selector?: string;
+        resolveId?: string;
+        checked: boolean;
     };
     'browser.select_option': {
         nodeId?: string;

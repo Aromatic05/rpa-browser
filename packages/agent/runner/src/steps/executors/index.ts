@@ -18,6 +18,7 @@ import { executeBrowserReadNetwork } from './read_network';
 import { executeBrowserEvaluate } from './evaluate';
 import { executeBrowserTakeScreenshot } from './take_screenshot';
 import { executeBrowserType } from './type';
+import {executeBrowserSetChecked} from './set_checked';
 import { executeBrowserSelectOption } from './select_option';
 import { executeBrowserHover } from './hover';
 import { executeBrowserScroll } from './scroll';
@@ -50,6 +51,7 @@ export const stepExecutors: Record<StepName, ExecutorFn> = {
     'browser.click': executeBrowserClick as ExecutorFn,
     'browser.fill': executeBrowserFill as ExecutorFn,
     'browser.type': executeBrowserType as ExecutorFn,
+    'browser.set_checked': executeBrowserSetChecked as ExecutorFn,
     'browser.select_option': executeBrowserSelectOption as ExecutorFn,
     'browser.hover': executeBrowserHover as ExecutorFn,
     'browser.scroll': executeBrowserScroll as ExecutorFn,

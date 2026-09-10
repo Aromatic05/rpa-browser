@@ -58,6 +58,7 @@ const BROWSER_MUTATE_TOOLS: ReadonlySet<string> = Object.freeze(new Set([
     'browser.click',
     'browser.fill',
     'browser.type',
+    'browser.set_checked',
     'browser.select_option',
     'browser.batch',
     'browser.hover',

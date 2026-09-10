@@ -94,7 +94,7 @@ export type QuerySugarExpr =
 
 export type ActStmt = {
     kind: 'act';
-    action: 'fill' | 'click' | 'type' | 'select' | 'wait' | 'snapshot';
+    action: 'fill' | 'click' | 'type' | 'select' | 'set_checked' | 'wait' | 'snapshot';
     target?: RefExpr;
     value?: RefExpr;
     durationMs?: number;
@@ -103,14 +103,14 @@ export type ActStmt = {
 
 export type EntityActStmt = {
     kind: 'entity_act';
-    action: 'fill' | 'click' | 'type' | 'select';
+    action: 'fill' | 'click' | 'type' | 'select' | 'set_checked';
     target: EntityReference;
     value?: RefExpr;
 };
 
 export type ResolveActStmt = {
     kind: 'resolve_act';
-    action: 'fill' | 'click' | 'type' | 'select';
+    action: 'fill' | 'click' | 'type' | 'select' | 'set_checked';
     target: ResolveReference;
     value?: RefExpr;
     resolveId?: string;
@@ -118,7 +118,7 @@ export type ResolveActStmt = {
 
 export type LinkedEntityActStmt = {
     kind: 'linked_entity_act';
-    action: 'fill' | 'click' | 'type' | 'select';
+    action: 'fill' | 'click' | 'type' | 'select' | 'set_checked';
     targetQuery: QueryExpr;
     value?: RefExpr;
     effect?: EffectSemantics;

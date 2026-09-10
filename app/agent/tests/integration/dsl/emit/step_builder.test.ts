@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildClickStep, buildFillStep, buildQueryStep, buildSelectStep, buildSnapshotStep, buildTypeStep} from '@rpa/executor/language';
+import {buildClickStep, buildFillStep, buildQueryStep, buildSelectStep, buildSetCheckedStep, buildSnapshotStep, buildTypeStep} from '@rpa/executor/language';
 
 test('step_builder maps DSL statements to browser steps', () => {
     const query = buildQueryStep({
@@ -13,6 +13,7 @@ test('step_builder maps DSL statements to browser steps', () => {
     const click = buildClickStep({ nodeId: 'submit-btn' });
     const type = buildTypeStep({ nodeId: 'buyer-input' }, 'alice');
     const select = buildSelectStep({ nodeId: 'buyer-input' }, 'approved');
+    const checked = buildSetCheckedStep({nodeId: 'confirm-input'}, true);
     const customSelect = buildSelectStep({
         kind: 'nodeId',
         nodeId: 'status-trigger',
@@ -34,6 +35,8 @@ test('step_builder maps DSL statements to browser steps', () => {
     assert.deepEqual(type.args, { nodeId: 'buyer-input', text: 'alice' });
     assert.equal(select.name, 'browser.select_option');
     assert.deepEqual(select.args, { nodeId: 'buyer-input', kind: 'native_select', values: ['approved'] });
+    assert.equal(checked.name, 'browser.set_checked');
+    assert.deepEqual(checked.args, {nodeId: 'confirm-input', checked: true});
     assert.deepEqual(customSelect.args, {
         nodeId: 'status-trigger',
         kind: 'custom_select',

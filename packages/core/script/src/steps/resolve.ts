@@ -98,7 +98,7 @@ export const isValidStepResolve = (resolve?: StepResolve): boolean => {
 
 const STEP_RESOLVE_STEP_NAMES: ReadonlySet<import('./types').StepName> = new Set([
     'browser.take_screenshot', 'browser.click', 'browser.fill', 'browser.type',
-    'browser.select_option', 'browser.hover', 'browser.scroll', 'browser.press_key', 'browser.drag_and_drop',
+    'browser.set_checked', 'browser.select_option', 'browser.hover', 'browser.scroll', 'browser.press_key', 'browser.drag_and_drop',
 ]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

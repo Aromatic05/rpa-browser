@@ -6,6 +6,7 @@ export {
     createDefaultControlCollectorRegistry,
     executeAtomicClick,
     executeAtomicFill,
+    executeAtomicSetChecked,
     executeAtomicHover,
     executeAtomicPressKey,
     executeAtomicType,

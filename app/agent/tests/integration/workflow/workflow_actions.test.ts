@@ -1115,3 +1115,62 @@ test('pending fill keeps its first causal sequence when a later change updates t
         cleanup(name);
     }
 });
+
+test('standalone checkbox recording preserves checked state instead of degrading to click', async () => {
+    const name = uniqueName('record-checkbox-semantics');
+    cleanup(name);
+    const page = {
+        url: () => 'https://example.test/order',
+        isClosed: () => false,
+        addInitScript: async () => undefined,
+        exposeBinding: async () => undefined,
+        evaluate: async () => undefined,
+        frames: () => [],
+        mainFrame: () => ({url: () => 'https://example.test/order'}),
+        waitForTimeout: async () => undefined,
+        on: () => undefined,
+        context: () => ({}),
+    };
+    const {registry, recordingState} = createWorkspaceHarness({getPage: async () => page as any});
+    setRecordedStepEnricherForTest(async () => ({version: 1}));
+    try {
+        const workflow = createWorkflowOnFs(name);
+        workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
+        const workspace = registry.createWorkspace(name, workflow);
+        workspace.tabs.createTab({tabName: 'tab-1'});
+        workspace.tabs.bindPage('tab-1', page as any);
+        await workspace.router.handle({
+            v: 1, id: 'record-checkbox-start', type: 'record.start', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        const token = recordingState.workspaceUnsavedRecording.get(name);
+        assert.ok(token);
+        const sink = createRecorderEventSinkHandler({
+            recordingState,
+            navDedupeWindowMs: 1200,
+            emit: () => undefined,
+            findWorkspaceNameByTabName: (tabName) => tabName === 'tab-1' ? name : null,
+        });
+
+        await sink({
+            tabName: 'tab-1',
+            ts: 1,
+            type: 'check',
+            selector: '#confirm',
+            inputType: 'checkbox',
+            checked: true,
+            a11yHint: {role: 'checkbox', name: 'Confirm details'},
+        }, page as any, 'tab-1');
+        await workspace.router.handle({
+            v: 1, id: 'record-checkbox-stop', type: 'record.stop', workspaceName: name, payload: {},
+        } as any, workspace as any);
+
+        const steps = recordingState.recordings.get(token) ?? [];
+        assert.equal(steps.length, 1);
+        assert.equal(steps[0]?.name, 'browser.set_checked');
+        assert.deepEqual(steps[0]?.args, {selector: '#confirm', checked: true});
+        assert.notEqual(steps[0]?.name, 'browser.click', 'checkbox state must never silently become click intent');
+    } finally {
+        setRecordedStepEnricherForTest(null);
+        cleanup(name);
+    }
+});

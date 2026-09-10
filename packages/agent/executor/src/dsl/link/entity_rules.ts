@@ -128,7 +128,7 @@ export const linkEntityExpr = (
 
 const linkReference = (
     reference: EntityReference,
-    operation: 'fill' | 'click' | 'type' | 'select' | 'query',
+    operation: 'fill' | 'click' | 'type' | 'select' | 'set_checked' | 'query',
     context: EntityRulesLinkContext,
     diagnostics: DslDiagnostic[],
     path: string,
@@ -217,10 +217,10 @@ const linkReference = (
         return null;
     }
     if (fields.length === 1) {
-        if (!['fill', 'type', 'select'].includes(operation)) {
+        if (!['fill', 'type', 'select', 'set_checked'].includes(operation)) {
             diagnostics.push(createDiagnostic(
                 'ERR_DSL_ENTITY_OPERATION_INVALID',
-                `field only supports fill, type or select: ${prefix}`,
+                `field only supports fill, type, select or set_checked: ${prefix}`,
                 path,
             ));
             return null;

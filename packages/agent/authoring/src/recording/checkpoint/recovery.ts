@@ -58,7 +58,7 @@ const validateRecoveryPayload = (payload: CheckpointRecordSavePayload): void => 
 };
 
 const semanticOperation = (step: StepUnion, index: number, option: CheckpointEntityRuleOption, semantic: {fieldKey?: string; actionIntent?: string}, input: Record<string, unknown>): RecordedDslOperation | null => {
-    if (['browser.fill', 'browser.type', 'browser.select_option'].includes(step.name)) {
+    if (['browser.fill', 'browser.type', 'browser.set_checked', 'browser.select_option'].includes(step.name)) {
         const fieldKey = normalizeText(semantic.fieldKey);
         if (!fieldKey || !option.fields.some((field) => field.fieldKey === fieldKey)) {return null;}
         const key = `recordedValue${String(index + 1)}`;
@@ -83,7 +83,7 @@ const fallbackOperation = (step: StepUnion, index: number, enrichments: Recordin
     resolves[symbol] = resolves[resolveId];
     delete resolves[resolveId];
     if (step.name === 'browser.click') {return {kind: 'resolve', action: 'click', symbol};}
-    if (step.name === 'browser.fill' || step.name === 'browser.type' || step.name === 'browser.select_option') {
+    if (step.name === 'browser.fill' || step.name === 'browser.type' || step.name === 'browser.set_checked' || step.name === 'browser.select_option') {
         const key = `recordedValue${String(index + 1)}`;
         input[key] = structuredClone(recordedValue(step));
         return {kind: 'resolve', action: actionForStep(step), symbol, value: `input.${key}`};
@@ -91,9 +91,10 @@ const fallbackOperation = (step: StepUnion, index: number, enrichments: Recordin
     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, `不支持将录制步骤 ${step.name} 生成为稳定 DSL`);
 };
 
-const actionForStep = (step: StepUnion): 'fill' | 'type' | 'select' => {
+const actionForStep = (step: StepUnion): 'fill' | 'type' | 'select' | 'set_checked' => {
     if (step.name === 'browser.fill') {return 'fill';}
     if (step.name === 'browser.type') {return 'type';}
+    if (step.name === 'browser.set_checked') {return 'set_checked';}
     if (step.name === 'browser.select_option') {return 'select';}
     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '恢复输入步骤类型无效');
 };

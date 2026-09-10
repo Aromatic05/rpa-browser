@@ -123,6 +123,17 @@ export const buildTypeStep = (target: unknown, value: unknown, profileName?: str
     }, profileName);
 };
 
+export const buildSetCheckedStep = (target: unknown, value: unknown, profileName?: string): Step<'browser.set_checked'> => {
+    if (typeof value !== 'boolean') {
+        throw new DslRuntimeError('set_checked value must resolve to boolean');
+    }
+    const targetArgs = toTargetArgs(target);
+    return createStep('browser.set_checked', {
+        ...targetArgs,
+        checked: value,
+    }, profileName);
+};
+
 export const buildSelectStep = (target: unknown, value: unknown, profileName?: string): Step<'browser.select_option'> => {
     const targetArgs = toTargetArgs(target);
     return createStep('browser.select_option', {

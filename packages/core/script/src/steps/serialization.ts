@@ -30,6 +30,7 @@ const ACTION_STEP_NAMES = new Set([
     'browser.click',
     'browser.fill',
     'browser.type',
+    'browser.set_checked',
     'browser.select_option',
     'browser.hover',
     'browser.scroll',

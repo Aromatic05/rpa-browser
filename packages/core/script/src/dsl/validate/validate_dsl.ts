@@ -149,7 +149,7 @@ const validateAct = (
     diagnostics: DslDiagnostic[],
     path: string,
 ): void => {
-    if (stmt.action === 'fill' || stmt.action === 'type' || stmt.action === 'select') {
+    if (stmt.action === 'fill' || stmt.action === 'type' || stmt.action === 'select' || stmt.action === 'set_checked') {
         if (!stmt.target) {
             diagnostics.push(createDiagnostic(
                 'ERR_DSL_BAD_ACT_ARGS',

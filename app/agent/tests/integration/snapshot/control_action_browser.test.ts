@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import {captureControlSnapshot, executeAtomicClick, executeSelectOptionOnPage, resolveControlRef} from '@rpa/snapshot/control';
+import {captureControlSnapshot, executeAtomicClick, executeAtomicSetChecked, executeSelectOptionOnPage, resolveControlRef} from '@rpa/snapshot/control';
 
 const findControlByDomId = async (page: import('playwright').Page, id: string) => {
     const snapshot = await captureControlSnapshot(page);
@@ -61,6 +61,24 @@ test('atomic click passes through snapshot-ignore chrome backed by a closed Shad
             'closed-rpa-chrome',
             'product chrome hit testing is restored after the atomic action',
         );
+    } finally {
+        await browser.close();
+    }
+});
+
+test('atomic checked-state action is idempotent for standalone checkboxes', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent('<label><input id="Confirm" type="checkbox"> Confirm details</label>');
+        const checkbox = await findControlByDomId(page, 'Confirm');
+        assert.equal(checkbox.control.capabilities.includes('toggle'), true);
+
+        for (const checked of [true, true, false, false]) {
+            const result = await executeAtomicSetChecked(page, {nodeId: checkbox.nodeId}, checked, {timeoutMs: 500});
+            assert.equal(result.ok, true);
+            assert.equal(await page.locator('#Confirm').isChecked(), checked);
+        }
     } finally {
         await browser.close();
     }

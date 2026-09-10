@@ -8,10 +8,10 @@ import type {StepResolve} from '@rpa/script/steps';
 import type {CheckpointEntityRuleOption} from './types';
 
 export type RecordedDslOperation =
-    | {kind: 'entity'; action: 'fill' | 'type' | 'select'; member: string; value: string}
+    | {kind: 'entity'; action: 'fill' | 'type' | 'select' | 'set_checked'; member: string; value: string}
     | {kind: 'entity'; action: 'click'; member: string}
     | {kind: 'row_action'; actionIntent: string; primaryKey: string}
-    | {kind: 'resolve'; action: 'fill' | 'type' | 'select'; symbol: string; value: string}
+    | {kind: 'resolve'; action: 'fill' | 'type' | 'select' | 'set_checked'; symbol: string; value: string}
     | {kind: 'resolve'; action: 'click'; symbol: string}
     | {kind: 'snapshot'};
 

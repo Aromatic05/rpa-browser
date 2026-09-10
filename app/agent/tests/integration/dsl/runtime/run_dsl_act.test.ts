@@ -44,6 +44,10 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
                         calls.push({ name: step.name, args: step.args as Record<string, unknown> });
                         return { stepId: step.id, ok: true, data: { selected: true } };
                     },
+                    'browser.set_checked': async (step: StepUnion) => {
+                        calls.push({ name: step.name, args: step.args as Record<string, unknown> });
+                        return { stepId: step.id, ok: true, data: { checked: true } };
+                    },
                     'browser.snapshot': async (step: StepUnion) => {
                         calls.push({ name: step.name, args: step.args as Record<string, unknown> });
                         return { stepId: step.id, ok: true, data: { snapshot: true } };
@@ -52,7 +56,7 @@ const createDeps = (calls: StubCall[]): RunStepsDeps =>
         } as any,
     }, {workspaceName: 'ws-dsl'});
 
-test('runDsl executes type/select/snapshot as browser steps', async () => {
+test('runDsl executes type/select/set_checked/snapshot as browser steps', async () => {
     const calls: StubCall[] = [];
     const program = normalizeDsl(
         parseDsl(`
@@ -63,6 +67,7 @@ test('runDsl executes type/select/snapshot as browser steps', async () => {
 
             type buyer with input.text
             select buyer with input.value
+            set_checked buyer with input.checked
             snapshot
         `),
     );
@@ -70,16 +75,17 @@ test('runDsl executes type/select/snapshot as browser steps', async () => {
     await runDslWithRunner(program, {
         workspaceName: 'ws-dsl',
         deps: createDeps(calls),
-        input: { text: 'alice', value: 'approved' },
+        input: { text: 'alice', value: 'approved', checked: true },
     });
 
     assert.deepEqual(
         calls.map((item) => item.name),
-        ['browser.query', 'browser.type', 'browser.select_option', 'browser.snapshot'],
+        ['browser.query', 'browser.type', 'browser.select_option', 'browser.set_checked', 'browser.snapshot'],
     );
     assert.deepEqual(calls[1].args, { nodeId: 'buyer-input', text: 'alice' });
     assert.deepEqual(calls[2].args, { nodeId: 'buyer-input', kind: 'custom_select', values: ['approved'] });
-    assert.deepEqual(calls[3].args, {});
+    assert.deepEqual(calls[3].args, { nodeId: 'buyer-input', checked: true });
+    assert.deepEqual(calls[4].args, {});
 });
 
 test('runDsl wait delays execution and does not emit a step', async () => {

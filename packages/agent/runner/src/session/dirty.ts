@@ -5,6 +5,7 @@ const MUTATING_STEPS = new Set([
     'browser.click',
     'browser.fill',
     'browser.type',
+    'browser.set_checked',
     'browser.select_option',
     'browser.press_key',
     'browser.drag_and_drop',

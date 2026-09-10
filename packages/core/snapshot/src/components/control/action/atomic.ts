@@ -129,6 +129,30 @@ export const executeAtomicFill = async (
     });
 };
 
+export const executeAtomicSetChecked = async (
+    page: Page,
+    target: AtomicTargetInput,
+    checked: boolean,
+    options: { timeoutMs?: number } = {},
+): Promise<AtomicActionResult> => {
+    const resolved = await resolveAtomicActionTarget(page, {
+        ...target,
+        requiredCapabilities: ['toggle'],
+    });
+    if (!resolved.ok) {return resolved.error;}
+    return await runAction(resolved.target.locator, resolved.target, async (locator) => {
+        await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.waitFor({state: 'visible', timeout: options.timeoutMs});
+            if (checked) {await locator.check({timeout: options.timeoutMs});}
+            else {await locator.uncheck({timeout: options.timeoutMs});}
+            const actual = await locator.isChecked({timeout: options.timeoutMs});
+            if (actual !== checked) {
+                throw assertionError('checked state does not match after action', {expected: checked, actual});
+            }
+        });
+    });
+};
+
 export const executeAtomicType = async (
     page: Page,
     target: AtomicTargetInput,
