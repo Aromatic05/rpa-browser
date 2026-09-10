@@ -13,7 +13,8 @@
     "./security": "./src/public/security.ts",
     "./storage": "./src/public/storage.ts",
     "./annotator": "./src/public/annotator.ts",
-    "./entity": "./src/public/entity.ts"
+    "./entity": "./src/public/entity.ts",
+    "./activity": "./src/public/activity.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

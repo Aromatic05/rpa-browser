@@ -15,6 +15,7 @@ import type {SessionRetentionPolicy} from '@rpa/harness/session';
 import {createAgentServiceSecurity} from './security';
 import type {AgentServiceSecurityOptions} from './security/contracts';
 import type {WorkbenchFacade} from '@rpa/workbench/facade';
+import {createWorkspaceActivityCoordinator, type WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 
 export type WorkspaceAgentService = WorkspaceService & {
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;
@@ -27,6 +28,9 @@ export type WorkspaceAgentService = WorkspaceService & {
 
 export type WorkspaceAgentServiceDeps = {
     workspaceName: string;
+    /** Canonical workspace Browser activity. Production Workspace composition
+     * injects this exact instance into Session/Product/Formal Run. */
+    activity?: WorkspaceActivityCoordinator;
     portAllocator: PortAllocator;
     runner: AgentRunner;
     /**
@@ -80,8 +84,10 @@ export const createWorkspaceAgentService = (deps: WorkspaceAgentServiceDeps): Wo
     const storage = deps.dataDir
         ? createFileSystemSessionStorage({dataDir: path.resolve(deps.dataDir), log: deps.log})
         : undefined;
+    const workspaceActivity = deps.activity ?? createWorkspaceActivityCoordinator({workspaceId: deps.workspaceName});
     const sessions = createSessionManager({
         runner: deps.runner,
+        activity: workspaceActivity,
         storage,
         log: deps.log,
         interactionPolicy: deps.interaction,
@@ -93,6 +99,7 @@ export const createWorkspaceAgentService = (deps: WorkspaceAgentServiceDeps): Wo
     }
     const product = createProductController({
         manager: sessions,
+        activity: workspaceActivity,
         workspace: deps.workspaceName,
         ...(deps.productDefaults === undefined ? {} : {defaults: deps.productDefaults}),
         ...(deps.productModelSettings === undefined ? {} : {modelSettings: deps.productModelSettings}),

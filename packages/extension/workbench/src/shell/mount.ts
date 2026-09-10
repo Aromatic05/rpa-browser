@@ -457,16 +457,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const authoringLocked = (): boolean =>
-        state.overlay !== null || state.view.reservation === 'teach' || state.view.reservation === 'annotate';
+        state.overlay !== null || state.view.activity.kind === 'teach' || state.view.activity.kind === 'annotate';
 
     const activeOverlay = (): AuthoringOverlay | null => {
         if (state.overlay) {
             return state.overlay;
         }
-        if (state.view.reservation === 'teach') {
+        if (state.view.activity.kind === 'teach') {
             return 'teach';
         }
-        if (state.view.reservation === 'annotate') {
+        if (state.view.activity.kind === 'annotate') {
             return 'annotate';
         }
         return null;
@@ -516,7 +516,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         // Bind a just-started automation run to a live Run tab (spec §14). Only
         // runs started from this Workbench auto-open a tab; other agent turns
         // stay in the Chat transcript.
-        if (state.pendingRunName && view.activeTask && view.reservation === 'task') {
+        if (state.pendingRunName && view.activeTask && view.activity.kind === 'agent') {
             const task = view.activeTask;
             openPreferredDocument({
                 kind: 'run',
@@ -1201,10 +1201,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const overlay = activeOverlay();
         if (overlay) {
             const titleRow = el('div', 'rpa-authoring-title');
-            // While the reservation is not yet held (setup), the overlay is
+            // While the Activity is not yet held (setup), the overlay is
             // dismissible; once the activity owns the workspace, leaving goes
             // through the activity's own Stop/Discard actions.
-            if (state.view.reservation !== overlay) {
+            if (state.view.activity.kind !== overlay) {
                 titleRow.append(
                     button('‹ Back', () => {
                         state.overlay = null;
@@ -3277,8 +3277,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         },
         openCurrentActivity: () => {
             opts.commands.openCurrentActivity();
-            if (state.view.reservation === 'teach' || state.view.reservation === 'annotate') {
-                state.overlay = state.view.reservation;
+            if (state.view.activity.kind === 'teach' || state.view.activity.kind === 'annotate') {
+                state.overlay = state.view.activity.kind;
             }
             renderAll();
         },
@@ -3396,7 +3396,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.paletteOpen = false;
                 renderGlobalOverlay();
                 restoreOverlayReturnFocus();
-            } else if (state.overlay && state.view.reservation !== state.overlay) {
+            } else if (state.overlay && state.view.activity.kind !== state.overlay) {
                 state.overlay = null;
                 renderAll();
             } else {
@@ -3418,7 +3418,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 return;
             }
             const active = findDocument(state.documents, state.documents.activeId);
-            if (active?.kind === 'script' && state.view.connection === 'connected' && state.view.reservation === 'idle') {
+            if (active?.kind === 'script' && state.view.connection === 'connected' && state.view.activity.kind === 'idle') {
                 workbenchActions.runScriptBuffer();
             }
             return;
@@ -3486,19 +3486,19 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const setView = (view: WorkspaceProductView): void => {
         const restoreComposerFocus = composerHasFocus();
-        const previousReservation = state.view.reservation;
-        const enteringAnnotate = previousReservation !== 'annotate' && view.reservation === 'annotate';
-        const leavingAnnotate = previousReservation === 'annotate' && view.reservation !== 'annotate';
+        const previousActivityKind = state.view.activity.kind;
+        const enteringAnnotate = previousActivityKind !== 'annotate' && view.activity.kind === 'annotate';
+        const leavingAnnotate = previousActivityKind === 'annotate' && view.activity.kind !== 'annotate';
         const wasCollapsed = state.collapsed;
         state.view = view;
         // Authoring overlays persist through the idle setup phase: they clear
-        // only when the matching reservation resolves (activity ended) or a
+        // only when the matching Activity resolves (activity ended) or a
         // different activity takes over — never on intermediate idle snapshots.
-        if (view.reservation === 'teach' || view.reservation === 'annotate') {
-            state.overlay = view.reservation;
-        } else if (view.reservation === 'task' || view.reservation === 'playback') {
+        if (view.activity.kind === 'teach' || view.activity.kind === 'annotate') {
+            state.overlay = view.activity.kind;
+        } else if (view.activity.kind !== 'idle') {
             state.overlay = null;
-        } else if (state.overlay && previousReservation === state.overlay) {
+        } else if (state.overlay && previousActivityKind === state.overlay) {
             state.overlay = null;
         }
         if (enteringAnnotate && !wasCollapsed) {
@@ -3604,8 +3604,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     syncDocuments(opts.view);
-    if (opts.view.reservation === 'teach' || opts.view.reservation === 'annotate') {
-        state.overlay = opts.view.reservation;
+    if (opts.view.activity.kind === 'teach' || opts.view.activity.kind === 'annotate') {
+        state.overlay = opts.view.activity.kind;
     }
     renderAll();
     if (state.menuOpen) {loadModelSettings();}

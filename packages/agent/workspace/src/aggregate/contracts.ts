@@ -1,4 +1,5 @@
 import type {Action} from '@rpa/shared/action';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {RecordControl} from '@rpa/authoring/recording';
 import type {EntityAuthoringControl} from '@rpa/authoring/entity';
 import type {DslControl} from '@rpa/executor/language';
@@ -42,6 +43,7 @@ export type Workspace = {
     state: WorkspaceState;
     executionOwner: symbol | null;
     executionLease: WorkspaceExecutionLease | null;
+    activity: WorkspaceActivityCoordinator;
     createdAt: number;
     updatedAt: number;
 };

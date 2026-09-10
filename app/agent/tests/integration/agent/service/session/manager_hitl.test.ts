@@ -312,7 +312,7 @@ test('session cancel cancels pending interactions and terminates a paused sessio
     assert.equal(cancelled?.error?.code, 'ERR_SESSION_CANCELLED');
     assert.equal(cancelled?.interactions[0].status, 'cancelled');
     assert.equal(onlyPending(manager, session.sessionId).length, 0);
-    assert.equal(manager.activityReservation().owner, 'none', 'cancellation releases the workspace reservation');
+    assert.equal(manager.activity.read().activity, null, 'cancellation releases the WorkspaceActivity');
 });
 
 test('interaction cancel removes the pending request without touching the session run', async () => {
@@ -494,7 +494,7 @@ test('headless policy blocks a model-requested interaction instead of leaving an
     assert.equal(session.state, 'cancelled');
     assert.equal(session.error?.code, 'ERR_SESSION_INTERACTION_BLOCKED');
     assert.deepEqual(session.interactions, [], 'no pending interaction is left behind under headless');
-    assert.equal(manager.activityReservation().owner, 'none');
+    assert.equal(manager.activity.read().activity, null);
 });
 
 test('clarification answer returns through the same Agent control loop', async () => {
@@ -555,9 +555,9 @@ test('takeover begin guidance does not resolve the interaction and marks human c
     assert.equal(active!.interaction.status, 'pending');
     assert.equal(active!.interaction.stage, 'active');
     assert.equal(stats.controlCalls, 0, 'beginning guidance must not resolve the interaction');
-    const reservation = manager.activityReservation();
-    assert.equal(reservation.owner, 'task');
-    assert.equal(reservation.humanControl, 'manual');
+    const activity = manager.activity.read().activity;
+    assert.equal(activity?.kind, 'agent');
+    assert.equal(activity?.humanControl, 'manual');
     assert.equal(manager.status(session.sessionId)?.state, 'paused', 'takeover active keeps the task waiting');
 });
 
@@ -572,7 +572,7 @@ test('return control resolves the takeover and re-enters the Agent control loop'
     assert.equal(resolved!.interaction.status, 'resolved');
     assert.equal(stats.controlCalls, 1);
     assert.deepEqual(controlInputs[0], {kind: 'takeover-return'});
-    assert.equal(manager.activityReservation().humanControl, 'none', 'return control clears human control');
+    assert.equal(manager.activity.read().activity?.humanControl ?? 'none', 'none', 'return control clears human control');
     assert.equal(manager.status(session.sessionId)?.state, 'completed');
 });
 
@@ -626,15 +626,15 @@ test('an orphan pause sweeps to failed and releases the reservation, never waiti
     const after = manager.status(session.sessionId)!;
     assert.equal(after.state, 'failed');
     assert.equal(after.error?.code, 'ERR_ORPHAN_PAUSE');
-    assert.equal(manager.activityReservation().owner, 'none');
+    assert.equal(manager.activity.read().activity, null);
 });
 
-test('a second task cannot start while the workspace reservation is held', async () => {
+test('a second task cannot start while the WorkspaceActivity is held', async () => {
     const never = new Promise<AgentRunResult>(() => {});
     const manager = createSessionManager({runner: {run: () => never}});
     const snapshot = manager.start(makeRequest({prompt: 'first'}));
     assert.equal(snapshot.state, 'running');
-    assert.equal(manager.activityReservation().owner, 'task');
+    assert.equal(manager.activity.read().activity?.kind, 'agent');
     assert.throws(
         () => manager.start(makeRequest({prompt: 'second'})),
         ActivityConflictError,

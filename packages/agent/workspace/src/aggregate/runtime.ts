@@ -1,4 +1,5 @@
-import type {Action} from '@rpa/shared/action';
+import {ActionError, ERROR_CODES, type Action} from '@rpa/shared/action';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import {getLogger} from '@rpa/shared/logging';
 import type {RunnerConfig} from '@rpa/shared/config';
 import {createRecordControl, type RecordingState, type ReplayOptions} from '@rpa/authoring/recording';
@@ -53,6 +54,7 @@ export {toExecutorWorkspaceContext} from './context';
 
 export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     const now = Date.now();
+    const activity = createWorkspaceActivityCoordinator({workspaceId: deps.name});
     const pageRegistry = deps.browserSession.pageRegistry;
     const tabs = createWorkspaceTabs({
         awaitPageBinding: (tabName, timeoutMs) => pageRegistry.awaitPageBinding(tabName, {timeoutMs}),
@@ -103,6 +105,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         runnerConfig: deps.runnerConfig,
         portAllocator: deps.portAllocator,
         runWorkspaceExecution: runOwnedWorkspaceExecution,
+        activity,
         revealEntity: createWorkspaceEntityReveal({
             workspaceName: deps.name,
             tabs,
@@ -148,6 +151,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
         state: 'idle',
         executionOwner: null,
         executionLease: null,
+        activity,
         createdAt: now,
         updatedAt: now,
     };
@@ -155,8 +159,16 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
 };
 
 
-export const assertWorkspaceReplaceable = (workspace: Workspace, operation: string): void =>
+export const assertWorkspaceReplaceable = (workspace: Workspace, operation: string): void => {
+    const currentActivity = workspace.activity.read().activity;
+    if (currentActivity) {
+        throw new ActionError(
+            ERROR_CODES.ERR_BAD_STATE,
+            `${operation} blocked by workspace activity ${currentActivity.kind}:${currentActivity.activityId}`,
+        );
+    }
     assertWorkspaceExecutionReplaceable(toExecutorWorkspaceContext(workspace), operation);
+};
 
 export const requireWorkspaceState = (workspace: Workspace, expected: WorkspaceState, operation: string): void =>
     requireExecutorWorkspaceState(toExecutorWorkspaceContext(workspace), expected, operation);

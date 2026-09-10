@@ -3,6 +3,7 @@ import type {AgentProgramSaver} from '@rpa/harness/execution';
 import type {AgentModelSettings} from '@rpa/harness/model';
 import type {LibraryAssetSummary} from '@rpa/harness/library';
 import {isTerminalSessionState, type SessionManager} from '@rpa/harness/session';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import {projectAgentTaskView} from './projection';
 import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog} from './events/log';
@@ -47,6 +48,7 @@ export class ProductCommandError extends Error {
 
 export type ProductControllerOptions = Readonly<{
     manager: SessionManager;
+    activity?: WorkspaceActivityCoordinator;
     workspace: string;
     defaults?: Readonly<{provider: string; model: string; executionMode?: AgentExecutionMode}>;
     modelSettings?: AgentModelSettings;
@@ -89,13 +91,11 @@ export type ProductController = Readonly<{
     events: (taskId: string, afterSeq: number) => ProductEventsResponse;
 }>;
 
-const isStandaloneOwner = (owner: string): boolean =>
-    owner === 'standalone_teach' || owner === 'standalone_annotate';
-
 export const createProductController = (options: ProductControllerOptions): ProductController => {
     const manager = options.manager;
+    const workspaceActivity = options.activity ?? manager.activity;
     const events = createProductEventLog(options.now);
-    const eventProjection = createProductEventProjection({manager, events});
+    const eventProjection = createProductEventProjection({manager, activity: workspaceActivity, events});
     const sync = eventProjection.sync;
 
     const viewFor = (taskId: string): AgentTaskView | null => {
@@ -144,20 +144,24 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     const workspaceView = (): WorkspaceProductView => {
         sync();
-        const reservation = manager.activityReservation();
+        const activitySnapshot = workspaceActivity.read();
+        const current = activitySnapshot.activity;
+        const activityKind: WorkspaceProductView['activity']['kind'] = current?.kind ?? 'idle';
         const staticModelConfigured = Boolean(options.defaults?.provider && options.defaults.model);
-        const activeView = reservation.owner === 'task' && reservation.ownerTaskId !== undefined
-            ? viewFor(reservation.ownerTaskId)
+        const activeView = current?.kind === 'agent' && current.ownerId !== undefined
+            ? viewFor(current.ownerId)
             : undefined;
         return Object.freeze({
             workspace: options.workspace,
             modelConfigured: options.modelSettings?.status().configured
                 ?? staticModelConfigured,
-            reservation: {
-                owner: reservation.owner,
-                ...(reservation.ownerTaskId === undefined ? {} : {ownerTaskId: reservation.ownerTaskId}),
-                ...(reservation.teachKind === undefined ? {} : {teachKind: reservation.teachKind}),
-                humanControl: reservation.humanControl,
+            activity: {
+                revision: activitySnapshot.revision,
+                kind: activityKind,
+                ...(current?.phase === undefined ? {} : {phase: current.phase}),
+                ...(current?.kind === 'agent' && current.ownerId !== undefined ? {ownerTaskId: current.ownerId} : {}),
+                ...(current?.teachKind === undefined ? {} : {teachKind: current.teachKind as 'procedure' | 'recovery' | 'demonstration'}),
+                humanControl: current?.humanControl ?? 'none',
             },
             ...(activeView ? {activeTask: activeView} : {}),
         });
@@ -349,9 +353,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
         },
         beginAuthoring: (input) => {
             const owner = input.activity === 'teach'
-                ? {kind: 'standalone_teach' as const, teachKind: input.teachKind}
-                : {kind: 'standalone_annotate' as const};
-            const acquired = manager.activityAcquire(owner);
+                ? {kind: 'teach' as const, teachKind: input.teachKind, phase: 'setup' as const}
+                : {kind: 'annotate' as const, phase: 'active' as const};
+            const acquired = workspaceActivity.acquire(owner);
             if (!acquired.ok) {
                 throw new ProductCommandError(
                     'ERR_ACTIVITY_CONFLICT',
@@ -361,15 +365,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
             return workspaceView();
         },
         endAuthoring: () => {
-            const current = manager.activityReservation();
-            if (isStandaloneOwner(current.owner)) {
-                // Reservation release matches on the owner kind; the recorded
-                // teachKind is descriptive, not an ownership identity. A
-                // Task-owned reservation is never released through here.
-                const owner = current.owner === 'standalone_teach'
-                    ? {kind: 'standalone_teach' as const, teachKind: 'demonstration' as const}
-                    : {kind: 'standalone_annotate' as const};
-                manager.activityRelease(owner);
+            const current = workspaceActivity.read().activity;
+            if (current?.kind === 'teach' || current?.kind === 'annotate') {
+                workspaceActivity.release(current.activityId);
             }
             return workspaceView();
         },

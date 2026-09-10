@@ -281,14 +281,14 @@ test('a model-requested takeover projects a card, marks human control, and never
         if (active!.interaction?.kind === 'takeover') {
             assert.equal(active!.interaction.stage, 'active');
         }
-        assert.equal(service.sessions.activityReservation().humanControl, 'manual');
+        assert.equal(service.sessions.activity.read().activity?.humanControl, 'manual');
 
         const returned = await controller.returnControlTask({
             taskId: view.taskId,
             interactionToken: active!.interaction!.interactionToken,
             mode: 'manual',
         });
-        assert.equal(service.sessions.activityReservation().humanControl, 'none', 'return control clears human control');
+        assert.equal(service.sessions.activity.read().activity?.humanControl ?? 'none', 'none', 'return control clears human control');
         assert.equal(returned!.status, 'waiting_for_user', 'the still-paused barrier asks for approval, never an orphan');
         assert.equal(returned!.interaction?.kind, 'approval', 'the retained barrier surfaces as the next card');
         assert.deepEqual(clickCalls, [], 'return control must not replay or cross the irreversible effect');
@@ -356,7 +356,7 @@ test('a model attempt to fabricate an approval creates no interaction and no car
         assert.equal(task.interaction, undefined, 'no fabricated approval card is projected');
         assert.equal(service.sessions.listInteractions(view.taskId)!.length, 0, 'no InteractionRecord was created');
         assert.deepEqual(clickCalls, [], 'no effect was crossed');
-        assert.equal(controller.workspaceView().reservation.owner, 'none', 'the reservation is released');
+        assert.equal(controller.workspaceView().activity.kind, 'idle', 'the Activity is released');
     } finally {
         await service.stop();
     }

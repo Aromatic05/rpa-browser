@@ -431,7 +431,7 @@ test('entering Annotate auto-collapses the workbench and leaving restores the ac
 
         fixture.handle.setView({
             ...idleView(),
-            reservation: 'annotate',
+            activity: {revision: 2, kind: 'annotate', phase: 'active', humanControl: 'none'},
             authoring: { annotate: { active: true, canvasOpen: true, dirty: false } },
         });
         assert.equal(fixture.panel.hidden, true, 'annotate capture takes over the page');

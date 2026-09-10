@@ -64,13 +64,13 @@ pause / resume / cancel
 status / list / report / prune
 amend / followUp
 interaction CRUD/decision
-activity reservation
+workspace Activity port
 continuation restore
 ```
 
 ### start
 
-`start()` 创建 Session 并异步驱动 runner。产品 Task start 在此之前需要 workspace activity reservation 成功。
+`start()` 创建 Session 并异步驱动 runner。产品 Task start 在此之前必须从 Workspace 聚合持有的 canonical `WorkspaceActivity` 获取 `agent` Activity；SessionManager 只消费这个注入的 Activity port，不再拥有第二套 reservation 状态。
 
 ### pause
 

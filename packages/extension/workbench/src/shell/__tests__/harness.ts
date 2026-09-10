@@ -12,6 +12,7 @@ import type {
     CommandPort,
     InteractionRequest,
     LibrarySummary,
+    WorkspaceActivityKind,
     WorkspaceProductView,
 } from "../../contracts/product";
 import type { ProgramDocumentService } from '../programDocument.js';
@@ -343,7 +344,7 @@ export const emptyLibrary = (): LibrarySummary => ({
 
 export const idleView = (): WorkspaceProductView => ({
     workspace: 'ws-1',
-    reservation: 'idle',
+    activity: {revision: 1, kind: 'idle', humanControl: 'none'},
     connection: 'connected',
     librarySummary: emptyLibrary(),
     history: [],
@@ -366,7 +367,7 @@ export const runningTask = (overrides: Partial<AgentTaskView> = {}): AgentTaskVi
 
 export const runningView = (overrides: Partial<AgentTaskView> = {}): WorkspaceProductView => ({
     workspace: 'ws-1',
-    reservation: 'task',
+    activity: {revision: 1, kind: 'agent', humanControl: 'none', ownerTaskId: 'task-1', phase: 'active'},
     connection: 'connected',
     activeTask: runningTask(overrides),
     librarySummary: emptyLibrary(),
@@ -375,18 +376,23 @@ export const runningView = (overrides: Partial<AgentTaskView> = {}): WorkspacePr
 
 export const waitingView = (interaction: InteractionRequest): WorkspaceProductView => ({
     workspace: 'ws-1',
-    reservation: 'task',
+    activity: {revision: 1, kind: 'agent', humanControl: 'none', ownerTaskId: 'task-1', phase: 'waiting'},
     connection: 'connected',
     activeTask: runningTask({ status: 'waiting_for_user', interaction }),
     librarySummary: emptyLibrary(),
     history: [],
 });
 
-export const libraryView = (reservation: WorkspaceProductView['reservation'] = 'idle'): WorkspaceProductView => ({
+export const libraryView = (activityKind: WorkspaceActivityKind = 'idle'): WorkspaceProductView => ({
     workspace: 'ws-1',
-    reservation,
+    activity: {
+        revision: 1,
+        kind: activityKind,
+        humanControl: 'none',
+        ...(activityKind === 'agent' ? {ownerTaskId: 'task-1', phase: 'active' as const} : {}),
+    },
     connection: 'connected',
-    ...(reservation === 'task' ? { activeTask: runningTask() } : {}),
+    ...(activityKind === 'agent' ? { activeTask: runningTask() } : {}),
     librarySummary: {
         automations: [{ name: 'Submit weekly report', description: 'Generates and sends the weekly report.' }],
         procedures: [{ name: 'Ensure login', health: 'needs_review' }],

@@ -23,16 +23,3 @@ export type {
 export {
     SAFE_UNATTENDED_POLICY,
 } from '../agent/governance/policy';
-export {
-    createWorkspaceActivityReservation,
-} from '../agent/governance/reservation';
-export type {
-    ActivityHumanControl,
-    ActivityOwnerKind,
-    ActivityReservationSnapshot,
-    WorkspaceActivityAcquire,
-    WorkspaceActivityOwner,
-    WorkspaceActivityReservation,
-    WorkspaceActivitySetControl,
-    WorkspaceHumanControl,
-} from '../agent/governance/reservation';

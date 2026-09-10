@@ -16,6 +16,7 @@ import type {
     TaskHistoryEntry,
     TeachKind,
     TeachView,
+    WorkspaceActivityView,
     WorkspaceProductView,
 } from "../contracts/product";
 import {
@@ -29,45 +30,39 @@ import {
     isLibraryHealth,
     isOutcome,
     isRecord,
-    isReservation,
     isStartErrorKind,
     isTeachKind,
     isTeachPhase,
+    isWorkspaceActivityKind,
+    isWorkspaceActivityPhase,
 } from './guards.js';
 import { sanitizeTaskView } from './sanitize.js';
 
-const RESERVATION_OWNER: Record<string, WorkspaceProductView['reservation']> = {
-    none: 'idle',
-    task: 'task',
-    standalone_teach: 'teach',
-    standalone_annotate: 'annotate',
-    playback: 'playback',
-};
-
-/**
- * The real backend workspace projection carries the reservation as
- * `{ owner, ownerTaskId?, humanControl }`. Accept both that shape and the
- * flattened enumeration; `none` maps to `idle`. Unknown owners settle to the
- * neutral idle baseline and never fabricate an active activity.
- */
-export const sanitizeReservationValue = (raw: unknown): WorkspaceProductView['reservation'] => {
-    if (typeof raw === 'string') {
-        return isReservation(raw) ? raw : 'idle';
+export const sanitizeWorkspaceActivity = (raw: unknown): WorkspaceActivityView => {
+    if (!isRecord(raw)) {
+        return {revision: 0, kind: 'idle', humanControl: 'none'};
     }
-    if (isRecord(raw)) {
-        const owner = asString(raw.owner);
-        if (owner && owner in RESERVATION_OWNER) {
-            return RESERVATION_OWNER[owner];
-        }
+    const kind = isWorkspaceActivityKind(raw.kind) ? raw.kind : 'idle';
+    if (kind === 'idle') {
+        return {revision: asNumber(raw.revision) ?? 0, kind: 'idle', humanControl: 'none'};
     }
-    return 'idle';
-};
-
-export const sanitizeReservationTeachKind = (raw: unknown): TeachKind | undefined => {
-    if (isRecord(raw) && isTeachKind(raw.teachKind)) {
-        return raw.teachKind;
-    }
-    return undefined;
+    const phase = isWorkspaceActivityPhase(raw.phase) ? raw.phase : undefined;
+    const humanControl = raw.humanControl === 'manual'
+        || raw.humanControl === 'teach'
+        || raw.humanControl === 'annotate'
+        ? raw.humanControl
+        : 'none';
+    const teachKind = isTeachKind(raw.teachKind) ? raw.teachKind : undefined;
+    return {
+        revision: asNumber(raw.revision) ?? 0,
+        kind,
+        ...(phase ? {phase} : {}),
+        ...(kind === 'agent' && asNonEmptyString(raw.ownerTaskId)
+            ? {ownerTaskId: asNonEmptyString(raw.ownerTaskId)}
+            : {}),
+        humanControl,
+        ...(teachKind ? {teachKind} : {}),
+    };
 };
 
 const sanitizeTeachReview = (raw: unknown): TeachView['review'] | undefined => {
@@ -301,8 +296,7 @@ export const sanitizeWorkspaceView = (raw: unknown): WorkspaceProductView => {
     return {
         workspace: asNonEmptyString(record.workspace) ?? '',
         modelConfigured: asBoolean(record.modelConfigured) ?? undefined,
-        reservation: sanitizeReservationValue(record.reservation),
-        reservationTeachKind: sanitizeReservationTeachKind(record.reservation),
+        activity: sanitizeWorkspaceActivity(record.activity),
         connection: isConnection(record.connection) ? record.connection : 'connected',
         activeTask: activeTask ?? undefined,
         authoring,

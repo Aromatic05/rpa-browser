@@ -19,6 +19,7 @@ export const createSavedAutomationRunService = (
     const workspaceName = options.workspaceName ?? 'default';
     const eventStorage = options.eventStorage ?? createRunEventStorage({workspace: workspaceName, dataDir: options.dataDir});
     const launchStorage = options.launchStorage ?? createRunLaunchStorage({workspace: workspaceName, dataDir: options.dataDir});
+    const runActivityIds = new Map<string, string>();
     const eventRunIds = new Set(eventStorage.list());
     for (const runId of launchStorage.list()) {
         // A frozen launch spec is written before run_started. After process
@@ -29,6 +30,24 @@ export const createSavedAutomationRunService = (
     const knownRunIds = new Set<string>([...eventRunIds, ...launchStorage.list()]);
 
     let coordinator: AutomationRunCoordinator | undefined;
+    const releaseRunActivity = (runId: string): void => {
+        const activityId = runActivityIds.get(runId);
+        if (!activityId || !options.activity) {return;}
+        options.activity.release(activityId);
+        runActivityIds.delete(runId);
+    };
+    const projectActivityEvent = (event: Parameters<AutomationRunCoordinator['append']>[0]): void => {
+        if (!options.activity) {return;}
+        const activityId = runActivityIds.get(event.runId);
+        if (!activityId) {return;}
+        if (event.kind === 'interaction_requested') {
+            options.activity.update(activityId, {phase: 'waiting'});
+        } else if (event.kind === 'interaction_resolved') {
+            options.activity.update(activityId, {phase: event.decision.kind === 'approved' ? 'active' : 'stopping'});
+        } else if (event.kind === 'run_stop_requested') {
+            options.activity.update(activityId, {phase: 'stopping'});
+        }
+    };
     const executionRuntime = createSavedAutomationExecutionRuntime({
         executor: options.executor,
         ...(options.semanticAction ? {semanticAction: options.semanticAction} : {}),
@@ -36,6 +55,10 @@ export const createSavedAutomationRunService = (
         emit: (event) => {
             if (!coordinator) {throw new Error('run coordinator is unavailable');}
             coordinator.append(event);
+            projectActivityEvent(event);
+            if (event.kind === 'run_completed' || event.kind === 'run_failed' || event.kind === 'run_stopped') {
+                releaseRunActivity(event.runId);
+            }
         },
     });
     const coordinatorFactory = options.coordinatorFactory
@@ -92,6 +115,14 @@ export const createSavedAutomationRunService = (
         values: Readonly<Record<string, unknown>>;
         breakpoints?: readonly DslBreakpoint[];
     }>): Promise<StartSavedAutomationRunResult> => {
+        if (options.activity) {
+            const acquired = options.activity.acquire({kind: 'run', ownerId: runId, phase: 'active'});
+            if (!acquired.ok) {
+                knownRunIds.delete(runId);
+                return {status: 'activity_conflict', owner: acquired.current.kind};
+            }
+            runActivityIds.set(runId, acquired.activity.activityId);
+        }
         const spec: RunExecutionSpec = {
             runId,
             automationName: input.automationName,
@@ -118,6 +149,7 @@ export const createSavedAutomationRunService = (
                 input: spec.input,
             });
         } catch (error) {
+            releaseRunActivity(runId);
             executionRuntime.discard(runId);
             if (!coordinator.read(runId)) {
                 knownRunIds.delete(runId);

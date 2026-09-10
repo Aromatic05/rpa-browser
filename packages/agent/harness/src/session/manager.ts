@@ -40,12 +40,10 @@ import {
     type ContinuationRestorer,
 } from './continuation';
 import {
-    createWorkspaceActivityReservation,
-    type ActivityReservationSnapshot,
+    createWorkspaceActivityCoordinator,
     type WorkspaceActivityAcquire,
-    type WorkspaceActivityOwner,
-    type WorkspaceActivityReservation,
-} from '../agent/governance/reservation';
+    type WorkspaceActivityCoordinator,
+} from '@rpa/shared/activity';
 
 export class SessionCancelledError extends Error {
     readonly code = 'ERR_SESSION_CANCELLED';
@@ -129,6 +127,8 @@ const abortable = <T>(promise: Promise<T>, signal: AbortSignal, onAbort: () => E
     });
 
 export type SessionManager = {
+    /** The canonical workspace Activity port consumed by this manager. */
+    activity: WorkspaceActivityCoordinator;
     ready: () => Promise<void>;
     subscribeActivity: (listener: SessionActivityListener) => () => void;
     run: (request: AgentRunRequest) => Promise<AgentRunResult>;
@@ -198,9 +198,6 @@ export type SessionManager = {
     ) => InteractionDecisionResult | null;
     expireStale: (sessionId?: SessionId) => number;
     sweepOrphans: () => number;
-    activityReservation: () => ActivityReservationSnapshot;
-    activityAcquire: (owner: WorkspaceActivityOwner) => WorkspaceActivityAcquire;
-    activityRelease: (owner: WorkspaceActivityOwner) => boolean;
 };
 
 export type SessionManagerOptions = {
@@ -211,7 +208,10 @@ export type SessionManagerOptions = {
     interactionPolicy?: SessionInteractionPolicy;
     interactionTtlMs?: number;
     now?: () => number;
-    reservation?: WorkspaceActivityReservation;
+    /** Workspace-scoped Browser activity owner. Production composition injects
+     * the Workspace aggregate's one canonical coordinator. The fallback exists
+     * only for isolated SessionManager tests/embedded compositions. */
+    activity?: WorkspaceActivityCoordinator;
     continuationRestorer?: ContinuationRestorer;
 };
 
@@ -225,14 +225,21 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
     const interactions = options.interactions
         ?? createInteractionService({repository: createInteractionRepository(), now});
     const runIds = new Map<SessionId, RunId>();
-    const reservation = options.reservation ?? createWorkspaceActivityReservation();
+    const workspaceActivity = options.activity ?? createWorkspaceActivityCoordinator({workspaceId: 'session-manager'});
+    const taskActivityIds = new Map<SessionId, string>();
     const activity = createSessionActivityRelay({log: options.log});
     const releaseTask = (sessionId: SessionId): void => {
-        reservation.release({kind: 'task', taskId: sessionId});
+        const activityId = taskActivityIds.get(sessionId);
+        if (!activityId) {return;}
+        workspaceActivity.release(activityId);
+        taskActivityIds.delete(sessionId);
     };
 
-    const acquireTask = (sessionId: SessionId): WorkspaceActivityAcquire =>
-        reservation.acquire({kind: 'task', taskId: sessionId});
+    const acquireTask = (sessionId: SessionId): WorkspaceActivityAcquire => {
+        const acquired = workspaceActivity.acquire({kind: 'agent', ownerId: sessionId, phase: 'active'});
+        if (acquired.ok) {taskActivityIds.set(sessionId, acquired.activity.activityId);}
+        return acquired;
+    };
 
     const interactionCoordinator = createSessionInteractionCoordinator({
         service: interactions,
@@ -244,7 +251,14 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         readRunId: (sessionId) => runIds.get(sessionId),
         resumePaused: async (sessionId) => {await resumePaused(sessionId);},
         controlPaused: async (sessionId, input) => {await controlPaused(sessionId, input);},
-        setHumanControl: (sessionId, mode) => {reservation.setHumanControl(sessionId, mode);},
+        setHumanControl: (sessionId, mode) => {
+            const activityId = taskActivityIds.get(sessionId);
+            if (!activityId) {return;}
+            workspaceActivity.update(activityId, {
+                humanControl: mode,
+                phase: mode === 'none' ? 'active' : 'waiting',
+            });
+        },
         terminateSession: (sessionId, state, error) => {
             store.terminate(sessionId, {state, error});
             continuationCoordinator.clear(sessionId);
@@ -407,6 +421,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
     };
 
     return {
+        activity: workspaceActivity,
         ready: continuationCoordinator.ready,
         subscribeActivity: activity.subscribe,
         run: async (request) => (await runTracked(request)).result,
@@ -520,8 +535,5 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         cancelInteraction: interactionCoordinator.cancel,
         expireStale: interactionCoordinator.expireStale,
         sweepOrphans: () => interactionCoordinator.sweepOrphans(continuationCoordinator.readyCompleted()),
-        activityReservation: () => reservation.read(),
-        activityAcquire: (owner) => reservation.acquire(owner),
-        activityRelease: (owner) => reservation.release(owner),
     };
 };

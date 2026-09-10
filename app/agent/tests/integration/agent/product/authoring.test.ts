@@ -62,11 +62,11 @@ const makeHarness = (): Harness => {
 const pendingTakeover = (manager: ReturnType<typeof createSessionManager>, taskId: string) =>
     manager.listInteractions(taskId)!.find((record) => record.status === 'pending')!;
 
-test('begin Teach acquires the standalone reservation and blocks a Task start', () => {
+test('begin Teach acquires the standalone Activity and blocks a Task start', () => {
     const {controller, manager} = makeHarness();
     const view = controller.beginAuthoring({activity: 'teach', teachKind: 'procedure'});
-    assert.equal(view.reservation.owner, 'standalone_teach');
-    assert.equal(manager.activityReservation().owner, 'standalone_teach');
+    assert.equal(view.activity.kind, 'teach');
+    assert.equal(manager.activity.read().activity?.kind, 'teach');
 
     assert.throws(
         () => controller.startTask({prompt: 'steal the workspace'}),
@@ -93,34 +93,34 @@ test('a waiting_for_user Task keeps ownership and blocks standalone authoring', 
     assert.throws(
         () => controller.beginAuthoring({activity: 'annotate'}),
         (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_ACTIVITY_CONFLICT',
-        'waiting_for_user keeps the Task reservation',
+        'waiting_for_user keeps the Agent Activity',
     );
-    assert.equal(manager.activityReservation().ownerTaskId, view.taskId);
+    assert.equal(manager.activity.read().activity?.ownerId, view.taskId);
 });
 
-test('save/discard endAuthoring releases the standalone reservation', () => {
+test('save/discard endAuthoring releases the standalone Activity', () => {
     const {controller, manager} = makeHarness();
     controller.beginAuthoring({activity: 'teach', teachKind: 'demonstration'});
     const ended = controller.endAuthoring({outcome: 'saved'});
-    assert.equal(ended.reservation.owner, 'none');
-    assert.equal(manager.activityReservation().owner, 'none');
+    assert.equal(ended.activity.kind, 'idle');
+    assert.equal(manager.activity.read().activity, null);
     controller.beginAuthoring({activity: 'annotate'});
-    assert.equal(manager.activityReservation().owner, 'standalone_annotate');
+    assert.equal(manager.activity.read().activity?.kind, 'annotate');
     controller.endAuthoring({outcome: 'discarded'});
-    assert.equal(manager.activityReservation().owner, 'none');
+    assert.equal(manager.activity.read().activity, null);
 });
 
-test('endAuthoring never releases a Task-owned reservation', async () => {
+test('endAuthoring never releases an Agent-owned Activity', async () => {
     const {controller, manager, settleRun} = makeHarness();
     const view = controller.startTask({prompt: 'fill the order form'});
     settleRun(takeoverPause);
     await new Promise((resolve) => setImmediate(resolve));
     controller.endAuthoring({outcome: 'discarded'});
-    assert.equal(manager.activityReservation().owner, 'task');
-    assert.equal(manager.activityReservation().ownerTaskId, view.taskId);
+    assert.equal(manager.activity.read().activity?.kind, 'agent');
+    assert.equal(manager.activity.read().activity?.ownerId, view.taskId);
 });
 
-test('task-linked takeover Teach keeps the same Task reservation and return-control keeps lineage', async () => {
+test('task-linked takeover Teach keeps the same Agent Activity and return-control keeps lineage', async () => {
     const {controller, manager, settleRun, controlInputs} = makeHarness();
     const view = controller.startTask({prompt: 'fill the order form'});
     settleRun(takeoverPause);
@@ -131,9 +131,9 @@ test('task-linked takeover Teach keeps the same Task reservation and return-cont
     const linked = controller.beginGuidanceTask({taskId: view.taskId, interactionToken: token, mode: 'teach'});
     assert.ok(linked);
     assert.equal(linked.taskId, view.taskId, 'linked guidance never replaces the Task');
-    const reservation = manager.activityReservation();
-    assert.equal(reservation.owner, 'task', 'the Task keeps the single reservation');
-    assert.equal(reservation.humanControl, 'teach');
+    const activity = manager.activity.read().activity;
+    assert.equal(activity?.kind, 'agent', 'the Task keeps the single Agent Activity');
+    assert.equal(activity?.humanControl, 'teach');
 
     const returned = await controller.returnControlTask({
         taskId: view.taskId,
@@ -144,7 +144,7 @@ test('task-linked takeover Teach keeps the same Task reservation and return-cont
     assert.ok(returned);
     assert.equal(returned.taskId, view.taskId);
     assert.deepEqual(controlInputs, [{kind: 'takeover-return', savedReference: 'procedure:order-query-1'}]);
-    assert.equal(manager.activityReservation().humanControl, 'none');
+    assert.equal(manager.activity.read().activity?.humanControl ?? 'none', 'none');
 
     const stream = controller.events(view.taskId, 0);
     const started = stream.events.find((event) => event.kind === 'human_guidance_started');

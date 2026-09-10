@@ -26,8 +26,7 @@ import type {
 import {
     isTerminalStatus,
     sanitizeActivityEvent,
-    sanitizeReservationTeachKind,
-    sanitizeReservationValue,
+    sanitizeWorkspaceActivity,
     sanitizeWorkspaceView,
 } from "@rpa/ex-workbench/shell";
 import {sanitizeTaskView} from "@rpa/ex-workbench/shell";
@@ -187,7 +186,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
     } = {
         view: {
             workspace: options.workspace,
-            reservation: 'idle',
+            activity: {revision: 0, kind: 'idle', humanControl: 'none'},
             connection: 'disconnected',
             librarySummary: emptyLibrary(),
             history: [],
@@ -228,7 +227,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     const isOffline = (): boolean => state.view.connection !== 'connected';
     const hasActiveWork = (): boolean =>
-        state.view.reservation !== 'idle'
+        state.view.activity.kind !== 'idle'
         || Boolean(state.view.activeTask && !isTerminalStatus(state.view.activeTask.status))
         || state.workbenchActive;
 
@@ -391,7 +390,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             const raw = await client.librarySummary();
             const merged = sanitizeWorkspaceView({
                 workspace: options.workspace,
-                reservation: 'idle',
+                activity: {revision: 0, kind: 'idle', humanControl: 'none'},
                 librarySummary: raw,
             });
             state.library = merged.librarySummary;
@@ -713,7 +712,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         const record = {
             workspace: rawWorkspace.workspace,
             modelConfigured: rawWorkspace.modelConfigured,
-            reservation: rawWorkspace.reservation,
+            activity: rawWorkspace.activity,
             ...(taskId ? { activeTask: rawActive } : {}),
             history: historyRaw ?? [],
             connection: 'connected',
@@ -729,7 +728,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             launchLinkedTool(sanitized.activeTask);
         }
         // The authoring projection is assembled from real bridge snapshots and
-        // the standalone reservation; it is never a locally invented activity.
+        // the canonical WorkspaceActivity; it is never a locally invented owner.
         const teach = buildTeachView();
         const annotate = buildAnnotateView();
         sanitized.authoring = teach || annotate
@@ -756,7 +755,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         // is still occupied; clear it as soon as the projection returns to idle.
         if (
             state.startError?.kind === 'workspace'
-            && sanitized.reservation === 'idle'
+            && sanitized.activity.kind === 'idle'
             && sanitized.activeTask === undefined
         ) {
             state.startError = undefined;
@@ -805,25 +804,27 @@ export const createProductController = (options: ProductControllerOptions): Prod
         );
     };
 
-    /** Reservation-driven adoption: a reloaded surface takes over the backend
-     *  reservation truthfully; when the backend no longer owns an authoring
+    /** Activity-driven adoption: a reloaded surface takes over the backend
+     *  Activity truthfully; when the backend no longer owns an authoring
      *  activity, the local activity state is cleared, never carried over. */
-    const adoptReservation = (rawReservation: unknown): void => {
-        const reservation = sanitizeReservationValue(rawReservation);
-        const teachKind = sanitizeReservationTeachKind(rawReservation);
-        if (reservation === 'teach') {
+    const adoptActivity = (rawActivity: unknown): void => {
+        const activity = sanitizeWorkspaceActivity(rawActivity);
+        if (activity.kind === 'teach') {
             if (state.authoring?.activity !== 'teach') {
                 state.authoring = {
                     activity: 'teach',
-                    ...(teachKind ? { teachKind } : {}),
-                    recordingConfirmed: false,
+                    ...(activity.teachKind ? { teachKind: activity.teachKind } : {}),
+                    recordingConfirmed: activity.phase === 'recording',
                     annotateCanvasOpen: false,
                     annotateDirty: false,
                 };
-            } else if (!state.authoring.teachKind && teachKind) {
-                state.authoring.teachKind = teachKind;
+            } else {
+                if (!state.authoring.teachKind && activity.teachKind) {
+                    state.authoring.teachKind = activity.teachKind;
+                }
+                state.authoring.recordingConfirmed = activity.phase === 'recording';
             }
-        } else if (reservation === 'annotate') {
+        } else if (activity.kind === 'annotate') {
             if (state.authoring?.activity !== 'annotate') {
                 state.authoring = {
                     activity: 'annotate',
@@ -835,7 +836,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         } else if (state.authoring) {
             resetAuthoringLocal();
         }
-        if (reservation !== 'task') {
+        if (activity.kind !== 'agent') {
             state.linked = null;
         }
     };
@@ -863,7 +864,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             if (rawActive) {
                 await syncActiveTaskEvents(rawActive);
             }
-            adoptReservation(rawWorkspace.reservation);
+            adoptActivity(rawWorkspace.activity);
             if (state.authoring?.activity === 'teach') {
                 await syncTeachSnapshot();
             }
@@ -941,7 +942,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         operation: ((name: string) => Promise<boolean>) | undefined,
     ): void => {
         const cleanName = name.trim();
-        if (!cleanName || state.view.connection !== 'connected' || state.view.reservation !== 'idle') {return;}
+        if (!cleanName || state.view.connection !== 'connected' || state.view.activity.kind !== 'idle') {return;}
         if (!operation) {
             setLibraryAction({kind, name: cleanName, status: 'failed', message: 'This action is not available on this page.'});
             return;
@@ -1044,7 +1045,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             })();
         },
         retryTask: (taskId) => {
-            if (!taskId || state.view.reservation !== 'idle') {return;}
+            if (!taskId || state.view.activity.kind !== 'idle') {return;}
             state.historyDetail = undefined;
             void (async () => {
                 try {
@@ -1294,14 +1295,14 @@ export const createProductController = (options: ProductControllerOptions): Prod
         openInteractionConfirmation: () => {options.openInteractionConfirmation?.();},
     };
 
-    /** Begins a standalone authoring activity: the backend reservation first,
+    /** Begins a standalone authoring activity: the backend Activity first,
      *  then the existing human tool. Conflicts are surfaced, never queued. */
     const beginStandalone = async (
         input: {activity: 'annotate'} | {activity: 'teach'; teachKind: TeachKind},
         selector?: string,
         profileName?: string,
     ): Promise<void> => {
-        if (state.view.reservation !== 'idle' || state.authoring) {
+        if (state.view.activity.kind !== 'idle' || state.authoring) {
             setStartError('workspace', 'this workspace is already in use by another activity');
             return;
         }
@@ -1323,7 +1324,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 activity: 'teach',
                 teachKind: input.teachKind,
                 // Nothing is "recording" until the real record.start succeeds;
-                // the observed notice flips this flag, never the reservation.
+                // the observed backend Activity/recorder snapshot flips this flag.
                 recordingConfirmed: false,
                 annotateCanvasOpen: false,
                 annotateDirty: false,

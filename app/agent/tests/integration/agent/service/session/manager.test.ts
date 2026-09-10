@@ -261,7 +261,7 @@ test('user pause is cooperative, resumable, and keeps the same task reservation'
     assert.equal(paused?.state, 'paused');
     assert.equal(paused?.resumable, true);
     assert.equal(paused?.result?.pausedByUser, true);
-    assert.equal(manager.activityReservation().owner, 'task', 'paused task keeps its workspace reservation');
+    assert.equal(manager.activity.read().activity?.kind, 'agent', 'paused task keeps its WorkspaceActivity');
 
     const resumed = await manager.resume(snapshot.sessionId);
     assert.equal(resumed?.state, 'running', 'resume returns immediately while retained execution continues');
@@ -271,7 +271,7 @@ test('user pause is cooperative, resumable, and keeps the same task reservation'
     }
     assert.equal(manager.status(snapshot.sessionId)?.state, 'completed');
     assert.equal(resumeCalls, 1, 'resume uses the retained continuation');
-    assert.equal(manager.activityReservation().owner, 'none', 'completion releases the reservation');
+    assert.equal(manager.activity.read().activity, null, 'completion releases the WorkspaceActivity');
 });
 
 test('cancel aborts a running session and marks it cancelled', async () => {
@@ -311,7 +311,7 @@ test('run rethrows a SessionCancelledError when the session is aborted externall
     assert.equal(manager.status(sessions[0].sessionId)?.state, 'cancelled');
 });
 
-test('one active task holds the workspace reservation and rejects a second start', async () => {
+test('one active task holds the WorkspaceActivity and rejects a second start', async () => {
     const first = deferred<AgentRunResult>();
     const second = deferred<AgentRunResult>();
     const manager = createSessionManager({
@@ -322,24 +322,24 @@ test('one active task holds the workspace reservation and rejects a second start
 
     const a = manager.start(makeRequest({prompt: 'first'}));
     assert.notEqual(a.sessionId, '');
-    assert.equal(manager.activityReservation().owner, 'task');
+    assert.equal(manager.activity.read().activity?.kind, 'agent');
     assert.throws(
         () => manager.start(makeRequest({prompt: 'second'})),
         ActivityConflictError,
-        'a second task must be rejected while the first holds the reservation',
+        'a second task must be rejected while the first holds the Activity',
     );
 
     first.resolve(makeResult({text: 'a'}));
     await flush();
     assert.equal(manager.status(a.sessionId)?.state, 'completed');
-    assert.equal(manager.activityReservation().owner, 'none', 'terminal settle releases the reservation');
+    assert.equal(manager.activity.read().activity, null, 'terminal settle releases the Activity');
 
     const b = manager.start(makeRequest({prompt: 'second'}));
-    assert.equal(manager.activityReservation().owner, 'task');
+    assert.equal(manager.activity.read().activity?.kind, 'agent');
     second.resolve(makeResult({text: 'b'}));
     await flush();
     assert.equal(manager.status(b.sessionId)?.state, 'completed');
-    assert.equal(manager.activityReservation().owner, 'none');
+    assert.equal(manager.activity.read().activity, null);
     assert.equal(manager.list().length, 2);
 });
 

@@ -25,7 +25,7 @@ export type {
     ProductInteractionCard,
     ClarificationCardSchema,
     WorkspaceProductView,
-    WorkspaceProductReservationView,
+    WorkspaceProductActivityView,
     WorkspaceLibrarySummary,
     WorkspaceLibraryHealth,
     ProductEvent,

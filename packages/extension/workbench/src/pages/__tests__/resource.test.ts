@@ -248,7 +248,7 @@ test('resource documents expose real actions: Replay, Annotate/Edit and Teach ag
 
 test('resource actions pause while another activity owns the workspace', () => {
     const busy: WorkspaceProductView = {
-        ...libraryView('task'),
+        ...libraryView('agent'),
         activeTask: runningTask(),
     };
     const fixture = mount(busy);

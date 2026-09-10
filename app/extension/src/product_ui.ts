@@ -94,7 +94,9 @@ export type {
     TaskOutcome,
     TaskPhase,
     TaskResultView,
+    WorkspaceActivityKind,
+    WorkspaceActivityPhase,
+    WorkspaceActivityView,
     WorkspaceProductView,
-    WorkspaceReservation,
 } from '@rpa/ex-workbench/contracts';
 export type { SurfaceContext, UiState } from "@rpa/ex-workbench/ui";

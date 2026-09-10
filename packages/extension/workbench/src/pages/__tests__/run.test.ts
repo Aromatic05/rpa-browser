@@ -127,7 +127,7 @@ test('a failed run reports truthfully and points to Developer mode, and can Retr
         fixture.handle.setView({ ...runningView({
             status: 'failed',
             error: { code: 'ERR_AGENT_MODEL_REQUEST_FAILED', message: 'model request failed' },
-        }), reservation: 'idle' });
+        }), activity: {revision: 2, kind: 'idle', humanControl: 'none'} });
         const text = bodyText(fixture);
         assert.match(text, /Failed/);
         assert.match(text, /model service could not complete/i);

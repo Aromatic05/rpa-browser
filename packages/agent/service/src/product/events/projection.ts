@@ -1,5 +1,6 @@
 import type {GuidanceMode, InteractionRecord} from '@rpa/harness/interaction';
 import {isTerminalSessionState, type SessionManager} from '@rpa/harness/session';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import {promptSummaryFrom} from '../projection';
 import type {ProductEventSink} from './log';
 
@@ -71,9 +72,10 @@ export type ProductEventProjection = Readonly<{
 
 export const createProductEventProjection = (input: Readonly<{
     manager: SessionManager;
+    activity: WorkspaceActivityCoordinator;
     events: ProductEventSink;
 }>): ProductEventProjection => {
-    const {manager, events} = input;
+    const {manager, activity, events} = input;
     const trackers = new Map<string, TaskTracker>();
 
     const trackerOf = (taskId: string): TaskTracker => {
@@ -155,11 +157,11 @@ export const createProductEventProjection = (input: Readonly<{
         taskId: string,
         record: {payload: InteractionRecord['payload']},
     ): void => {
-        const reservationNow = manager.activityReservation();
-        const activeMode: GuidanceMode = reservationNow.owner === 'task'
-            && reservationNow.ownerTaskId === taskId
-            && reservationNow.humanControl !== 'none'
-            ? reservationNow.humanControl
+        const current = activity.read().activity;
+        const activeMode: GuidanceMode = current?.kind === 'agent'
+            && current.ownerId === taskId
+            && current.humanControl !== 'none'
+            ? current.humanControl
             : 'manual';
         events.append(taskId, {
             kind: 'human_guidance_started',

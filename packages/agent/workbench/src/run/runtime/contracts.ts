@@ -10,6 +10,21 @@ import type {
     RunControlResult,
 } from '../service';
 
+export type RunWorkspaceActivityKind = 'agent' | 'run' | 'recording' | 'replay' | 'annotate' | 'teach';
+
+/** Narrow composition port. Workbench does not own or import the canonical
+ * WorkspaceActivity contract; Service adapts the Workspace-owned coordinator. */
+export type RunWorkspaceActivityPort = Readonly<{
+    acquire: (owner: Readonly<{kind: 'run'; ownerId: string; phase: 'active'}>) =>
+        | Readonly<{ok: true; activity: Readonly<{activityId: string}>}>
+        | Readonly<{ok: false; current: Readonly<{kind: RunWorkspaceActivityKind}>}>;
+    update: (
+        activityId: string,
+        patch: Readonly<{phase: 'active' | 'waiting' | 'stopping'}>,
+    ) => Readonly<{ok: boolean}>;
+    release: (activityId: string) => boolean;
+}>;
+
 export type SavedAutomationLoaderPort = Pick<AgentProgramLibrary, 'load'>;
 
 export type SavedAutomationObservedSessionPort = Pick<
@@ -57,6 +72,7 @@ export type StartFrozenAutomationRunInput = Readonly<{
 
 export type StartSavedAutomationRunResult =
     | Readonly<{status: 'started'; run: AutomationRun}>
+    | Readonly<{status: 'activity_conflict'; owner: RunWorkspaceActivityKind}>
     | Readonly<{status: 'not_found'; automationName: string}>
     | Readonly<{
         status: 'conflict';
@@ -91,6 +107,9 @@ export type CreateSavedAutomationRunServiceOptions = Readonly<{
     loader: SavedAutomationLoaderPort;
     executor: SavedAutomationExecutorPort;
     semanticAction?: DslRunProjectionOptions['semanticAction'];
+    /** Production composition supplies the Workspace aggregate's canonical
+     * Browser activity owner. Omitted only by isolated Run tests. */
+    activity?: RunWorkspaceActivityPort;
     workspaceName?: string;
     dataDir?: string;
     eventStorage?: RunEventStorage;

@@ -1,4 +1,5 @@
 import type {RunnerConfig} from '@rpa/shared/config';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {PortAllocator, WorkspaceService} from '@rpa/executor/runtime';
@@ -19,6 +20,7 @@ export type WorkspaceAgentFactoryDeps = {
     runnerConfig: RunnerConfig;
     portAllocator: PortAllocator;
     runWorkspaceExecution: <T>(actionType: string, run: () => Promise<T>) => Promise<T>;
+    activity: WorkspaceActivityCoordinator;
     revealEntity: WorkspaceEntityReveal;
 };
 

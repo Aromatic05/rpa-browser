@@ -8,7 +8,7 @@ export type {ComposerMode, ComposerAttachment, ComposerContext, ComposerView} fr
 export type {WorkbenchChatState, WorkbenchResourceState, WorkbenchActions, DocumentContext, DocumentView, WorkbenchPageFactories} from '../shell/context';
 export {SCRIPT_DOCUMENT_ID, CHAT_DOCUMENT_ID, EMPTY_TAB_PREFERENCES, runDocumentId, resourceDocumentId, createDocumentsState, findDocument, normalizeTabPreferences, rememberActiveChat, rememberOpenedTab, rememberTabPin, rememberTabReorder, rememberTabRename, reidentifyResourceDocument, applyTabPreferences, activateDocument, openDocument, updateDocument, setScriptDirty, togglePinned, reorderDocument, closeDocument, removeDocuments} from '../shell/documents';
 export type {ResourceKind, WorkbenchDocument, WorkbenchDocumentState, WorkbenchDocumentsState, WorkbenchTabPreferences, CloseResult} from '../shell/documents';
-export {isRecord, asString, asNonEmptyString, asNumber, asBoolean, asStringArray, isReservation, isConnection, isStatus, isPhase, isOutcome, isGuidanceMode, isRecoveryKind, isTeachKind, isTeachPhase, isAnnotateStage, isLibraryHealth, isStartErrorKind} from '../shell/guards';
+export {isRecord, asString, asNonEmptyString, asNumber, asBoolean, asStringArray, isWorkspaceActivityKind, isWorkspaceActivityPhase, isConnection, isStatus, isPhase, isOutcome, isGuidanceMode, isRecoveryKind, isTeachKind, isTeachPhase, isAnnotateStage, isLibraryHealth, isStartErrorKind} from '../shell/guards';
 export {WORKBENCH_KEYBINDING_DEFINITIONS, keybindingFromKeyboardEvent, isValidKeybinding, matchesKeybinding, keyboardEventInitFromKeybinding, defaultKeybindings, normalizeKeybindingOverrides, resolveKeybindings, findKeybindingConflict, formatKeybinding, keybindingDefinition, createChromeWorkbenchKeybindingStore, isWorkbenchKeybindingCommandId} from '../shell/keybindings';
 export type {WorkbenchKeybindingCommandId, WorkbenchKeybindingCategory, WorkbenchKeybindingDefinition, WorkbenchKeybindingOverrides, WorkbenchKeybindings, WorkbenchKeybindingStore} from '../shell/keybindings';
 export {mountProductUI} from '../shell/mount';
@@ -20,7 +20,7 @@ export type {ProgramDiagnostic, ProgramCompileState, ProgramDocumentState, Progr
 export {relativeTimeLabel, isTerminalStatus, isActiveActivity, interactionWaitingKind, phaseLabel, validateClarificationValue, noopCommandPort} from '../shell/projection';
 export type {WaitingKind} from '../shell/projection';
 export {deriveTitle, sanitizeActivityEvent, sanitizeTaskView} from '../shell/sanitize';
-export {sanitizeReservationValue, sanitizeReservationTeachKind, sanitizeWorkspaceView} from '../shell/sanitizeWorkspace';
+export {sanitizeWorkspaceActivity, sanitizeWorkspaceView} from '../shell/sanitizeWorkspace';
 export {createSourceEditor} from '../shell/sourceEditor';
 export type {SourceEditorCommand, SourceEditorDiagnostic, SourceEditorOptions, SourceEditorInputElement, SourceEditorHandle} from '../shell/sourceEditor';
 export {EMPTY_WORKBENCH_PRESENTATION, WORKBENCH_DEFAULT_WIDTH, WORKBENCH_MIN_WIDTH, WORKBENCH_MAX_WIDTH, clampWorkbenchWidth, normalizeWorkbenchPresentation, createWorkbenchPresentationStore, createChromeWorkbenchPresentationStore, withPresentationTabs, rememberPresentationWidth, rememberPresentationDocument, rememberPresentationComposerMode, rememberPresentationDraft, rememberPresentationAttachmentDraft, forgetPresentationChatDrafts} from '../shell/presentation';

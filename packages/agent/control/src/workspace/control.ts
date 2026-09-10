@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import {ActionError, ERROR_CODES, replyAction, type Action} from '@rpa/shared/action';
 import {getLogger} from '@rpa/shared/logging';
 import {
-    requireWorkspaceState,
+    assertWorkspaceReplaceable,
     stopWorkspace,
     workspaceSummary,
 } from '@rpa/workspace/runtime';
@@ -68,7 +68,7 @@ export const handleWorkspaceControlAction = async ({action, registry}: Workspace
             if (!targetName) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'workspaceName is required');}
             const target = registry.getWorkspace(targetName);
             if (!target) {throw new ActionError(ERROR_CODES.ERR_NOT_FOUND, `workspace not found: ${targetName}`);}
-            requireWorkspaceState(target, 'idle', action.type);
+            assertWorkspaceReplaceable(target, action.type);
             await stopWorkspace(target);
             registry.removeWorkspace(targetName);
             return {reply: replyAction(action, {workspaceName: targetName, closed: true}), events: []};
@@ -114,7 +114,7 @@ export const handleWorkspaceControlAction = async ({action, registry}: Workspace
             const toName = (payload.toName || '').trim();
             if (!fromName || !toName) {throw new ActionError(ERROR_CODES.ERR_WORKFLOW_BAD_ARGS, 'fromName and toName are required');}
             const current = registry.getWorkspace(fromName);
-            if (current) {requireWorkspaceState(current, 'idle', action.type);}
+            if (current) {assertWorkspaceReplaceable(current, action.type);}
             await renameWorkflowAfterPreparationOnFs(fromName, toName, async () => {
                 if (current) {await stopWorkspace(current);}
             });
@@ -146,7 +146,7 @@ export const handleWorkspaceControlAction = async ({action, registry}: Workspace
         case 'workflow.resetDefault': {
             const current = registry.getWorkspace('default');
             if (current) {
-                requireWorkspaceState(current, 'idle', action.type);
+                assertWorkspaceReplaceable(current, action.type);
                 await stopWorkspace(current);
             }
             deleteWorkflowFromFs('default');

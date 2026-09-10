@@ -5,9 +5,8 @@ import type {
     TeachKind,
 } from '@rpa/harness/interaction';
 import type {
-    ActivityHumanControl,
-    ActivityOwnerKind,
-} from '@rpa/harness/governance';
+    WorkspaceHumanControl,
+} from '@rpa/shared/activity';
 import type {AgentModelSetupInput, AgentModelSetupStatus} from '@rpa/harness/model';
 
 export type AgentTaskStatus =
@@ -145,11 +144,13 @@ export type ProductTaskDiagnostics = Readonly<{
     }>;
 }>;
 
-export type WorkspaceProductReservationView = Readonly<{
-    owner: ActivityOwnerKind;
+export type WorkspaceProductActivityView = Readonly<{
+    revision: number;
+    kind: 'idle' | 'agent' | 'run' | 'recording' | 'replay' | 'annotate' | 'teach';
+    phase?: 'setup' | 'active' | 'recording' | 'review' | 'waiting' | 'stopping';
     ownerTaskId?: string;
-    humanControl: ActivityHumanControl;
-    /** Coarse Teach kind owned by a standalone Teach activity (never an id). */
+    humanControl: WorkspaceHumanControl;
+    /** Coarse Teach kind only; the internal Activity identity is not exposed. */
     teachKind?: 'procedure' | 'recovery' | 'demonstration';
 }>;
 
@@ -180,7 +181,7 @@ export type WorkspaceLibrarySummary = Readonly<{
 export type WorkspaceProductView = Readonly<{
     workspace: string;
     modelConfigured: boolean;
-    reservation: WorkspaceProductReservationView;
+    activity: WorkspaceProductActivityView;
     activeTask?: AgentTaskView;
 }>;
 
@@ -306,17 +307,17 @@ export type ProductReturnControlInput = Readonly<{
     savedReference?: string;
 }>;
 
-/** Standalone authoring reservation commands (spec §10/§13). Begin acquires the
- *  same WorkspaceActivityReservation a Task would; it conflicts (never queues)
- *  with any active owner, and a waiting_for_user Task keeps its ownership. */
+/** Standalone authoring commands (spec §10/§13). Begin acquires the same
+ * canonical WorkspaceActivity used by Agent/Run/Recording/Replay; conflicts
+ * are rejected, never queued, and a waiting_for_user Agent keeps ownership. */
 export type ProductBeginAuthoringInput = Readonly<
     | {activity: 'teach'; teachKind: 'procedure' | 'recovery' | 'demonstration'}
     | {activity: 'annotate'}
 >;
 
-/** Ends the active standalone authoring reservation. `saved` means the asset
+/** Ends the active standalone authoring Activity. `saved` means the asset
  *  was persisted to the Library; `discarded` means the draft was thrown away.
- *  Task-owned reservations are never released through this command. */
+ *  Agent-owned activities are never released through this command. */
 export type ProductEndAuthoringInput = Readonly<{
     outcome: 'saved' | 'discarded';
 }>;

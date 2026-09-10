@@ -155,6 +155,7 @@ export const createWorkspaceAgentFactory = (
         loader: programLibrary,
         executor: programExecutor,
         workspaceName: deps.workspaceName,
+        activity: deps.activity,
         ...(options.dataDir ? {dataDir: options.dataDir} : {}),
         semanticAction: (effect) => {
             const presentation = projectBrowserEffectPresentation(effect);
@@ -246,6 +247,7 @@ export const createWorkspaceAgentFactory = (
     });
     const service = createWorkspaceAgentService({
         workspaceName: deps.workspaceName,
+        activity: deps.activity,
         portAllocator: deps.portAllocator,
         runner,
         dataDir: options.dataDir,

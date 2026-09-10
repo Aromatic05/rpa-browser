@@ -22,6 +22,7 @@ import {
 } from '@rpa/shared/security';
 import type {CredentialResolver} from '@rpa/shared/security';
 import type {Principal} from '@rpa/shared/security';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import {defaultRunnerConfig} from '@rpa/shared/config';
 import {completeRunStepsDeps} from './run_steps_workspace';
 import {createV2BusinessPage} from './v2_business_page';
@@ -367,6 +368,7 @@ export const buildSecurityHarness = async (
         runnerConfig: config,
         portAllocator,
         runWorkspaceExecution: async (_actionType, run) => await run(),
+        activity: createWorkspaceActivityCoordinator({workspaceId: world.workspaceName}),
         revealEntity: async () => ({status: 'stale', message: 'test workspace has no reveal surface'}),
     });
     const service = binding.service as WorkspaceAgentService;

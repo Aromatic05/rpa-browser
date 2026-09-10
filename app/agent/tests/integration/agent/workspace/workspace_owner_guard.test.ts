@@ -128,7 +128,7 @@ test('workspace.close cannot silently drop a paused agent hold: removal is refus
         () => closeWorkspace(registry, name, 'close-held'),
         (error: unknown) => error instanceof ActionError
             && error.code === ERROR_CODES.ERR_BAD_STATE
-            && error.message.includes('workspace.remove')
+            && error.message.includes('workspace.close')
             && error.message.includes('agent-held'),
     );
     assert.equal(registry.getWorkspace(name), workspace);

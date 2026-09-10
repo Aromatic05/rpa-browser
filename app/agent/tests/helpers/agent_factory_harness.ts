@@ -8,6 +8,7 @@ import type {WorkspaceAgentFactoryDeps} from '@rpa/workspace/runtime';
 import {createPortAllocator} from '@rpa/executor/runtime';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import type { Action } from '@rpa/shared/action';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import {
     createFauxCore,
     fauxAssistantMessage,
@@ -67,6 +68,7 @@ export const buildAgentFactoryDeps = (options: {
     runnerConfig: options.runnerConfig,
     portAllocator: options.portAllocator ?? createPortAllocator(options.portBegin ?? 26000),
     runWorkspaceExecution: async (_actionType, run) => await run(),
+    activity: createWorkspaceActivityCoordinator({workspaceId: options.workspaceName}),
     revealEntity: async () => ({status: 'stale', message: 'test workspace has no reveal surface'}),
 });
 

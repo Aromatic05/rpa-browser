@@ -689,17 +689,17 @@ test('Harness Trace substrate never depends on Execution or Report, and Tools ne
     }
 });
 
-test('Workspace activity reservation is owned by Harness Governance', () => {
+test('Workspace owns the canonical Activity instance and Harness consumes only the shared contract', () => {
     const harnessRoot = path.join(packageDirectory('harness'), 'src');
-    const governanceReservation = path.join(harnessRoot, 'agent', 'governance', 'reservation.ts');
-    const productReservation = path.join(packageDirectory('service'), 'src', 'product', 'reservation.ts');
-    const sessionRoot = path.join(harnessRoot, 'session');
-    const sessionTypes = readFileSync(path.join(sessionRoot, 'types.ts'), 'utf8');
-    const sessionManager = readFileSync(path.join(sessionRoot, 'manager.ts'), 'utf8');
-    assert.equal(existsSync(governanceReservation), true, 'Governance must own workspace activity reservation');
-    assert.equal(existsSync(productReservation), false, 'Product must not own workspace activity reservation');
-    assert.doesNotMatch(sessionTypes, /\bActivityReservationPort\b|\bActivityOwnerKind\b/u);
-    assert.match(sessionManager, /\.\.\/agent\/governance\/reservation/u);
+    const sharedActivity = path.join(packageDirectory('shared'), 'src', 'activity', 'workspace.ts');
+    const workspaceRuntime = readFileSync(path.join(packageDirectory('workspace'), 'src', 'aggregate', 'runtime.ts'), 'utf8');
+    const sessionManager = readFileSync(path.join(harnessRoot, 'session', 'manager.ts'), 'utf8');
+    const oldReservation = path.join(harnessRoot, 'agent', 'governance', 'reservation.ts');
+    assert.equal(existsSync(sharedActivity), true, 'Shared must own the WorkspaceActivity contract');
+    assert.equal(existsSync(oldReservation), false, 'The obsolete Harness reservation model must not coexist with WorkspaceActivity');
+    assert.match(workspaceRuntime, /createWorkspaceActivityCoordinator\(\{workspaceId:/u);
+    assert.match(sessionManager, /@rpa\/shared\/activity/u);
+    assert.doesNotMatch(sessionManager, /activityReservation|WorkspaceActivityReservation/u);
 });
 
 test('Harness Session domain owns lifecycle and Service only composes it', () => {

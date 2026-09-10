@@ -4,7 +4,7 @@ import {createSessionManager, ActivityConflictError} from '@rpa/harness/session'
 import {createProductController, ProductCommandError} from '@rpa/service/product';
 import {createProductEventLog} from '@rpa/service/product';
 import {encodeInteractionToken} from '@rpa/service/product';
-import {createWorkspaceActivityReservation} from '@rpa/harness/governance';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {ProductInteractionCard} from '@rpa/service/product';
 import type {ModelRequestedInteraction} from '@rpa/harness/interaction';
 import type {AgentRunResult} from '@rpa/harness/execution';
@@ -71,11 +71,11 @@ const makeHarness = (): Harness => {
 const pendingInteraction = (manager: ReturnType<typeof createSessionManager>, taskId: string) =>
     manager.listInteractions(taskId)!.find((record) => record.status === 'pending')!;
 
-test('start task acquires the reservation and a second start is rejected without queuing', async () => {
+test('start task acquires the Agent Activity and a second start is rejected without queuing', async () => {
     const {controller, manager} = makeHarness();
     const view = controller.startTask({prompt: 'fill the order form'});
     assert.equal(view.status, 'running');
-    assert.equal(manager.activityReservation().owner, 'task');
+    assert.equal(manager.activity.read().activity?.kind, 'agent');
 
     assert.throws(
         () => controller.startTask({prompt: 'second task'}),
@@ -83,10 +83,10 @@ test('start task acquires the reservation and a second start is rejected without
         'a second activity must be rejected, never queued',
     );
     assert.equal(manager.list().length, 1, 'the conflicted start must not create a session');
-    assert.equal(manager.activityReservation().owner, 'task');
+    assert.equal(manager.activity.read().activity?.kind, 'agent');
 });
 
-test('a waiting task keeps the reservation and projects as waiting_for_user', async () => {
+test('a waiting task keeps the Agent Activity and projects as waiting_for_user', async () => {
     const {controller, manager, settleRun} = makeHarness();
     const view = controller.startTask({prompt: 'fill the order form'});
     settleRun();
@@ -103,14 +103,14 @@ test('a waiting task keeps the reservation and projects as waiting_for_user', as
     assert.equal(task.title, 'fill the order form');
 
     const workspace = controller.workspaceView();
-    assert.equal(workspace.reservation.owner, 'task');
+    assert.equal(workspace.activity.kind, 'agent');
     assert.equal(workspace.activeTask?.taskId, view.taskId);
     assert.equal(workspace.activeTask?.status, 'waiting_for_user');
 
     assert.throws(
         () => controller.startTask({prompt: 'steal the workspace'}),
         ActivityConflictError,
-        'a waiting task must keep its reservation',
+        'a waiting task must keep its Activity',
     );
 });
 
@@ -154,7 +154,7 @@ test('deny through the product surface never cancels and re-enters the Agent con
     });
 });
 
-test('stop is a cancellation distinct from deny and releases the reservation', async () => {
+test('stop is a cancellation distinct from deny and releases the Activity', async () => {
     const harness = makeHarness();
     const {controller, manager, settleRun} = harness;
     const view = controller.startTask({prompt: 'fill the order form'});
@@ -166,7 +166,7 @@ test('stop is a cancellation distinct from deny and releases the reservation', a
     assert.equal(after.error?.code, 'ERR_SESSION_CANCELLED');
     assert.equal(harness.resumeCalls, 0, 'stop must not take the approval fast path');
     assert.equal(harness.controlCalls, 0, 'stop must not re-enter the control loop');
-    assert.equal(manager.activityReservation().owner, 'none');
+    assert.equal(manager.activity.read().activity, null);
 });
 
 test('Retry creates a new task from the original full prompt, not the truncated product summary', async () => {
@@ -238,7 +238,7 @@ test('an orphan pause projects as failed, never as a healthy wait', async () => 
     assert.equal(task.status, 'failed');
     assert.equal(task.error?.code, 'ERR_ORPHAN_PAUSE');
     assert.notEqual(task.status, 'waiting_for_user');
-    assert.equal(manager.activityReservation().owner, 'none', 'the orphan sweep releases the reservation');
+    assert.equal(manager.activity.read().activity, null, 'the orphan sweep releases the Activity');
 });
 
 test('clarification/recovery/takeover cards are typed with opaque tokens and no internal ids', async () => {
@@ -303,7 +303,7 @@ test('clarification/recovery/takeover cards are typed with opaque tokens and no 
     }
 });
 
-test('the workspace product view exposes reservation and active task without raw ids', async () => {
+test('the workspace product view exposes Activity and active task without raw ids', async () => {
     const {controller, settleRun} = makeHarness();
     const view = controller.startTask({prompt: 'fill the order form'});
     settleRun();
@@ -311,8 +311,8 @@ test('the workspace product view exposes reservation and active task without raw
 
     const workspace = controller.workspaceView();
     assert.equal(workspace.workspace, 'ws-1');
-    assert.equal(workspace.reservation.owner, 'task');
-    assert.equal(workspace.reservation.humanControl, 'none');
+    assert.equal(workspace.activity.kind, 'agent');
+    assert.equal(workspace.activity.humanControl, 'none');
     const serialized = JSON.stringify(workspace);
     assert.equal(serialized.includes('sessionId'), false);
     assert.equal(serialized.includes('runId'), false);
@@ -386,21 +386,51 @@ test('the product event log detects a missing middle seq as a gap', () => {
     assert.deepEqual(log.eventsAfter('t', 0).events, []);
 });
 
-test('reservation conflicts reject and standalone activities acquire the same reservation', () => {
-    const reservation = createWorkspaceActivityReservation();
-    assert.equal(reservation.read().owner, 'none');
-    const acquired = reservation.acquire({kind: 'standalone_annotate'});
+test('WorkspaceActivity conflicts reject and exact identity controls update/release', () => {
+    const activity = createWorkspaceActivityCoordinator({workspaceId: 'ws-1'});
+    assert.equal(activity.read().activity, null);
+    const acquired = activity.acquire({kind: 'annotate', phase: 'active'});
     assert.equal(acquired.ok, true);
     assert.throws(() => {
-        const task = reservation.acquire({kind: 'task', taskId: 't-1'});
+        const task = activity.acquire({kind: 'agent', ownerId: 't-1', phase: 'active'});
         if (!task.ok) {throw new Error('conflict');}
     }, /conflict/);
-    assert.equal(reservation.release({kind: 'standalone_annotate'}), true);
-    const task = reservation.acquire({kind: 'task', taskId: 't-1'});
+    assert.equal(acquired.ok && activity.release(acquired.activity.activityId), true);
+    const task = activity.acquire({kind: 'agent', ownerId: 't-1', phase: 'active'});
     assert.equal(task.ok, true);
-    assert.equal(reservation.setHumanControl('t-1', 'manual').ok, true);
-    assert.deepEqual(reservation.read(), {owner: 'task', ownerTaskId: 't-1', humanControl: 'manual'});
-    assert.equal(reservation.setHumanControl('t-other', 'teach').ok, false);
+    assert.equal(task.ok && activity.update(task.activity.activityId, {humanControl: 'manual'}).ok, true);
+    assert.equal(activity.read().activity?.kind, 'agent');
+    assert.equal(activity.read().activity?.ownerId, 't-1');
+    assert.equal(activity.read().activity?.humanControl, 'manual');
+    assert.equal(activity.update('wrong-activity', {humanControl: 'teach'}).ok, false);
+});
+
+test('WorkspaceActivity serializes internal operations for one activity instance', async () => {
+    const activity = createWorkspaceActivityCoordinator({workspaceId: 'ws-1'});
+    const acquired = activity.acquire({kind: 'annotate', phase: 'active'});
+    assert.equal(acquired.ok, true);
+    if (!acquired.ok) {assert.fail('expected Annotate Activity');}
+
+    const order: string[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {releaseFirst = resolve;});
+    const first = activity.runExclusive(acquired.activity.activityId, 'visualize', async () => {
+        order.push('visualize:start');
+        await firstGate;
+        order.push('visualize:end');
+    });
+    await Promise.resolve();
+
+    const second = activity.runExclusive(acquired.activity.activityId, 'check', async () => {
+        order.push('check:start');
+        order.push('check:end');
+    });
+    await Promise.resolve();
+    assert.deepEqual(order, ['visualize:start'], 'check must not overlap visualize');
+
+    releaseFirst();
+    await Promise.all([first, second]);
+    assert.deepEqual(order, ['visualize:start', 'visualize:end', 'check:start', 'check:end']);
 });
 
 test('startTask requires a provider/model default and rejects empty prompts', () => {

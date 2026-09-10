@@ -9,7 +9,18 @@
  * provider/model/executionMode, or internal action names appear in this layer.
  */
 
-export type WorkspaceReservation = 'idle' | 'task' | 'teach' | 'annotate' | 'playback';
+export type WorkspaceActivityKind = 'idle' | 'agent' | 'run' | 'recording' | 'replay' | 'annotate' | 'teach';
+
+export type WorkspaceActivityPhase = 'setup' | 'active' | 'recording' | 'review' | 'waiting' | 'stopping';
+
+export type WorkspaceActivityView = {
+    revision: number;
+    kind: WorkspaceActivityKind;
+    phase?: WorkspaceActivityPhase;
+    ownerTaskId?: string;
+    humanControl: 'none' | GuidanceMode;
+    teachKind?: TeachKind;
+};
 
 export type ConnectionState = 'connected' | 'disconnected';
 
@@ -266,10 +277,8 @@ export type WorkspaceProductView = {
     /** Explicit false means first-run model setup is still required. Missing is
      * accepted for compatibility with older/test projections. */
     modelConfigured?: boolean;
-    reservation: WorkspaceReservation;
-    /** Coarse Teach kind while a standalone Teach owns the reservation; lets a
-     *  reloaded surface adopt the activity truthfully instead of guessing. */
-    reservationTeachKind?: TeachKind;
+    /** One sanitized projection of the backend's canonical WorkspaceActivity. */
+    activity: WorkspaceActivityView;
     connection: ConnectionState;
     activeTask?: AgentTaskView;
     taskControl?: TaskControlTransition;

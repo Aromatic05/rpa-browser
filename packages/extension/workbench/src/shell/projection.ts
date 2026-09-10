@@ -13,10 +13,10 @@ import type {
     WorkspaceProductView,
 } from "../contracts/product";
 import { deriveTitle, sanitizeActivityEvent } from './sanitize.js';
-import { sanitizeReservationTeachKind, sanitizeReservationValue, sanitizeWorkspaceView } from './sanitizeWorkspace.js';
+import { sanitizeWorkspaceActivity, sanitizeWorkspaceView } from './sanitizeWorkspace.js';
 
 export { deriveTitle, sanitizeActivityEvent, sanitizeWorkspaceView };
-export { sanitizeReservationValue, sanitizeReservationTeachKind };
+export { sanitizeWorkspaceActivity };
 
 /** Coarse relative time label used by the timeline and history lists. */
 export const relativeTimeLabel = (at: number, now: number): string => {
@@ -40,10 +40,7 @@ export const isTerminalStatus = (status: TaskLifecycleStatus): status is TaskOut
     status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 
 export const isActiveActivity = (view: WorkspaceProductView): boolean =>
-    view.reservation === 'task' ||
-    view.reservation === 'teach' ||
-    view.reservation === 'annotate' ||
-    view.reservation === 'playback';
+    view.activity.kind !== 'idle';
 
 export type WaitingKind = 'approval' | 'clarification' | 'recovery' | 'takeover';
 

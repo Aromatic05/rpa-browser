@@ -113,7 +113,7 @@ const renderTeachStatus = (root: HTMLElement, ctx: DocumentContext): void => {
     if (teach.phase === 'saving') {
         root.append(card([muted(uiText('Saving…'))]));
     }
-    if (teach.phase === 'setup' && ctx.view.reservation === 'teach') {
+    if (teach.phase === 'setup' && ctx.view.activity.kind === 'teach') {
         const row = el('div', 'rpa-row');
         row.append(
             button('End Teaching', () => { ctx.commands.discardTeach(); }, 'ghost', { dataAction: 'end-teach' }),
@@ -127,7 +127,7 @@ const renderTeachStatus = (root: HTMLElement, ctx: DocumentContext): void => {
 };
 
 export const renderTeachOverlay = (root: HTMLElement, ctx: DocumentContext): void => {
-    if (ctx.view.reservation === 'teach') {
+    if (ctx.view.activity.kind === 'teach') {
         const teach = ctx.view.authoring?.teach;
         if (teach) {
             renderTeachStatus(root, ctx);
@@ -233,7 +233,7 @@ export const renderTeachOverlay = (root: HTMLElement, ctx: DocumentContext): voi
 
 export const renderAnnotateOverlay = (root: HTMLElement, ctx: DocumentContext): void => {
     const annotate = ctx.view.authoring?.annotate;
-    if (ctx.view.reservation === 'annotate' || annotate?.active) {
+    if (ctx.view.activity.kind === 'annotate' || annotate?.active) {
         const cardBody: Array<Node | string> = [];
         if (!annotate) {
             cardBody.push(

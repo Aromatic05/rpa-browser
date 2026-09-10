@@ -14,8 +14,9 @@ import type {
     TaskLifecycleStatus,
     TaskOutcome,
     TaskPhase,
+    WorkspaceActivityKind,
+    WorkspaceActivityPhase,
     WorkspaceProductView,
-    WorkspaceReservation,
 } from "../contracts/product";
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -46,9 +47,17 @@ export const asStringArray = (raw: unknown): string[] => {
     });
 };
 
-const RESERVATIONS: ReadonlyArray<WorkspaceReservation> = ['idle', 'task', 'teach', 'annotate', 'playback'];
-export const isReservation = (value: unknown): value is WorkspaceReservation =>
-    typeof value === 'string' && RESERVATIONS.some((reservation) => reservation === value);
+const WORKSPACE_ACTIVITY_KINDS: ReadonlyArray<WorkspaceActivityKind> = [
+    'idle', 'agent', 'run', 'recording', 'replay', 'annotate', 'teach',
+];
+export const isWorkspaceActivityKind = (value: unknown): value is WorkspaceActivityKind =>
+    typeof value === 'string' && WORKSPACE_ACTIVITY_KINDS.includes(value as WorkspaceActivityKind);
+
+const WORKSPACE_ACTIVITY_PHASES: ReadonlyArray<WorkspaceActivityPhase> = [
+    'setup', 'active', 'recording', 'review', 'waiting', 'stopping',
+];
+export const isWorkspaceActivityPhase = (value: unknown): value is WorkspaceActivityPhase =>
+    typeof value === 'string' && WORKSPACE_ACTIVITY_PHASES.includes(value as WorkspaceActivityPhase);
 
 const CONNECTIONS = ['connected', 'disconnected'] as const;
 export const isConnection = (value: unknown): value is WorkspaceProductView['connection'] =>
