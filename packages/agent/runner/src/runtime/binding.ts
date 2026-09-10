@@ -51,6 +51,7 @@ export const ensureWorkspaceActiveTab = async (
         pageRegistry: workspace.browserSession.pageRegistry,
         tabName,
         startUrl: 'about:blank',
+        timeoutMs: bootstrapTimeoutMs,
     });
     return tabName;
 };

@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
-import type { RecordingState } from './recording';
-import { appendWorkspaceRecordingStep, getWorkspaceUnsavedToken } from './recording';
-import type { StepUnion } from '@rpa/script/steps';
+import type {RecordingState} from './recording';
+import {appendWorkspaceRecordingStep, getWorkspaceUnsavedToken} from './recording';
+import type {StepUnion} from '@rpa/script/steps';
+import {recordedTabRefForRuntimeTab} from './pipeline/manifest';
 
 type TabLifecycleInput = {
     workspaceName: string;
     tabName: string;
-    tabRef: string;
     urlAtRecord?: string;
     at?: number;
     navDedupeWindowMs: number;
@@ -31,7 +31,6 @@ const isSameTab = (step: StepUnion, tabRef: string): boolean => {
     return stepTabName === tabRef || metaTabName === tabRef;
 };
 
-
 const isOrdinaryPageUrl = (url: string): boolean =>
     url.startsWith('http://') || url.startsWith('https://');
 
@@ -50,16 +49,18 @@ const shouldSkipFirstPageGoto = (steps: StepUnion[], tabRef: string): boolean =>
         const step = steps[i];
         if (!isSameTab(step, tabRef)) {continue;}
         if (step.name === 'browser.close_tab') {return false;}
-        if (step.name === 'browser.goto') {
-            return true;
-        }
+        if (step.name === 'browser.goto') {return true;}
         if (step.name === 'browser.create_tab') {return false;}
     }
     return false;
 };
 
-export const recordTabCreated = (state: RecordingState, input: TabLifecycleInput): { accepted: boolean } => {
+export const recordTabCreated = (state: RecordingState, input: TabLifecycleInput): {accepted: boolean} => {
     const ts = input.at ?? Date.now();
+    const tabRef = recordedTabRefForRuntimeTab(state, input.workspaceName, input.tabName, {
+        url: input.urlAtRecord,
+        at: ts,
+    });
     return appendWorkspaceRecordingStep(
         state,
         input.workspaceName,
@@ -67,27 +68,28 @@ export const recordTabCreated = (state: RecordingState, input: TabLifecycleInput
         {
             id: crypto.randomUUID(),
             name: 'browser.create_tab',
-            // CRITICAL CONTRACT:
-            // In recordings, browser.create_tab.args.tabName is treated as the recorded create-result identity,
-            // not a user input argument. Replay must bind this recorded identity to a runtime tab or fail-fast.
-            args: { tabName: input.tabName },
+            // Recorded lifecycle arguments carry logical identity only.
+            args: {tabName: tabRef},
             meta: {
                 source: 'record',
                 ts,
                 workspaceName: input.workspaceName,
-                tabName: input.tabName,
             },
         },
         input.navDedupeWindowMs,
-        { flushPendingFill: false, updateNavigateDedupe: false },
+        {flushPendingFill: false, updateNavigateDedupe: false},
     );
 };
 
-export const recordFirstTabPageUrl = (state: RecordingState, input: FirstPageUrlInput): { accepted: boolean } => {
-    if (!isOrdinaryPageUrl(input.url)) {return { accepted: false };}
+export const recordFirstTabPageUrl = (state: RecordingState, input: FirstPageUrlInput): {accepted: boolean} => {
+    if (!isOrdinaryPageUrl(input.url)) {return {accepted: false};}
+    const tabRef = recordedTabRefForRuntimeTab(state, input.workspaceName, input.tabName, {
+        url: input.url,
+        at: input.at,
+    });
     const steps = getRecordedSteps(state, input.workspaceName);
-    if (!hasCreatedTab(steps, input.tabRef) || shouldSkipFirstPageGoto(steps, input.tabRef)) {
-        return { accepted: false };
+    if (!hasCreatedTab(steps, tabRef) || shouldSkipFirstPageGoto(steps, tabRef)) {
+        return {accepted: false};
     }
     const ts = input.at ?? Date.now();
     return appendWorkspaceRecordingStep(
@@ -97,33 +99,34 @@ export const recordFirstTabPageUrl = (state: RecordingState, input: FirstPageUrl
         {
             id: crypto.randomUUID(),
             name: 'browser.goto',
-            args: { url: input.url },
+            args: {url: input.url},
             meta: {
                 source: 'record',
                 ts,
                 workspaceName: input.workspaceName,
-                tabName: input.tabName,
                 urlAtRecord: input.url,
             },
         },
         input.navDedupeWindowMs,
-        { flushPendingFill: false, updateNavigateDedupe: false },
+        {flushPendingFill: false, updateNavigateDedupe: false},
     );
 };
 
-export const recordTabNavigation = (state: RecordingState, input: FirstPageUrlInput): { accepted: boolean } => {
-    if (!isOrdinaryPageUrl(input.url)) {return { accepted: false };}
+export const recordTabNavigation = (state: RecordingState, input: FirstPageUrlInput): {accepted: boolean} => {
+    if (!isOrdinaryPageUrl(input.url)) {return {accepted: false};}
+    const tabRef = recordedTabRefForRuntimeTab(state, input.workspaceName, input.tabName, {
+        url: input.url,
+        at: input.at,
+    });
     const steps = getRecordedSteps(state, input.workspaceName);
     for (let i = steps.length - 1; i >= 0; i -= 1) {
         const step = steps[i];
-        if (!isSameTab(step, input.tabRef)) {continue;}
-        if (step.name === 'browser.close_tab') {return { accepted: false };}
+        if (!isSameTab(step, tabRef)) {continue;}
+        if (step.name === 'browser.close_tab') {return {accepted: false};}
         if (step.name === 'browser.create_tab') {break;}
         if (step.name === 'browser.switch_tab') {continue;}
         if (step.name === 'browser.goto') {
-            if (step.args.url === input.url) {
-                return { accepted: false };
-            }
+            if (step.args.url === input.url) {return {accepted: false};}
             break;
         }
     }
@@ -135,22 +138,25 @@ export const recordTabNavigation = (state: RecordingState, input: FirstPageUrlIn
         {
             id: crypto.randomUUID(),
             name: 'browser.goto',
-            args: { url: input.url },
+            args: {url: input.url},
             meta: {
                 source: 'record',
                 ts,
                 workspaceName: input.workspaceName,
-                tabName: input.tabName,
                 urlAtRecord: input.url,
             },
         },
         input.navDedupeWindowMs,
-        { flushPendingFill: false, updateNavigateDedupe: false },
+        {flushPendingFill: false, updateNavigateDedupe: false},
     );
 };
 
-export const recordTabActivated = (state: RecordingState, input: TabLifecycleInput): { accepted: boolean } => {
+export const recordTabActivated = (state: RecordingState, input: TabLifecycleInput): {accepted: boolean} => {
     const ts = input.at ?? Date.now();
+    const tabRef = recordedTabRefForRuntimeTab(state, input.workspaceName, input.tabName, {
+        url: input.urlAtRecord,
+        at: ts,
+    });
     return appendWorkspaceRecordingStep(
         state,
         input.workspaceName,
@@ -158,20 +164,23 @@ export const recordTabActivated = (state: RecordingState, input: TabLifecycleInp
         {
             id: crypto.randomUUID(),
             name: 'browser.switch_tab',
-            args: { tabName: input.tabName },
+            args: {tabName: tabRef},
             meta: {
                 source: 'record',
                 ts,
                 workspaceName: input.workspaceName,
-                tabName: input.tabName,
             },
         },
         input.navDedupeWindowMs,
     );
 };
 
-export const recordTabClosed = (state: RecordingState, input: TabLifecycleInput): { accepted: boolean } => {
+export const recordTabClosed = (state: RecordingState, input: TabLifecycleInput): {accepted: boolean} => {
     const ts = input.at ?? Date.now();
+    const tabRef = recordedTabRefForRuntimeTab(state, input.workspaceName, input.tabName, {
+        url: input.urlAtRecord,
+        at: ts,
+    });
     return appendWorkspaceRecordingStep(
         state,
         input.workspaceName,
@@ -179,12 +188,11 @@ export const recordTabClosed = (state: RecordingState, input: TabLifecycleInput)
         {
             id: crypto.randomUUID(),
             name: 'browser.close_tab',
-            args: { tabName: input.tabName },
+            args: {tabName: tabRef},
             meta: {
                 source: 'record',
                 ts,
                 workspaceName: input.workspaceName,
-                tabName: input.tabName,
             },
         },
         input.navDedupeWindowMs,

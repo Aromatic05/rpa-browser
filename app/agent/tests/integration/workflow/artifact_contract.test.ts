@@ -14,25 +14,32 @@ import {
     type RunStepsDeps,
 } from '@rpa/runner/runtime';
 import type {StepUnion} from '@rpa/script/steps';
+import type {RecordedTabRef} from '@rpa/workflow/artifact';
 import { completeRunStepsDeps } from '../../helpers/run_steps_workspace';
 
 const uniqueName = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 const cleanup = (name: string) => { try { deleteWorkflowFromFs(name); } catch {} };
 
-const recording = (name: string, steps: StepUnion[] = [], stepResolves = {}) => ({
-    kind: 'recording' as const,
-    name,
-    recording: {
-        version: 1 as const,
-        recordingName: name,
-        workspaceName: 'ws',
-        activeTabRef: 'tab-1',
-        initialTabs: [{ tabName: 'tab-1', tabRef: 'tab-1', url: 'https://example.test', title: 'Example', active: true }],
-        tabs: [{ tabName: 'tab-1', url: 'https://example.test' }],
-    },
-    steps,
-    stepResolves,
-});
+const tabRef = (value: string): RecordedTabRef => value as RecordedTabRef;
+
+const recording = (name: string, steps: StepUnion[] = [], stepResolves = {}) => {
+    const entryTabRef = tabRef('recorded-main');
+    return {
+        kind: 'recording' as const,
+        name,
+        recording: {
+            version: 2 as const,
+            recordingName: name,
+            workspaceName: 'ws',
+            entryTabRef,
+            initialTabs: [{tabRef: entryTabRef, url: 'https://example.test', title: 'Example', active: true}],
+            tabs: [{tabRef: entryTabRef, url: 'https://example.test'}],
+            stepTabRefs: Object.fromEntries(steps.map((step) => [step.id, entryTabRef])),
+        },
+        steps,
+        stepResolves,
+    };
+};
 
 const entityRules = (name: string) => ({
     kind: 'entity_rules' as const,
@@ -585,7 +592,7 @@ test('recording metadata identity and structure are validated before persistence
             ...recording(invalidName),
             recording: {
                 ...recording(invalidName).recording,
-                activeTabRef: 42,
+                entryTabRef: 42,
             },
         } as any));
         assert.equal(
@@ -1072,16 +1079,24 @@ test('persisted recordings retain resolveId associations through production load
         const workspace = registry.createWorkspace(name, workflow);
         workspace.tabs.createTab({ tabName: 'tab-1' });
         const token = `unsaved:${name}`;
+        const recordedMain = tabRef('recorded-main');
         recordingState.workspaceUnsavedRecording.set(name, token);
-        recordingState.recordings.set(token, [{ id: 'click-1', name: 'browser.click', args: { selector: '#submit' } } as StepUnion]);
+        recordingState.recordings.set(token, [{
+            id: 'click-1',
+            name: 'browser.click',
+            args: {selector: '#submit'},
+            meta: {source: 'record', tabName: recordedMain},
+        } as StepUnion]);
         recordingState.recordingEnhancements.set(token, {
             'click-1': { version: 1, resolveHint: { raw: { selector: '#submit' } }, resolvePolicy: { requireVisible: true } },
         });
         recordingState.recordingManifests.set(token, {
-            recordingToken: token, workspaceName: name, activeTabRef: 'tab-1', entryUrl: 'https://example.test',
-            initialTabs: [{ tabName: 'tab-1', tabRef: 'tab-1', url: 'https://example.test', title: 'Example', active: true }],
-            startedAt: Date.now(), tabs: [{ tabName: 'tab-1', tabRef: 'tab-1', firstSeenAt: Date.now(), lastSeenAt: Date.now() }],
+            recordingToken: token, workspaceName: name, entryTabRef: recordedMain, entryUrl: 'https://example.test',
+            initialTabs: [{tabName: 'tab-1', tabRef: recordedMain, url: 'https://example.test', title: 'Example', active: true}],
+            startedAt: Date.now(), tabs: [{tabName: 'tab-1', tabRef: recordedMain, firstSeenAt: Date.now(), lastSeenAt: Date.now()}],
         });
+        const recordingActivity = workspace.activity.acquire({kind: 'recording', phase: 'review'});
+        assert.equal(recordingActivity.ok, true);
         const saved = await workspace.router.handle({
             v: 1, id: 'record-save', type: 'record.save', workspaceName: name,
             payload: { recordingName: 'recording-1', includeStepResolve: true },

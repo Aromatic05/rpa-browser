@@ -42,7 +42,6 @@ export const createTabsControl = (deps: {
                 recordTabClosed(deps.recordingState, {
                     workspaceName: workspace.name,
                     tabName,
-                    tabRef: tabName,
                     urlAtRecord: closingTab?.url || '',
                     at,
                     navDedupeWindowMs: deps.navDedupeWindowMs,
@@ -82,7 +81,6 @@ export const createTabsControl = (deps: {
                     recordTabActivated(deps.recordingState, {
                         workspaceName: workspace.name,
                         tabName,
-                        tabRef: tabName,
                         urlAtRecord: runtimeTab?.url || '',
                         at,
                         navDedupeWindowMs: deps.navDedupeWindowMs,
@@ -138,7 +136,6 @@ export const createTabsControl = (deps: {
                         recordTabCreated(deps.recordingState, {
                             workspaceName: workspace.name,
                             tabName,
-                            tabRef: tabName,
                             urlAtRecord: url,
                             at,
                             navDedupeWindowMs: deps.navDedupeWindowMs,
@@ -195,6 +192,18 @@ export const createTabsControl = (deps: {
                 const source = typeof payload.source === 'string' ? payload.source : 'unknown';
                 const url = typeof payload.url === 'string' ? payload.url : '';
                 const at = typeof payload.at === 'number' ? payload.at : undefined;
+                if (workspace.state === 'playing') {
+                    return {
+                        reply: replyAction(action, {
+                            workspaceName: workspace.name,
+                            tabName,
+                            source,
+                            reportedAt: at,
+                            ignored: 'replay-owned',
+                        }),
+                        events: [],
+                    };
+                }
                 workspace.tabs.setActiveTab(tabName);
                 // Tab layer does not update URL; content-script facts are the
                 // source of truth.  updateTab({url}) is intentionally absent here.
@@ -203,7 +212,6 @@ export const createTabsControl = (deps: {
                     recordTabActivated(deps.recordingState, {
                         workspaceName: workspace.name,
                         tabName,
-                        tabRef: tabName,
                         urlAtRecord: runtimeTab?.url || url,
                         at,
                         navDedupeWindowMs: deps.navDedupeWindowMs,

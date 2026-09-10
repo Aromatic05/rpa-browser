@@ -8,6 +8,7 @@ import {acquireWorkspaceExecution} from '@rpa/executor/execution';
 import {
     awaitRecordingEnhancements,
     clearWorkspaceUnsavedRecording,
+    createRecordedTabRef,
     flushWorkspacePendingRecordEvents,
     getRecordingBundle,
     getWorkspaceUnsavedRecordingBundle,
@@ -17,7 +18,7 @@ import {
 } from './recording';
 import type {ReplayOptions} from './replay/runtime';
 import type {StepResolve} from '@rpa/script/steps';
-import type {WorkflowRecording} from '@rpa/workflow/artifact';
+import type {RecordedTabRef, WorkflowRecording} from '@rpa/workflow/artifact';
 import { persistRecordedStep } from './checkpoint/common';
 import type { ExecutionBindings } from '@rpa/executor/execution';
 import type { Logger } from '@rpa/shared/logging';
@@ -115,17 +116,21 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                 } finally {
                     releaseStartupExecution();
                 }
+                const initialTabs = workspace.tabs.listTabs().map((tab) => ({
+                    tabName: tab.name,
+                    tabRef: createRecordedTabRef(),
+                    url: tab.url,
+                    title: tab.title,
+                    active: tab.name === activeTab.name,
+                }));
+                const entryTabRef = initialTabs.find((tab) => tab.tabName === activeTab.name)?.tabRef;
+                if (!entryTabRef) {
+                    throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'record.start could not bind the entry tab');
+                }
                 resetWorkspaceUnsavedRecording(services.recordingState, workspaceName, {
-                    entryTabRef: activeTab.name,
-                    activeTabRef: activeTab.name,
+                    entryTabRef,
                     entryUrl: binding.page.url(),
-                    initialTabs: workspace.tabs.listTabs().map((tab) => ({
-                        tabName: tab.name,
-                        tabRef: tab.name,
-                        url: tab.url,
-                        title: tab.title,
-                        active: tab.name === activeTab.name,
-                    })),
+                    initialTabs,
                 });
                 const started = await startRecordingCapture(services, workspace, action.type);
                 captureStarted = true;
@@ -189,27 +194,44 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
             const recordingName = (payload.recordingName || '').trim() || `recording-${Date.now()}`;
             const orderedSteps = normalizeRecordingStepOrder(bundle.steps, services.navDedupeWindowMs);
             services.recordingState.recordings.set(token, orderedSteps);
+            const stepTabRefs: Record<string, RecordedTabRef> = {};
+            for (const step of orderedSteps) {
+                const tabRef = step.meta?.tabName;
+                if (!tabRef) {
+                    throw new ActionError(
+                        ERROR_CODES.ERR_BAD_STATE,
+                        `recorded step missing logical tab identity: ${step.id}`,
+                    );
+                }
+                stepTabRefs[step.id] = tabRef as RecordedTabRef;
+            }
             const stepResolves: Record<string, StepResolve> = {};
             const persistedSteps = payload.includeStepResolve === true
                 ? orderedSteps.map((step, index) => persistRecordedStep(step, index, bundle.enrichments, stepResolves))
                 : orderedSteps.map((step, index) => persistRecordedStep(step, index, {}, stepResolves));
-            if (!bundle.manifest?.activeTabRef) {
-                throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'recording manifest missing activeTabRef');
+            if (!bundle.manifest?.entryTabRef) {
+                throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'recording manifest missing entryTabRef');
             }
             const artifact: WorkflowRecording = {
                 kind: 'recording',
                 name: recordingName,
                 recording: {
-                    version: 1,
+                    version: 2,
                     recordingName,
                     workspaceName,
-                    activeTabRef: bundle.manifest.activeTabRef,
-                    initialTabs: bundle.manifest.initialTabs,
+                    entryTabRef: bundle.manifest.entryTabRef,
+                    initialTabs: bundle.manifest.initialTabs.map((tab) => ({
+                        tabRef: tab.tabRef,
+                        url: tab.url,
+                        title: tab.title,
+                        active: tab.active,
+                    })),
                     entryUrl: bundle.manifest.entryUrl,
                     tabs: bundle.manifest.tabs.map((item) => ({
-                        tabName: item.tabName,
+                        tabRef: item.tabRef,
                         url: item.lastSeenUrl || item.firstSeenUrl,
                     })),
+                    stepTabRefs,
                     createdAt: Date.now(),
                     stepCount: orderedSteps.length,
                 },

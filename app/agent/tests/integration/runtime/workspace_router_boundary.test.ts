@@ -433,6 +433,37 @@ test('TabsControl tab.activated sets tab active', async () => {
     assert.equal(workspace.tabs.getActiveTab()?.name, 'a');
 });
 
+test('TabsControl ignores browser activation echoes while Replay owns active-tab state', async () => {
+    const tabsControl = createTabsControl({
+        recordingState: createTestRecordingState(),
+        navDedupeWindowMs: 1200,
+        activity: createWorkspaceActivityCoordinator({workspaceId: 'ws-1'}),
+    });
+    const tabs = createWorkspaceTabs({
+        awaitPageBinding: async () => ({url: () => 'about:blank', isClosed: () => false} as any),
+        createPageBinding: async () => ({url: () => 'about:blank', isClosed: () => false} as any),
+    });
+    tabs.createTab({tabName: 'replay-owned'});
+    tabs.createTab({tabName: 'stale-browser-echo'});
+    tabs.setActiveTab('replay-owned');
+    const workspace = {
+        name: 'ws-1',
+        state: 'playing',
+        tabs,
+    } as RuntimeWorkspace;
+
+    const result = await tabsControl.handle(
+        stubAction('tab.activated', {
+            workspaceName: 'ws-1',
+            payload: {tabName: 'stale-browser-echo', source: 'extension.sw'},
+        }),
+        workspace,
+    );
+
+    assert.equal(workspace.tabs.getActiveTab()?.name, 'replay-owned');
+    assert.equal((result.reply.payload as Record<string, unknown>).ignored, 'replay-owned');
+});
+
 test('TabsControl tab.reassigned errors on unknown tab', async () => {
     const tabsControl = createTabsControl({
         recordingState: createTestRecordingState(),

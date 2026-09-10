@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import type { StepUnion } from '@rpa/script/steps';
 import type { RecordingEnhancementMap } from '../types';
+import type {RecordedTabRef} from '@rpa/workflow/artifact';
 import type {
     RecordingManifest,
     RecordingState,
@@ -17,10 +19,13 @@ export type {
     WorkspaceSavedTab,
 } from './contracts';
 
+export const createRecordedTabRef = (): RecordedTabRef =>
+    `recorded-tab:${crypto.randomUUID()}` as RecordedTabRef;
+
 export const ensureManifest = (
     recordingManifests: Map<string, RecordingManifest>,
     recordingToken: string,
-    seed?: { workspaceName?: string; entryTabRef?: string; entryUrl?: string },
+    seed?: { workspaceName?: string; entryTabRef?: RecordedTabRef; entryUrl?: string },
 ): RecordingManifest => {
     let manifest = recordingManifests.get(recordingToken);
     if (!manifest) {
@@ -45,23 +50,31 @@ export const ensureManifest = (
 export const ensureTabInManifest = (
     manifest: RecordingManifest,
     tabName: string,
-    seed?: { tabRef?: string; url?: string; at?: number },
+    seed?: { tabRef?: RecordedTabRef; url?: string; at?: number },
 ): RecordingTabManifest => {
     const now = seed?.at || Date.now();
     let tab = manifest.tabs.find((item) => item.tabName === tabName);
     if (!tab) {
+        const initial = manifest.initialTabs.find((item) => item.tabName === tabName);
+        if (initial && seed?.tabRef && initial.tabRef !== seed.tabRef) {
+            throw new Error(`recording tab identity conflict: ${tabName}`);
+        }
+        const tabRef = seed?.tabRef ?? initial?.tabRef ?? createRecordedTabRef();
+        const firstUrl = seed?.url ?? initial?.url;
         tab = {
             tabName,
-            tabRef: seed?.tabRef || tabName,
-            firstSeenUrl: seed?.url,
-            lastSeenUrl: seed?.url,
+            tabRef,
+            firstSeenUrl: firstUrl,
+            lastSeenUrl: firstUrl,
             firstSeenAt: now,
             lastSeenAt: now,
         };
         manifest.tabs.push(tab);
         return tab;
     }
-    if (!tab.tabRef && seed?.tabRef) {tab.tabRef = seed.tabRef;}
+    if (seed?.tabRef && tab.tabRef !== seed.tabRef) {
+        throw new Error(`recording tab identity conflict: ${tabName}`);
+    }
     if (seed?.url) {
         if (!tab.firstSeenUrl) {tab.firstSeenUrl = seed.url;}
         tab.lastSeenUrl = seed.url;
@@ -74,11 +87,22 @@ export const attachTabToRecordingManifest = (
     state: RecordingState,
     workspaceName: string,
     tabName: string,
-    seed?: { tabRef?: string; url?: string; at?: number },
+    seed?: { tabRef?: RecordedTabRef; url?: string; at?: number },
 ): void => {
     const recordingToken = state.workspaceUnsavedRecording.get(workspaceName) || `unsaved:${workspaceName}`;
     const manifest = ensureManifest(state.recordingManifests, recordingToken, { workspaceName });
     ensureTabInManifest(manifest, tabName, seed);
+};
+
+export const recordedTabRefForRuntimeTab = (
+    state: RecordingState,
+    workspaceName: string,
+    tabName: string,
+    seed?: {url?: string; at?: number},
+): RecordedTabRef => {
+    const recordingToken = state.workspaceUnsavedRecording.get(workspaceName) || `unsaved:${workspaceName}`;
+    const manifest = ensureManifest(state.recordingManifests, recordingToken, {workspaceName});
+    return ensureTabInManifest(manifest, tabName, seed).tabRef;
 };
 
 const sanitizeSavedManifest = (manifest?: RecordingManifest): SavedRecordingManifest | undefined => {

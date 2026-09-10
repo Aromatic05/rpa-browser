@@ -49,8 +49,7 @@ const resetRecordingBuffer = (
     token: string,
     workspaceName: string,
     seed?: {
-        entryTabRef?: string;
-        activeTabRef?: string;
+        entryTabRef?: RecordingManifest['entryTabRef'];
         entryUrl?: string;
         initialTabs?: RecordingManifest['initialTabs'];
     },
@@ -61,7 +60,6 @@ const resetRecordingBuffer = (
         recordingToken: token,
         workspaceName,
         entryTabRef: seed?.entryTabRef,
-        activeTabRef: seed?.activeTabRef,
         entryUrl: seed?.entryUrl,
         initialTabs: seed?.initialTabs || [],
         startedAt: Date.now(),
@@ -82,8 +80,7 @@ export const resetWorkspaceUnsavedRecording = (
     state: RecordingState,
     workspaceName: string,
     seed?: {
-        entryTabRef?: string;
-        activeTabRef?: string;
+        entryTabRef?: RecordingManifest['entryTabRef'];
         entryUrl?: string;
         initialTabs?: RecordingManifest['initialTabs'];
     },
@@ -97,8 +94,7 @@ export const startCheckpointRecording = (
     state: RecordingState,
     workspaceName: string,
     seed?: {
-        entryTabRef?: string;
-        activeTabRef?: string;
+        entryTabRef?: RecordingManifest['entryTabRef'];
         entryUrl?: string;
         initialTabs?: RecordingManifest['initialTabs'];
         kind?: 'procedure' | 'recovery';

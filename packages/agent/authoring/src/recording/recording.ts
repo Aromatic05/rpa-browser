@@ -31,8 +31,10 @@ import {
 } from './pipeline/state';
 import {
     attachTabToRecordingManifest,
+    createRecordedTabRef,
     getWorkspaceSnapshot,
     listWorkspaceRecordings,
+    recordedTabRefForRuntimeTab,
     saveWorkspaceSnapshot,
     type RecordingManifest,
     type RecordingTabManifest,
@@ -187,6 +189,7 @@ export {
     appendWorkspaceRecordingEvent,
     appendWorkspaceRecordingStep,
     attachTabToRecordingManifest,
+    createRecordedTabRef,
     beginReplay,
     buildResolveFromEvent,
     cancelReplay,
@@ -209,6 +212,7 @@ export {
     isWorkspaceRecordingEnabled,
     awaitWorkspaceRecordingEvents,
     listWorkspaceRecordings,
+    recordedTabRefForRuntimeTab,
     normalizeRecordingStepOrder,
     resetWorkspaceUnsavedRecording,
     saveWorkspaceSnapshot,

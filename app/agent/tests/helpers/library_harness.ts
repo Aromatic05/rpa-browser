@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {createWorkspaceHarness} from './workspace_harness';
 import {createWorkflowOnFs, type Workflow} from '@rpa/workflow/storage';
-import {type WorkflowEntityRules, type WorkflowRecording} from '@rpa/workflow/artifact';
+import {type RecordedTabRef, type WorkflowEntityRules, type WorkflowRecording} from '@rpa/workflow/artifact';
 import type {StepUnion} from '@rpa/script/steps';
 import {createWorkspaceLibrary} from '@rpa/harness/library';
 import type {Library} from '@rpa/harness/library';
@@ -137,14 +137,18 @@ export const demoOnboarding = (workspaceName: string): WorkflowRecording => ({
     kind: 'recording',
     name: DEMO_ONBOARDING,
     recording: {
-        version: 1,
+        version: 2,
         recordingName: DEMO_ONBOARDING,
         workspaceName,
-        activeTabRef: 'tab-1',
+        entryTabRef: 'recorded-main' as RecordedTabRef,
         initialTabs: [
-            {tabName: 'main', tabRef: 'tab-1', url: 'https://example.test/orders', title: 'Orders', active: true},
+            {tabRef: 'recorded-main' as RecordedTabRef, url: 'https://example.test/orders', title: 'Orders', active: true},
         ],
-        tabs: [],
+        tabs: [{tabRef: 'recorded-main' as RecordedTabRef, url: 'https://example.test/orders'}],
+        stepTabRefs: {
+            s1: 'recorded-main' as RecordedTabRef,
+            s2: 'recorded-main' as RecordedTabRef,
+        },
         createdAt: 0,
         stepCount: 2,
     },

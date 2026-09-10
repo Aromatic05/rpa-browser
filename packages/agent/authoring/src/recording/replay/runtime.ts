@@ -11,12 +11,13 @@ import type { StepUnion } from '@rpa/script/steps';
 import type { StepResolve } from '@rpa/script/steps';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import {runStepList} from '@rpa/runner/runtime';
-import type {RecordingManifest} from '../recording';
 import type {RecordingEnhancementMap} from '../types';
 import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '@rpa/executor/context';
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import { isValidStepResolve } from '@rpa/script/steps';
 import { getLogger } from '@rpa/shared/logging';
+import type {RecordedTabRef} from '@rpa/workflow/artifact';
+import crypto from 'node:crypto';
 
 export type ReplayOptions = {
     clickDelayMs: number;
@@ -30,7 +31,24 @@ const REPLAY_ERROR_CODES = {
     TAB_EFFECT_MISMATCH: 'ERR_REPLAY_TAB_EFFECT_MISMATCH',
     TAB_INIT_FAILED: 'ERR_REPLAY_TAB_INIT_FAILED',
     TAB_CREATE_RESULT_INVALID: 'ERR_REPLAY_TAB_CREATE_RESULT_INVALID',
+    TAB_TOPOLOGY_INVALID: 'ERR_REPLAY_TAB_TOPOLOGY_INVALID',
 } as const;
+
+declare const runtimeTabIdBrand: unique symbol;
+type RuntimeTabId = string & {readonly [runtimeTabIdBrand]: 'RuntimeTabId'};
+const asRuntimeTabId = (value: string): RuntimeTabId => value as RuntimeTabId;
+
+export type ReplayTopology = Readonly<{
+    entryTabRef: RecordedTabRef;
+    initialTabs: ReadonlyArray<Readonly<{
+        tabRef: RecordedTabRef;
+        url: string;
+        title: string;
+        active: boolean;
+    }>>;
+    tabs: ReadonlyArray<Readonly<{tabRef: RecordedTabRef; url?: string}>>;
+    stepTabRefs: Readonly<Record<string, RecordedTabRef>>;
+}>;
 
 type ReplayRequest = {
     workspaceName: string;
@@ -38,7 +56,7 @@ type ReplayRequest = {
     steps: StepUnion[];
     enrichments?: RecordingEnhancementMap;
     stepResolves?: Record<string, StepResolve>;
-    recordingManifest?: RecordingManifest;
+    recordingTopology?: ReplayTopology;
     stopOnError: boolean;
     workspace: ExecutorWorkspaceContext;
     runtime: ExecutionBindings;
@@ -92,14 +110,14 @@ const readStepStringArg = (step: StepUnion, key: string): string | undefined => 
 };
 
 type ReplayTabBinding = {
-    recordedTabName: string;
-    runtimeTabName?: string;
+    recordedTabRef: RecordedTabRef;
+    runtimeTabId?: RuntimeTabId;
     runtimeUrl?: string;
     status: 'reused' | 'created';
     closed?: boolean;
 };
 
-type ReplayTabBindings = Map<string, ReplayTabBinding>;
+type ReplayTabBindings = Map<RecordedTabRef, ReplayTabBinding>;
 
 type TabEffectSlot<T> =
     | { state: 'empty' }
@@ -107,7 +125,7 @@ type TabEffectSlot<T> =
     | { state: 'conflict'; reason: string };
 
 type TabCreatedEffect = {
-    runtimeTabName: string;
+    runtimeTabId: RuntimeTabId;
     url: string;
     title: string;
     createdAt: number;
@@ -115,7 +133,7 @@ type TabCreatedEffect = {
 
 type TabEffectRegister = {
     pendingCreatedTab: TabEffectSlot<TabCreatedEffect>;
-    pendingClosedTab: TabEffectSlot<{ runtimeTabName: string }>;
+    pendingClosedTab: TabEffectSlot<{ runtimeTabId: RuntimeTabId }>;
 };
 
 const createTabEffectRegister = (): TabEffectRegister => ({
@@ -123,19 +141,20 @@ const createTabEffectRegister = (): TabEffectRegister => ({
     pendingClosedTab: { state: 'empty' },
 });
 
-const recordCreatedTabEffect = (register: TabEffectRegister, runtimeTabName: string, facts?: Partial<Omit<TabCreatedEffect, 'runtimeTabName'>>): void => {
+const recordCreatedTabEffect = (register: TabEffectRegister, runtimeTabName: string, facts?: Partial<Omit<TabCreatedEffect, 'runtimeTabId'>>): void => {
+    const runtimeTabId = asRuntimeTabId(runtimeTabName);
     if (register.pendingCreatedTab.state === 'conflict') {return;}
     if (register.pendingCreatedTab.state === 'ready') {
         register.pendingCreatedTab = {
             state: 'conflict',
-            reason: `duplicate created tab effect: ${register.pendingCreatedTab.value.runtimeTabName}, ${runtimeTabName}`,
+            reason: `duplicate created tab effect: ${register.pendingCreatedTab.value.runtimeTabId}, ${runtimeTabId}`,
         };
         return;
     }
     register.pendingCreatedTab = {
         state: 'ready',
         value: {
-            runtimeTabName,
+            runtimeTabId,
             url: facts?.url || '',
             title: facts?.title || '',
             createdAt: facts?.createdAt || Date.now(),
@@ -144,15 +163,16 @@ const recordCreatedTabEffect = (register: TabEffectRegister, runtimeTabName: str
 };
 
 const recordClosedTabEffect = (register: TabEffectRegister, runtimeTabName: string): void => {
+    const runtimeTabId = asRuntimeTabId(runtimeTabName);
     if (register.pendingClosedTab.state === 'conflict') {return;}
     if (register.pendingClosedTab.state === 'ready') {
         register.pendingClosedTab = {
             state: 'conflict',
-            reason: `duplicate closed tab effect: ${register.pendingClosedTab.value.runtimeTabName}, ${runtimeTabName}`,
+            reason: `duplicate closed tab effect: ${register.pendingClosedTab.value.runtimeTabId}, ${runtimeTabId}`,
         };
         return;
     }
-    register.pendingClosedTab = { state: 'ready', value: { runtimeTabName } };
+    register.pendingClosedTab = { state: 'ready', value: { runtimeTabId } };
 };
 
 const clearPendingCreatedTabEffect = (register: TabEffectRegister): void => {
@@ -231,29 +251,76 @@ const tabNotBoundError = (): ReplayError => ({
 
 const remapStepTabName = (
     step: StepUnion,
-    recordedTabName: string | undefined,
+    recordedTabRef: RecordedTabRef | undefined,
     tabBindings: ReplayTabBindings,
-): { ok: true; step: StepUnion; recordedTabName: string } | { ok: false; error: ReplayError } => {
-    if (!recordedTabName) {
+): { ok: true; step: StepUnion; recordedTabRef: RecordedTabRef } | { ok: false; error: ReplayError } => {
+    if (!recordedTabRef) {
         return { ok: false, error: tabNotBoundError() };
     }
-    const binding = tabBindings.get(recordedTabName);
-    if (!binding?.runtimeTabName || binding.closed) {
+    const binding = tabBindings.get(recordedTabRef);
+    if (!binding?.runtimeTabId || binding.closed) {
         return { ok: false, error: tabNotBoundError() };
     }
     return {
         ok: true,
-        recordedTabName,
+        recordedTabRef,
         step: {
             ...step,
-            args: { ...asRecord(step.args), tabName: binding.runtimeTabName },
+            args: { ...asRecord(step.args), tabName: binding.runtimeTabId },
         } as StepUnion,
     };
 };
 
-const resolveRecordedTabNameForStep = (step: StepUnion, recordedActiveTabName: string | undefined): string | undefined => {
-    const explicit = readStepStringArg(step, 'tabName');
-    return explicit || recordedActiveTabName;
+const recordedTabRefForStep = (step: StepUnion, topology: ReplayTopology | undefined): RecordedTabRef | undefined => {
+    const recordedTabRef = topology?.stepTabRefs[step.id];
+    if (!recordedTabRef) {return undefined;}
+    if (isTabLifecycleStep(step.name)) {
+        const explicit = readStepStringArg(step, 'tabName');
+        if (explicit && explicit !== recordedTabRef) {return undefined;}
+    }
+    return recordedTabRef;
+};
+
+const isTargetClosedFailure = (response: RunStepsResult): boolean => {
+    let sawClosedTarget = false;
+    for (const result of response.results) {
+        if (result.ok) {continue;}
+        const error = asRecord(result.error);
+        const message = typeof error.message === 'string' ? error.message : '';
+        if (!/target page, context or browser has been closed/i.test(message)) {return false;}
+        sawClosedTarget = true;
+    }
+    return sawClosedTarget;
+};
+
+const acceptExpectedSelfClose = (
+    response: RunStepsResult,
+    input: Readonly<{
+        currentRecordedTabRef: RecordedTabRef;
+        currentRuntimeTabId?: RuntimeTabId;
+        closedEffect: TabEffectSlot<{runtimeTabId: RuntimeTabId}>;
+        followingSteps: readonly StepUnion[];
+        topology: ReplayTopology;
+    }>,
+): RunStepsResult => {
+    if (response.ok || input.closedEffect.state !== 'ready' || !input.currentRuntimeTabId) {return response;}
+    if (input.closedEffect.value.runtimeTabId !== input.currentRuntimeTabId) {return response;}
+    let matchingCloseAhead = false;
+    for (const step of input.followingSteps) {
+        if (!isTabLifecycleStep(step.name)) {break;}
+        const ref = recordedTabRefForStep(step, input.topology);
+        if (!ref) {break;}
+        if (step.name === 'browser.close_tab' && ref === input.currentRecordedTabRef) {
+            matchingCloseAhead = true;
+            break;
+        }
+    }
+    if (!matchingCloseAhead) {return response;}
+    if (!isTargetClosedFailure(response)) {return response;}
+    return {
+        ok: true,
+        results: response.results.map((result) => result.ok ? result : {...result, ok: true, error: undefined}),
+    };
 };
 
 /**
@@ -284,77 +351,99 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
             stepLogger.info('[RPA:replay:tab-effects]', { stepId, reason, before, after });
         }
     };
-    const upsertTabBinding = (recordedTabName: string, patch: Partial<ReplayTabBinding>) => {
-        const before = tabBindings.get(recordedTabName);
+    const upsertTabBinding = (recordedTabRef: RecordedTabRef, patch: Partial<ReplayTabBinding>) => {
+        const before = tabBindings.get(recordedTabRef);
         const current = before || {
-            recordedTabName,
-            runtimeTabName: patch.runtimeTabName,
+            recordedTabRef,
+            runtimeTabId: patch.runtimeTabId,
             runtimeUrl: patch.runtimeUrl,
             status: patch.status || 'reused',
             closed: patch.closed,
         };
         const next = { ...current, ...patch };
-        tabBindings.set(recordedTabName, next);
+        tabBindings.set(recordedTabRef, next);
         if (!before || JSON.stringify(before) !== JSON.stringify(next)) {
-            stepLogger.info('[RPA:replay:tab-binding]', { recordedTabName, before, after: next });
+            stepLogger.info('[RPA:replay:tab-binding]', { recordedTabRef, before, after: next });
         }
     };
-    if (req.recordingManifest?.initialTabs.length) {
-        for (const initialTab of req.recordingManifest.initialTabs) {
-            const runtimeTabName = initialTab.tabRef;
-            let initStatus: ReplayTabBinding['status'] = 'reused';
-            if (!req.workspace.tabs.hasTab(runtimeTabName)) {
-                try {
-                    await req.runtime.createExecutableTab({
-                        workspace: req.workspace,
-                        pageRegistry: req.pageRegistry,
-                        tabName: runtimeTabName,
-                        startUrl: initialTab.url || undefined,
-                    });
-                    initStatus = 'created';
-                } catch (error) {
-                    return {
-                        ok: false,
-                        results: [],
-                        error: {
-                            code: REPLAY_ERROR_CODES.TAB_INIT_FAILED,
-                            message: 'replay initial tab initialization failed',
-                            details: {
-                                recordedTabName: initialTab.tabName,
-                                runtimeTabName,
-                                reason: error instanceof Error ? error.message : String(error),
-                            },
-                        },
-                    };
-                }
-            }
-            if (!req.workspace.tabs.hasTab(runtimeTabName)) {
-                return {
-                    ok: false,
-                    results: [],
-                    error: {
-                        code: REPLAY_ERROR_CODES.TAB_INIT_FAILED,
-                        message: 'replay initial tab missing after initialization',
-                        details: {
-                            recordedTabName: initialTab.tabName,
-                            runtimeTabName,
-                            status: initStatus,
-                        },
-                    },
-                };
-            }
-            upsertTabBinding(initialTab.tabName, {
-                runtimeTabName,
-                runtimeUrl: req.workspace.tabs.getTab(runtimeTabName)?.url,
-                closed: false,
-                status: initStatus,
-            });
-        }
+    const topology = req.recordingTopology;
+    if (!topology) {
+        return {
+            ok: false,
+            results: [],
+            error: {code: REPLAY_ERROR_CODES.TAB_TOPOLOGY_INVALID, message: 'recording topology is required'},
+        };
     }
-    let recordedActiveTabName: string | undefined;
-    if (req.recordingManifest?.activeTabRef) {
-        const activeFromManifest = req.recordingManifest.initialTabs.find((tab) => tab.tabRef === req.recordingManifest?.activeTabRef);
-        recordedActiveTabName = activeFromManifest?.tabName;
+    if (!topology.initialTabs.some((tab) => tab.tabRef === topology.entryTabRef)) {
+        return {
+            ok: false,
+            results: [],
+            error: {code: REPLAY_ERROR_CODES.TAB_TOPOLOGY_INVALID, message: 'entryTabRef is not an initial tab'},
+        };
+    }
+    if (!req.workspace.tabs.hasTab(req.initialTabName)) {
+        return {
+            ok: false,
+            results: [],
+            error: {code: REPLAY_ERROR_CODES.TAB_INIT_FAILED, message: `replay entry runtime tab missing: ${req.initialTabName}`},
+        };
+    }
+    upsertTabBinding(topology.entryTabRef, {
+        runtimeTabId: asRuntimeTabId(req.initialTabName),
+        runtimeUrl: req.workspace.tabs.getTab(req.initialTabName)?.url,
+        closed: false,
+        status: 'reused',
+    });
+    const referencedTabRefs = new Set(Object.values(topology.stepTabRefs));
+    for (const initialTab of topology.initialTabs) {
+        if (initialTab.tabRef === topology.entryTabRef) {continue;}
+        if (!referencedTabRefs.has(initialTab.tabRef)) {continue;}
+        // Only the replay entry tab has an explicit pre-existing runtime binding:
+        // it is the tab from which the user started replay. Every other tab that
+        // existed when the recording began and is actually referenced by a step
+        // gets a replay-owned runtime identity. Unused topology is never materialized.
+        // URL/title are descriptive topology facts, never identity keys.
+        const runtimeTabId = asRuntimeTabId(`replay-tab:${crypto.randomUUID()}`);
+        try {
+            await req.runtime.createExecutableTab({
+                workspace: req.workspace,
+                pageRegistry: req.pageRegistry,
+                tabName: runtimeTabId,
+                startUrl: initialTab.url || undefined,
+                timeoutMs: req.deps.config.waitPolicy.pageReadyTimeoutMs,
+            });
+        } catch (error) {
+            return {
+                ok: false,
+                results: [],
+                error: {
+                    code: REPLAY_ERROR_CODES.TAB_INIT_FAILED,
+                    message: 'replay initial tab initialization failed',
+                    details: {
+                        recordedTabRef: initialTab.tabRef,
+                        runtimeTabId,
+                        reason: error instanceof Error ? error.message : String(error),
+                    },
+                },
+            };
+        }
+        if (!req.workspace.tabs.hasTab(runtimeTabId)) {
+            return {
+                ok: false,
+                results: [],
+                error: {
+                    code: REPLAY_ERROR_CODES.TAB_INIT_FAILED,
+                    message: 'replay initial tab missing after initialization',
+                    details: {recordedTabRef: initialTab.tabRef, runtimeTabId, status: 'created'},
+                },
+            };
+        }
+        upsertTabBinding(initialTab.tabRef, {
+            runtimeTabId,
+            runtimeUrl: req.workspace.tabs.getTab(runtimeTabId)?.url,
+            closed: false,
+            status: 'created',
+        });
     }
     const stepResults: RunStepsResult['results'] = [];
 
@@ -377,49 +466,52 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
         });
 
         const isLifecycleStep = isTabLifecycleStep(originalStep.name);
-        const recordedTabName = originalStep.name === 'browser.create_tab'
-            ? readStepStringArg(originalStep, 'tabName')
-            : originalStep.name === 'browser.switch_tab' || originalStep.name === 'browser.close_tab'
-                ? readStepStringArg(originalStep, 'tabName')
-                : resolveRecordedTabNameForStep(originalStep, recordedActiveTabName);
+        const recordedTabRef = recordedTabRefForStep(originalStep, topology);
+        if (!recordedTabRef) {
+            return {
+                ok: false,
+                results: stepResults,
+                error: {
+                    code: REPLAY_ERROR_CODES.TAB_TOPOLOGY_INVALID,
+                    message: `recording step has invalid tab identity: ${originalStep.id}`,
+                },
+            };
+        }
         let remappedStep = originalStep;
         let syntheticResponse: RunStepsResult | undefined;
         const runtimeTabsBeforeStep = snapshotRuntimeTabNames(req.workspace);
 
         if (originalStep.name === 'browser.switch_tab') {
-            const remapped = remapStepTabName(originalStep, recordedTabName, tabBindings);
+            const remapped = remapStepTabName(originalStep, recordedTabRef, tabBindings);
             if (!remapped.ok) { return { ok: false, results: stepResults, error: remapped.error }; }
             remappedStep = remapped.step;
         } else if (originalStep.name === 'browser.close_tab') {
-            if (!recordedTabName) {
-                return { ok: false, results: stepResults, error: tabNotBoundError() };
-            }
-            const mapped = tabBindings.get(recordedTabName);
+            const mapped = tabBindings.get(recordedTabRef);
             if (!mapped) {
                 return { ok: false, results: stepResults, error: tabNotBoundError() };
             }
-            const mappedRuntimeTabName = mapped.runtimeTabName;
+            const mappedRuntimeTabId = mapped.runtimeTabId;
             if (mapped.closed) {
                 syntheticResponse = { ok: true, results: [{ stepId: originalStep.id, ok: true }] };
             } else if (tabEffectRegister.pendingClosedTab.state === 'conflict') {
                 return { ok: false, results: stepResults, error: { code: REPLAY_ERROR_CODES.TAB_EFFECT_CONFLICT, message: tabEffectRegister.pendingClosedTab.reason } };
             } else if (tabEffectRegister.pendingClosedTab.state === 'ready') {
-                if (!mappedRuntimeTabName || tabEffectRegister.pendingClosedTab.value.runtimeTabName !== mappedRuntimeTabName) {
+                if (!mappedRuntimeTabId || tabEffectRegister.pendingClosedTab.value.runtimeTabId !== mappedRuntimeTabId) {
                     return {
                         ok: false,
                         results: stepResults,
                         error: {
                             code: REPLAY_ERROR_CODES.TAB_EFFECT_MISMATCH,
-                            message: `pending closed tab mismatch: expected ${mappedRuntimeTabName || 'unbound'}, got ${tabEffectRegister.pendingClosedTab.value.runtimeTabName}`,
+                            message: `pending closed tab mismatch: expected ${mappedRuntimeTabId || 'unbound'}, got ${tabEffectRegister.pendingClosedTab.value.runtimeTabId}`,
                         },
                     };
                 }
-                upsertTabBinding(recordedTabName, { closed: true });
+                upsertTabBinding(recordedTabRef, { closed: true });
                 clearPendingClosedTabEffect(tabEffectRegister);
                 logEffectStateChange(originalStep.id, 'consume_pending_closed_effect', effectBeforeStep);
                 syntheticResponse = { ok: true, results: [{ stepId: originalStep.id, ok: true }] };
-            } else if (mappedRuntimeTabName && req.workspace.tabs.hasTab(mappedRuntimeTabName)) {
-                const remapped = remapStepTabName(originalStep, recordedTabName, tabBindings);
+            } else if (mappedRuntimeTabId && req.workspace.tabs.hasTab(mappedRuntimeTabId)) {
+                const remapped = remapStepTabName(originalStep, recordedTabRef, tabBindings);
                 if (!remapped.ok) { return { ok: false, results: stepResults, error: remapped.error }; }
                 remappedStep = remapped.step;
             } else {
@@ -428,21 +520,18 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
                     results: stepResults,
                     error: {
                         code: REPLAY_ERROR_CODES.TAB_NOT_BOUND,
-                        message: `runtime tab missing for close: ${mappedRuntimeTabName || 'unbound'}`,
+                        message: `runtime tab missing for close: ${mappedRuntimeTabId || 'unbound'}`,
                     },
                 };
             }
         } else if (originalStep.name === 'browser.create_tab') {
-            if (!recordedTabName) {
-                return { ok: false, results: stepResults, error: tabNotBoundError() };
-            }
             if (tabEffectRegister.pendingCreatedTab.state === 'ready') {
                 const createdEffect = tabEffectRegister.pendingCreatedTab.value;
-                const runtimeTab = createdEffect.runtimeTabName;
-                upsertTabBinding(recordedTabName, { runtimeTabName: runtimeTab, runtimeUrl: req.workspace.tabs.getTab(runtimeTab)?.url, closed: false, status: 'created' });
+                const runtimeTabId = createdEffect.runtimeTabId;
+                upsertTabBinding(recordedTabRef, { runtimeTabId, runtimeUrl: req.workspace.tabs.getTab(runtimeTabId)?.url, closed: false, status: 'created' });
                 clearPendingCreatedTabEffect(tabEffectRegister);
                 logEffectStateChange(originalStep.id, 'consume_pending_created_effect', effectBeforeStep);
-                syntheticResponse = { ok: true, results: [{ stepId: originalStep.id, ok: true, data: { tabName: runtimeTab } }] };
+                syntheticResponse = { ok: true, results: [{ stepId: originalStep.id, ok: true, data: { tabName: runtimeTabId } }] };
             }
             if (!syntheticResponse && tabEffectRegister.pendingCreatedTab.state === 'conflict') {
                 return { ok: false, results: stepResults, error: { code: REPLAY_ERROR_CODES.TAB_EFFECT_CONFLICT, message: tabEffectRegister.pendingCreatedTab.reason } };
@@ -454,13 +543,13 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
                 };
             }
         } else {
-            const remapped = remapStepTabName(originalStep, recordedTabName, tabBindings);
+            const remapped = remapStepTabName(originalStep, recordedTabRef, tabBindings);
             if (!remapped.ok) { return { ok: false, results: stepResults, error: remapped.error }; }
             remappedStep = remapped.step;
         }
 
         const response = syntheticResponse || await runOne(remappedStep);
-        if (recordedTabName && remappedStep.name === 'browser.create_tab' && response.ok) {
+        if (remappedStep.name === 'browser.create_tab' && response.ok) {
             const createResult = response.results[response.results.length - 1];
             const data = asRecord(createResult.data);
             const createdTabName =
@@ -477,7 +566,8 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
                     },
                 };
             }
-            upsertTabBinding(recordedTabName, { runtimeTabName: createdTabName, runtimeUrl: req.workspace.tabs.getTab(createdTabName)?.url, status: 'created', closed: false });
+            const runtimeTabId = asRuntimeTabId(createdTabName);
+            upsertTabBinding(recordedTabRef, { runtimeTabId, runtimeUrl: req.workspace.tabs.getTab(runtimeTabId)?.url, status: 'created', closed: false });
             clearPendingCreatedTabEffect(tabEffectRegister);
             logEffectStateChange(originalStep.id, 'create_tab_success', effectBeforeStep);
         }
@@ -508,17 +598,35 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
             };
         }
         logEffectStateChange(originalStep.id, 'collect_step_tab_diff', effectBeforeStep);
+        const bindingAfterStep = tabBindings.get(recordedTabRef);
+        const effectiveResponse = isLifecycleStep
+            ? response
+            : acceptExpectedSelfClose(response, {
+                currentRecordedTabRef: recordedTabRef,
+                currentRuntimeTabId: bindingAfterStep?.runtimeTabId,
+                closedEffect: tabEffectRegister.pendingClosedTab,
+                followingSteps: req.steps.slice(index + 1),
+                topology,
+            });
+        if (!response.ok && effectiveResponse.ok) {
+            stepLogger.info('[RPA:replay:expected-self-close]', {
+                workspaceName: req.workspaceName,
+                stepId: originalStep.id,
+                recordedTabRef,
+                runtimeTabId: bindingAfterStep?.runtimeTabId,
+            });
+        }
         const stepDurationMs = Date.now() - startedAt;
         const sleepMs = Math.max(0, stepIntervalMs - stepDurationMs);
-        stepResults.push(...response.results);
-        const primary = response.results[response.results.length - 1];
+        stepResults.push(...effectiveResponse.results);
+        const primary = effectiveResponse.results[effectiveResponse.results.length - 1];
         await req.onEvent?.({
             type: 'step.finished',
             index,
             total: req.steps.length,
             stepId: remappedStep.id,
             stepName: remappedStep.name,
-            ok: response.ok,
+            ok: effectiveResponse.ok,
             stepDurationMs,
             stepIntervalMs,
             sleepMs,
@@ -532,24 +640,18 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
             stepDurationMs,
             stepIntervalMs,
             sleepMs,
-            ok: response.ok,
+            ok: effectiveResponse.ok,
         });
         await req.onEvent?.({
             type: 'progress',
             completed: index + 1,
             total: req.steps.length,
         });
-        if (!response.ok && req.stopOnError) {
+        if (!effectiveResponse.ok && req.stopOnError) {
             return { ok: false, results: stepResults };
         }
-        if (recordedTabName && remappedStep.name === 'browser.switch_tab' && response.ok) {
-            recordedActiveTabName = recordedTabName;
-        }
-        if (recordedTabName && remappedStep.name === 'browser.close_tab' && response.ok) {
-            upsertTabBinding(recordedTabName, { closed: true });
-            if (recordedActiveTabName === recordedTabName) {
-                recordedActiveTabName = undefined;
-            }
+        if (remappedStep.name === 'browser.close_tab' && response.ok) {
+            upsertTabBinding(recordedTabRef, { closed: true });
             logEffectStateChange(originalStep.id, 'close_tab_success', effectBeforeStep);
         }
         if (sleepMs > 0) {

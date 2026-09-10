@@ -7,6 +7,7 @@ import {awaitPageBoundBinding} from '@rpa/runner/steps';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type { PageRegistry } from '@rpa/workspace/browser';
 import type {ExecutorWorkspaceContext as RuntimeWorkspace} from '@rpa/executor/context';
+import type {Action} from '@rpa/shared/action';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };
 
@@ -217,6 +218,51 @@ test('createExecutableTab materializes metadata and a browser page', async () =>
     });
     assert.equal(binding.page.url(), 'https://entry.test');
     assert.equal(tabs.getTab('new-tab')?.page, binding.page);
+    assert.equal(tabs.getActiveTab()?.name, 'new-tab');
+});
+
+test('createExecutableTab uses the tab lifecycle action plane when a dispatcher is available', async () => {
+    const page = createStubPage({url: 'https://entry.test'});
+    let directCreateCalls = 0;
+    const pageRegistry = createPageRegistryStub({'new-tab': page});
+    pageRegistry.createPageBinding = async () => {
+        directCreateCalls += 1;
+        throw new Error('direct page creation must not be used');
+    };
+    const tabs = createWorkspaceTabs({
+        awaitPageBinding: async (tabName, timeoutMs) => await pageRegistry.awaitPageBinding(tabName, {timeoutMs}),
+        createPageBinding: async (tabName, input) => await pageRegistry.createPageBinding(tabName, input),
+        touchBinding: () => undefined,
+    });
+    const workspace = createWorkspace('ws', tabs, pageRegistry);
+    const dispatched: Action[] = [];
+    const bindings = createExecutionBindings({
+        pageRegistry,
+        dispatchAction: async (action) => {
+            dispatched.push(action);
+            assert.equal(action.type, 'tab.open');
+            assert.deepEqual(action.payload, {
+                source: 'execution.createExecutableTab',
+                createId: 'new-tab',
+                startUrl: 'https://entry.test',
+            });
+            tabs.createTab({tabName: 'new-tab'});
+            return {...action, type: 'tab.open.result', replyTo: action.id};
+        },
+    });
+
+    const binding = await bindings.createExecutableTab({
+        workspace,
+        pageRegistry,
+        tabName: 'new-tab',
+        startUrl: 'https://entry.test',
+        timeoutMs: 100,
+    });
+
+    assert.equal(directCreateCalls, 0);
+    assert.equal(dispatched.length, 1);
+    assert.equal(binding.page, page);
+    assert.equal(tabs.getTab('new-tab')?.page, page);
     assert.equal(tabs.getActiveTab()?.name, 'new-tab');
 });
 

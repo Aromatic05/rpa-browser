@@ -5,6 +5,7 @@ import type {ExecutionBindings} from '@rpa/executor/execution';
 import {acquireWorkspaceExecution} from '@rpa/executor/execution';
 import {
     clearCheckpointRecording,
+    createRecordedTabRef,
     finishCheckpointRecording,
     getCheckpointRecordingSession,
     getRecordingBundle,
@@ -82,17 +83,21 @@ export const createCheckpointRecordControl = (
                 } finally {
                     releaseStartupExecution();
                 }
+                const initialTabs = workspace.tabs.listTabs().map((tab) => ({
+                    tabName: tab.name,
+                    tabRef: createRecordedTabRef(),
+                    url: tab.url,
+                    title: tab.title,
+                    active: tab.name === activeTab.name,
+                }));
+                const entryTabRef = initialTabs.find((tab) => tab.tabName === activeTab.name)?.tabRef;
+                if (!entryTabRef) {
+                    throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'checkpoint recording could not bind the entry tab');
+                }
                 startCheckpointRecording(services.recordingState, workspaceName, {
-                    entryTabRef: activeTab.name,
-                    activeTabRef: activeTab.name,
+                    entryTabRef,
                     entryUrl: binding.page.url(),
-                    initialTabs: workspace.tabs.listTabs().map((tab) => ({
-                        tabName: tab.name,
-                        tabRef: tab.name,
-                        url: tab.url,
-                        title: tab.title,
-                        active: tab.name === activeTab.name,
-                    })),
+                    initialTabs,
                     kind: requestedKind,
                     profileName: entityOption.profileName,
                     businessTag: entityOption.businessTag,

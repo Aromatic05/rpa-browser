@@ -167,7 +167,8 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
         const payload = (action.payload ?? {}) as Record<string, unknown>;
         const tabName = typeof payload.tabName === 'string' ? payload.tabName.trim() : '';
         if (!tabName) {return;}
-        const chromeTabNo = state.findChromeTabNoByBindingName(tabName);
+        const workspaceName = action.workspaceName ?? options.sessionWorkspaceName;
+        const chromeTabNo = state.findChromeTabNoByWorkspaceTab(workspaceName, tabName);
         if (typeof chromeTabNo !== 'number') {return;}
         await chrome.tabs.remove(chromeTabNo);
     };
@@ -176,7 +177,7 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
         const payload = (action.payload ?? {}) as Record<string, unknown>;
         const tabName = typeof payload.tabName === 'string' ? payload.tabName.trim() : '';
         if (!tabName) {return;}
-        await life.activateTabByName(tabName);
+        await life.activateTabByName(tabName, action.workspaceName ?? options.sessionWorkspaceName);
     };
 
     const bootstrapState = async () => {

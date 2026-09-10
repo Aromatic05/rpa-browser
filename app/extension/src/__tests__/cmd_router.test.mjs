@@ -328,25 +328,81 @@ await log('inbound tab.setActive activates the mapped tab without focusing its d
         actionClient: withActionReplies(async () => ({ ok: true, data: {} })),
         onRefresh: () => undefined,
     });
-
-    router.handleInboundAction({
-        v: 1,
-        id: 'bind-active-tab',
-        type: ACTION_TYPES.TAB_BIND,
-        workspaceName: 'ws-bound',
-        payload: { tabName: 'tab-bound', chromeTabNo: 11, windowId: 7 },
+    router.restoreState({
+        tabs: [{chromeTabNo: 11, bindingName: 'page-binding-11', lastUrl: 'https://example.com', windowId: 7, updatedAt: 1}],
+        bindings: [{bindingName: 'page-binding-11', workspaceName: 'ws-bound', tabName: 'runtime-tab-11'}],
+        activeChromeTabNo: null,
+        activeWindowId: null,
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
     router.handleInboundAction({
         v: 1,
         id: 'activate-tab',
         type: ACTION_TYPES.TAB_SET_ACTIVE,
         workspaceName: 'ws-bound',
-        payload: { tabName: 'tab-bound' },
+        payload: { tabName: 'runtime-tab-11' },
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     assert.deepEqual(calls, [['tabs.update', 11, { active: true }]]);
+});
+
+await log('inbound tab.close resolves workspace tabName through the page binding map', async () => {
+    const calls = [];
+    globalThis.chrome = createChromeMock();
+    chrome.tabs.remove = async (tabId) => {calls.push(['tabs.remove', tabId]);};
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        actionClient: withActionReplies(async () => ({ok: true, data: {}})),
+        onRefresh: () => undefined,
+    });
+    router.restoreState({
+        tabs: [{chromeTabNo: 12, bindingName: 'page-binding-12', lastUrl: 'https://example.com/side', windowId: 7, updatedAt: 1}],
+        bindings: [{bindingName: 'page-binding-12', workspaceName: 'ws-bound', tabName: 'runtime-tab-12'}],
+        activeChromeTabNo: null,
+        activeWindowId: null,
+    });
+
+    await router.handleTabClose({
+        v: 1,
+        id: 'close-tab',
+        type: ACTION_TYPES.TAB_CLOSE,
+        workspaceName: 'ws-bound',
+        payload: {tabName: 'runtime-tab-12'},
+    });
+
+    assert.deepEqual(calls, [['tabs.remove', 12]]);
+});
+
+await log('browser lifecycle emits workspace tabName, never page bindingName', async () => {
+    globalThis.chrome = createChromeMock();
+    const sent = [];
+    chrome.tabs.query = async ({windowId}) => [{id: 13, windowId, url: 'https://example.com/side', active: true}];
+    const router = createCmdRouter({
+        sessionWorkspaceName: 'ws-bound',
+        actionClient: withActionReplies(async (action) => {
+            sent.push(action);
+            return {ok: true, data: {}};
+        }),
+        onRefresh: () => undefined,
+    });
+    router.restoreState({
+        tabs: [{chromeTabNo: 13, bindingName: 'page-binding-13', lastUrl: 'https://example.com/side', windowId: 7, updatedAt: 1}],
+        bindings: [{bindingName: 'page-binding-13', workspaceName: 'ws-bound', tabName: 'runtime-tab-13'}],
+        activeChromeTabNo: null,
+        activeWindowId: null,
+    });
+
+    router.onActivated({tabId: 13, windowId: 7});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const activated = sent.find((action) => action.type === ACTION_TYPES.TAB_ACTIVATED);
+    assert.equal(activated?.payload?.tabName, 'runtime-tab-13');
+    assert.equal('tabRef' in (activated?.payload ?? {}), false);
+
+    router.onRemoved(13);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const closed = sent.find((action) => action.type === ACTION_TYPES.TAB_CLOSED);
+    assert.equal(closed?.payload?.tabName, 'runtime-tab-13');
+    assert.equal('tabRef' in (closed?.payload ?? {}), false);
 });
 
 await log('inbound workspace.setActive never focuses a desktop window', async () => {

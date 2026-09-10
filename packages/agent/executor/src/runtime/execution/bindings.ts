@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
+import crypto from 'node:crypto';
 import type { Action } from '@rpa/shared/action';
-import { ActionError, ERROR_CODES } from '@rpa/shared/action';
+import { ACTION_TYPES, ActionError, ERROR_CODES } from '@rpa/shared/action';
 import { createTraceTools, type BrowserAutomationTools } from '../trace';
 import { installPageMutationObserver } from './page_mutation';
 import type { TraceContext, TraceHooks, TraceSink } from '../trace/types';
@@ -28,6 +29,7 @@ export type ExecutionBindings = {
         pageRegistry: ExecutorPageRegistryPort;
         tabName: string;
         startUrl?: string;
+        timeoutMs?: number;
     }) => Promise<ExecutionBinding>;
     resolveBinding: (workspaceName: string, tabName?: string) => Promise<ExecutionBinding>;
     getBinding: (workspaceName: string, tabName: string) => ExecutionBinding | null;
@@ -181,9 +183,43 @@ export const createExecutionBindings = (options: ExecutionBindingsOptions): Exec
     };
 
     const createExecutableTab: ExecutionBindings['createExecutableTab'] = async (input) => {
-        const page = await input.pageRegistry.createPageBinding(input.tabName, { startUrl: input.startUrl });
-        if (!input.workspace.tabs.hasTab(input.tabName)) {
-            input.workspace.tabs.createTab({ tabName: input.tabName });
+        let page: Page;
+        if (options.dispatchAction) {
+            const opened = await options.dispatchAction({
+                v: 1,
+                id: crypto.randomUUID(),
+                type: ACTION_TYPES.TAB_OPEN,
+                workspaceName: input.workspace.name,
+                payload: {
+                    source: 'execution.createExecutableTab',
+                    createId: input.tabName,
+                    ...(input.startUrl ? {startUrl: input.startUrl} : {}),
+                },
+                at: Date.now(),
+            });
+            if (opened.type.endsWith('.failed')) {
+                const payload = typeof opened.payload === 'object' && opened.payload !== null
+                    ? opened.payload as Record<string, unknown>
+                    : {};
+                const message = typeof payload.message === 'string' && payload.message
+                    ? payload.message
+                    : `tab.open failed: ${input.workspace.name}/${input.tabName}`;
+                throw new Error(message);
+            }
+            page = await input.pageRegistry.awaitPageBinding(input.tabName, {
+                timeoutMs: input.timeoutMs ?? 3000,
+            });
+            if (!input.workspace.tabs.hasTab(input.tabName)) {
+                throw new Error(`runtime tab missing after explicit lifecycle bind: ${input.workspace.name}/${input.tabName}`);
+            }
+        } else {
+            // Isolated/browserless compositions have no extension lifecycle.
+            // They may materialize a Page directly, but production must never
+            // bypass tab.open because that would create a second tab identity owner.
+            page = await input.pageRegistry.createPageBinding(input.tabName, { startUrl: input.startUrl });
+            if (!input.workspace.tabs.hasTab(input.tabName)) {
+                input.workspace.tabs.createTab({ tabName: input.tabName });
+            }
         }
         input.workspace.tabs.bindPage(input.tabName, page);
         input.workspace.tabs.updateTab(input.tabName, { url: page.url() });

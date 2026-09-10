@@ -17,5 +17,5 @@ export type {
     RecordingTabManifest,
 } from '../recording/recording';
 export {replayRecording} from '../recording/replay/runtime';
-export type {ReplayOptions} from '../recording/replay/runtime';
+export type {ReplayOptions, ReplayTopology} from '../recording/replay/runtime';
 export {recordTabActivated, recordTabClosed, recordTabCreated} from '../recording/tab_lifecycle_recorder';

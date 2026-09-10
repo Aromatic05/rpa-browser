@@ -23,6 +23,7 @@ export type RouterState = {
     upsertTab: (chromeTabNo: number, bindingName: string, url: string, windowId?: number | null) => void;
     removeTab: (chromeTabNo: number) => TabRuntimeState | undefined;
     findChromeTabNoByBindingName: (bindingName: string) => number | null;
+    findChromeTabNoByWorkspaceTab: (workspaceName: string, tabName: string) => number | null;
     getTabState: (chromeTabNo: number) => TabRuntimeState | undefined;
     getBindingWorkspaceTab: (bindingName: string) => BindingWorkspaceTab | undefined;
     upsertBindingWorkspaceTab: (bindingName: string, workspaceName: string, tabName: string) => void;
@@ -67,6 +68,14 @@ export const createRouterState = (logger?: Logger): RouterState => {
         return null;
     };
 
+    const findChromeTabNoByWorkspaceTab = (workspaceName: string, tabName: string) => {
+        for (const [chromeTabNo, state] of tabState.entries()) {
+            const mapped = bindingNameToWorkspaceTab.get(state.bindingName);
+            if (mapped?.workspaceName === workspaceName && mapped.tabName === tabName) {return chromeTabNo;}
+        }
+        return null;
+    };
+
     const upsertBindingWorkspaceTab = (bindingName: string, workspaceName: string, tabName: string) => {
         const existing = bindingNameToWorkspaceTab.get(bindingName);
         if (existing && (existing.workspaceName !== workspaceName || existing.tabName !== tabName)) {
@@ -105,6 +114,7 @@ export const createRouterState = (logger?: Logger): RouterState => {
             return removed;
         },
         findChromeTabNoByBindingName,
+        findChromeTabNoByWorkspaceTab,
         getTabState: (chromeTabNo: number) => tabState.get(chromeTabNo),
         getBindingWorkspaceTab: (bindingName: string) => bindingNameToWorkspaceTab.get(bindingName),
         upsertBindingWorkspaceTab,

@@ -78,7 +78,6 @@ const flushFirstTabGotoAtIngestBoundary = (input: {
     recordFirstTabPageUrl(input.state, {
         workspaceName: input.workspaceName,
         tabName: input.tabName,
-        tabRef: input.tabName,
         url,
         urlAtRecord: url,
         at: input.at,

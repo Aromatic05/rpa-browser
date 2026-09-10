@@ -7,6 +7,7 @@ import {createWorkflowOnFs, deleteWorkflowFromFs, loadWorkflowFromFs} from '@rpa
 import { isRequestActionType } from '@rpa/shared/action';
 import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {StepUnion} from '@rpa/script/steps';
+import type {RecordedTabRef} from '@rpa/workflow/artifact';
 import {completeRunStepsDeps} from '../../helpers/run_steps_workspace';
 import {setRecordedStepEnricherForTest} from '@rpa/authoring/recording';
 import {createRecorderEventSinkHandler} from '@rpa/authoring/capture';
@@ -266,17 +267,18 @@ test('play.stop waits for an active replay step before releasing the workspace',
         workspace.tabs.createTab({tabName: 'tab-1'});
         await workspace.tabs.createTabPage('tab-1', {startUrl: 'about:blank'});
         const token = `unsaved:${name}`;
+        const recordedMain = 'recorded-main' as RecordedTabRef;
         recordingState.workspaceUnsavedRecording.set(name, token);
         recordingState.recordings.set(token, [
-            {id: 'slow-replay-click', name: 'browser.click', args: {nodeId: 'button'}} as StepUnion,
+            {id: 'slow-replay-click', name: 'browser.click', args: {nodeId: 'button'}, meta: {source: 'record', tabName: recordedMain}} as StepUnion,
         ]);
         recordingState.recordingManifests.set(token, {
             recordingToken: token,
             workspaceName: name,
-            activeTabRef: 'tab-1',
-            initialTabs: [{tabName: 'tab-1', tabRef: 'tab-1', url: '', title: '', active: true}],
+            entryTabRef: recordedMain,
+            initialTabs: [{tabName: 'tab-1', tabRef: recordedMain, url: '', title: '', active: true}],
             startedAt: Date.now(),
-            tabs: [{tabName: 'tab-1', tabRef: 'tab-1', firstSeenAt: Date.now(), lastSeenAt: Date.now()}],
+            tabs: [{tabName: 'tab-1', tabRef: recordedMain, firstSeenAt: Date.now(), lastSeenAt: Date.now()}],
         });
 
         const started = await workspace.router.handle({
@@ -355,17 +357,18 @@ test('play.start owns the workspace before browser preflight begins', async () =
         const workspace = registry.createWorkspace(name, workflow);
         workspace.tabs.createTab({tabName: 'tab-1'});
         const token = `unsaved:${name}`;
+        const recordedMain = 'recorded-main' as RecordedTabRef;
         recordingState.workspaceUnsavedRecording.set(name, token);
         recordingState.recordings.set(token, [
-            {id: 'play-start-click', name: 'browser.click', args: {nodeId: 'button'}} as StepUnion,
+            {id: 'play-start-click', name: 'browser.click', args: {nodeId: 'button'}, meta: {source: 'record', tabName: recordedMain}} as StepUnion,
         ]);
         recordingState.recordingManifests.set(token, {
             recordingToken: token,
             workspaceName: name,
-            activeTabRef: 'tab-1',
-            initialTabs: [{tabName: 'tab-1', tabRef: 'tab-1', url: '', title: '', active: true}],
+            entryTabRef: recordedMain,
+            initialTabs: [{tabName: 'tab-1', tabRef: recordedMain, url: '', title: '', active: true}],
             startedAt: Date.now(),
-            tabs: [{tabName: 'tab-1', tabRef: 'tab-1', firstSeenAt: Date.now(), lastSeenAt: Date.now()}],
+            tabs: [{tabName: 'tab-1', tabRef: recordedMain, firstSeenAt: Date.now(), lastSeenAt: Date.now()}],
         });
 
         const startPromise = workspace.router.handle({

@@ -23,7 +23,7 @@ export type RuntimeLifecycleDeps = {
         state: RecordingState,
         workspaceName: string,
         tabName: string,
-        input?: { tabRef?: string; url?: string },
+        input?: {url?: string},
     ) => void;
     cleanupRecording: (state: RecordingState, tabName: string) => void;
 };
@@ -84,7 +84,6 @@ export const createRuntimeLifecycle = (deps: RuntimeLifecycleDeps): RuntimeLifec
 
         if (deps.isWorkspaceRecordingEnabled(deps.recordingState, workspaceName)) {
             deps.attachTabToRecordingManifest(deps.recordingState, workspaceName, bindingName, {
-                tabRef: bindingName,
                 url: page.url(),
             });
             void deps.ensureRecorder(deps.recordingState, workspaceName, page, bindingName, deps.navDedupeWindowMs);

@@ -8,6 +8,7 @@ import {
 } from '@rpa/shared/action';
 import type {Logger} from '@rpa/shared/logging';
 import type {StepResolve} from '@rpa/script/steps';
+import type {RecordedTabRef} from '@rpa/workflow/artifact';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
 import type {ExecutionBindings} from '@rpa/executor/execution';
@@ -27,7 +28,7 @@ import {
     getWorkspaceUnsavedRecordingBundle,
     type RecordingState,
 } from '../recording';
-import {replayRecording, type ReplayEvent, type ReplayOptions} from './runtime';
+import {replayRecording, type ReplayEvent, type ReplayOptions, type ReplayTopology} from './runtime';
 
 export type ReplayControlServices = Readonly<{
     recordingState: RecordingState;
@@ -92,13 +93,48 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
             const sourceRecordingName = (payload.recordingName || '').trim();
             const stopOnError = payload.stopOnError ?? true;
 
-            const bundle: ReturnType<typeof getWorkspaceUnsavedRecordingBundle> & {
+            const bundle: {
+                recordingToken: string;
+                steps: ReturnType<typeof getWorkspaceUnsavedRecordingBundle>['steps'];
+                enrichments: ReturnType<typeof getWorkspaceUnsavedRecordingBundle>['enrichments'];
                 stepResolves?: Record<string, StepResolve>;
+                topology: ReplayTopology;
+                entryUrl?: string;
             } = (() => {
                 if (!sourceRecordingName) {
+                    const unsaved = getWorkspaceUnsavedRecordingBundle(services.recordingState, currentWorkspaceName);
+                    if (!unsaved.manifest?.entryTabRef) {
+                        throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'unsaved recording missing entryTabRef');
+                    }
+                    const stepTabRefs: Record<string, RecordedTabRef> = {};
+                    for (const step of unsaved.steps) {
+                        if (!step.meta?.tabName) {
+                            throw new ActionError(ERROR_CODES.ERR_BAD_STATE, `unsaved recording step missing tab identity: ${step.id}`);
+                        }
+                        stepTabRefs[step.id] = step.meta.tabName as RecordedTabRef;
+                    }
                     return {
-                        ...getWorkspaceUnsavedRecordingBundle(services.recordingState, currentWorkspaceName),
+                        recordingToken: unsaved.recordingToken,
+                        steps: unsaved.steps,
+                        enrichments: unsaved.enrichments,
                         stepResolves: {},
+                        entryUrl: unsaved.manifest.entryUrl,
+                        topology: {
+                            entryTabRef: unsaved.manifest.entryTabRef,
+                            initialTabs: unsaved.manifest.initialTabs.map((tab) => ({
+                                tabRef: tab.tabRef,
+                                url: tab.url,
+                                title: tab.title,
+                                active: tab.active,
+                            })),
+                            tabs: unsaved.manifest.tabs.map((tab) => ({
+                                tabRef: tab.tabRef,
+                                ...(tab.lastSeenUrl || tab.firstSeenUrl
+                                    ? {url: tab.lastSeenUrl || tab.firstSeenUrl}
+                                    : {}),
+                            })),
+                            stepTabRefs,
+                        },
                     };
                 }
                 const loaded = workspace.workflow.get(sourceRecordingName, RECORDING_DUMMY);
@@ -108,37 +144,16 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                         `recording not found: ${sourceRecordingName}`,
                     );
                 }
-                if (!loaded.recording.activeTabRef) {
-                    throw new ActionError(
-                        ERROR_CODES.ERR_BAD_ARGS,
-                        `recording missing activeTabRef: ${sourceRecordingName}`,
-                    );
-                }
-                if (!Array.isArray(loaded.recording.initialTabs)) {
-                    throw new ActionError(
-                        ERROR_CODES.ERR_BAD_ARGS,
-                        `recording missing initialTabs: ${sourceRecordingName}`,
-                    );
-                }
                 return {
                     recordingToken: `saved:${sourceRecordingName}`,
                     steps: loaded.steps,
-                    manifest: {
-                        recordingToken: `saved:${sourceRecordingName}`,
-                        workspaceName: currentWorkspaceName,
-                        activeTabRef: loaded.recording.activeTabRef,
-                        entryUrl: loaded.recording.entryUrl,
+                    topology: {
+                        entryTabRef: loaded.recording.entryTabRef,
                         initialTabs: loaded.recording.initialTabs,
-                        startedAt: loaded.recording.createdAt || Date.now(),
-                        tabs: loaded.recording.tabs.map((tab) => ({
-                            tabName: tab.tabName,
-                            tabRef: tab.tabName,
-                            firstSeenUrl: tab.url,
-                            lastSeenUrl: tab.url,
-                            firstSeenAt: Date.now(),
-                            lastSeenAt: Date.now(),
-                        })),
+                        tabs: loaded.recording.tabs,
+                        stepTabRefs: loaded.recording.stepTabRefs,
                     },
+                    entryUrl: loaded.recording.entryUrl,
                     enrichments: {},
                     stepResolves: loaded.stepResolves,
                 };
@@ -158,9 +173,9 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                     tabName: initialTabName,
                     timeoutMs: 1500,
                 });
-                if (bundle.manifest?.entryUrl && initialBinding.page.url() !== bundle.manifest.entryUrl) {
+                if (bundle.entryUrl && initialBinding.page.url() !== bundle.entryUrl) {
                     try {
-                        await initialBinding.page.goto(bundle.manifest.entryUrl, {waitUntil: 'domcontentloaded'});
+                        await initialBinding.page.goto(bundle.entryUrl, {waitUntil: 'domcontentloaded'});
                     } catch {
                         // Replay continues from the current page when entry navigation fails.
                     }
@@ -217,7 +232,7 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                         steps: bundle.steps,
                         enrichments: bundle.enrichments,
                         stepResolves: bundle.stepResolves,
-                        recordingManifest: bundle.manifest,
+                        recordingTopology: bundle.topology,
                         stopOnError,
                         replayOptions: services.replayOptions,
                         workspace,

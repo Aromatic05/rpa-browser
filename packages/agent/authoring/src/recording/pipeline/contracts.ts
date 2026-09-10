@@ -4,6 +4,7 @@ import type {StepResolve, StepUnion} from '@rpa/script/steps';
 import type {PageSnapshotCapture} from '@rpa/executor/session';
 import type {RecorderEvent} from '../capture/recorder';
 import type {RecordingEnhancementMap} from '../types';
+import type {RecordedTabRef} from '@rpa/workflow/artifact';
 
 export type RecordPageSnapshot = PageSnapshotCapture;
 
@@ -19,7 +20,7 @@ export type RecordingSnapshotPort = {
 
 export type RecordingTabManifest = {
     tabName: string;
-    tabRef: string;
+    tabRef: RecordedTabRef;
     firstSeenUrl?: string;
     lastSeenUrl?: string;
     firstSeenAt: number;
@@ -29,12 +30,11 @@ export type RecordingTabManifest = {
 export type RecordingManifest = {
     recordingToken: string;
     workspaceName?: string;
-    entryTabRef?: string;
-    activeTabRef?: string;
+    entryTabRef?: RecordedTabRef;
     entryUrl?: string;
     initialTabs: Array<{
         tabName: string;
-        tabRef: string;
+        tabRef: RecordedTabRef;
         url: string;
         title: string;
         active: boolean;

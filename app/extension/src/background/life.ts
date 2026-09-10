@@ -36,7 +36,7 @@ export type LifecycleRuntime = {
     onStartup: () => void;
     onInstalled: () => void;
     handleBindCommand: (action: Action) => Promise<void>;
-    activateTabByName: (tabName: string) => Promise<boolean>;
+    activateTabByName: (tabName: string, workspaceName?: string) => Promise<boolean>;
     ensureOpenedAndBound: (
         chromeTabNo: number,
         windowId: number,
@@ -134,8 +134,8 @@ export const createLifecycleRuntime = (options: LifecycleOptions): LifecycleRunt
         return true;
     };
 
-    const activateTabByName = async (tabName: string) => {
-        const chromeTabNo = options.state.findChromeTabNoByBindingName(tabName);
+    const activateTabByName = async (tabName: string, workspaceName = options.sessionWorkspaceName) => {
+        const chromeTabNo = options.state.findChromeTabNoByWorkspaceTab(workspaceName, tabName);
         if (typeof chromeTabNo !== 'number') {return false;}
         const activated = await activateChromeTab(chromeTabNo);
         if (activated) {options.onRefresh();}
@@ -214,14 +214,13 @@ export const createLifecycleRuntime = (options: LifecycleOptions): LifecycleRunt
             const bound = await ensureBoundTabRef(chromeTabNo, info.windowId);
             if (!bound) {return;}
             const now = Date.now();
-            const key = `${String(info.windowId)}:${String(chromeTabNo)}:${bound.bindingName}`;
+            const key = `${String(info.windowId)}:${String(chromeTabNo)}:${bound.tabName}`;
             if (options.state.shouldThrottleTabActivated(key, now, LIFECYCLE_THROTTLE_MS)) {return;}
             await emitLifecycleAction(
                 ACTION_TYPES.TAB_ACTIVATED,
                 {
                     source: 'extension.sw',
-                    tabName: bound.bindingName,
-                    tabRef: bound.bindingName,
+                    tabName: bound.tabName,
                     url: bound.urlHint || '',
                     at: now,
                     windowId: info.windowId,
@@ -237,16 +236,18 @@ export const createLifecycleRuntime = (options: LifecycleOptions): LifecycleRunt
         const removed = options.state.removeTab(chromeTabNo);
         if (options.state.getActiveChromeTabNo() === chromeTabNo) {options.state.setActiveChromeTabNo(null);}
         if (removed?.bindingName) {
-            void emitLifecycleAction(
-                ACTION_TYPES.TAB_CLOSED,
-                {
-                    source: 'extension.sw',
-                    tabName: removed.bindingName,
-                    tabRef: removed.bindingName,
-                    at: Date.now(),
-                    windowId: removed.windowId,
-                },
-            );
+            const mapped = options.state.getBindingWorkspaceTab(removed.bindingName);
+            if (mapped?.workspaceName === options.sessionWorkspaceName) {
+                void emitLifecycleAction(
+                    ACTION_TYPES.TAB_CLOSED,
+                    {
+                        source: 'extension.sw',
+                        tabName: mapped.tabName,
+                        at: Date.now(),
+                        windowId: removed.windowId,
+                    },
+                );
+            }
             options.state.removeBindingWorkspaceTab(removed.bindingName);
         }
         options.onRefresh();

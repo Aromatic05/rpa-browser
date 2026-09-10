@@ -53,9 +53,16 @@ test('records and replays active and passive multi-tab workflow', async () => {
     }, { timeout: 3_000 }).toBe(expected);
   };
 
+  const awaitRecordingStatus = async (ws: string, expected: string) => {
+    await expect.poll(async () => {
+      const r = await dispatch(ep, act('record.get', ws));
+      return String(((r.payload || {}) as {status?: string}).status || '');
+    }, {timeout: 3_000}).toBe(expected);
+  };
+
   const openTab = async (ws: string, url: string) => {
     const before = (await listTabs(ep, ws)).map((t) => t.tabName);
-    await d('tab.open', act('tab.open', ws, { source: 'e2e.multitab' }));
+    await d('tab.open', act('tab.open', ws, { startUrl: url, source: 'e2e.multitab' }));
     let tabName = '';
     await expect.poll(async () => {
       const tabs = await listTabs(ep, ws);
@@ -63,6 +70,17 @@ test('records and replays active and passive multi-tab workflow', async () => {
       if (created.length >= 1) tabName = created[0]!.tabName;
       return tabName;
     }, { timeout: 4_000 }).toBeTruthy();
+    await expect.poll(async () => {
+      const r = await sendControlEval(
+        {
+          source: 'const w=ctx.workspaceRegistry.getWorkspace(input.w);const d=await w.browserSession.pageRegistry.debugPageBindings(input.n);return Array.isArray(d?.knownBindings)&&d.knownBindings.includes(input.n);',
+          input: {w: ws, n: tabName},
+          timeoutMs: 3000,
+        },
+        {endpoint: ep, timeoutMs: 3000},
+      );
+      return r.ok ? r.result : false;
+    }, {timeout: 15_000}).toBe(true);
     mustOk(await rs(ws, 'openTab switch', st(`open-${tabName}-switch`, 'browser.switch_tab', { tabName })), 'openTab switch');
     mustOk(await rs(ws, 'openTab goto', st(`open-${tabName}-goto`, 'browser.goto', { url })), 'openTab goto');
     return tabName;
@@ -118,7 +136,7 @@ test('records and replays active and passive multi-tab workflow', async () => {
 
   const recStart = await d('record.start', act('record.start', ws));
   expect(recStart.type).toBe('record.start.result');
-  await awaitWsState(ws, 'recording');
+  await awaitRecordingStatus(ws, 'recording');
 
   const kbCreate = await rs(ws, 'kb create', st('kb-create', 'browser.create_tab', {}));
   mustOk(kbCreate, 'kb create');
@@ -170,7 +188,7 @@ test('records and replays active and passive multi-tab workflow', async () => {
 
   const recStop = await d('record.stop', act('record.stop', ws));
   expect(recStop.type).toBe('record.stop.result');
-  await awaitWsState(ws, 'idle');
+  await awaitRecordingStatus(ws, 'review');
 
   const recGet = await d('record.get', act('record.get', ws));
   expect(recGet.type).toBe('record.get.result');
@@ -200,12 +218,16 @@ test('records and replays active and passive multi-tab workflow', async () => {
     expect(Object.prototype.hasOwnProperty.call(s as object, 'scope')).toBeFalsy();
   });
 
-  expect(createSteps.some((s) => String(s.args?.tabName || '') === payTab.tabName)).toBeTruthy();
-  expect(createSteps.some((s) => String(s.args?.tabName || '') === custTab.tabName)).toBeTruthy();
-  expect(createSteps.some((s) => String(s.args?.tabName || '') === auditTab.tabName)).toBeTruthy();
-  expect(closeSteps.some((s) => String(s.args?.tabName || '') === payTab.tabName)).toBeTruthy();
-  expect(closeSteps.some((s) => String(s.args?.tabName || '') === custTab.tabName)).toBeTruthy();
-  expect(closeSteps.some((s) => String(s.args?.tabName || '') === auditTab.tabName)).toBeTruthy();
+  const runtimeTabIds = new Set([wbTab, kbTab, payTab.tabName, custTab.tabName, auditTab.tabName]);
+  const recordedCreateRefs = createSteps.map((s) => String(s.args?.tabName || ''));
+  const recordedCloseRefs = closeSteps.map((s) => String(s.args?.tabName || ''));
+  for (const ref of [...recordedCreateRefs, ...recordedCloseRefs]) {
+    expect(ref.startsWith('recorded-tab:')).toBeTruthy();
+    expect(runtimeTabIds.has(ref)).toBeFalsy();
+  }
+  for (const ref of recordedCloseRefs) {
+    expect(recordedCreateRefs).toContain(ref);
+  }
 
   const recName = `mt-e2e-${Date.now()}`;
   const recSave = await d('record.save', act('record.save', ws, { recordingName: recName }));

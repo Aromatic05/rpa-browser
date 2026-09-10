@@ -159,14 +159,14 @@ export const enrichRecordedStep = (
     if (step.meta?.workspaceName && !manifest.workspaceName) {
         manifest.workspaceName = step.meta.workspaceName;
     }
-    const stepTabName = step.meta?.tabName || sourceTabName;
+    const runtimeTabName = sourceTabName;
     const args = step.args as unknown;
     const gotoUrl = isRecord(args) && typeof args.url === 'string' ? args.url : undefined;
     const stepUrl =
         step.meta?.urlAtRecord ||
         (step.name === 'browser.goto' ? gotoUrl : undefined) ||
         undefined;
-    const tab = ensureTabInManifest(manifest, stepTabName, {
+    const tab = ensureTabInManifest(manifest, runtimeTabName, {
         url: stepUrl || undefined,
         at: ts,
     });
@@ -179,7 +179,7 @@ export const enrichRecordedStep = (
             ...step.meta,
             source: step.meta?.source ?? 'record',
             ts,
-            tabName: stepTabName,
+            tabName: tab.tabRef,
             ...(lifecycleStep ? {} : { urlAtRecord: step.meta?.urlAtRecord || stepUrl || undefined }),
         },
     };
