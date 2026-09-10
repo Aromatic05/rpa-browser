@@ -141,7 +141,7 @@ const connectedClient = (): ProductBackendClient & { live: CallLog[] } => {
             live.push({ name: 'workspaceView', args: [] });
             const value: BackendWorkspaceView = {
                 workspace: 'ws-1',
-                reservation: { owner: 'task', ownerTaskId: 'task-1', humanControl: 'none' },
+                activity: {revision: 1, kind: 'agent', phase: 'waiting', ownerTaskId: 'task-1', humanControl: 'none'},
                 activeTask: future,
             };
             return await Promise.resolve(value);
@@ -182,10 +182,10 @@ const connectedClient = (): ProductBackendClient & { live: CallLog[] } => {
         beginGuidance: async () => await Promise.resolve(future),
         returnControl: async () => await Promise.resolve(future),
         beginAuthoring: async (): Promise<BackendWorkspaceView> => await Promise.resolve(
-            { workspace: 'ws-1', reservation: { owner: 'none', humanControl: 'none' } },
+            {workspace: 'ws-1', activity: {revision: 1, kind: 'idle', humanControl: 'none'}},
         ),
         endAuthoring: async (): Promise<BackendWorkspaceView> => await Promise.resolve(
-            { workspace: 'ws-1', reservation: { owner: 'none', humanControl: 'none' } },
+            {workspace: 'ws-1', activity: {revision: 1, kind: 'idle', humanControl: 'none'}},
         ),
         librarySummary: async (): Promise<Record<string, unknown>> => await Promise.resolve({}),
     };
@@ -198,7 +198,7 @@ const idleCommandClient = (): ProductBackendClient & {live: CallLog[]} => {
         return {
             workspace: 'ws-1',
             modelConfigured: true,
-            reservation: {owner: 'none', humanControl: 'none'},
+            activity: {revision: 1, kind: 'idle', humanControl: 'none'},
         };
     };
     client.listTasks = async (): Promise<BackendTaskList> => {
@@ -718,13 +718,25 @@ test('reconnecting restores the connected surface after an offline window', asyn
 
 type AuthoringCall = { type: string; payload: Record<string, unknown> };
 
+type TestActivityState = {current: Record<string, unknown>; revision: number};
+
+const createTestActivity = (): TestActivityState => ({
+    current: {revision: 1, kind: 'idle', humanControl: 'none'},
+    revision: 1,
+});
+
+const updateTestActivity = (activity: TestActivityState, next: Record<string, unknown>): void => {
+    activity.revision += 1;
+    activity.current = {...next, revision: activity.revision};
+};
+
 const authoringClient = (
-    reservation: {current: Record<string, unknown>},
+    activity: TestActivityState,
     live: CallLog[],
 ): ProductBackendClient => ({
     workspaceView: () => {
         live.push({ name: 'workspaceView', args: [] });
-        return Promise.resolve({ workspace: 'ws-1', reservation: reservation.current });
+        return Promise.resolve({workspace: 'ws-1', activity: activity.current});
     },
     listTasks: () => {
         live.push({ name: 'listTasks', args: [] });
@@ -749,15 +761,15 @@ const authoringClient = (
     returnControl: () => Promise.resolve({}),
     beginAuthoring: (input) => {
         live.push({ name: 'beginAuthoring', args: [input] });
-        reservation.current = input.activity === 'teach'
-            ? { owner: 'standalone_teach', humanControl: 'none', teachKind: input.teachKind }
-            : { owner: 'standalone_annotate', humanControl: 'none' };
-        return Promise.resolve({ workspace: 'ws-1', reservation: reservation.current });
+        updateTestActivity(activity, input.activity === 'teach'
+            ? {kind: 'teach', phase: 'setup', humanControl: 'none', teachKind: input.teachKind}
+            : {kind: 'annotate', phase: 'active', humanControl: 'none'});
+        return Promise.resolve({workspace: 'ws-1', activity: activity.current});
     },
     endAuthoring: (outcome) => {
         live.push({ name: 'endAuthoring', args: [outcome] });
-        reservation.current = { owner: 'none', humanControl: 'none' };
-        return Promise.resolve({ workspace: 'ws-1', reservation: reservation.current });
+        updateTestActivity(activity, {kind: 'idle', humanControl: 'none'});
+        return Promise.resolve({workspace: 'ws-1', activity: activity.current});
     },
     librarySummary: () => {
         live.push({ name: 'librarySummary', args: [] });
@@ -815,19 +827,22 @@ const openAnnotateFromPalette = (shadow: ShadowRoot): void => {
     annotate.click();
 };
 
-test('procedures start with the backend reservation, then open the existing recorder', async () => {
+test('procedures start with the backend Activity, then open the existing recorder', async () => {
     const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
         const actions: AuthoringCall[] = [];
-        const reservation = { current: { owner: 'none', humanControl: 'none' } };
+        const activity = createTestActivity();
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
-            client: authoringClient(reservation, live),
+            client: authoringClient(activity, live),
             isUserActivationActive: () => true,
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
+                if (type === 'checkpoint.record.start') {
+                    updateTestActivity(activity, {...activity.current, phase: 'recording'});
+                }
                 if (type === 'checkpoint.record.get') {
                     return Promise.resolve(recorderReply(type, entityRulePayload));
                 }
@@ -876,46 +891,27 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
     try {
         const live: CallLog[] = [];
         const actions: AuthoringCall[] = [];
-        const reservation = { current: { owner: 'none', humanControl: 'none' } };
-        const client = authoringClient(reservation, live);
-        let activityRevision = 1;
-        let activity: BackendWorkspaceView['activity'] = {revision: activityRevision, kind: 'idle', humanControl: 'none'};
-        client.workspaceView = () => {
-            live.push({name: 'workspaceView', args: []});
-            return Promise.resolve({workspace: 'ws-1', activity});
-        };
-        client.beginAuthoring = (input) => {
-            live.push({name: 'beginAuthoring', args: [input]});
-            activity = {
-                revision: ++activityRevision,
-                kind: 'teach',
-                phase: 'setup',
-                humanControl: 'none',
-                teachKind: input.activity === 'teach' ? input.teachKind : undefined,
-            };
-            return Promise.resolve({workspace: 'ws-1', activity});
-        };
-        client.endAuthoring = (outcome) => {
-            live.push({name: 'endAuthoring', args: [outcome]});
-            activity = {revision: ++activityRevision, kind: 'idle', humanControl: 'none'};
-            return Promise.resolve({workspace: 'ws-1', activity});
-        };
-        let recordingStatus: 'idle' | 'recording' | 'review' = 'idle';
+        const activity = createTestActivity();
+        let recordStatus: 'idle' | 'recording' | 'review' = 'idle';
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
-            client,
+            client: authoringClient(activity, live),
             isUserActivationActive: () => true,
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
                 if (type === 'record.start') {
-                    recordingStatus = 'recording';
-                    activity = {...activity, revision: ++activityRevision, phase: 'recording'};
-                    return Promise.resolve(recorderReply(type, {status: recordingStatus}));
+                    recordStatus = 'recording';
+                    updateTestActivity(activity, {...activity.current, phase: 'recording'});
+                } else if (type === 'record.stop') {
+                    recordStatus = 'review';
+                    updateTestActivity(activity, {...activity.current, phase: 'review'});
+                } else if (type === 'record.clear' || type === 'record.save') {
+                    recordStatus = 'idle';
                 }
                 if (type === 'record.get') {
                     return Promise.resolve(recorderReply(type, {
-                        status: recordingStatus,
+                        status: recordStatus,
                         steps: [],
                         manifest: {},
                         enrichments: [],
@@ -959,16 +955,16 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
     }
 });
 
-test('Annotate acquires the reservation and opens the existing canvas without duplicating its UI', async () => {
+test('Annotate acquires the Activity and opens the existing canvas without duplicating its UI', async () => {
     const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
-        const reservation = { current: { owner: 'none', humanControl: 'none' } };
+        const activity = createTestActivity();
         let opened: string | undefined;
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
-            client: authoringClient(reservation, live),
+            client: authoringClient(activity, live),
             isUserActivationActive: () => true,
             dispatchAction: (type) => Promise.resolve(recorderReply(type, {})),
             openAnnotator: (profileName) => {
@@ -1004,11 +1000,11 @@ test('the ordinary authoring surfaces never render checkpoint/entity_rules/Step/
     const { shadowFor, restore } = setupDom();
     try {
         const live: CallLog[] = [];
-        const reservation = { current: { owner: 'none', humanControl: 'none' } };
+        const activity = createTestActivity();
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
-            client: authoringClient(reservation, live),
+            client: authoringClient(activity, live),
             isUserActivationActive: () => true,
             dispatchAction: (type) => Promise.resolve(
                 type === 'checkpoint.record.get'

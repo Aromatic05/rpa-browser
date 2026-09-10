@@ -43,7 +43,7 @@ type BridgeLog = { name: string; args: unknown[] };
 type TestBridge = ProductAuthoringBridge & {
     readonly log: BridgeLog[];
     structured: StructuredTeachSnapshot | null;
-    demo: {status: 'idle' | 'review'; stepCount: number} | null;
+    demo: {status: 'idle' | 'recording' | 'review'; stepCount: number} | null;
     openResult: boolean;
 };
 
@@ -83,31 +83,36 @@ type Live = { name: string; args: unknown[] };
 
 const makeClient = (options: {libraryUnavailable?: boolean} = {}): ProductBackendClient & {
     live: Live[];
-    reservation: {current: Record<string, unknown>};
+    activity: {current: Record<string, unknown>};
 } => {
     const live: Live[] = [];
-    // The stub mirrors the backend reservation state machine: begin/end
+    // The stub mirrors the backend WorkspaceActivity projection: begin/end
     // authoring and takeover mutate what the next workspaceView reports.
-    const reservation: {current: Record<string, unknown>} = {
-        current: { owner: 'none', humanControl: 'none' },
+    let revision = 1;
+    const activity: {current: Record<string, unknown>} = {
+        current: {revision, kind: 'idle', humanControl: 'none'},
+    };
+    const setActivity = (next: Record<string, unknown>): void => {
+        revision += 1;
+        activity.current = {...next, revision};
     };
     const client = {
         live,
-        reservation,
+        activity,
     } as unknown as ProductBackendClient & {
         live: Live[];
-        reservation: {current: Record<string, unknown>};
+        activity: {current: Record<string, unknown>};
     };
     const log = (name: string, args: unknown[]): void => {
         live.push({ name, args });
     };
     const defaultWorkspaceView = (): BackendWorkspaceView => {
-        const owner = reservation.current.owner;
-        const humanControl = reservation.current.humanControl ?? 'none';
+        const kind = activity.current.kind;
+        const humanControl = activity.current.humanControl ?? 'none';
         return {
             workspace: 'ws-1',
-            reservation: reservation.current,
-            ...(owner === 'task'
+            activity: activity.current,
+            ...(kind === 'agent'
                 ? {
                     activeTask: task({
                         status: 'waiting_for_user',
@@ -140,8 +145,8 @@ const makeClient = (options: {libraryUnavailable?: boolean} = {}): ProductBacken
     client.chooseRecovery = (): Promise<BackendTaskView> => Promise.resolve(task());
     client.beginGuidance = (_taskId, _token, mode): Promise<BackendTaskView> => {
         log('takeover', [mode]);
-        if (reservation.current.owner === 'task') {
-            reservation.current = { ...reservation.current, humanControl: mode };
+        if (activity.current.kind === 'agent') {
+            setActivity({...activity.current, humanControl: mode});
         }
         return Promise.resolve(task({
             status: 'waiting_for_user',
@@ -151,24 +156,24 @@ const makeClient = (options: {libraryUnavailable?: boolean} = {}): ProductBacken
     };
     client.returnControl = (_taskId, _token, mode, savedReference): Promise<BackendTaskView> => {
         log('returnControl', [mode, savedReference]);
-        if (reservation.current.owner === 'task') {
-            reservation.current = { ...reservation.current, humanControl: 'none' };
+        if (activity.current.kind === 'agent') {
+            setActivity({...activity.current, humanControl: 'none'});
         }
         return Promise.resolve(task({ status: 'running' }));
     };
     client.beginAuthoring = (input): Promise<BackendWorkspaceView> => {
         log('beginAuthoring', [input]);
-        reservation.current = input.activity === 'teach'
-            ? { owner: 'standalone_teach', humanControl: 'none', teachKind: input.teachKind }
-            : { owner: 'standalone_annotate', humanControl: 'none' };
-        return Promise.resolve({ workspace: 'ws-1', reservation: reservation.current });
+        setActivity(input.activity === 'teach'
+            ? {kind: 'teach', phase: 'setup', humanControl: 'none', teachKind: input.teachKind}
+            : {kind: 'annotate', phase: 'active', humanControl: 'none'});
+        return Promise.resolve({workspace: 'ws-1', activity: activity.current});
     };
     client.endAuthoring = (outcome): Promise<BackendWorkspaceView> => {
         log('endAuthoring', [outcome]);
-        if (reservation.current.owner === 'standalone_teach' || reservation.current.owner === 'standalone_annotate') {
-            reservation.current = { owner: 'none', humanControl: 'none' };
+        if (activity.current.kind === 'teach' || activity.current.kind === 'annotate') {
+            setActivity({kind: 'idle', humanControl: 'none'});
         }
-        return Promise.resolve({ workspace: 'ws-1', reservation: reservation.current });
+        return Promise.resolve({workspace: 'ws-1', activity: activity.current});
     };
     client.librarySummary = (): Promise<Record<string, unknown>> => {
         log('librarySummary', []);
@@ -204,9 +209,9 @@ const create = (
     authoring: bridge,
 });
 
-test('a Task reservation blocks standalone Teach and Annotate on the client', async () => {
+test('an Agent Activity blocks standalone Teach and Annotate on the client', async () => {
     const client = makeClient();
-    client.reservation.current = { owner: 'task', ownerTaskId: 'task-1', humanControl: 'none' };
+    client.activity.current = {revision: 2, kind: 'agent', ownerTaskId: 'task-1', phase: 'waiting', humanControl: 'none'};
     const bridge = makeBridge();
     const controller = create(client, bridge);
     await controller.refresh();
@@ -216,13 +221,13 @@ test('a Task reservation blocks standalone Teach and Annotate on the client', as
     await settle();
 
     assert.equal(client.live.some((entry) => entry.name === 'beginAuthoring'), false,
-        'no standalone reservation may be requested while a Task owns the workspace');
+        'no standalone Activity may be requested while an Agent Activity owns the workspace');
     assert.equal(controller.getView().startError?.kind, 'workspace');
     assert.equal(bridge.log.some((entry) => entry.name === 'beginStructuredTeach'), false,
         'the recorder must not be opened for a blocked activity');
 });
 
-test('begin Teach acquires the backend reservation first, then opens the recorder setup', async () => {
+test('begin Teach acquires the backend Activity first, then opens the recorder setup', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -241,7 +246,7 @@ test('begin Teach acquires the backend reservation first, then opens the recorde
         'procedure Teach drives the existing checkpoint recorder',
     );
     const view = controller.getView();
-    assert.equal(view.reservation, 'teach');
+    assert.equal(view.activity.kind, 'teach');
     assert.equal(view.authoring?.teach?.phase, 'setup');
 });
 
@@ -287,14 +292,20 @@ test('demonstration uses the generic record bridge, never the checkpoint recorde
     assert.equal(controller.getView().authoring?.teach?.phase, 'setup',
         'a just-reserved demonstration is not yet recording');
 
-    // The observed successful record.start is what flips it to recording.
+    // The real backend advances the same WorkspaceActivity when record.start
+    // succeeds; the action notice and authoritative activity agree.
+    client.activity.current = {
+        ...client.activity.current,
+        revision: 3,
+        phase: 'recording',
+    };
     controller.noteAuthoringAction({ type: 'record.start', ok: true });
     await settle();
     assert.equal(controller.getView().authoring?.teach?.phase, 'recording',
         'recording state follows the real record.start success notice');
 });
 
-test('a failed record.start releases the reservation instead of faking a recording', async () => {
+test('a failed record.start releases the Activity instead of faking a recording', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -313,13 +324,13 @@ test('a failed record.start releases the reservation instead of faking a recordi
     assert.deepEqual(
         client.live.find((entry) => entry.name === 'endAuthoring')?.args,
         ['discarded'],
-        'a start that never began releases the standalone reservation',
+        'a start that never began releases the standalone Activity',
     );
-    assert.equal(controller.getView().reservation, 'idle');
+    assert.equal(controller.getView().activity.kind, 'idle');
     assert.equal(controller.getView().authoring?.teach, undefined);
 });
 
-test('structured save releases the reservation and re-observes the Library', async () => {
+test('structured save releases the Activity and re-observes the Library', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -340,15 +351,15 @@ test('structured save releases the reservation and re-observes the Library', asy
     assert.deepEqual(
         client.live.find((entry) => entry.name === 'endAuthoring')?.args,
         ['saved'],
-        'save releases the standalone reservation',
+        'save releases the standalone Activity',
     );
     assert.ok(client.live.filter((entry) => entry.name === 'librarySummary').length > librariesBefore,
         'a saved asset is made visible through the Library seam');
-    assert.equal(controller.getView().reservation, 'idle');
+    assert.equal(controller.getView().activity.kind, 'idle');
     assert.equal(controller.getView().authoring?.teach, undefined);
 });
 
-test('recorder discard releases the reservation without a Library refresh', async () => {
+test('recorder discard releases the Activity without a Library refresh', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -363,10 +374,10 @@ test('recorder discard releases the reservation without a Library refresh', asyn
         client.live.find((entry) => entry.name === 'endAuthoring')?.args,
         ['discarded'],
     );
-    assert.equal(controller.getView().reservation, 'idle');
+    assert.equal(controller.getView().activity.kind, 'idle');
 });
 
-test('discarding a setup-phase Teach with nothing recorded releases the reservation directly', async () => {
+test('discarding a setup-phase Teach with nothing recorded releases the Activity directly', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -384,10 +395,10 @@ test('discarding a setup-phase Teach with nothing recorded releases the reservat
         ['discarded'],
         'the panel must be able to end an owned-but-not-yet-recording activity',
     );
-    assert.equal(controller.getView().reservation, 'idle');
+    assert.equal(controller.getView().activity.kind, 'idle');
 });
 
-test('Annotate acquires the reservation and opens the existing canvas; observed traffic projects coarse truth', async () => {
+test('Annotate acquires the Activity and opens the existing canvas; observed traffic projects coarse truth', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -439,7 +450,32 @@ test('Annotate acquires the reservation and opens the existing canvas; observed 
         'the standalone annotate surface leaves authoring after a successful save');
 });
 
-test('a failed annotator open releases the reservation instead of faking an activity', async () => {
+test('closing the Annotator canvas keeps its Activity until Close Activity is explicit', async () => {
+    const client = makeClient();
+    const bridge = makeBridge();
+    const controller = create(client, bridge);
+    await controller.refresh();
+
+    controller.commands.openAnnotate();
+    await settle();
+    assert.equal(controller.getView().activity.kind, 'annotate');
+    assert.equal(controller.getView().authoring?.annotate?.canvasOpen, true);
+
+    controller.noteAnnotateCanvas(false);
+    await settle();
+    assert.equal(controller.getView().activity.kind, 'annotate', 'view close must not end the Activity');
+    assert.equal(controller.getView().authoring?.annotate?.active, true);
+    assert.equal(controller.getView().authoring?.annotate?.canvasOpen, false);
+    assert.equal(client.live.some((entry) => entry.name === 'endAuthoring'), false,
+        'canvas close is view state only');
+
+    controller.commands.closeAnnotate();
+    await settle();
+    assert.equal(controller.getView().activity.kind, 'idle');
+    assert.deepEqual(client.live.find((entry) => entry.name === 'endAuthoring')?.args, ['discarded']);
+});
+
+test('a failed annotator open releases the Activity instead of faking an activity', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     bridge.openResult = false;
@@ -455,23 +491,23 @@ test('a failed annotator open releases the reservation instead of faking an acti
     assert.equal(controller.getView().startError?.kind, 'service');
 });
 
-test('task-linked takeover Teach reuses the Task reservation, launches the tool and returns the saved reference to the same task', async () => {
+test('task-linked takeover Teach reuses the Agent Activity, launches the tool and returns the saved reference to the same task', async () => {
     const client = makeClient();
     const bridge = makeBridge();
-    client.reservation.current = { owner: 'task', ownerTaskId: 'task-1', humanControl: 'none' };
+    client.activity.current = {revision: 2, kind: 'agent', ownerTaskId: 'task-1', phase: 'waiting', humanControl: 'none'};
     const controller = create(client, bridge);
     await controller.refresh();
 
     controller.commands.beginHumanGuidance('teach');
     await settle();
     assert.equal(client.live.some((entry) => entry.name === 'beginAuthoring'), false,
-        'linked guidance must never acquire a second standalone reservation');
+        'linked guidance must never acquire a second standalone Activity');
     await controller.refresh();
     await settle();
     assert.deepEqual(
         bridge.log.find((entry) => entry.name === 'beginStructuredTeach')?.args,
         ['procedure', undefined],
-        'the existing checkpoint recorder is started under the Task reservation',
+        'the existing checkpoint recorder is started under the Agent Activity',
     );
 
     controller.noteAuthoringAction({
@@ -482,7 +518,7 @@ test('task-linked takeover Teach reuses the Task reservation, launches the tool 
     });
     await settle();
     assert.equal(client.live.some((entry) => entry.name === 'endAuthoring'), false,
-        'linked save must not release the Task-owned reservation');
+        'linked save must not release the Agent-owned Activity');
 
     controller.commands.returnControl();
     await settle();
@@ -493,7 +529,7 @@ test('task-linked takeover Teach reuses the Task reservation, launches the tool 
         'return-control ends the linked authoring activity');
 });
 
-test('a reloaded surface adopts the backend reservation but reports recording as interrupted, never resumed', async () => {
+test('a reloaded surface adopts the backend recording Activity as live recording', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     bridge.structured = {
@@ -506,16 +542,16 @@ test('a reloaded surface adopts the backend reservation but reports recording as
     };
     const controller = create(client, bridge);
 
-    // Simulate an extension reload: the page-side recorder cannot re-arm, but
-    // the backend still owns a standalone Teach reservation in recording state.
-    client.reservation.current = { owner: 'standalone_teach', humanControl: 'none', teachKind: 'procedure' };
+    // Simulate a second/reloaded content surface while the backend still owns
+    // the same workspace-scoped Teach recording Activity.
+    client.activity.current = {revision: 7, kind: 'teach', phase: 'recording', humanControl: 'none', teachKind: 'procedure'};
     await controller.refresh();
 
     const teach = controller.getView().authoring?.teach;
-    assert.equal(controller.getView().reservation, 'teach', 'the reloaded surface adopts the real reservation');
+    assert.equal(controller.getView().activity.kind, 'teach', 'the reloaded surface adopts the real Activity');
     assert.equal(teach?.phase, 'recording');
-    assert.equal(teach.interrupted, true,
-        'recording the page never confirmed must project as interrupted, not as a live recording');
+    assert.equal(teach?.interrupted, undefined,
+        'backend recording Activity is authoritative across content surfaces');
     assert.equal(teach.review, undefined);
 });
 
@@ -562,7 +598,7 @@ test('the authoring projection never leaks internal ids or recorder selectors in
         stepSummaries: ['点击查询', '填写单号'],
         businessAreas: [{ profileName: 'orders', label: '订单页', entityCount: 3, selector: 'orders\u0000orders-form' }],
     };
-    client.reservation.current = { owner: 'standalone_teach', humanControl: 'none', teachKind: 'procedure' };
+    client.activity.current = {revision: 9, kind: 'teach', phase: 'review', humanControl: 'none', teachKind: 'procedure'};
     const controller = create(client, bridge);
     await controller.refresh();
 
