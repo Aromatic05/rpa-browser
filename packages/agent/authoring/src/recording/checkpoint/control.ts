@@ -1,7 +1,8 @@
 import {ActionError, ERROR_CODES, replyAction} from '@rpa/shared/action';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
 import type {ExecutionBindings} from '@rpa/executor/execution';
-import {acquireWorkspaceExecution, requireWorkspaceState} from '@rpa/executor/execution';
+import {acquireWorkspaceExecution} from '@rpa/executor/execution';
 import {
     clearCheckpointRecording,
     finishCheckpointRecording,
@@ -24,8 +25,16 @@ import {
     requireCheckpointEntityRuleOption,
 } from '../checkpoint_recording';
 import {isRecord, requireWorkspaceName} from '../control_input';
+import {
+    beginRecordingActivity,
+    finishRecordingActivity,
+    recordingActivityStatus,
+    requireRecordingActivity,
+    updateRecordingActivity,
+} from '../activity';
 
 export type CheckpointRecordControlServices = RecordingCaptureServices & Readonly<{
+    activity: WorkspaceActivityCoordinator;
     runtime: ExecutionBindings;
     pageRegistry: ExecutorPageRegistryPort;
 }>;
@@ -41,7 +50,6 @@ export const createCheckpointRecordControl = (
         const {action, workspace} = input;
 
         if (action.type === 'checkpoint.record.start') {
-            requireWorkspaceState(workspace, 'idle', action.type);
             const workspaceName = requireWorkspaceName(action, action.type);
             if (getCheckpointRecordingSession(services.recordingState, workspaceName)) {
                 throw new ActionError(ERROR_CODES.ERR_BAD_STATE, '已有检查点录制等待保存或取消');
@@ -50,45 +58,49 @@ export const createCheckpointRecordControl = (
             if (!activeTab) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'active tab not found');}
             const checkpointPayload = isRecord(action.payload) ? action.payload : {};
             const requestedKind = checkpointPayload.kind === 'recovery' ? 'recovery' : 'procedure';
-            let binding!: Awaited<ReturnType<ExecutionBindings['awaitExecutableTab']>>;
-            let entityOption!: ReturnType<typeof requireCheckpointEntityRuleOption>;
-            const releaseStartupExecution = acquireWorkspaceExecution(workspace, action.type);
+            const activityLease = beginRecordingActivity(services.activity, requestedKind, action.type);
+            let captureStarted = false;
             try {
-                binding = await services.runtime.awaitExecutableTab({
-                    workspace,
-                    pageRegistry: services.pageRegistry,
-                    tabName: activeTab.name,
-                    timeoutMs: 1500,
-                });
-                entityOption = requireCheckpointEntityRuleOption(
-                    workspace,
-                    binding.page.url(),
-                    checkpointPayload,
-                );
-                if (!listExecutableRecordingTabs(workspace).length) {
-                    throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '当前没有可录制的页面');
+                let binding!: Awaited<ReturnType<ExecutionBindings['awaitExecutableTab']>>;
+                let entityOption!: ReturnType<typeof requireCheckpointEntityRuleOption>;
+                const releaseStartupExecution = acquireWorkspaceExecution(workspace, action.type);
+                try {
+                    binding = await services.runtime.awaitExecutableTab({
+                        workspace,
+                        pageRegistry: services.pageRegistry,
+                        tabName: activeTab.name,
+                        timeoutMs: 1500,
+                    });
+                    entityOption = requireCheckpointEntityRuleOption(
+                        workspace,
+                        binding.page.url(),
+                        checkpointPayload,
+                    );
+                    if (!listExecutableRecordingTabs(workspace).length) {
+                        throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '当前没有可录制的页面');
+                    }
+                } finally {
+                    releaseStartupExecution();
                 }
-            } finally {
-                releaseStartupExecution();
-            }
-            startCheckpointRecording(services.recordingState, workspaceName, {
-                entryTabRef: activeTab.name,
-                activeTabRef: activeTab.name,
-                entryUrl: binding.page.url(),
-                initialTabs: workspace.tabs.listTabs().map((tab) => ({
-                    tabName: tab.name,
-                    tabRef: tab.name,
-                    url: tab.url,
-                    title: tab.title,
-                    active: tab.name === activeTab.name,
-                })),
-                kind: requestedKind,
-                profileName: entityOption.profileName,
-                businessTag: entityOption.businessTag,
-                entityKind: entityOption.entityKind,
-            });
-            try {
+                startCheckpointRecording(services.recordingState, workspaceName, {
+                    entryTabRef: activeTab.name,
+                    activeTabRef: activeTab.name,
+                    entryUrl: binding.page.url(),
+                    initialTabs: workspace.tabs.listTabs().map((tab) => ({
+                        tabName: tab.name,
+                        tabRef: tab.name,
+                        url: tab.url,
+                        title: tab.title,
+                        active: tab.name === activeTab.name,
+                    })),
+                    kind: requestedKind,
+                    profileName: entityOption.profileName,
+                    businessTag: entityOption.businessTag,
+                    entityKind: entityOption.entityKind,
+                });
                 const started = await startRecordingCapture(services, workspace, action.type);
+                captureStarted = true;
+                updateRecordingActivity(services.activity, activityLease.activity.activityId, 'recording', action.type);
                 return {
                     reply: replyAction(action, {
                         status: 'recording',
@@ -100,23 +112,31 @@ export const createCheckpointRecordControl = (
                     events: [],
                 };
             } catch (error) {
+                if (captureStarted) {
+                    await stopRecordingCapture(services, workspace, `${action.type}.rollback`).catch(() => undefined);
+                }
                 clearCheckpointRecording(services.recordingState, workspaceName);
+                if (activityLease.acquired) {services.activity.release(activityLease.activity.activityId);}
                 throw error;
             }
         }
 
         if (action.type === 'checkpoint.record.stop') {
-            requireWorkspaceState(workspace, 'recording', action.type);
             const workspaceName = requireWorkspaceName(action, action.type);
             const session = getCheckpointRecordingSession(services.recordingState, workspaceName);
             if (session?.status !== 'recording') {
                 throw new ActionError(ERROR_CODES.ERR_BAD_STATE, '没有正在录制的检查点');
+            }
+            const activity = requireRecordingActivity(services.activity, session.kind, action.type);
+            if (activity.phase !== 'recording') {
+                throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'checkpoint.record.stop requires a recording Activity');
             }
             await stopRecordingCapture(services, workspace, action.type);
             const recordedBundle = getRecordingBundle(services.recordingState, session.token);
             const ordered = normalizeRecordingStepOrder(recordedBundle.steps, services.navDedupeWindowMs);
             services.recordingState.recordings.set(session.token, ordered);
             finishCheckpointRecording(services.recordingState, workspaceName);
+            finishRecordingActivity(services.activity, activity, 'review');
             return {
                 reply: replyAction(action, {
                     status: 'review',
@@ -155,7 +175,7 @@ export const createCheckpointRecordControl = (
             const bundle = getRecordingBundle(services.recordingState, session.token);
             return {
                 reply: replyAction(action, {
-                    status: session.status,
+                    status: recordingActivityStatus(services.activity, session.kind),
                     stepCount: bundle.steps.length,
                     steps: checkpointStepSummary(bundle.steps, bundle.enrichments),
                     entityRules: checkpointEntityRuleOptions(workspace, bundle.manifest?.entryUrl || ''),
@@ -177,20 +197,29 @@ export const createCheckpointRecordControl = (
                 return {reply: replyAction(action, {canceled: true}), events: []};
             }
             if (session.status === 'recording') {
-                requireWorkspaceState(workspace, 'recording', action.type);
+                const activity = requireRecordingActivity(services.activity, session.kind, action.type);
                 await stopRecordingCapture(services, workspace, action.type);
                 finishCheckpointRecording(services.recordingState, workspaceName);
+                finishRecordingActivity(services.activity, activity, 'review');
             }
             clearCheckpointRecording(services.recordingState, workspaceName);
+            const remainingActivity = services.activity.read().activity;
+            if (remainingActivity) {
+                const activity = requireRecordingActivity(services.activity, session.kind, action.type);
+                finishRecordingActivity(services.activity, activity, 'terminal');
+            }
             return {reply: replyAction(action, {canceled: true}), events: []};
         }
 
         if (action.type === 'checkpoint.record.save') {
-            requireWorkspaceState(workspace, 'idle', action.type);
             const workspaceName = requireWorkspaceName(action, action.type);
             const session = getCheckpointRecordingSession(services.recordingState, workspaceName);
             if (session?.status !== 'review') {
                 throw new ActionError(ERROR_CODES.ERR_BAD_STATE, '请先完成检查点录制');
+            }
+            const activity = requireRecordingActivity(services.activity, session.kind, action.type);
+            if (activity.phase !== 'review') {
+                throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'checkpoint.record.save requires a review Activity');
             }
             const bundle = getRecordingBundle(services.recordingState, session.token);
             const artifact = buildRecordedCheckpoint(
@@ -210,6 +239,7 @@ export const createCheckpointRecordControl = (
                 throw new ActionError(ERROR_CODES.ERR_INTERNAL, '保存检查点失败');
             }
             clearCheckpointRecording(services.recordingState, workspaceName);
+            finishRecordingActivity(services.activity, activity, 'terminal');
             return {
                 reply: replyAction(action, {
                     saved: true,

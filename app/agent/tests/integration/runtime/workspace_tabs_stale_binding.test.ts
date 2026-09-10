@@ -5,6 +5,7 @@ import {createTabsControl, createWorkspaceTabs} from '@rpa/workspace/tabs';
 import type {Workspace as RuntimeWorkspace} from '@rpa/workspace/runtime';
 import { createTestRecordingState } from '../../helpers/recording_state';
 import type { Action } from '@rpa/shared/action';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 
 type StubPage = Page & { emitTest: (event: string, ...args: unknown[]) => void };
 
@@ -181,7 +182,11 @@ test('tab.report keeps a stale tab stale and tab.list exposes deterministic bind
     assert.equal(tab.binding, 'stale');
     assert.equal(tab.url, 'https://reported.test');
 
-    const tabsControl = createTabsControl({ recordingState: createTestRecordingState(), navDedupeWindowMs: 1200 });
+    const tabsControl = createTabsControl({
+        recordingState: createTestRecordingState(),
+        navDedupeWindowMs: 1200,
+        activity: createWorkspaceActivityCoordinator({workspaceId: 'ws-1'}),
+    });
     const workspace = { name: 'ws-1', tabs, state: 'idle' } as unknown as RuntimeWorkspace;
     const result = await tabsControl.handle(stubAction('tab.list', {workspaceName: 'ws-1'}), workspace);
     const payload = result.reply.payload as { tabs: Array<Record<string, unknown>> };

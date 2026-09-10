@@ -50,6 +50,7 @@ test('canceling checkpoint recording removes only its isolated buffer', () => {
 
 import {createRecordControl} from '@rpa/authoring/recording';
 import type {Action} from '@rpa/shared/action';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {WorkflowArtifact, WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/workflow/artifact';
 
 const checkpointSaveAction = (payload: Record<string, unknown>): Action => ({
@@ -141,8 +142,12 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
             listTabs: () => [],
         },
     };
+    const activity = createWorkspaceActivityCoordinator({workspaceId: 'ws-1'});
+    const initialActivity = activity.acquire({kind: 'teach', teachKind: 'recovery', phase: 'review'});
+    assert.equal(initialActivity.ok, true);
     const control = createRecordControl({
         recordingState: state,
+        activity,
         runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws-1'}),
         replayOptions: {} as never,
         navDedupeWindowMs: 100,
@@ -181,6 +186,8 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
     const retrySession = startCheckpointRecording(state, 'ws-1', entitySelection);
     state.recordings.set(retrySession.token, [clickStep('retry')]);
     finishCheckpointRecording(state, 'ws-1');
+    const retryActivity = activity.acquire({kind: 'teach', teachKind: 'recovery', phase: 'review'});
+    assert.equal(retryActivity.ok, true);
     await assert.rejects(
         async () => await control.handle({
             action: checkpointSaveAction({name: '另一个名称', triggerKind: 'invalid'}),

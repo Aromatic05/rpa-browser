@@ -75,6 +75,37 @@ test('Library asset bridge reuses the existing dsl.run and play.start execution 
     }
 });
 
+test('a new content bridge reads a live demonstration recording from backend state', async () => {
+    const backend = {status: 'recording' as const, stepCount: 2};
+    const dispatchAction = (type: string): Promise<unknown> => {
+        if (type === 'record.get') {
+            return Promise.resolve({
+                v: 1,
+                id: 'record-get',
+                type: 'record.get.result',
+                payload: {
+                    status: backend.status,
+                    steps: [],
+                    manifest: {},
+                    enrichments: [],
+                    unsaved: {stepCount: backend.stepCount},
+                },
+            });
+        }
+        return Promise.resolve({v: 1, id: 'reply', type: `${type}.result`, payload: {}});
+    };
+    const secondTabBridge = buildAuthoringBridge({workspaceName: 'ws-1', dispatchAction}, () => undefined);
+    try {
+        assert.deepEqual(
+            await secondTabBridge.readDemonstrationState(),
+            {status: 'recording', stepCount: 2},
+            'a fresh tab must adopt the workspace recording instead of guessing review from its own local state',
+        );
+    } finally {
+        secondTabBridge.dispose();
+    }
+});
+
 const task = (overrides: Record<string, unknown> = {}): BackendTaskView => ({
     taskId: 'task-1',
     status: 'running',
@@ -846,15 +877,50 @@ test('basic demonstration uses the generic record.* actions, never the checkpoin
         const live: CallLog[] = [];
         const actions: AuthoringCall[] = [];
         const reservation = { current: { owner: 'none', humanControl: 'none' } };
+        const client = authoringClient(reservation, live);
+        let activityRevision = 1;
+        let activity: BackendWorkspaceView['activity'] = {revision: activityRevision, kind: 'idle', humanControl: 'none'};
+        client.workspaceView = () => {
+            live.push({name: 'workspaceView', args: []});
+            return Promise.resolve({workspace: 'ws-1', activity});
+        };
+        client.beginAuthoring = (input) => {
+            live.push({name: 'beginAuthoring', args: [input]});
+            activity = {
+                revision: ++activityRevision,
+                kind: 'teach',
+                phase: 'setup',
+                humanControl: 'none',
+                teachKind: input.activity === 'teach' ? input.teachKind : undefined,
+            };
+            return Promise.resolve({workspace: 'ws-1', activity});
+        };
+        client.endAuthoring = (outcome) => {
+            live.push({name: 'endAuthoring', args: [outcome]});
+            activity = {revision: ++activityRevision, kind: 'idle', humanControl: 'none'};
+            return Promise.resolve({workspace: 'ws-1', activity});
+        };
+        let recordingStatus: 'idle' | 'recording' | 'review' = 'idle';
         const handle = mountProductFromContent({
             workspaceName: 'ws-1',
             mountCheckpointRecorderImpl: mountTestRecorder,
-            client: authoringClient(reservation, live),
+            client,
             isUserActivationActive: () => true,
             dispatchAction: (type, payload) => {
                 actions.push({ type, payload: payload ?? {} });
+                if (type === 'record.start') {
+                    recordingStatus = 'recording';
+                    activity = {...activity, revision: ++activityRevision, phase: 'recording'};
+                    return Promise.resolve(recorderReply(type, {status: recordingStatus}));
+                }
                 if (type === 'record.get') {
-                    return Promise.resolve(recorderReply(type, { steps: [], manifest: {}, enrichments: [], unsaved: { stepCount: 0 } }));
+                    return Promise.resolve(recorderReply(type, {
+                        status: recordingStatus,
+                        steps: [],
+                        manifest: {},
+                        enrichments: [],
+                        unsaved: {stepCount: 0},
+                    }));
                 }
                 return Promise.resolve(recorderReply(type, {}));
             },

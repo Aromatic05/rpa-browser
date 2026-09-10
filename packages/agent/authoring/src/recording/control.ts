@@ -2,8 +2,9 @@ import type {RunStepsDeps} from '@rpa/runner/runtime';
 import { replyAction, type Action } from '@rpa/shared/action';
 import { ActionError } from '@rpa/shared/action';
 import { ERROR_CODES } from '@rpa/shared/action';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {ExecutorActionInput, ExecutorActionResult, ExecutorPageRegistryPort} from '@rpa/executor/context';
-import {acquireWorkspaceExecution, requireWorkspaceState} from '@rpa/executor/execution';
+import {acquireWorkspaceExecution} from '@rpa/executor/execution';
 import {
     awaitRecordingEnhancements,
     clearWorkspaceUnsavedRecording,
@@ -31,9 +32,17 @@ import {createCheckpointRecordControl} from './checkpoint/control';
 import {requireWorkspaceName} from './control_input';
 import {listSavedRecordingSummaries} from './artifacts';
 import {createReplayControl} from './replay/control';
+import {
+    beginRecordingActivity,
+    finishRecordingActivity,
+    recordingActivityStatus,
+    requireRecordingActivity,
+    updateRecordingActivity,
+} from './activity';
 
 export type RecordControlServices = {
     recordingState: RecordingState;
+    activity: WorkspaceActivityCoordinator;
     runStepsDeps: RunStepsDeps;
     replayOptions: ReplayOptions;
     navDedupeWindowMs: number;
@@ -50,6 +59,7 @@ export type RecordControl = {
 export const createRecordControl = (services: RecordControlServices): RecordControl => {
     const checkpointControl = createCheckpointRecordControl({
         recordingState: services.recordingState,
+        activity: services.activity,
         navDedupeWindowMs: services.navDedupeWindowMs,
         runtime: services.runtime,
         pageRegistry: services.pageRegistry,
@@ -81,49 +91,65 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
         if (captureResult) {return captureResult;}
 
         if (action.type === 'record.start') {
-            requireWorkspaceState(workspace, 'idle', action.type);
             const workspaceName = requireWorkspaceName(action, action.type);
             const activeTab = workspace.tabs.getActiveTab();
             if (!activeTab) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'active tab not found');}
-            let binding!: Awaited<ReturnType<ExecutionBindings['awaitExecutableTab']>>;
-            const releaseStartupExecution = acquireWorkspaceExecution(workspace, action.type);
+            const activityLease = beginRecordingActivity(services.activity, 'demonstration', action.type);
+            let captureStarted = false;
             try {
-                binding = await services.runtime.awaitExecutableTab({
-                    workspace,
-                    pageRegistry: services.pageRegistry,
-                    tabName: activeTab.name,
-                    timeoutMs: 1500,
-                });
-                if (!listExecutableRecordingTabs(workspace).length) {
-                    throw new ActionError(
-                        ERROR_CODES.ERR_BAD_ARGS,
-                        `record.start requires at least one bound page in workspace: ${workspaceName}`,
-                    );
+                let binding!: Awaited<ReturnType<ExecutionBindings['awaitExecutableTab']>>;
+                const releaseStartupExecution = acquireWorkspaceExecution(workspace, action.type);
+                try {
+                    binding = await services.runtime.awaitExecutableTab({
+                        workspace,
+                        pageRegistry: services.pageRegistry,
+                        tabName: activeTab.name,
+                        timeoutMs: 1500,
+                    });
+                    if (!listExecutableRecordingTabs(workspace).length) {
+                        throw new ActionError(
+                            ERROR_CODES.ERR_BAD_ARGS,
+                            `record.start requires at least one bound page in workspace: ${workspaceName}`,
+                        );
+                    }
+                } finally {
+                    releaseStartupExecution();
                 }
-            } finally {
-                releaseStartupExecution();
+                resetWorkspaceUnsavedRecording(services.recordingState, workspaceName, {
+                    entryTabRef: activeTab.name,
+                    activeTabRef: activeTab.name,
+                    entryUrl: binding.page.url(),
+                    initialTabs: workspace.tabs.listTabs().map((tab) => ({
+                        tabName: tab.name,
+                        tabRef: tab.name,
+                        url: tab.url,
+                        title: tab.title,
+                        active: tab.name === activeTab.name,
+                    })),
+                });
+                const started = await startRecordingCapture(services, workspace, action.type);
+                captureStarted = true;
+                updateRecordingActivity(services.activity, activityLease.activity.activityId, 'recording', action.type);
+                return {reply: replyAction(action, {pageUrl: started.pageUrl, status: 'recording'}), events: []};
+            } catch (error) {
+                if (captureStarted) {
+                    await stopRecordingCapture(services, workspace, `${action.type}.rollback`).catch(() => undefined);
+                }
+                clearWorkspaceUnsavedRecording(services.recordingState, workspaceName);
+                if (activityLease.acquired) {services.activity.release(activityLease.activity.activityId);}
+                throw error;
             }
-            resetWorkspaceUnsavedRecording(services.recordingState, workspaceName, {
-                entryTabRef: activeTab.name,
-                activeTabRef: activeTab.name,
-                entryUrl: binding.page.url(),
-                initialTabs: workspace.tabs.listTabs().map((tab) => ({
-                    tabName: tab.name,
-                    tabRef: tab.name,
-                    url: tab.url,
-                    title: tab.title,
-                    active: tab.name === activeTab.name,
-                })),
-            });
-            const started = await startRecordingCapture(services, workspace, action.type);
-            return {reply: replyAction(action, {pageUrl: started.pageUrl}), events: []};
         }
 
         if (action.type === 'record.stop') {
-            requireWorkspaceState(workspace, 'recording', action.type);
             requireWorkspaceName(action, action.type);
+            const activity = requireRecordingActivity(services.activity, 'demonstration', action.type);
+            if (activity.phase !== 'recording') {
+                throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'record.stop requires a recording Activity');
+            }
             const stopped = await stopRecordingCapture(services, workspace, action.type);
-            return {reply: replyAction(action, {pageUrl: stopped.pageUrl}), events: []};
+            finishRecordingActivity(services.activity, activity, 'review');
+            return {reply: replyAction(action, {pageUrl: stopped.pageUrl, status: 'review'}), events: []};
         }
 
         if (action.type === 'record.get') {
@@ -131,6 +157,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
             const bundle = getWorkspaceUnsavedRecordingBundle(services.recordingState, workspaceName);
             return {
                 reply: replyAction(action, {
+                    status: recordingActivityStatus(services.activity, 'demonstration'),
                     steps: bundle.steps,
                     manifest: bundle.manifest,
                     enrichments: bundle.enrichments,
@@ -141,8 +168,11 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
         }
 
         if (action.type === 'record.save') {
-            requireWorkspaceState(workspace, 'idle', action.type);
             const workspaceName = requireWorkspaceName(action, action.type);
+            const activity = requireRecordingActivity(services.activity, 'demonstration', action.type);
+            if (activity.phase !== 'review') {
+                throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'record.save requires a review Activity');
+            }
             const payload = (action.payload || {}) as { recordingName?: string; includeStepResolve?: boolean };
             const workflow = workspace.workflow;
             const recordLog = getLogger('record');
@@ -187,6 +217,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                 stepResolves,
             };
             workflow.save(artifact);
+            finishRecordingActivity(services.activity, activity, 'terminal');
             return {
                 reply: replyAction(action, { saved: true, recordingName, workspaceName, stepCount: orderedSteps.length }),
                 events: [],
@@ -198,8 +229,15 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
         }
 
         if (action.type === 'record.clear') {
-            requireWorkspaceState(workspace, 'idle', action.type);
             const workspaceName = requireWorkspaceName(action, action.type);
+            const current = services.activity.read().activity;
+            if (current) {
+                const activity = requireRecordingActivity(services.activity, 'demonstration', action.type);
+                if (activity.phase === 'recording') {
+                    throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'record.clear requires recording to be stopped first');
+                }
+                finishRecordingActivity(services.activity, activity, 'terminal');
+            }
             clearWorkspaceUnsavedRecording(services.recordingState, workspaceName);
             return { reply: replyAction(action, { cleared: true }), events: [] };
         }

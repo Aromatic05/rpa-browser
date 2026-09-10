@@ -159,7 +159,6 @@ export const buildAuthoringBridge = (
 ): BuildAuthoringBridgeResult => {
     let recorder: CheckpointRecorderUIHandle | null = null;
     let recorderHost: HTMLElement | null = null;
-    let demoActive: 'starting' | 'recording' | 'review' | null = null;
 
     const ensureRecorder = (): CheckpointRecorderUIHandle => {
         if (recorder) {return recorder;}
@@ -217,6 +216,17 @@ export const buildAuthoringBridge = (
         return actionSucceeded(reply);
     };
 
+    const readDemonstrationState = async (): Promise<{status: 'idle' | 'recording' | 'review'; stepCount: number} | null> => {
+        const reply = asAction(await options.dispatchAction('record.get', {}));
+        const payload = actionPayload(reply);
+        if (!actionSucceeded(reply) || !payload) {return null;}
+        const status = payload.status;
+        if (status !== 'idle' && status !== 'recording' && status !== 'review') {return null;}
+        const unsaved = isRecord(payload.unsaved) ? payload.unsaved : undefined;
+        const stepCount = typeof unsaved?.stepCount === 'number' ? unsaved.stepCount : 0;
+        return {status, stepCount};
+    };
+
     return {
         beginStructuredTeach: (kind, selector) => {
             void ensureRecorder().begin(kind, selector);
@@ -234,53 +244,19 @@ export const buildAuthoringBridge = (
             return actionSucceeded(reply) && payload ? parseStructuredSnapshot(payload) : null;
         },
         startDemonstration: () => {
-            // Block the controller's immediate post-reservation snapshot from
-            // observing an idle recorder while record.start is still in flight.
-            // The product UI still switches to `recording` only from the real
-            // successful action notice.
-            demoActive = 'starting';
-            void (async () => {
-                const result = await dispatchObserved('record.start', {});
-                demoActive = result.ok ? 'recording' : null;
-            })();
+            void dispatchObserved('record.start', {});
         },
         stopDemonstration: () => {
-            void (async () => {
-                const result = await dispatchObserved('record.stop', {});
-                if (result.ok) {demoActive = 'review';}
-            })();
+            void dispatchObserved('record.stop', {});
         },
         saveDemonstration: async (recordingName) => {
             const result = await dispatchObserved('record.save', {recordingName});
-            if (result.ok) {demoActive = null;}
             return result.ok;
         },
         discardDemonstration: () => {
-            void (async () => {
-                const result = await dispatchObserved('record.clear', {});
-                if (result.ok) {demoActive = null;}
-            })();
+            void dispatchObserved('record.clear', {});
         },
-        readDemonstrationState: async () => {
-            if (demoActive === 'starting') {return null;}
-            const reply = asAction(await options.dispatchAction('record.get', {}));
-            const payload = actionPayload(reply);
-            const unsaved = payload && isRecord(payload.unsaved) ? payload.unsaved : undefined;
-            const stepCount = typeof unsaved?.stepCount === 'number' ? unsaved.stepCount : 0;
-            if (!actionSucceeded(reply)) {return null;}
-            if (demoActive === 'recording') {
-                return {status: 'recording', stepCount};
-            }
-            if (demoActive === 'review') {
-                return {status: 'review', stepCount};
-            }
-            if (stepCount > 0) {
-                demoActive = 'review';
-                return {status: 'review', stepCount};
-            }
-            demoActive = null;
-            return {status: 'idle', stepCount: 0};
-        },
+        readDemonstrationState,
         openAnnotator: async (profileName) => {
             const opened = await options.openAnnotator?.(profileName);
             return opened ?? false;
@@ -290,18 +266,15 @@ export const buildAuthoringBridge = (
         },
         endLinkedTeach: () => {
             if (recorder) {void recorder.cancel();}
-            if (demoActive === 'recording') {
-                void (async () => {
+            void (async () => {
+                const snapshot = await readDemonstrationState().catch(() => null);
+                if (snapshot?.status === 'recording') {
                     await dispatchObserved('record.stop', {}).catch(() => undefined);
+                }
+                if (snapshot?.status === 'recording' || snapshot?.status === 'review') {
                     await dispatchObserved('record.clear', {}).catch(() => undefined);
-                    demoActive = null;
-                })();
-                return;
-            }
-            if (demoActive === 'review') {
-                void dispatchObserved('record.clear', {}).catch(() => undefined);
-                demoActive = null;
-            }
+                }
+            })();
         },
         runAutomation: async (name) => await dispatchAssetAction('dsl.run', {dslName: name}),
         replayDemonstration: async (name) => await dispatchAssetAction('play.start', {recordingName: name}),

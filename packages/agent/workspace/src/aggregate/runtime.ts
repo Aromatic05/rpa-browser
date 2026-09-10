@@ -85,6 +85,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
 
     const record = createRecordControl({
         recordingState: deps.recordingState,
+        activity,
         replayOptions: deps.replayOptions,
         runStepsDeps,
         navDedupeWindowMs: deps.navDedupeWindowMs,
@@ -130,6 +131,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     const tabsControl = createTabsControl({
         recordingState: deps.recordingState,
         navDedupeWindowMs: deps.navDedupeWindowMs,
+        activity,
     });
     const executor: WorkspaceExecutor = {
         dsl,

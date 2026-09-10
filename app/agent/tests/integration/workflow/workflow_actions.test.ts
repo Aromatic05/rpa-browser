@@ -440,7 +440,8 @@ test('record.start owns the workspace before page binding preflight completes', 
             v: 1, id: 'record-preflight-start', type: 'record.start', workspaceName: name, payload: {},
         } as any, workspace as any);
         await preflightStarted;
-        assert.notEqual(workspace.state, 'idle');
+        assert.equal(workspace.activity.read().activity?.kind, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'setup');
         await assert.rejects(
             () => workspace.router.handle({
                 v: 1, id: 'dsl-during-record-preflight', type: 'dsl.run', workspaceName: name,
@@ -450,11 +451,21 @@ test('record.start owns the workspace before page binding preflight completes', 
 
         releasePreflight();
         await startPromise;
-        assert.equal(workspace.state, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'recording');
         await workspace.router.handle({
             v: 1, id: 'record-preflight-stop', type: 'record.stop', workspaceName: name, payload: {},
         } as any, workspace as any);
-        assert.equal(workspace.state, 'idle');
+        assert.equal(workspace.activity.read().activity?.phase, 'review');
+        await assert.rejects(
+            () => workspace.router.handle({
+                v: 1, id: 'dsl-during-record-review', type: 'dsl.run', workspaceName: name,
+            } as any, workspace as any),
+            (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
+        );
+        await workspace.router.handle({
+            v: 1, id: 'record-preflight-clear', type: 'record.clear', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        assert.equal(workspace.activity.read().activity, null);
     } finally {
         releasePreflight?.();
         cleanup(name);
@@ -520,7 +531,7 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
         await workspace.router.handle({
             v: 1, id: 'record-stop-start', type: 'record.start', workspaceName: name, payload: {},
         } as any, workspace as any);
-        assert.equal(workspace.state, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'recording');
 
         const recordEventPromise = workspace.router.handle({
             v: 1,
@@ -540,7 +551,7 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
         });
         await teardownStarted;
         assert.equal(stopSettled, false);
-        assert.equal(workspace.state, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'recording');
         workspace.tabs.createTab({tabName: 'late-tab'});
         const lateEvent = await workspace.router.handle({
             v: 1,
@@ -561,18 +572,22 @@ test('record.stop keeps workspace ownership until recorder teardown completes', 
         releaseTeardown();
         await new Promise<void>((resolve) => setImmediate(resolve));
         assert.equal(stopSettled, false);
-        assert.equal(workspace.state, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'recording');
 
         releaseRecordEvent();
         await recordEventPromise;
         await enhancementStarted;
         await new Promise<void>((resolve) => setImmediate(resolve));
         assert.equal(stopSettled, false);
-        assert.equal(workspace.state, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'recording');
 
         releaseEnhancement();
         await stopPromise;
-        assert.equal(workspace.state, 'idle');
+        assert.equal(workspace.activity.read().activity?.phase, 'review');
+        await workspace.router.handle({
+            v: 1, id: 'record-stop-clear', type: 'record.clear', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        assert.equal(workspace.activity.read().activity, null);
     } finally {
         releaseTeardown?.();
         releaseRecordEvent?.();
@@ -710,12 +725,16 @@ test('record.stop waits for recorder binding ingestion already in normalization'
         });
         await new Promise<void>((resolve) => setImmediate(resolve));
         assert.equal(stopSettled, false);
-        assert.equal(workspace.state, 'recording');
+        assert.equal(workspace.activity.read().activity?.phase, 'recording');
 
         releaseRecordEvent();
         await sinkPromise;
         await stopPromise;
-        assert.equal(workspace.state, 'idle');
+        assert.equal(workspace.activity.read().activity?.phase, 'review');
+        await workspace.router.handle({
+            v: 1, id: 'record-binding-clear', type: 'record.clear', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        assert.equal(workspace.activity.read().activity, null);
     } finally {
         releaseRecordEvent?.();
         setRecordedStepEnricherForTest(null);

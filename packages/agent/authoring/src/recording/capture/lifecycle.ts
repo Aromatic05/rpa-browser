@@ -1,5 +1,4 @@
 import type {ExecutorActionInput} from '@rpa/executor/context';
-import {enterWorkspaceState, leaveWorkspaceState} from '@rpa/executor/execution';
 import type {Logger} from '@rpa/shared/logging';
 import {
     awaitRecordingEnhancements,
@@ -65,7 +64,6 @@ const quiesceRecordingCapture = async (
     }
     disableWorkspaceRecording(services.recordingState, workspace.name);
     await awaitRecordingEnhancements(services.recordingState, workspace.name);
-    leaveWorkspaceState(workspace, 'recording', actionType);
     return {pageUrl: activeTab?.page?.url() || ''};
 };
 
@@ -75,7 +73,6 @@ export const startRecordingCapture = async (
     actionType: string,
 ): Promise<{pageUrl: string}> => {
     const tabs = listExecutableRecordingTabs(workspace);
-    enterWorkspaceState(workspace, 'recording', actionType);
     enableWorkspaceRecording(services.recordingState, workspace.name);
     try {
         for (const tab of tabs) {

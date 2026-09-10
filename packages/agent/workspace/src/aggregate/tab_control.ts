@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {replyAction, ActionError, ERROR_CODES, type Action} from '@rpa/shared/action';
+import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
 import type {ExecutorActionResult} from '@rpa/executor/context';
 import {isWorkspaceRecordingEnabled, type RecordingState} from '@rpa/authoring/recording';
 import {recordTabActivated, recordTabClosed, recordTabCreated} from '@rpa/authoring/recording';
@@ -19,10 +20,21 @@ const requireTabName = (payload: Record<string, unknown>): string => {
     return tabName;
 };
 
-export const createTabsControl = (deps: { recordingState: RecordingState; navDedupeWindowMs: number }): TabsControl => ({
+export const createTabsControl = (deps: {
+    recordingState: RecordingState;
+    navDedupeWindowMs: number;
+    activity: WorkspaceActivityCoordinator;
+}): TabsControl => ({
     handle: async (action, workspace) => {
         const payload = (action.payload ?? {}) as Record<string, unknown>;
-        const shouldRecordLifecycle = () => workspace.state === 'recording' && isWorkspaceRecordingEnabled(deps.recordingState, workspace.name);
+        const shouldRecordLifecycle = () => {
+            const current = deps.activity.read().activity;
+            const recording = current?.phase === 'recording'
+                && (current.kind === 'recording'
+                    || current.kind === 'teach'
+                    || (current.kind === 'agent' && current.humanControl === 'teach'));
+            return recording && isWorkspaceRecordingEnabled(deps.recordingState, workspace.name);
+        };
         const closeViaLifecycle = async (tabName: string, source: string, at?: number) => {
             const closingTab = workspace.tabs.getTab(tabName);
             await workspace.tabs.closeTab(tabName);

@@ -9,7 +9,9 @@ import type {
 } from './service/types';
 import type {Workflow} from '@rpa/workflow/storage';
 
-export type WorkspaceState = 'idle' | 'recording' | 'playing' | 'executing';
+/** Low-level execution/replay state. Recording ownership is represented only
+ * by WorkspaceActivity; it must never be duplicated here. */
+export type WorkspaceState = 'idle' | 'playing' | 'executing';
 export type WorkspaceExecutionOwnerKind = 'agent' | 'mcp' | 'dsl' | 'runner' | 'recording' | 'control';
 export type WorkspaceExecutionIntent = 'active' | 'paused';
 export type WorkspaceExecutionLease = Readonly<{
