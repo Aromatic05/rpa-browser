@@ -78,6 +78,7 @@ export type PendingCheckboxGroupSession = {
     resolve?: StepResolve;
     values: string[];
     lastEvent: RecorderEvent;
+    recordSeq: number;
     ts: number;
 };
 
@@ -92,6 +93,7 @@ export type PendingCustomSelectSession = {
     selector?: string;
     resolve?: StepResolve;
     triggerEvent: RecorderEvent;
+    recordSeq: number;
     ts: number;
 };
 

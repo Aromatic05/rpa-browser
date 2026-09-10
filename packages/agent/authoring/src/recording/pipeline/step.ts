@@ -205,6 +205,7 @@ export const appendWorkspaceRecordingEvent = async (
         recordingToken: effectiveToken,
         workspaceName,
         tabName,
+        recordSeq: eventRecordSeq,
         page,
         createStep,
         buildResolveFromEvent,
@@ -352,7 +353,10 @@ export const appendWorkspaceRecordingEvent = async (
                         id: provisionalClickStep.id,
                     },
                 );
-                merged.meta = { ...(merged.meta || { source: 'record' }), recordSeq: eventRecordSeq };
+                merged.meta = {
+                    ...(merged.meta || { source: 'record' }),
+                    recordSeq: merged.meta?.recordSeq ?? eventRecordSeq,
+                };
                 replaceRecordedStep(provisionalClickStep.id, merged);
                 recordLog('step_updated', {
                     stepId: merged.id,
@@ -377,7 +381,10 @@ export const appendWorkspaceRecordingEvent = async (
                 tabName,
                 {
                     ...normalizedEvent.step,
-                    meta: { ...(normalizedEvent.step.meta || { source: 'record' }), recordSeq: eventRecordSeq },
+                    meta: {
+                        ...(normalizedEvent.step.meta || { source: 'record' }),
+                        recordSeq: normalizedEvent.step.meta?.recordSeq ?? eventRecordSeq,
+                    },
                 },
                 normalizedEvent.enhancementEvent,
                 hooks,
@@ -442,6 +449,9 @@ export const appendWorkspaceRecordingStep = (
     if (!isWorkspaceRecordingEnabled(state, workspaceName)) {return { accepted: false };}
     const effectiveToken = getWorkspaceUnsavedToken(state, workspaceName);
     if (state.replaying.has(tabName) || state.replaying.has(effectiveToken)) {return { accepted: false };}
+    const recordSeq = typeof step.meta?.recordSeq === 'number'
+        ? step.meta.recordSeq
+        : nextRecordingSeq(state, effectiveToken);
     if (options?.flushPendingFill !== false) {
         const hooks = {
             toStep,
@@ -465,6 +475,7 @@ export const appendWorkspaceRecordingStep = (
             recordingToken: effectiveToken,
             workspaceName,
             tabName,
+            recordSeq,
             createStep,
             buildResolveFromEvent,
         }, hooks, { workspaceName, reason: 'append_step' });
@@ -472,7 +483,6 @@ export const appendWorkspaceRecordingStep = (
     }
 
     const ts = step.meta?.ts ?? Date.now();
-    const recordSeq = typeof step.meta?.recordSeq === 'number' ? step.meta.recordSeq : nextRecordingSeq(state, effectiveToken);
     const normalized = enrichRecordedStep(state, effectiveToken, tabName, {
         ...step,
         meta: {

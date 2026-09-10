@@ -16,6 +16,7 @@ export type NormalizeContext = {
     recordingToken: string;
     workspaceName: string;
     tabName: string;
+    recordSeq: number;
     page?: Page;
     resolveSnapshot?: RecordSnapshotResolver;
     createStep: <TName extends StepName>(

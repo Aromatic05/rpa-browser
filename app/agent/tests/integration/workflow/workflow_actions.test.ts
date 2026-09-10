@@ -631,6 +631,7 @@ test('record.stop flushes pending choice semantics before recording cleanup', as
         } as any, workspace as any);
         const token = recordingState.workspaceUnsavedRecording.get(name);
         assert.ok(token);
+        recordingState.recordSeq.set(token, 1);
         recordingState.pendingChoiceEvents.set(token, new Map([[
             'pending-select',
             {
@@ -648,6 +649,7 @@ test('record.stop flushes pending choice semantics before recording cleanup', as
                     type: 'click',
                     selector: '#status-trigger',
                 },
+                recordSeq: 1,
                 ts: Date.now(),
             },
         ]]));
@@ -1049,6 +1051,67 @@ test('workflow.open preserves an unbound placeholder instead of spawning another
         assert.equal(browserStarts, 0);
         assert.deepEqual(openedUrls, []);
     } finally {
+        cleanup(name);
+    }
+});
+
+test('pending fill keeps its first causal sequence when a later change updates the final value', async () => {
+    const name = uniqueName('record-fill-causal');
+    cleanup(name);
+    const page = {
+        url: () => 'https://example.test/order',
+        isClosed: () => false,
+        addInitScript: async () => undefined,
+        exposeBinding: async () => undefined,
+        evaluate: async () => undefined,
+        frames: () => [],
+        mainFrame: () => ({url: () => 'https://example.test/order'}),
+        waitForTimeout: async () => undefined,
+        on: () => undefined,
+        context: () => ({}),
+    };
+    const {registry, recordingState} = createWorkspaceHarness({getPage: async () => page as any});
+    setRecordedStepEnricherForTest(async () => ({version: 1}));
+    try {
+        const workflow = createWorkflowOnFs(name);
+        workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
+        const workspace = registry.createWorkspace(name, workflow);
+        workspace.tabs.createTab({tabName: 'tab-1'});
+        workspace.tabs.bindPage('tab-1', page as any);
+        await workspace.router.handle({
+            v: 1, id: 'record-fill-causal-start', type: 'record.start', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        const token = recordingState.workspaceUnsavedRecording.get(name);
+        assert.ok(token);
+        const sink = createRecorderEventSinkHandler({
+            recordingState,
+            navDedupeWindowMs: 1200,
+            emit: () => undefined,
+            findWorkspaceNameByTabName: (tabName) => tabName === 'tab-1' ? name : null,
+        });
+
+        await sink({
+            tabName: 'tab-1', ts: 1, type: 'input', selector: '#customer', value: 'Alice',
+        }, page as any, 'tab-1');
+        await sink({
+            tabName: 'tab-1', ts: 2, type: 'select', selector: '#priority', value: 'high',
+        }, page as any, 'tab-1');
+        await sink({
+            tabName: 'tab-1', ts: 3, type: 'change', selector: '#customer', value: 'Alice',
+        }, page as any, 'tab-1');
+
+        await workspace.router.handle({
+            v: 1, id: 'record-fill-causal-stop', type: 'record.stop', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        const steps = recordingState.recordings.get(token) ?? [];
+        assert.deepEqual(steps.map((step) => step.name), [
+            'browser.fill',
+            'browser.select_option',
+        ]);
+        assert.equal(steps[0]?.meta?.recordSeq, 1, 'later change must not move the fill after a later user action');
+        assert.equal(steps[1]?.meta?.recordSeq, 2);
+    } finally {
+        setRecordedStepEnricherForTest(null);
         cleanup(name);
     }
 });

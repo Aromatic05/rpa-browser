@@ -240,14 +240,20 @@ const buildSelectOptionStep = (
     };
 };
 
-const buildReleasedTriggerClickStep = (context: NormalizeContext, triggerEvent: RecorderEvent): StepUnion => {
-    return context.createStep(
+const buildReleasedTriggerClickStep = (
+    context: NormalizeContext,
+    triggerEvent: RecorderEvent,
+    recordSeq: number,
+): StepUnion => {
+    const step = context.createStep(
         'browser.click',
         { selector: triggerEvent.selector },
         triggerEvent.ts,
         { tabName: triggerEvent.tabName },
         context.buildResolveFromEvent(triggerEvent),
     );
+    step.meta = {...(step.meta ?? {source: 'record'}), recordSeq};
+    return step;
 };
 
 export const flushPendingChoiceEvents = (input: {
@@ -262,7 +268,7 @@ export const flushPendingChoiceEvents = (input: {
     if (!sessions || sessions.size === 0) {return [];}
 
     const emitted: Array<{ step: StepUnion; event: RecorderEvent }> = [];
-    const ordered = Array.from(sessions.values()).sort((a, b) => a.ts - b.ts);
+    const ordered = Array.from(sessions.values()).sort((a, b) => a.recordSeq - b.recordSeq);
 
     for (const session of ordered) {
         if (session.kind === 'checkbox_group') {
@@ -277,6 +283,7 @@ export const flushPendingChoiceEvents = (input: {
                 { tabName: session.tabName },
                 session.resolve,
             );
+            step.meta = {...(step.meta ?? {source: 'record'}), recordSeq: session.recordSeq};
 
             emitted.push({ step, event: session.lastEvent });
             deleteChoiceSession(input.state, input.recordingToken, session.sessionKey);
@@ -299,6 +306,7 @@ export const flushPendingChoiceEvents = (input: {
                 { tabName: session.tabName },
                 session.resolve,
             );
+        step.meta = {...(step.meta ?? {source: 'record'}), recordSeq: session.recordSeq};
 
         emitted.push({ step, event: session.triggerEvent });
         deleteChoiceSession(input.state, input.recordingToken, session.sessionKey);
@@ -414,7 +422,11 @@ export const normalizeSelectOption = async (
                 });
 
                 if (!sameControl && !keepPendingForOptionSemantic) {
-                    const releasedStep = buildReleasedTriggerClickStep(context, pendingCustom.triggerEvent);
+                    const releasedStep = buildReleasedTriggerClickStep(
+                        context,
+                        pendingCustom.triggerEvent,
+                        pendingCustom.recordSeq,
+                    );
                     deleteChoiceSession(context.state, context.recordingToken, pendingCustom.sessionKey);
                     recordLog('record_select_custom_pending_release', {
                         tabName: context.tabName,
@@ -460,6 +472,7 @@ export const normalizeSelectOption = async (
                         selector: event.selector,
                         resolve: context.buildResolveFromEvent(event),
                         triggerEvent: event,
+                        recordSeq: context.recordSeq,
                         ts: event.ts,
                     };
 
@@ -632,6 +645,7 @@ export const normalizeSelectOption = async (
             resolve: context.buildResolveFromEvent(event),
             values,
             lastEvent: event,
+            recordSeq: context.recordSeq,
             ts: event.ts,
         };
 
@@ -671,6 +685,7 @@ export const normalizeSelectOption = async (
                 selector: event.selector,
                 resolve: context.buildResolveFromEvent(event),
                 triggerEvent: event,
+                recordSeq: context.recordSeq,
                 ts: event.ts,
             };
 

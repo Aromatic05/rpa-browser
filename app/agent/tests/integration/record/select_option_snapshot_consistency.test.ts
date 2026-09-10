@@ -35,6 +35,7 @@ test('one recorder event resolves its canonical snapshot at most once', async ()
             tabName: 'tab-1',
             selector: '#status-trigger',
             triggerEvent,
+            recordSeq: 1,
             ts: 1,
         },
     ]]));
@@ -48,6 +49,7 @@ test('one recorder event resolves its canonical snapshot at most once', async ()
             recordingToken: 'recording-1',
             workspaceName: 'ws-1',
             tabName: 'tab-1',
+            recordSeq: 2,
             createStep: ((name, args, ts, metaExtra, resolve) => ({
                 id: `step-${ts}`,
                 name,
@@ -61,4 +63,54 @@ test('one recorder event resolves its canonical snapshot at most once', async ()
         const result = await normalizeSelectOption(context, optionEvent);
         assert.equal(result.status, 'handled');
         assert.equal(snapshotResolutionCount, 1);
+});
+
+test('a delayed custom-select trigger keeps its own causal sequence when released by a later click', async () => {
+    const state = createTestRecordingState();
+    state.pendingChoiceEvents.set('recording-1', new Map([[
+        'pending-select',
+        {
+            kind: 'custom_select',
+            source: 'bound_trigger',
+            sessionKey: 'pending-select',
+            controlRootNodeId: 'control:status',
+            controlRef: 'control:status',
+            workspaceName: 'ws-1',
+            tabName: 'tab-1',
+            selector: '#status-trigger',
+            triggerEvent,
+            ts: 1,
+            recordSeq: 1,
+        },
+    ]]));
+    const context = {
+        state,
+        recordingToken: 'recording-1',
+        workspaceName: 'ws-1',
+        tabName: 'tab-1',
+        recordSeq: 3,
+        createStep: ((name, args, ts, metaExtra, resolve) => ({
+            id: `step-${ts}`,
+            name,
+            args,
+            resolve,
+            meta: {source: 'record', ts, ...metaExtra},
+        })) as NormalizeContext['createStep'],
+        buildResolveFromEvent: () => undefined,
+        resolveSnapshot: async () => undefined,
+    } satisfies NormalizeContext;
+    const outsideClick: RecorderEvent = {
+        tabName: 'tab-1',
+        ts: 3,
+        type: 'click',
+        selector: '#submit',
+        a11yHint: {role: 'button', name: 'Submit'},
+    };
+
+    const result = await normalizeSelectOption(context, outsideClick);
+    assert.equal(result.status, 'handled');
+    if (result.status !== 'handled') {return;}
+    assert.equal(result.step.name, 'browser.click');
+    assert.equal(result.step.meta?.recordSeq, 1, 'the released trigger must not borrow the later click sequence');
+    assert.equal(result.continueCurrentEvent, true);
 });

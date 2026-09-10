@@ -1118,3 +1118,60 @@ test('persisted recordings retain resolveId associations through production load
         cleanup(name);
     }
 });
+
+test('record.save preserves accepted step order when legacy steps have no causal sequence', async () => {
+    const name = uniqueName('recording-causal-order');
+    cleanup(name);
+    try {
+        const workflow = createWorkflowOnFs(name);
+        const {registry, recordingState} = createWorkspaceHarness();
+        const workspace = registry.createWorkspace(name, workflow);
+        workspace.tabs.createTab({tabName: 'tab-1'});
+        const token = `unsaved:${name}`;
+        const recordedMain = tabRef('recorded-main');
+        recordingState.workspaceUnsavedRecording.set(name, token);
+        recordingState.recordings.set(token, [
+            {
+                id: 'fill-customer',
+                name: 'browser.fill',
+                args: {selector: '#customer', value: 'Alice'},
+                meta: {source: 'record', tabName: recordedMain, ts: 200},
+            } as StepUnion,
+            {
+                id: 'select-priority',
+                name: 'browser.select_option',
+                args: {selector: '#priority', kind: 'native_select', values: ['high']},
+                meta: {source: 'record', tabName: recordedMain, ts: 100},
+            } as StepUnion,
+        ]);
+        recordingState.recordingManifests.set(token, {
+            recordingToken: token,
+            workspaceName: name,
+            entryTabRef: recordedMain,
+            entryUrl: 'https://example.test',
+            initialTabs: [{tabName: 'tab-1', tabRef: recordedMain, url: 'https://example.test', title: 'Example', active: true}],
+            startedAt: Date.now(),
+            tabs: [{tabName: 'tab-1', tabRef: recordedMain, firstSeenAt: Date.now(), lastSeenAt: Date.now()}],
+        });
+        const recordingActivity = workspace.activity.acquire({kind: 'recording', phase: 'review'});
+        assert.equal(recordingActivity.ok, true);
+
+        const saved = await workspace.router.handle({
+            v: 1,
+            id: 'record-save-causal-order',
+            type: 'record.save',
+            workspaceName: name,
+            payload: {recordingName: 'causal-order'},
+        } as any, workspace as any);
+        assert.equal(saved.reply.type, 'record.save.result');
+
+        const loaded = loadWorkflowFromFs(name).get('causal-order', {kind: 'recording'});
+        assert.equal(loaded?.kind, 'recording');
+        assert.deepEqual(loaded?.steps.map((step) => step.name), [
+            'browser.fill',
+            'browser.select_option',
+        ], 'timestamps are evidence only and must never invent a different causal order');
+    } finally {
+        cleanup(name);
+    }
+});

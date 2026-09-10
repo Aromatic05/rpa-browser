@@ -102,6 +102,7 @@ const flushWorkspacePendingRecordEvents = (
         recordingToken: token,
         workspaceName,
         tabName,
+        recordSeq: state.recordSeq.get(token) ?? 0,
         page,
         createStep,
         buildResolveFromEvent,

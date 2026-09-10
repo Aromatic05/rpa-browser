@@ -4,7 +4,7 @@ import type { RecordingState } from './contracts';
 import type { StepName, StepUnion } from '@rpa/script/steps';
 import type { NormalizeContext } from '../normalizer';
 import { flushPendingChoiceEvents as flushChoiceEventsFromNormalizer } from '../normalizer/select_option';
-import { insertRecordingStepByRecordedTs } from './order';
+import { insertRecordingStepByCausalSeq } from './order';
 
 type PendingFlushOptions = { exceptKey?: string; workspaceName?: string; page?: Page };
 
@@ -47,7 +47,16 @@ export const queuePendingFillEvent = (
         pending = new Map();
         state.pendingFillEvents.set(recordingToken, pending);
     }
-    pending.set(fillEventKey(tabName, selector), { event: { ...event, selector }, tabName, recordSeq });
+    const key = fillEventKey(tabName, selector);
+    const existing = pending.get(key);
+    pending.set(key, {
+        event: {...event, selector},
+        tabName,
+        // Pending fill coalescing may replace input with a later change/blur
+        // carrying the same final value. That later evidence must not move the
+        // user's original fill action after intervening actions.
+        recordSeq: existing ? existing.recordSeq : recordSeq,
+    });
 };
 
 export const flushPendingFillEvents = (
@@ -70,8 +79,10 @@ export const flushPendingFillEvents = (
     const list = state.recordings.get(recordingToken) || [];
     const entries = Array.from(pending.entries())
         .filter(([key]) => key !== options?.exceptKey)
-        .map(([key, item]) => ({ key, item }))
-        .sort((a, b) => (a.item.event.ts || 0) - (b.item.event.ts || 0));
+        .map(([key, item]) => ({ key, item }));
+    if (entries.every(({item}) => typeof item.recordSeq === 'number')) {
+        entries.sort((a, b) => a.item.recordSeq! - b.item.recordSeq!);
+    }
     for (const entry of entries) {
         const step = hooks.toStep(entry.item.event);
         if (!step) {
@@ -82,7 +93,7 @@ export const flushPendingFillEvents = (
             step.meta = { ...(step.meta || { source: 'record' }), recordSeq: entry.item.recordSeq };
         }
         const normalized = hooks.enrichRecordedStep(state, recordingToken, entry.item.tabName, step);
-        insertRecordingStepByRecordedTs(list, normalized);
+        insertRecordingStepByCausalSeq(list, normalized);
         state.recordings.set(recordingToken, list);
         pending.delete(entry.key);
         hooks.startRecordedStepEnrichment({
@@ -113,7 +124,7 @@ export const queueRecordingStep = (
 ): void => {
     const list = state.recordings.get(recordingToken) || [];
     const normalized = hooks.enrichRecordedStep(state, recordingToken, tabName, step);
-    insertRecordingStepByRecordedTs(list, normalized);
+    insertRecordingStepByCausalSeq(list, normalized);
     state.recordings.set(recordingToken, list);
     hooks.startRecordedStepEnrichment({
         state,
