@@ -22,6 +22,7 @@ export type AgentEvalTrialSummary = Readonly<{
             failed: number;
         }>;
     }>;
+    rawResult?: AgentEvalRun['result'];
 }>;
 
 export type AgentEvalJsonReport = Readonly<{
@@ -70,7 +71,7 @@ export const toAgentEvalJsonReport = (
             runs[mode] = Object.freeze(modeRuns.map((run) => {
                 const summary = summarizeRun(run);
                 if (options.includeRawResults) {
-                    return {...summary, rawResult: run.result} as unknown as AgentEvalTrialSummary;
+                    return {...summary, rawResult: run.result};
                 }
                 return summary;
             }));

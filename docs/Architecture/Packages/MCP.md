@@ -98,6 +98,8 @@ MCP client
 
 MCP 不实现第二套 browser executor，也不通过全局 WorkspaceRegistry 寻找页面。
 
+Agent runtime 复用这些 browser tool handler 时，依赖方向仍不变：`@rpa/service/binding` 作为 composition point 同时消费 MCP catalog/handlers 与 Harness 的 protocol-neutral Agent tool adapter，再把二者接起来。`@rpa/harness` 不直接依赖 `@rpa/mcp`，因此 HTTP/JSON-RPC surface 不会成为 Agent runtime substrate 的下层依赖。
+
 ## Tool policy
 
 `RunnerConfig.mcpPolicy` 控制 tool visibility：

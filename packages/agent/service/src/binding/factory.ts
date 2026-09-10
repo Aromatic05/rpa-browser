@@ -1,7 +1,7 @@
 import {getLogger} from '@rpa/shared/logging';
 import type {AgentServiceBinding, InteractionPolicy, RetentionPolicy} from '@rpa/shared/config';
 import type {WorkspaceAgentFactory} from '@rpa/workspace/runtime';
-import type {WorkspaceMcpToolDeps} from '@rpa/mcp/runtime';
+import {getToolHandlers, getToolSpecs, type WorkspaceMcpToolDeps} from '@rpa/mcp/runtime';
 import type {RunStepsDeps} from '@rpa/runner/runtime';
 import type {KnowledgeEntityRulesPort} from '@rpa/harness/knowledge';
 import type {AgentExecutionMode} from '@rpa/harness/execution';
@@ -17,10 +17,9 @@ import {createWorkspaceAgentService} from '../service/runtime';
 import type {AgentServiceSecurityOptions} from '../service/security/contracts';
 import {createWorkspaceLibrary} from '@rpa/harness/library';
 import {
-    createWorkspaceAgentPlanningControlTools,
-    createWorkspaceAgentReadTools,
-    createWorkspaceAgentTools,
-    readWorkspaceWorldRevision,
+    createAgentBrowserPlanningControlTools,
+    createAgentBrowserReadTools,
+    createAgentBrowserTools,
 } from '@rpa/harness/tools';
 import {createWorkspaceProgramExecutor} from './program_executor';
 import {createWorkspaceProgramSaver} from './program_persistence';
@@ -81,6 +80,19 @@ export const createWorkspaceAgentFactory = (
         runWorkspaceExecution: deps.runWorkspaceExecution,
         awaitTabPage: (tabName, timeoutMs) => deps.tabs.awaitTabPage(tabName, timeoutMs),
     };
+    const agentToolSpecs = getToolSpecs();
+    const agentToolHandlers = getToolHandlers(toolDeps);
+    const readWorldRevision = () => {
+        const page = deps.tabs.getActiveTab()?.page;
+        if (!page) {return null;}
+        const entry = deps.runStepsDeps.pageSession.read(page);
+        if (!entry) {return null;}
+        return {
+            pageEpoch: entry.identity.pageEpoch,
+            captureRevision: entry.identity.captureRevision,
+            freshness: deps.runStepsDeps.pageSession.readFreshness(page, page.url()).status,
+        };
+    };
     const reactGovernance = options.governancePolicy || options.governanceController
         ? {controller: options.governanceController, policy: options.governancePolicy}
         : undefined;
@@ -89,10 +101,10 @@ export const createWorkspaceAgentFactory = (
         ...(options.dataDir ? {dataDir: options.dataDir} : {}),
     });
     const baselineRunner = createReactAgentRunner({
-        tools: createWorkspaceAgentTools(toolDeps),
+        tools: createAgentBrowserTools(agentToolSpecs, agentToolHandlers),
         modelRuntime: options.modelRuntime,
         conversationStore,
-        readWorldRevision: () => readWorkspaceWorldRevision(toolDeps),
+        readWorldRevision,
         governance: reactGovernance,
     });
     const workspaceLibrary = createWorkspaceLibrary({
@@ -114,8 +126,8 @@ export const createWorkspaceAgentFactory = (
         deps: deps.runStepsDeps,
     });
     const programRunner = createProgramFirstAgentRunner({
-        readTools: createWorkspaceAgentReadTools(toolDeps),
-        planningControlTools: createWorkspaceAgentPlanningControlTools(toolDeps),
+        readTools: createAgentBrowserReadTools(agentToolSpecs, agentToolHandlers),
+        planningControlTools: createAgentBrowserPlanningControlTools(agentToolSpecs, agentToolHandlers),
         executeProgram: programExecutor,
         programLibrary,
         saveProgram: programSaver,
@@ -123,15 +135,20 @@ export const createWorkspaceAgentFactory = (
             library: workspaceLibrary,
             entityRules: lazyWorkspaceEntityRules(deps.workspaceName, deps.runStepsDeps),
         },
-        readWorldRevision: () => readWorkspaceWorldRevision(toolDeps),
+        readWorldRevision,
         modelRuntime: options.modelRuntime,
         conversationStore,
         governancePolicy: options.governancePolicy,
         governanceController: options.governanceController,
     });
     const workbenchEntities = createWorkbenchEntityService({
-        workspaceName: deps.workspaceName,
-        runStepsDeps: deps.runStepsDeps,
+        resolveKind: (input) => {
+            const provider = deps.runStepsDeps.entityRulesProvider?.();
+            const index = provider?.resolveExports(input.profileName).index;
+            const entity = index?.entities.find((candidate) =>
+                candidate.entityKey === input.entityKey && candidate.businessTag === input.businessTag);
+            return entity?.kind ?? 'unknown';
+        },
         revealEntity: deps.revealEntity,
     });
     const savedAutomationRuns = createSavedAutomationRunService({
@@ -256,7 +273,7 @@ export const createWorkspaceAgentFactory = (
             ...((options.productModelSettings?.runtime ?? options.modelRuntime)
                 ? {modelRuntime: options.productModelSettings?.runtime ?? options.modelRuntime}
                 : {}),
-            buildReadTools: createWorkspaceAgentReadTools(toolDeps),
+            buildReadTools: createAgentBrowserReadTools(agentToolSpecs, agentToolHandlers),
             buildKnowledge: {
                 library: workspaceLibrary,
                 entityRules: lazyWorkspaceEntityRules(deps.workspaceName, deps.runStepsDeps),

@@ -14,6 +14,8 @@ import {scanDslAssetReferences} from '@rpa/script/syntax';
 export const CHECKPOINT_RUNTIME_IMAGE_SCHEMA = 'rpa.dsl-runtime-closure';
 export const CHECKPOINT_RUNTIME_IMAGE_VERSION = 1 as const;
 
+export type CheckpointRuntimeWorkflowPort = Pick<Workflow, 'get'>;
+
 export type CheckpointRuntimeSnapshotImage = Readonly<{
     schema: typeof CHECKPOINT_RUNTIME_IMAGE_SCHEMA;
     version: typeof CHECKPOINT_RUNTIME_IMAGE_VERSION;
@@ -53,7 +55,7 @@ export const materializeCheckpointRuntimeSnapshot = (options: {
     checkpointBodies: Record<string, string>;
     assetSources?: readonly string[];
     entityRuleProfiles?: readonly string[];
-    workflow?: Workflow;
+    workflow?: CheckpointRuntimeWorkflowPort;
     entityRulesProvider?: WorkspaceEntityRulesProvider | null;
 }): CheckpointRuntimeSnapshot => {
     const references = collectAssetReferences(options.assetSources || Object.values(options.checkpointBodies));
@@ -167,7 +169,7 @@ export const materializeReferencedCheckpointRuntimeSnapshot = (options: {
     checkpointStepResolves?: Record<string, Record<string, StepResolve>>;
     checkpointBodies?: Record<string, string>;
     entityRuleProfiles?: readonly string[];
-    workflow?: Workflow;
+    workflow?: CheckpointRuntimeWorkflowPort;
     entityRulesProvider?: WorkspaceEntityRulesProvider | null;
 }): CheckpointRuntimeSnapshot => {
     const checkpoints = new Map((options.checkpoints || []).map((checkpoint) => [checkpoint.id, checkpoint]));
@@ -248,7 +250,10 @@ export const parseCheckpointRuntimeSnapshotImage = (
     }
 };
 
-const resolveBundleFromWorkflow = (workflow: Workflow | undefined, name: string): DslResolveBundleResolution => {
+const resolveBundleFromWorkflow = (
+    workflow: CheckpointRuntimeWorkflowPort | undefined,
+    name: string,
+): DslResolveBundleResolution => {
     if (!workflow) {return {resolves: null, diagnostics: []};}
     const artifact = workflow.get(name, {kind: 'dsl'});
     return artifact?.kind === 'dsl'

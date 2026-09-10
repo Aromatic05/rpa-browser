@@ -71,4 +71,5 @@ export {
 export type {
     CheckpointRuntimeSnapshot,
     CheckpointRuntimeSnapshotImage,
+    CheckpointRuntimeWorkflowPort,
 } from '../dsl/runtime/closure';

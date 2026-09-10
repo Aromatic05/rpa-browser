@@ -1,9 +1,12 @@
-import type {AgentProgramExecutionStart} from '@rpa/harness/execution';
-import type {DslDebugAdvanceResult, DslDebugExecutionSession, PausedDslDebugExecution} from '@rpa/harness/debug';
+import type {DslDebugAdvanceResult, PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {DslBreakpoint} from '@rpa/executor/debug';
 import type {DslRunProjectionOptions, RunEventInput, RunExecutionPort} from '../contracts';
 import {createDslRunDebugPort, toRunPause} from '../projection';
-import type {SavedAutomationExecutorPort} from './contracts';
+import type {
+    SavedAutomationExecutionStart,
+    SavedAutomationExecutorPort,
+    SavedAutomationObservedSessionPort,
+} from './contracts';
 
 type RuntimePhase = 'prepared' | 'running' | 'paused' | 'terminal';
 
@@ -28,8 +31,8 @@ type RuntimeExecution = {
     readonly input: Readonly<Record<string, unknown>>;
     readonly breakpoints: readonly DslBreakpoint[];
     phase: RuntimePhase;
-    session?: DslDebugExecutionSession;
-    paused?: NonNullable<AgentProgramExecutionStart['debug']>;
+    session?: SavedAutomationObservedSessionPort;
+    paused?: NonNullable<SavedAutomationExecutionStart['debug']>;
     task?: Promise<void>;
     pauseRequested: boolean;
     stopRequested: boolean;
@@ -45,7 +48,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const outputFromSummary = (
-    start: AgentProgramExecutionStart,
+    start: SavedAutomationExecutionStart,
 ): Readonly<Record<string, unknown>> | null => {
     if (start.summary.text === undefined) {return null;}
     try {
@@ -92,19 +95,19 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
         append(execution, {kind: 'run_paused', pause: toRunPause(pause)});
     };
 
-    const retainPause = async (execution: RuntimeExecution, start: AgentProgramExecutionStart): Promise<void> => {
+    const retainPause = async (execution: RuntimeExecution, start: SavedAutomationExecutionStart): Promise<void> => {
         if (!start.debug) {
             fail(execution, 'RUN_PAUSE_UNAVAILABLE', 'program reported paused without a retained execution handle');
             return;
         }
         execution.paused = start.debug;
-        execution.session = start.debug.session;
+        execution.session = undefined;
         execution.pauseRequested = false;
         execution.phase = 'paused';
         await projectPause(execution, start.debug.pause);
     };
 
-    const applyInitialResult = async (execution: RuntimeExecution, start: AgentProgramExecutionStart): Promise<void> => {
+    const applyInitialResult = async (execution: RuntimeExecution, start: SavedAutomationExecutionStart): Promise<void> => {
         if (start.summary.source !== execution.source) {
             fail(execution, 'RUN_SOURCE_MISMATCH', 'program executor returned a different source than the pinned Automation');
             return;

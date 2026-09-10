@@ -27,7 +27,6 @@
     "@earendil-works/pi-coding-agent": "0.83.0",
     "@rpa/executor": "workspace:*",
     "@rpa/runner": "workspace:*",
-    "@rpa/mcp": "workspace:*",
     "@rpa/script": "workspace:*",
     "@rpa/shared": "workspace:*",
     "@rpa/snapshot": "workspace:*",

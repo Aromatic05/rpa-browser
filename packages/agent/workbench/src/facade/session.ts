@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import type {SessionManager} from '@rpa/harness/session';
+import type {AgentRunRequest} from '@rpa/harness/execution';
+import type {SessionActivityListener, SessionId, SessionSnapshot} from '@rpa/harness/session';
 import {
     presentToolFinish,
     presentToolOutput,
@@ -35,8 +36,18 @@ export type WorkbenchSessionRelay = Readonly<{
     activeTurns: () => readonly ActiveChatTurn[];
 }>;
 
+export type WorkbenchSessionPort = Readonly<{
+    subscribeActivity: (listener: SessionActivityListener) => () => void;
+    start: (request: AgentRunRequest) => SessionSnapshot;
+    status: (sessionId: SessionId) => SessionSnapshot | null;
+    pause: (sessionId: SessionId) => SessionSnapshot | null;
+    resume: (sessionId: SessionId) => Promise<SessionSnapshot | null>;
+    cancel: (sessionId: SessionId) => SessionSnapshot | null;
+    amend: (sessionId: SessionId, text: string) => Promise<boolean>;
+}>;
+
 export const createWorkbenchSessionRelay = (options: Readonly<{
-    manager: SessionManager;
+    manager: WorkbenchSessionPort;
     chat: ChatService;
     entityService?: WorkbenchEntityService;
     currentTabName?: () => string | undefined;

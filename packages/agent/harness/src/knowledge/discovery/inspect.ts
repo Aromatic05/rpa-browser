@@ -130,9 +130,9 @@ const inspectCatalogOnly = async (
     kind: 'recovery' | 'demonstration',
     name: string,
     note: string,
-): Promise<KnowledgeCatalogOnlyInspect> => {
+): Promise<KnowledgeCatalogOnlyInspect | KnowledgeNotFoundInspect> => {
     const summary = await deps.library.summary({kind, name});
-    if (!summary) {return {...noneFound(kind, name)} as unknown as KnowledgeCatalogOnlyInspect;}
+    if (!summary) {return noneFound(kind, name);}
     return Object.freeze({...projectCatalogEntry(summary), status: 'catalog_only', note});
 };
 

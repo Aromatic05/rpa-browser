@@ -1,7 +1,13 @@
 export {
+    createAgentBrowserPlanningControlTools,
+    createAgentBrowserReadTools,
+    createAgentBrowserTools,
     createAgentToolsFromHandlers,
-    createWorkspaceAgentPlanningControlTools,
-    createWorkspaceAgentReadTools,
+} from '../agent/tools/adapter';
+export type {
+    AgentToolHandler,
+    AgentToolHandlerResult,
+    AgentToolSpec,
 } from '../agent/tools/adapter';
 export {
     AgentContextBudgetExceededError,
@@ -25,7 +31,3 @@ export {
     resolveAgentBrowserReadToolNames,
     resolveAgentBrowserToolNames,
 } from '../agent/tools/policy';
-export {
-    createWorkspaceAgentTools,
-    readWorkspaceWorldRevision,
-} from '../agent/tools/adapter';

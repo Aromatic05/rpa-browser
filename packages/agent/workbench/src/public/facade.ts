@@ -3,4 +3,5 @@ export {
 } from '../facade';
 export type {
     WorkbenchFacade,
+    WorkbenchSessionPort,
 } from '../facade';

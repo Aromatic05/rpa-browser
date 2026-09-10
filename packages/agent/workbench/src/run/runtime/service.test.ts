@@ -3,14 +3,19 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type {DslDebugExecutionSession, PausedDslDebugExecution} from '@rpa/harness/debug';
+import type {PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {DslDebugPort} from '@rpa/executor/debug';
 import type {AgentProgram, AgentProgramExecutionStart} from '@rpa/harness/execution';
 import type {AgentLoadedProgram} from '@rpa/harness/execution';
 import type {RunExecutionPort} from '../contracts';
 import {createAutomationRunCoordinator} from '../service';
 import {createRunEventStorage} from '../storage';
-import type {SavedAutomationRunCoordinatorFactory} from './contracts';
+import type {
+    SavedAutomationExecutionStart,
+    SavedAutomationObservedSessionPort,
+    SavedAutomationRetainedSessionPort,
+    SavedAutomationRunCoordinatorFactory,
+} from './contracts';
 import {createSavedAutomationRunService} from './service';
 import {createRunLaunchStorage} from './storage';
 
@@ -53,6 +58,18 @@ const deferred = <T>() => {
     const promise = new Promise<T>((complete) => {resolve = complete;});
     return {promise, resolve};
 };
+
+type SavedAutomationDebugSessionFixture = SavedAutomationObservedSessionPort & SavedAutomationRetainedSessionPort;
+
+const debugSession = (
+    overrides: Partial<SavedAutomationDebugSessionFixture> = {},
+): SavedAutomationDebugSessionFixture => ({
+    requestPause: () => undefined,
+    requestAbort: () => undefined,
+    advance: async () => {throw new Error('unexpected debug advance');},
+    crossBarrier: async () => {throw new Error('unexpected barrier crossing');},
+    ...overrides,
+});
 
 const afterCallbacks = async (): Promise<void> => {
     await new Promise<void>((resolve) => {setImmediate(resolve);});
@@ -219,9 +236,9 @@ const statementPause = (): PausedDslDebugExecution => ({
 
 test('exposes only retained resume control and does not manufacture loop progress', async () => {
     const pause = statementPause();
-    const session = {
+    const session = debugSession({
         advance: async () => ({status: 'completed' as const, output: {resumed: true}}),
-    } as unknown as DslDebugExecutionSession;
+    });
     const service = createSavedAutomationRunService({
         loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
         executor: async (program) => ({
@@ -260,10 +277,10 @@ test('exposes only retained resume control and does not manufacture loop progres
 });
 
 test('live observed runs expose cooperative Pause and retain the concrete debugger pause', async () => {
-    const pending = deferred<AgentProgramExecutionStart>();
+    const pending = deferred<SavedAutomationExecutionStart>();
     const pause = statementPause();
     let pauseRequests = 0;
-    const session = {
+    const session = debugSession({
         requestPause: () => {
             pauseRequests += 1;
             pending.resolve({
@@ -272,14 +289,14 @@ test('live observed runs expose cooperative Pause and retain the concrete debugg
             });
         },
         requestAbort: () => undefined,
-    } as unknown as DslDebugExecutionSession;
+    });
     const executor = Object.assign(
         async (program: AgentProgram) => completed(program),
         {
             executeObserved: async (
                 _program: AgentProgram,
                 _observer: DslDebugPort,
-                onSession?: (value: DslDebugExecutionSession) => void,
+                onSession?: (value: SavedAutomationObservedSessionPort) => void,
             ) => {
                 onSession?.(session);
                 return await pending.promise;
@@ -311,9 +328,9 @@ test('live observed runs expose cooperative Pause and retain the concrete debugg
 });
 
 test('live observed Stop aborts the retained execution and settles only after it quiesces', async () => {
-    const pending = deferred<AgentProgramExecutionStart>();
+    const pending = deferred<SavedAutomationExecutionStart>();
     let abortRequests = 0;
-    const session = {
+    const session = debugSession({
         requestPause: () => undefined,
         requestAbort: () => {
             abortRequests += 1;
@@ -327,14 +344,14 @@ test('live observed Stop aborts the retained execution and settles only after it
                 },
             });
         },
-    } as unknown as DslDebugExecutionSession;
+    });
     const executor = Object.assign(
         async (program: AgentProgram) => completed(program),
         {
             executeObserved: async (
                 _program: AgentProgram,
                 _observer: DslDebugPort,
-                onSession?: (value: DslDebugExecutionSession) => void,
+                onSession?: (value: SavedAutomationObservedSessionPort) => void,
             ) => {
                 onSession?.(session);
                 return await pending.promise;
@@ -366,12 +383,12 @@ test('statement pauses expose Step Into, Step Over and Step Out through the reta
         continuationId: `continue-${String(++pauseIndex)}`,
     });
     const firstPause = makePause();
-    const session = {
+    const session = debugSession({
         advance: async (_continuationId: string, mode: string) => {
             modes.push(mode);
             return {status: 'paused' as const, pause: makePause()};
         },
-    } as unknown as DslDebugExecutionSession;
+    });
     const service = createSavedAutomationRunService({
         loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
         executor: async (program) => ({
@@ -473,24 +490,24 @@ test('Restart of a live observed Run stops the old execution before starting a n
     let nextRun = 0;
     let loadCalls = 0;
     const observed: AgentProgram[] = [];
-    const pending: Array<ReturnType<typeof deferred<AgentProgramExecutionStart>>> = [];
+    const pending: Array<ReturnType<typeof deferred<SavedAutomationExecutionStart>>> = [];
     const executor = Object.assign(
         async (program: AgentProgram) => completed(program),
         {
             executeObserved: async (
                 program: AgentProgram,
                 _observer: DslDebugPort,
-                onSession?: (value: DslDebugExecutionSession) => void,
+                onSession?: (value: SavedAutomationObservedSessionPort) => void,
             ) => {
-                const current = deferred<AgentProgramExecutionStart>();
+                const current = deferred<SavedAutomationExecutionStart>();
                 pending.push(current);
                 observed.push(structuredClone(program));
-                const session = {
+                const session = debugSession({
                     requestPause: () => undefined,
                     requestAbort: () => {current.resolve({
                         summary: {source: program.source, input: program.input, status: 'aborted', effects: []},
                     });},
-                } as unknown as DslDebugExecutionSession;
+                });
                 onSession?.(session);
                 return await current.promise;
             },
@@ -553,7 +570,7 @@ test('projects only the observable start of an effect pause', async () => {
             },
         },
     };
-    const session = {} as DslDebugExecutionSession;
+    const session = debugSession();
     const service = createSavedAutomationRunService({
         loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
         executor: async (program) => ({
@@ -602,7 +619,7 @@ test('resume explicitly crosses a retained commit barrier instead of looping on 
         },
     };
     const calls: string[] = [];
-    const session = {
+    const session = debugSession({
         advance: async () => {
             calls.push('advance');
             return {status: 'barrier' as const, pause};
@@ -611,7 +628,7 @@ test('resume explicitly crosses a retained commit barrier instead of looping on 
             calls.push('crossBarrier');
             return {status: 'completed' as const, output: {clicked: true}};
         },
-    } as unknown as DslDebugExecutionSession;
+    });
     const service = createSavedAutomationRunService({
         loader: {load: async () => ({status: 'loaded', program: loadedProgram()})},
         executor: async (program) => ({

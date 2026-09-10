@@ -708,6 +708,54 @@ test('closed resume requires enough step history to reach the persisted cursor',
     }
 });
 
+test('task.run.resume reports the same running checkpoint that it persists', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rpa-run-resume-status-'));
+    const checkpointPath = path.join(root, 'checkpoints.json');
+    const runId = 'resume-status-run';
+    try {
+        fs.writeFileSync(checkpointPath, JSON.stringify({
+            version: 1,
+            savedAt: Date.now(),
+            checkpoints: {
+                [runId]: {
+                    runId,
+                    workspaceName: 'ws-1',
+                    status: 'suspended',
+                    cursor: 0,
+                    nextSeq: 0,
+                    lastAckSeq: -1,
+                    updatedAt: Date.now(),
+                },
+            },
+        }), 'utf8');
+        const baseConfig = getRunnerConfig();
+        const deps = completeRunStepsDeps({}, {workspaceName: 'ws-1'});
+        const control = createRunnerControl({
+            runStepsDeps: deps,
+            runnerConfig: {
+                ...baseConfig,
+                checkpointPolicy: {
+                    ...baseConfig.checkpointPolicy,
+                    enabled: true,
+                    filePath: checkpointPath,
+                    flushIntervalMs: 60_000,
+                },
+            },
+        });
+        const workspace = deps.workspace();
+
+        const resumed = await control.handle({
+            action: action('task.run.resume', {runId, steps: [], close: false}),
+            workspace,
+        });
+        assert.equal((resumed.reply.payload as {checkpoint: {status: string}}).checkpoint.status, 'running');
+
+        await control.handle({action: action('task.run.halt', {runId}), workspace});
+    } finally {
+        fs.rmSync(root, {recursive: true, force: true});
+    }
+});
+
 test('runner control stop preserves a durable failed run so it remains resumable', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rpa-run-stop-failed-'));
     const checkpointPath = path.join(root, 'checkpoints.json');

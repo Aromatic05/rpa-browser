@@ -18,6 +18,11 @@ export const bindRunStepsWorkspace = (
 ): RunStepsDeps => ({
     ...host,
     workspace,
+    checkpointProvider: () => {
+        const current = workspace();
+        return current.checkpoint.getProvider(current.workflow);
+    },
+    workflowProvider: () => workspace().workflow,
     entityRulesProvider: () => {
         const current = workspace();
         return current.entityRules.getProvider(current.workflow);

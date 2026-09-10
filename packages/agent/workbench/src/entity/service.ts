@@ -1,6 +1,4 @@
 import crypto from 'node:crypto';
-import type {RunStepsDeps} from '@rpa/runner/runtime';
-import type {WorkspaceEntityReveal} from '@rpa/workspace/runtime';
 import type {EntityKind, EntityRef} from '../presentation/contracts';
 
 export type EntityRevealMode = 'hover' | 'reveal';
@@ -12,6 +10,27 @@ export type RegisterEntityInput = Readonly<{
     businessTag: string;
     tabName?: string;
 }>;
+
+export type EntityKindQuery = Readonly<Pick<
+    RegisterEntityInput,
+    'profileName' | 'entityKey' | 'businessTag'
+>>;
+
+export type EntityKindResolver = (input: EntityKindQuery) => EntityKind;
+
+export type EntityRevealPortInput = Readonly<{
+    profileName: string;
+    businessTag: string;
+    tabName?: string;
+    mode: EntityRevealMode;
+    highlightMs?: number;
+}>;
+
+export type EntityRevealPortResult =
+    | Readonly<{status: 'highlighted'}>
+    | Readonly<{status: 'stale' | 'unresolved' | 'ambiguous'; message: string}>;
+
+export type EntityRevealPort = (input: EntityRevealPortInput) => Promise<EntityRevealPortResult>;
 
 export type EntityRevealResult =
     | Readonly<{status: 'highlighted'; entity: EntityRef}>
@@ -30,9 +49,8 @@ type StoredEntity = Readonly<{
 }>;
 
 export type WorkbenchEntityServiceOptions = Readonly<{
-    workspaceName: string;
-    runStepsDeps: RunStepsDeps;
-    revealEntity: WorkspaceEntityReveal;
+    resolveKind: EntityKindResolver;
+    revealEntity: EntityRevealPort;
     now?: () => number;
 }>;
 
@@ -40,17 +58,6 @@ const publicRef = (stored: StoredEntity, resolvable: boolean): EntityRef => ({
     ...stored.ref,
     resolvable,
 });
-
-const entityKindFromRules = (
-    input: RegisterEntityInput,
-    options: WorkbenchEntityServiceOptions,
-): EntityKind => {
-    const provider = options.runStepsDeps.entityRulesProvider?.();
-    const index = provider?.resolveExports(input.profileName).index;
-    const entity = index?.entities.find((candidate) =>
-        candidate.entityKey === input.entityKey && candidate.businessTag === input.businessTag);
-    return entity?.kind ?? 'unknown';
-};
 
 export const createWorkbenchEntityService = (
     options: WorkbenchEntityServiceOptions,
@@ -63,7 +70,11 @@ export const createWorkbenchEntityService = (
         const ref: EntityRef = Object.freeze({
             entityId,
             label: input.label,
-            kind: entityKindFromRules(input, options),
+            kind: options.resolveKind({
+                profileName: input.profileName,
+                entityKey: input.entityKey,
+                businessTag: input.businessTag,
+            }),
             ...(input.tabName ? {pageOrTab: input.tabName} : {}),
             revealTarget,
             sensitivity: 'none',

@@ -112,9 +112,9 @@ import {
     type AgentConversationForkInput,
     type AgentConversationStore,
 } from '@rpa/harness/conversation';
-import type {SessionManager} from '@rpa/harness/session';
 import type {SessionActivityEvent, SessionActivityListener} from '@rpa/harness/session';
 import type {SessionSnapshot, SessionState} from '@rpa/harness/session';
+import type {WorkbenchSessionPort} from './session';
 
 const createFakeManager = () => {
     const sessions = new Map<string, SessionSnapshot>();
@@ -158,7 +158,7 @@ const createFakeManager = () => {
         sessions.set(sessionId, nextSnapshot);
         return nextSnapshot;
     };
-    const manager = {
+    const manager: WorkbenchSessionPort = {
         subscribeActivity: (listener: SessionActivityListener) => {listeners.add(listener); return () => {listeners.delete(listener);};},
         start: (request: AgentRunRequest) => {
             const sessionId = `session-${String(next++)}`;
@@ -176,7 +176,7 @@ const createFakeManager = () => {
             amendments.push({sessionId, text});
             return true;
         },
-    } as unknown as SessionManager;
+    };
     return {
         manager,
         emitAssistant: (sessionId: string, text: string) => {

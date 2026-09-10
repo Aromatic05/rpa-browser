@@ -15,10 +15,8 @@
     "@earendil-works/pi-coding-agent": "0.83.0",
     "@rpa/executor": "workspace:*",
     "@rpa/harness": "workspace:*",
-    "@rpa/runner": "workspace:*",
     "@rpa/script": "workspace:*",
-    "@rpa/workflow": "workspace:*",
-    "@rpa/workspace": "workspace:*"
+    "@rpa/workflow": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.19.19",

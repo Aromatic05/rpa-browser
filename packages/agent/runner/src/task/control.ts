@@ -116,6 +116,50 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
         });
     };
 
+    const activateRun = async (input: Readonly<{
+        checkpoint: Checkpoint;
+        steps: StepUnion[];
+        closed: boolean;
+        stepResolves: Record<string, StepResolve>;
+        checkpoints: RunnerCheckpoint[];
+        checkpointStepResolves: Record<string, Record<string, StepResolve>>;
+        checkpointBodies: Record<string, string>;
+        releaseExecution: ReturnType<typeof acquireWorkspaceExecution>;
+    }>): Promise<TaskRunState> => {
+        const queue = createStepsQueue(input.steps, {closed: input.closed});
+        queue.cursor = input.checkpoint.cursor;
+        const state = createTaskRunState({
+            runId: input.checkpoint.runId,
+            workspaceName: input.checkpoint.workspaceName,
+            status: 'running',
+            queue,
+            pipe: createResultPipe(),
+            signals: createSignalChannel(),
+            checkpoint: input.checkpoint,
+            stepResolves: input.stepResolves,
+            checkpoints: input.checkpoints,
+            checkpointStepResolves: input.checkpointStepResolves,
+            checkpointBodies: input.checkpointBodies,
+            releaseExecution: input.releaseExecution,
+        });
+        runtime.runs.set(state.runId, state);
+        try {
+            await persistence.persist(input.checkpoint);
+        } catch (error) {
+            runtime.runs.delete(state.runId);
+            state.settleExecution();
+            throw error;
+        }
+        launchTaskRun({
+            state,
+            deps: deps.runStepsDeps,
+            stopping: () => stopping || stopped,
+            observeCheckpoint: async (checkpoint) => {await observeCheckpoint(state, checkpoint);},
+            persistFailedCheckpoint: persistence.persist,
+        });
+        return state;
+    };
+
     const stop = async (): Promise<void> => {
         if (stopped) {return;}
         if (stopPromise) {
@@ -185,38 +229,22 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 const checkpointStepResolves = readCheckpointStepResolves(payload.checkpointStepResolves);
                 const checkpointBodies = readCheckpointBodies(payload.checkpointBodies);
                 const releaseExecution = acquireWorkspaceExecution(workspace, action.type);
-                const queue = createStepsQueue();
-                const pipe = createResultPipe();
-                const signals = createSignalChannel();
-                const state = createTaskRunState({
+                const checkpoint: Checkpoint = {
                     runId,
                     workspaceName,
                     status: 'running',
-                    queue,
-                    pipe,
-                    signals,
-                    checkpoint: {runId, workspaceName, status: 'running', cursor: 0, updatedAt: Date.now()},
+                    cursor: 0,
+                    updatedAt: Date.now(),
+                };
+                await activateRun({
+                    checkpoint,
+                    steps: [],
+                    closed: false,
                     stepResolves,
                     checkpoints,
                     checkpointStepResolves,
                     checkpointBodies,
                     releaseExecution,
-                });
-                runtime.runs.set(runId, state);
-                try {
-                    await persistence.persist(state.checkpoint);
-                } catch (error) {
-                    runtime.runs.delete(runId);
-                    state.settleExecution();
-                    throw error;
-                }
-
-                launchTaskRun({
-                    state,
-                    deps: deps.runStepsDeps,
-                    stopping: () => stopping || stopped,
-                    observeCheckpoint: async (checkpoint) => {await observeCheckpoint(state, checkpoint);},
-                    persistFailedCheckpoint: persistence.persist,
                 });
 
                 return { reply: replyAction(action, { runId }), events: [] };
@@ -380,46 +408,22 @@ export const createRunnerControl = (deps: RunnerControlDeps): RunnerControl => {
                 const checkpointStepResolves = readCheckpointStepResolves(payload.checkpointStepResolves);
                 const checkpointBodies = readCheckpointBodies(payload.checkpointBodies);
                 const releaseExecution = acquireWorkspaceExecution(workspace, action.type);
-
-                const queue = createStepsQueue(steps, {closed: payload.close === true});
-                queue.cursor = checkpoint.cursor;
-                const pipe = createResultPipe();
-                const signals = createSignalChannel();
-                const state = createTaskRunState({
+                const runningCheckpoint: Checkpoint = {
                     runId: checkpoint.runId,
                     workspaceName: checkpoint.workspaceName,
                     status: 'running',
-                    queue,
-                    pipe,
-                    signals,
-                    checkpoint,
+                    cursor: checkpoint.cursor,
+                    updatedAt: Date.now(),
+                };
+                const state = await activateRun({
+                    checkpoint: runningCheckpoint,
+                    steps,
+                    closed: payload.close === true,
                     stepResolves,
                     checkpoints,
                     checkpointStepResolves,
                     checkpointBodies,
                     releaseExecution,
-                });
-                runtime.runs.set(checkpoint.runId, state);
-                try {
-                    await persistence.persist({
-                        runId: checkpoint.runId,
-                        workspaceName: checkpoint.workspaceName,
-                        status: 'running',
-                        cursor: checkpoint.cursor,
-                        updatedAt: Date.now(),
-                    });
-                } catch (error) {
-                    runtime.runs.delete(checkpoint.runId);
-                    state.settleExecution();
-                    throw error;
-                }
-
-                launchTaskRun({
-                    state,
-                    deps: deps.runStepsDeps,
-                    stopping: () => stopping || stopped,
-                    observeCheckpoint: async (next) => {await observeCheckpoint(state, next);},
-                    persistFailedCheckpoint: persistence.persist,
                 });
 
                 return {

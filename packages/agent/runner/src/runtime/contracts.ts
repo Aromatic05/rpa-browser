@@ -8,7 +8,11 @@ import type { Page } from 'playwright';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
 import type {PageSnapshotSessionPort} from '@rpa/executor/session';
 import type { SnapshotProjectionBaselinePort } from '@rpa/executor/projection';
-import type { DslEntityRulesResolver, DslResolveResolver } from '@rpa/executor/language';
+import type {
+    CheckpointRuntimeWorkflowPort,
+    DslEntityRulesResolver,
+    DslResolveResolver,
+} from '@rpa/executor/language';
 
 export type StepEvent =
     | {
@@ -96,6 +100,8 @@ export type RunStepsHostDeps = {
 export type RunStepsDeps = RunStepsHostDeps & {
     /** The one Workspace context this runner instance is bound to. */
     workspace: () => ExecutorWorkspaceContext;
+    checkpointProvider?: () => CheckpointProvider | null;
+    workflowProvider?: () => CheckpointRuntimeWorkflowPort | null;
     entityRulesProvider?: () => WorkspaceEntityRulesProvider | null;
 };
 

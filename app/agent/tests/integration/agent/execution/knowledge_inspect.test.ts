@@ -127,4 +127,6 @@ test('inspect is a pure read: automation is unsupported, missing assets are not_
     assert.equal(automation.status, 'unsupported');
     const missing = await inspect({kind: 'procedure', name: 'does-not-exist'});
     assert.equal(missing.status, 'not_found');
+    const missingRecovery = await inspect({kind: 'recovery', name: 'does-not-exist'});
+    assert.equal(missingRecovery.status, 'not_found');
 });

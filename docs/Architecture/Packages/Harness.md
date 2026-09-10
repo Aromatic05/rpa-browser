@@ -7,9 +7,9 @@
 主要直接依赖：
 
 ```text
-executor   mcp   runner   script   snapshot   shared   workflow
-    \       |      |        |         |         |        /
-                         harness
+executor   runner   script   snapshot   shared   workflow
+    \        |        |         |         |        /
+                      harness
 ```
 
 `app/agent` 是最终 composition root，harness 仍然应该保持可被独立 typecheck/test 的 package。
@@ -48,6 +48,8 @@ Evaluation 也不再在根目录平铺实现：`core/` 持有 contracts/seed/wor
 Debug 内部也不再只是文件级无环：`effects/program/query` 是叶子语义，`transaction/history/provenance` 在其上组合，`contracts/` 汇总 retained execution 协议；`patching/` 组合 Program + History + Contracts 并持有 statement/program patch 决策；`recovery/` 与 `runtime/` 单向建立在这些较低层能力上；`tools/` 持有 Agent-facing tool protocol，`agent/` 作为最上层 ReAct adapter。`recovery -> runtime` 被禁止；`execution/debug/` 根目录不允许平铺实现文件。这张子域 DAG 同样由 repo-contract 固化。
 
 Agent runtime 自身也保持小而明确的 DAG：`trace -> tools`、`governance -> trace`、`loop -> conversation|model`；Interaction 独立拥有 HITL state/repository/service。Session 则刻意保持为一个约 1.7K LOC 的 lifecycle domain：Manager 只编排 activity / continuation / interaction / store，不因为文件数量继续人为增加目录层级。
+
+Agent tools 不依赖 MCP transport package。`agent/tools/adapter.ts` 只接受 Harness-owned `AgentToolSpec` / `AgentToolHandler` port，并施加 Agent tool policy、Pi adapter 与 model-visible result budget；`@rpa/service/binding` 同时依赖 Harness 与 MCP，在 composition boundary 读取 MCP catalog/handlers 后注入该 port。这样 MCP 仍拥有自己的 schema/catalog/handler/server，但 Agent substrate 不认识 `WorkspaceMcpToolDeps` 或 MCP handler 类型。
 
 Public surface 不再把运行时、Knowledge 与 Evaluation 混成一个 facade：`@rpa/harness/execution` 只暴露运行时/Program/ReAct contract，`@rpa/harness/knowledge` 暴露 `knowledge/discovery` 的 Agent asset discovery seam，`@rpa/harness/evaluation` 暴露 `execution/evaluation` 的 benchmark/corpus/fault/analysis API。consumer 不通过 execution facade 偶然获得 Knowledge/Evaluation API。
 

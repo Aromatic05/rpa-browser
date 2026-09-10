@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import type {SessionManager} from '@rpa/harness/session';
 import type {AgentExecutionMode} from '@rpa/harness/execution';
 import type {AgentModelSettings} from '@rpa/harness/model';
 import type {AgentModelRuntime} from '@rpa/harness/model';
@@ -19,14 +18,14 @@ import {createProgramDocumentService, createUntitledProgramDraftService, type Pr
 import {createAutomationRunCoordinator, type AutomationRunCoordinator} from '../run';
 import type {SavedAutomationRunService} from '../run/runtime';
 import type {WorkbenchEntityService} from '../entity';
-import {createWorkbenchSessionRelay} from './session';
+import {createWorkbenchSessionRelay, type WorkbenchSessionPort} from './session';
 import type {WorkbenchResourceService} from '../resource';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
 import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState, WorkbenchRunHistoryPage, WorkbenchRunHistoryQuery, WorkbenchRunSummary} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
     workspace: string;
-    manager: SessionManager;
+    manager: WorkbenchSessionPort;
     dataDir?: string;
     defaults?: Readonly<{provider: string; model: string; executionMode?: AgentExecutionMode}>;
     modelConfigured?: () => boolean;

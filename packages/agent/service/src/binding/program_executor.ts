@@ -4,7 +4,11 @@ import {
 } from '@rpa/runner/runtime';
 import {materializeReferencedCheckpointRuntimeSnapshot} from '@rpa/executor/language';
 import {isAutomaticRecoveryCheckpoint} from '@rpa/script/checkpoint';
-import {checkpointRuntimeSnapshotFromImage, type CheckpointRuntimeSnapshotImage} from '@rpa/executor/language';
+import {
+    checkpointRuntimeSnapshotFromImage,
+    type CheckpointRuntimeSnapshot,
+    type CheckpointRuntimeSnapshotImage,
+} from '@rpa/executor/language';
 import type {Checkpoint} from '@rpa/script/checkpoint';
 import {compileDslSource, type StepExecutionPort} from '@rpa/executor/language';
 import {DslDebugAbortError} from '@rpa/executor/debug';
@@ -165,6 +169,33 @@ const summary = (
     effects: effectSummaries(session),
 });
 
+const createProgramRuntimePorts = (
+    options: CreateWorkspaceProgramExecutorOptions,
+    runtime: CheckpointRuntimeSnapshot,
+) => {
+    const worldViewSource = options.worldViewSource ?? createWorkspaceWorldViewSource({
+        workspaceName: options.workspaceName,
+        deps: options.deps,
+    });
+    const resolver = options.credentialResolver ?? createDenyAllCredentialResolver();
+    const executeStep = (step: Parameters<typeof executeStepWithRuntimeContracts>[0]) =>
+        executeStepWithRuntimeContracts(step, options.workspaceName, options.deps, {
+            checkpointProvider: runtime.provider,
+            entityRulesProvider: runtime.entityRulesProvider,
+            entityRulesResolver: runtime.entityRulesResolver,
+            resolveResolver: runtime.resolveResolver,
+        });
+    const executeWithCredentials = createCredentialResolvingStepExecutor({resolver, execute: executeStep});
+    const stepExecutionPort: StepExecutionPort = {
+        execute: async (step, precondition) => executeWithCredentials(step, precondition),
+    };
+    return {
+        worldViewSource,
+        stepExecutionPort,
+        compensationPort: {execute: executeStep},
+    };
+};
+
 export const createWorkspaceProgramExecutor = (
     options: CreateWorkspaceProgramExecutorOptions,
 ): WorkspaceProgramExecutor => {
@@ -208,25 +239,7 @@ export const createWorkspaceProgramExecutor = (
                 throw error;
             }
 
-            const worldViewSource = options.worldViewSource ?? createWorkspaceWorldViewSource({
-                workspaceName: options.workspaceName,
-                deps: options.deps,
-            });
-            const resolver = options.credentialResolver ?? createDenyAllCredentialResolver();
-            const executeStep = (step: Parameters<typeof executeStepWithRuntimeContracts>[0]) =>
-                executeStepWithRuntimeContracts(step, options.workspaceName, options.deps, {
-                    checkpointProvider: runtime.provider,
-                    entityRulesProvider: runtime.entityRulesProvider,
-                    entityRulesResolver: runtime.entityRulesResolver,
-                    resolveResolver: runtime.resolveResolver,
-                });
-            const executeWithCredentials = createCredentialResolvingStepExecutor({resolver, execute: executeStep});
-            const stepExecutionPort: StepExecutionPort = {
-                execute: async (step, precondition) => executeWithCredentials(step, precondition),
-            };
-            const compensationPort = {
-                execute: executeStep,
-            };
+            const {worldViewSource, stepExecutionPort, compensationPort} = createProgramRuntimePorts(options, runtime);
 
         const session = createDslDebugExecutionSession({
             source: program.source,
@@ -369,22 +382,7 @@ export const createWorkspaceProgramExecutor = (
             return {ok: false as const, error: {code: 'ERR_CONTINUATION_WORLD_CONFLICT', message: 'continuation belongs to a different workspace'}};
         }
         const runtime = checkpointRuntimeSnapshotFromImage(parsed.image.runtime);
-        const worldViewSource = options.worldViewSource ?? createWorkspaceWorldViewSource({workspaceName: options.workspaceName, deps: options.deps});
-        const resolver = options.credentialResolver ?? createDenyAllCredentialResolver();
-        const executeStep = (step: Parameters<typeof executeStepWithRuntimeContracts>[0]) =>
-            executeStepWithRuntimeContracts(step, options.workspaceName, options.deps, {
-                checkpointProvider: runtime.provider,
-                entityRulesProvider: runtime.entityRulesProvider,
-                entityRulesResolver: runtime.entityRulesResolver,
-                resolveResolver: runtime.resolveResolver,
-            });
-        const executeWithCredentials = createCredentialResolvingStepExecutor({
-            resolver,
-            execute: executeStep,
-        });
-        const stepExecutionPort: StepExecutionPort = {
-            execute: async (step, precondition) => executeWithCredentials(step, precondition),
-        };
+        const {worldViewSource, stepExecutionPort, compensationPort} = createProgramRuntimePorts(options, runtime);
         const program: AgentProgram = {
             source: parsed.image.program.source,
             input: structuredClone(parsed.image.program.input),
@@ -400,7 +398,7 @@ export const createWorkspaceProgramExecutor = (
                 resolveResolver: runtime.resolveResolver,
                 stepExecutionPort,
             },
-            compensationPort: {execute: executeStep},
+            compensationPort,
         });
         if (!rehydrated.ok) {return rehydrated;}
         if (runtime.image) {runtimeImages.set(rehydrated.session, runtime.image);}

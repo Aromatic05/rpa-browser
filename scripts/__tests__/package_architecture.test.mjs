@@ -17,11 +17,11 @@ const allowedPackageDependencies = Object.freeze({
     executor: ['script', 'shared', 'snapshot', 'workflow'],
     runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
     service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workbench', 'workflow', 'workspace'],
-    workbench: ['executor', 'harness', 'runner', 'script', 'workflow', 'workspace'],
+    workbench: ['executor', 'harness', 'script', 'workflow'],
     authoring: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'runner', 'script', 'shared'],
     workspace: ['authoring', 'executor', 'mcp', 'runner', 'shared', 'workflow'],
-    harness: ['executor', 'mcp', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
+    harness: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     'ex-workbench': [],
 });
 
@@ -979,6 +979,15 @@ test('runner and harness do not receive arbitrary Workspace lookup capability', 
             );
         }
     }
+});
+
+test('Runner execution closure uses an explicit checkpoint consumer port instead of type-punning Workspace capabilities', () => {
+    const source = readFileSync(path.join(packageDirectory('runner'), 'src', 'task', 'run_closure.ts'), 'utf8');
+    assert.doesNotMatch(source, /as unknown as/u);
+    assert.match(source, /deps\.checkpointProvider\?\.\(\)/u);
+    assert.match(source, /deps\.workflowProvider\?\.\(\)/u);
+    assert.doesNotMatch(source, /workspace\.checkpoint\.getProvider/u);
+    assert.doesNotMatch(source, /workflow:\s*workspace\.workflow/u);
 });
 
 test('Step protocol is owned by script rather than executor implementation facade', () => {

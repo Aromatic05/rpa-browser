@@ -1,18 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkbenchEntityService} from './service';
-import type {WorkspaceEntityReveal} from '@rpa/workspace/runtime';
+import {createWorkbenchEntityService, type EntityRevealPort} from './service';
 
-const inertDeps = {
-    config: {waitPolicy: {pageReadyTimeoutMs: 500}},
-} as never;
-
-const inertReveal: WorkspaceEntityReveal = async () => ({status: 'stale', message: 'not used'});
+const unknownKind = () => 'unknown' as const;
+const inertReveal: EntityRevealPort = async () => ({status: 'stale', message: 'not used'});
 
 test('registered EntityRef is opaque and never exposes semantic lookup keys', () => {
     const service = createWorkbenchEntityService({
-        workspaceName: 'ws',
-        runStepsDeps: inertDeps,
+        resolveKind: unknownKind,
         revealEntity: inertReveal,
     });
     const ref = service.register({
@@ -31,12 +26,12 @@ test('registered EntityRef is opaque and never exposes semantic lookup keys', ()
 });
 
 test('reveal delegates the stored semantic target to the Workspace capability without exposing it in EntityRef', async () => {
-    const calls: Parameters<WorkspaceEntityReveal>[0][] = [];
-    const revealEntity: WorkspaceEntityReveal = async (input) => {
+    const calls: Parameters<EntityRevealPort>[0][] = [];
+    const revealEntity: EntityRevealPort = async (input) => {
         calls.push(input);
         return {status: 'highlighted'};
     };
-    const service = createWorkbenchEntityService({workspaceName: 'ws', runStepsDeps: inertDeps, revealEntity});
+    const service = createWorkbenchEntityService({resolveKind: unknownKind, revealEntity});
     const ref = service.register({
         label: 'Order form', profileName: 'orders', entityKey: 'orderForm', businessTag: 'order.form', tabName: 'tab-1',
     });
@@ -55,8 +50,7 @@ test('reveal delegates the stored semantic target to the Workspace capability wi
 test('expired reveal handle stays a historical label boundary instead of guessing a selector', async () => {
     let called = false;
     const service = createWorkbenchEntityService({
-        workspaceName: 'ws',
-        runStepsDeps: inertDeps,
+        resolveKind: unknownKind,
         revealEntity: async () => {
             called = true;
             return {status: 'highlighted'};

@@ -327,9 +327,6 @@ importers:
       '@rpa/executor':
         specifier: workspace:*
         version: link:../executor
-      '@rpa/mcp':
-        specifier: workspace:*
-        version: link:../mcp
       '@rpa/runner':
         specifier: workspace:*
         version: link:../runner
@@ -466,18 +463,12 @@ importers:
       '@rpa/harness':
         specifier: workspace:*
         version: link:../harness
-      '@rpa/runner':
-        specifier: workspace:*
-        version: link:../runner
       '@rpa/script':
         specifier: workspace:*
         version: link:../../core/script
       '@rpa/workflow':
         specifier: workspace:*
         version: link:../../core/workflow
-      '@rpa/workspace':
-        specifier: workspace:*
-        version: link:../workspace
     devDependencies:
       '@types/node':
         specifier: ^22.19.19

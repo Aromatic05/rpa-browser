@@ -86,6 +86,8 @@ steps     -> page + runtime + session + task
 
 `task/step_execution.ts` 是唯一单 Step orchestration：resolve refs、StepResolve 注入、Entity Rules selection、executor registry dispatch 与 PageSession dirty 都在这里完成。`task/run_steps.ts` 只编排 queue/checkpoint/recovery run loop；nested checkpoint executor 可以向下调用 `task/step_execution.ts`，但禁止重新 deep-import `task/run_steps.ts`。
 
+`task/control.ts` 的 Start/Resume 共享同一个 run activation owner：queue/channel/state 构造、runtime 注册、初始 `running` checkpoint 持久化、持久化失败回滚与 `runSteps` launch 都只在 `activateRun` 完成。Start/Resume 自己只负责各自的输入校验与 checkpoint 构造，禁止复制一套 lifecycle wiring；内存 checkpoint 与 durable checkpoint 必须从 activation 起保持同一状态。
+
 ## Dependency boundary
 
 Runner 只通过 Executor public facade 消费下层能力：
@@ -102,6 +104,8 @@ Runner 只通过 Executor public facade 消费下层能力：
 ```
 
 禁止 deep-import `packages/agent/executor/src/*`。Executor manifest 不声明 `@rpa/runner`，形成硬单向边。
+
+`task/run_closure.ts` 不从 Workspace aggregate 偷取 Checkpoint/Workflow storage service。RunSteps 通过 consumer-owned `checkpointProvider` 按需读取 live Checkpoint，通过 `workflowProvider` 只获得 runtime closure 真正需要的 DSL asset lookup；后者在 Executor 侧也收窄为 `CheckpointRuntimeWorkflowPort = Pick<Workflow, 'get'>`。显式注入 `request.checkpoints` 且没有 Workflow asset 时不要求这些完整 service。`bindRunStepsWorkspace` 只在 production composition 将 Workspace capability 适配进来。禁止通过 `as unknown as` 等类型绕过重新解释 Workspace；需要的新能力必须先进入正式 public contract 或 consumer port。
 
 ## PageSession split
 
@@ -141,6 +145,8 @@ packages/agent/runner/src/hotreload/entry.ts
 5. DSL core 与 Checkpoint recovery core 不反向依赖 Runner adapter。
 6. PageSession store contract 位于 Executor 下层，PageSession behavior 位于 Runner。
 7. public API 只通过六个精确 facade 暴露。
+8. TaskRun Start/Resume 共享唯一 activation lifecycle；内存状态与持久 checkpoint 不允许双轨初始化。
+9. Runner 只能使用正式 Workspace context 与显式 consumer ports；Checkpoint/Entity Rules 等可选能力禁止通过类型强转从 concrete Workspace 偷渡。
 
 ## 相关文档
 

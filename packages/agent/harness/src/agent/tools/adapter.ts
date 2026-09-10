@@ -1,10 +1,5 @@
 import {Type} from '@earendil-works/pi-ai';
 import type {AgentTool} from '@earendil-works/pi-agent-core';
-import {getToolSpecs, type ToolSpec} from '@rpa/mcp/runtime';
-import type {McpToolHandler} from '@rpa/mcp/runtime';
-import type {WorkspaceMcpToolDeps} from '@rpa/mcp/runtime';
-import {getToolHandlers} from '@rpa/mcp/runtime';
-import type {ObservedWorldRevision} from '../../world/contracts';
 import {
     resolveAgentBrowserPlanningControlToolNames,
     resolveAgentBrowserReadToolNames,
@@ -21,9 +16,24 @@ export type AgentToolsAdapterOptions = {
     resultSizePolicy?: ToolResultSizePolicy;
 };
 
+export type AgentToolSpec = Readonly<{
+    name: string;
+    description: string;
+    inputSchema: Record<string, unknown>;
+}>;
+
+export type AgentToolHandlerResult = Readonly<{
+    ok: boolean;
+    results: unknown[];
+    trace?: unknown;
+    error?: unknown;
+}>;
+
+export type AgentToolHandler = (args: unknown) => Promise<AgentToolHandlerResult>;
+
 const toolError = (
     name: string,
-    result: Awaited<ReturnType<McpToolHandler>>,
+    result: AgentToolHandlerResult,
     policy?: ToolResultSizePolicy,
 ): Error => new Error(serializeAgentToolError(name, {
     tool: name,
@@ -32,8 +42,8 @@ const toolError = (
 }, policy));
 
 export const createAgentToolsFromHandlers = (
-    specs: readonly ToolSpec[],
-    handlers: Readonly<Record<string, McpToolHandler>>,
+    specs: readonly AgentToolSpec[],
+    handlers: Readonly<Record<string, AgentToolHandler>>,
     options: AgentToolsAdapterOptions = {},
 ): AgentTool[] => specs.map((spec) => {
     const handler = handlers[spec.name];
@@ -55,26 +65,38 @@ export const createAgentToolsFromHandlers = (
     };
 });
 
-export const createWorkspaceAgentTools = (
-    deps: WorkspaceMcpToolDeps,
+const createSelectedAgentTools = (
+    specs: readonly AgentToolSpec[],
+    handlers: Readonly<Record<string, AgentToolHandler>>,
+    enabledTools: ReadonlySet<string>,
     options: AgentToolsAdapterOptions = {},
-): AgentTool[] => {
-    const enabledTools = resolveAgentBrowserToolNames();
-    return createAgentToolsFromHandlers(
-        getToolSpecs({enabledTools}),
-        getToolHandlers(deps, {enabledTools}),
-        options,
-    );
-};
+): AgentTool[] => createAgentToolsFromHandlers(
+    specs.filter((spec) => enabledTools.has(spec.name)),
+    handlers,
+    options,
+);
 
-export const createWorkspaceAgentReadTools = (
-    deps: WorkspaceMcpToolDeps,
+export const createAgentBrowserTools = (
+    specs: readonly AgentToolSpec[],
+    handlers: Readonly<Record<string, AgentToolHandler>>,
+    options: AgentToolsAdapterOptions = {},
+): AgentTool[] => createSelectedAgentTools(
+    specs,
+    handlers,
+    resolveAgentBrowserToolNames(),
+    options,
+);
+
+export const createAgentBrowserReadTools = (
+    specs: readonly AgentToolSpec[],
+    handlers: Readonly<Record<string, AgentToolHandler>>,
     options: AgentToolsAdapterOptions = {},
 ): AgentTool[] => {
     const enabledTools = resolveAgentBrowserReadToolNames();
-    return createAgentToolsFromHandlers(
-        getToolSpecs({enabledTools}),
-        getToolHandlers(deps, {enabledTools}),
+    return createSelectedAgentTools(
+        specs,
+        handlers,
+        enabledTools,
         options,
     ).map((tool) => {
         if (tool.name === 'browser.snapshot') {
@@ -111,14 +133,16 @@ export const createWorkspaceAgentReadTools = (
     });
 };
 
-export const createWorkspaceAgentPlanningControlTools = (
-    deps: WorkspaceMcpToolDeps,
+export const createAgentBrowserPlanningControlTools = (
+    specs: readonly AgentToolSpec[],
+    handlers: Readonly<Record<string, AgentToolHandler>>,
     options: AgentToolsAdapterOptions = {},
 ): AgentTool[] => {
     const enabledTools = resolveAgentBrowserPlanningControlToolNames();
-    return createAgentToolsFromHandlers(
-        getToolSpecs({enabledTools}),
-        getToolHandlers(deps, {enabledTools}),
+    return createSelectedAgentTools(
+        specs,
+        handlers,
+        enabledTools,
         options,
     ).map((tool) => tool.name === 'browser.switch_tab'
         ? {
@@ -126,16 +150,4 @@ export const createWorkspaceAgentPlanningControlTools = (
             description: 'Switch the Agent workspace focus to an already-open tab by tabName. This is planning/control only: it does not mutate page business state. Use browser.list_tabs first when the target tabName is not already known.',
         }
         : tool);
-};
-
-export const readWorkspaceWorldRevision = (deps: WorkspaceMcpToolDeps): ObservedWorldRevision | null => {
-    const page = deps.workspace.tabs.getActiveTab()?.page;
-    if (!page || !deps.runStepsDeps) {return null;}
-    const entry = deps.runStepsDeps.pageSession.read(page);
-    if (!entry) {return null;}
-    return {
-        pageEpoch: entry.identity.pageEpoch,
-        captureRevision: entry.identity.captureRevision,
-        freshness: deps.runStepsDeps.pageSession.readFreshness(page, page.url()).status,
-    };
 };

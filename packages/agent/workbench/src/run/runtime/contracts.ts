@@ -1,6 +1,6 @@
-import type {AgentProgramExecutionStart, AgentProgramExecutor, AgentProgram} from '@rpa/harness/execution';
+import type {AgentProgramExecutionStart, AgentProgram} from '@rpa/harness/execution';
 import type {DslBreakpoint, DslDebugPort} from '@rpa/executor/debug';
-import type {DslDebugExecutionSession} from '@rpa/harness/debug';
+import type {DslDebugExecutionSession, PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {AgentProgramLibrary} from '@rpa/harness/execution';
 import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';
 import type {RunEventStorage} from '../storage';
@@ -12,12 +12,29 @@ import type {
 
 export type SavedAutomationLoaderPort = Pick<AgentProgramLibrary, 'load'>;
 
-export type SavedAutomationExecutorPort = AgentProgramExecutor & Readonly<{
+export type SavedAutomationObservedSessionPort = Pick<
+    DslDebugExecutionSession,
+    'requestPause' | 'requestAbort'
+>;
+
+export type SavedAutomationRetainedSessionPort = Pick<
+    DslDebugExecutionSession,
+    'advance' | 'crossBarrier'
+>;
+
+export type SavedAutomationExecutionStart = Omit<AgentProgramExecutionStart, 'debug'> & Readonly<{
+    debug?: Readonly<{
+        session: SavedAutomationRetainedSessionPort;
+        pause: PausedDslDebugExecution;
+    }>;
+}>;
+
+export type SavedAutomationExecutorPort = ((program: AgentProgram) => Promise<SavedAutomationExecutionStart>) & Readonly<{
     executeObserved?: (
         program: AgentProgram,
         observer: DslDebugPort,
-        onSession?: (session: DslDebugExecutionSession) => void,
-    ) => Promise<AgentProgramExecutionStart>;
+        onSession?: (session: SavedAutomationObservedSessionPort) => void,
+    ) => Promise<SavedAutomationExecutionStart>;
 }>;
 
 export type SavedAutomationRunCoordinatorFactory = (

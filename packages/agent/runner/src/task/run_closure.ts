@@ -2,23 +2,18 @@ import {validateCheckpointFileForSerialization} from '@rpa/script/checkpoint';
 import {
     isAutomaticRecoveryCheckpoint,
     type Checkpoint as RunnerCheckpoint,
-    type CheckpointProvider,
 } from '@rpa/script/checkpoint';
 import type {StepResolve} from '@rpa/script/steps';
 import {
     materializeReferencedCheckpointRuntimeSnapshot,
     type CheckpointRuntimeSnapshot,
 } from '@rpa/executor/language';
-import type {Workflow} from '@rpa/workflow/storage';
 import {requireRunStepsWorkspace} from '../runtime/workspace';
 import type {RunStepsDeps, RunStepsRequest} from '../runtime/contracts';
 
 export type RunExecutionClosure = CheckpointRuntimeSnapshot & Readonly<{
     checkpoints: RunnerCheckpoint[];
 }>;
-
-const isWorkflow = (value: unknown): value is Workflow =>
-    Boolean(value && typeof value === 'object' && 'list' in value && 'get' in value);
 
 export const resolveRunExecutionClosure = (
     request: RunStepsRequest,
@@ -27,15 +22,9 @@ export const resolveRunExecutionClosure = (
     if (request.checkpoints !== undefined) {
         validateCheckpointFileForSerialization({version: 1, checkpoints: request.checkpoints});
     }
-    const workspace = requireRunStepsWorkspace(deps, request.workspaceName);
-    const checkpointProviderHost = workspace as unknown as {
-        checkpoint?: {getProvider: (workflow: Workflow) => CheckpointProvider};
-        workflow?: Workflow;
-    };
+    requireRunStepsWorkspace(deps, request.workspaceName);
     const sourceProvider = request.checkpoints === undefined
-        && checkpointProviderHost.checkpoint
-        && checkpointProviderHost.workflow
-        ? checkpointProviderHost.checkpoint.getProvider(checkpointProviderHost.workflow)
+        ? deps.checkpointProvider?.() ?? undefined
         : undefined;
     const allCheckpoints = request.checkpoints ?? sourceProvider?.listCheckpoints?.() ?? [];
     const checkpointStepResolves = request.checkpoints === undefined
@@ -84,7 +73,7 @@ export const resolveRunExecutionClosure = (
         checkpoints: allCheckpoints,
         checkpointStepResolves,
         checkpointBodies,
-        workflow: isWorkflow(workspace.workflow) ? workspace.workflow : undefined,
+        workflow: deps.workflowProvider?.() ?? undefined,
         entityRulesProvider: deps.entityRulesProvider?.(),
         entityRuleProfiles: [...(request.entityRuleProfiles ?? []), ...queuedEntityRuleProfiles],
     });

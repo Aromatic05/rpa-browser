@@ -141,13 +141,24 @@ export const completeRunStepsDeps = (
         },
     };
 
+    const boundWorkspace = partial.workspace || (() => workspace);
     return {
         ...partial,
         config,
         runtime,
         pageSession: partial.pageSession || new PageSnapshotSessionStore(),
         snapshotProjection: partial.snapshotProjection || new SnapshotProjectionBaselineStore(),
-        workspace: partial.workspace || (() => workspace),
+        workspace: boundWorkspace,
+        checkpointProvider: partial.checkpointProvider ?? (() => {
+            const current = boundWorkspace() as Partial<ExecutorWorkspaceContext>;
+            return current.checkpoint && current.workflow
+                ? current.checkpoint.getProvider(current.workflow)
+                : null;
+        }),
+        workflowProvider: partial.workflowProvider ?? (() => {
+            const current = boundWorkspace() as Partial<ExecutorWorkspaceContext>;
+            return typeof current.workflow?.get === 'function' ? current.workflow : null;
+        }),
         ...(partial.entityRulesProvider ? {entityRulesProvider: partial.entityRulesProvider} : {}),
         dispatchAction: partial.dispatchAction || (async (action: Action) => createReply(action)),
     } as RunStepsDeps;

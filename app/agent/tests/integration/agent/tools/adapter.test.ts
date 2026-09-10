@@ -1,8 +1,19 @@
 import test from 'node:test';
-import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
 import assert from 'node:assert/strict';
-import {createAgentToolsFromHandlers, createWorkspaceAgentPlanningControlTools, createWorkspaceAgentReadTools} from '@rpa/harness/tools';
+import {
+    createAgentBrowserPlanningControlTools,
+    createAgentBrowserReadTools,
+    createAgentToolsFromHandlers,
+} from '@rpa/harness/tools';
 import {DEFAULT_TOOL_RESULT_SIZES} from '@rpa/harness/tools';
+
+const toolSource = (names: readonly string[]) => ({
+    specs: names.map((name) => ({name, description: `${name} description`, inputSchema: {type: 'object'}})),
+    handlers: Object.fromEntries(names.map((name) => [
+        name,
+        async () => ({ok: true, results: []}),
+    ])),
+});
 
 test('agent tool adapter preserves schema/description and delegates execution', async () => {
     const calls: unknown[] = [];
@@ -133,21 +144,17 @@ test('tool errors with huge nested results stay bounded and identify the failure
     );
 });
 
-test('workspace read-tool adapter keeps the read-only surface and applies the default budget', () => {
-    const tools = createWorkspaceAgentReadTools({
-        workspace: {name: 'ws', tabs: {} as never},
-        runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws'}),
-    });
+test('agent read-tool adapter keeps the read-only surface and applies the default budget', () => {
+    const source = toolSource(['browser.snapshot', 'browser.click']);
+    const tools = createAgentBrowserReadTools(source.specs, source.handlers);
     assert.ok(tools.length > 0);
     assert.equal(tools.some((tool) => tool.name === 'browser.click'), false);
     assert.equal(tools.some((tool) => tool.name === 'browser.snapshot'), true);
 });
 
-test('workspace planning controls expose only tab focus switching, never page mutation tools', () => {
-    const tools = createWorkspaceAgentPlanningControlTools({
-        workspace: {name: 'ws', tabs: {} as never},
-        runStepsDeps: completeRunStepsDeps({}, {workspaceName: 'ws'}),
-    });
+test('agent planning controls expose only tab focus switching, never page mutation tools', () => {
+    const source = toolSource(['browser.switch_tab', 'browser.click']);
+    const tools = createAgentBrowserPlanningControlTools(source.specs, source.handlers);
     assert.deepEqual(tools.map((tool) => tool.name), ['browser.switch_tab']);
     assert.match(tools[0]?.description ?? '', /planning\/control/u);
 });
