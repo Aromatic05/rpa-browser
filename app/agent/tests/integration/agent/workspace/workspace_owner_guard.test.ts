@@ -134,3 +134,46 @@ test('workspace.close cannot silently drop a paused agent hold: removal is refus
     assert.equal(registry.getWorkspace(name), workspace);
     hold();
 });
+
+test('Annotate Activity serializes executor leases so check cannot collide with visualize', async () => {
+    const {registry} = createWorkspaceHarness();
+    const name = uniqueName('annotator-serial');
+    const workspace = registry.createWorkspace(name, {name} as Workflow);
+    const acquired = workspace.activity.acquire({kind: 'annotate', phase: 'active'});
+    assert.equal(acquired.ok, true);
+    if (!acquired.ok) {assert.fail('expected Annotate Activity');}
+
+    const order: string[] = [];
+    let releaseVisualize!: () => void;
+    let visualizeStarted!: () => void;
+    const visualizeGate = new Promise<void>((resolve) => {releaseVisualize = resolve;});
+    const started = new Promise<void>((resolve) => {visualizeStarted = resolve;});
+    const context = toExecutorWorkspaceContext(workspace);
+
+    const visualize = workspace.activity.runExclusive(
+        acquired.activity.activityId,
+        'entity_rules.annotator.visualize',
+        async () => await runWorkspaceExecution(context, 'entity_rules.annotator.visualize', async () => {
+            order.push('visualize:start');
+            visualizeStarted();
+            await visualizeGate;
+            order.push('visualize:end');
+        }),
+    );
+    await started;
+
+    const check = workspace.activity.runExclusive(
+        acquired.activity.activityId,
+        'entity_rules.annotator.check',
+        async () => await runWorkspaceExecution(context, 'entity_rules.annotator.check', async () => {
+            order.push('check:start');
+            order.push('check:end');
+        }),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(order, ['visualize:start'], 'check must wait instead of competing for the execution lease');
+
+    releaseVisualize();
+    await Promise.all([visualize, check]);
+    assert.deepEqual(order, ['visualize:start', 'visualize:end', 'check:start', 'check:end']);
+});

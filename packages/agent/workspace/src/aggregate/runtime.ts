@@ -67,6 +67,21 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     const runStepsDeps: RunStepsDeps = bindRunStepsWorkspace(deps.runStepsHostDeps, context);
     const runOwnedWorkspaceExecution = <T>(actionType: string, run: () => Promise<T>): Promise<T> =>
         runWorkspaceExecution(context(), actionType, run);
+    const runAnnotatorOperation = <T>(actionType: string, run: () => Promise<T>): Promise<T> => {
+        const current = activity.read().activity;
+        const ownsAnnotator = current?.kind === 'annotate'
+            || (current?.kind === 'agent' && current.humanControl === 'annotate');
+        if (!ownsAnnotator || !current) {
+            // Direct low-level Annotator API/tests can still use the executor
+            // lease without inventing a second high-level Activity.
+            return runOwnedWorkspaceExecution(actionType, run);
+        }
+        return activity.runExclusive(
+            current.activityId,
+            actionType,
+            () => runOwnedWorkspaceExecution(actionType, run),
+        );
+    };
 
     const record = createRecordControl({
         recordingState: deps.recordingState,
@@ -86,7 +101,7 @@ export const createWorkspace = (deps: CreateWorkspaceDeps): Workspace => {
     const entity = createEntityAuthoringControl({
         annotator: createAnnotatorController({
             runStepsDeps: runStepsDeps,
-            runWorkspaceExecution: runOwnedWorkspaceExecution,
+            runWorkspaceExecution: runAnnotatorOperation,
         }),
     });
     const runner = createRunnerControl({runStepsDeps, runnerConfig: deps.runnerConfig});
