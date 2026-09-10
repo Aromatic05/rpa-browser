@@ -3,9 +3,12 @@ import type {Workflow} from '@rpa/workflow/storage';
 import type {WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/workflow/artifact';
 import {workflowArtifactRevision} from '@rpa/workflow/artifact';
 import type {StepResolve} from '@rpa/script/steps';
+import {projectEntityRuleEntities} from '@rpa/executor/rules';
 import type {
     PageKnowledgeResourceDocument,
     ProcedureResourceDocument,
+    RecoveryResourceCondition,
+    RecoveryResourceSemantics,
     ResourceCloseResult,
     ResourceDiagnostic,
     ResourceDocument,
@@ -69,6 +72,51 @@ const artifactKind = (kind: ResourceKind): 'checkpoint' | 'entity_rules' =>
 const checkpointKind = (artifact: WorkflowCheckpoint): 'procedure' | 'recovery' =>
     artifact.checkpoint.kind === 'recovery' ? 'recovery' : 'procedure';
 
+const recoveryCondition = (artifact: WorkflowCheckpoint): RecoveryResourceCondition | undefined => {
+    for (const rule of artifact.checkpoint.trigger?.matchRules ?? []) {
+        if ('errorCode' in rule && rule.errorCode === 'ERR_NOT_FOUND') {return {kind: 'not_found'};}
+        if ('textVisible' in rule) {return {kind: 'text_visible', value: rule.textVisible};}
+        if ('urlIncludes' in rule) {return {kind: 'url_includes', value: rule.urlIncludes};}
+    }
+    return undefined;
+};
+
+const recoveryOriginalAction = (artifact: WorkflowCheckpoint): RecoveryResourceSemantics['originalAction'] => {
+    const stepName = artifact.checkpoint.trigger?.matchRules.find((rule) => 'stepName' in rule);
+    if (!stepName || !('stepName' in stepName)) {return 'any';}
+    switch (stepName.stepName) {
+        case 'browser.click': return 'click';
+        case 'browser.fill': return 'fill';
+        case 'browser.select_option': return 'select';
+        case 'browser.assert': return 'assert';
+        default: return 'any';
+    }
+};
+
+const recoveryErrorState = (workflow: Workflow, artifact: WorkflowCheckpoint): string | undefined => {
+    const trigger = artifact.checkpoint.trigger;
+    if (!trigger) {return undefined;}
+    const entityRule = trigger.matchRules.find((rule) => 'entityExists' in rule);
+    if (!entityRule || !('entityExists' in entityRule)) {return undefined;}
+    const rawTags = entityRule.entityExists.businessTag;
+    const businessTags = typeof rawTags === 'string' ? [rawTags] : Array.isArray(rawTags) ? rawTags : [];
+    if (businessTags.length === 0) {return undefined;}
+    for (const profileName of trigger.entityRules?.profiles ?? []) {
+        const profile = workflow.get(profileName, {kind: 'entity_rules'});
+        if (profile?.kind !== 'entity_rules') {continue;}
+        const entity = projectEntityRuleEntities(profile).find((candidate) => businessTags.includes(candidate.businessTag));
+        if (entity) {return entity.label;}
+    }
+    return undefined;
+};
+
+const recoverySemantics = (workflow: Workflow, artifact: WorkflowCheckpoint): RecoveryResourceSemantics => Object.freeze({
+    ...(recoveryErrorState(workflow, artifact) ? {errorState: recoveryErrorState(workflow, artifact)} : {}),
+    ...(recoveryCondition(artifact) ? {condition: recoveryCondition(artifact)} : {}),
+    originalAction: recoveryOriginalAction(artifact),
+    retryOriginal: artifact.checkpoint.policy?.retryOriginal !== false,
+});
+
 const checkpointDocument = (
     workflow: Workflow,
     documentId: string,
@@ -98,6 +146,7 @@ const checkpointDocument = (
         ...(body === undefined ? {} : {draftSource: body}),
         inputs: Object.freeze(Object.keys(input)),
         outputs: Object.freeze(Object.keys(output)),
+        ...(kind === 'recovery' ? {recovery: recoverySemantics(workflow, artifact)} : {}),
         dirty: editable && body !== persistedSource,
         diagnostics: Object.freeze([...diagnostics]),
         saveConflict,

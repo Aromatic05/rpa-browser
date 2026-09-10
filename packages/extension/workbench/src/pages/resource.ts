@@ -73,6 +73,33 @@ const renderChip = (label: string, values: readonly string[]): HTMLElement => {
     return chip;
 };
 
+const recoveryConditionLabel = (resource: WorkbenchResourceDocument): string | undefined => {
+    const condition = resource.recovery?.condition;
+    if (!condition) {return undefined;}
+    if (condition.kind === 'not_found') {return 'Not found';}
+    if (condition.kind === 'text_visible') {return `Text visible: ${condition.value}`;}
+    return `URL includes: ${condition.value}`;
+};
+
+const recoveryActionLabel = (action: NonNullable<WorkbenchResourceDocument['recovery']>['originalAction']): string => {
+    if (action === 'any') {return 'Any action';}
+    if (action === 'click') {return 'Click';}
+    if (action === 'fill') {return 'Fill';}
+    if (action === 'select') {return 'Select';}
+    return 'Check';
+};
+
+const appendResourceSemantics = (host: HTMLElement, resource: WorkbenchResourceDocument): void => {
+    if (resource.kind !== 'recovery' || !resource.recovery) {return;}
+    host.append(renderChip('Error state', [resource.recovery.errorState ?? 'Not specified']));
+    const condition = recoveryConditionLabel(resource);
+    if (condition) {host.append(renderChip('Condition', [condition]));}
+    host.append(
+        renderChip('Original action', [recoveryActionLabel(resource.recovery.originalAction)]),
+        renderChip('After recovery', [resource.recovery.retryOriginal ? 'Retry original action' : 'Do not retry original action']),
+    );
+};
+
 const resourceMutationDisabled = (ctx: DocumentContext, resource: WorkbenchResourceDocument): boolean => {
     const state = ctx.resourceDocuments.get(resourceDocumentId(resource.kind, resource.name));
     return isMutationDisabled(ctx) || isActiveActivity(ctx.view) || state?.status === 'ready' && state.busy !== null;
@@ -311,6 +338,7 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
         metaHost = meta;
         if (resource.inputs.length > 0) {meta.append(renderChip('in', resource.inputs));}
         if (resource.outputs.length > 0) {meta.append(renderChip('out', resource.outputs));}
+        appendResourceSemantics(meta, resource);
         revisionNode = el('span', 'rpa-resource-revision', [`rev ${shortRevision(resource.persistedRevision)}`]);
         revisionNode.title = resource.persistedRevision;
         meta.append(revisionNode);
@@ -371,6 +399,7 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
             metaHost.replaceChildren();
             if (resource.inputs.length > 0) {metaHost.append(renderChip('in', resource.inputs));}
             if (resource.outputs.length > 0) {metaHost.append(renderChip('out', resource.outputs));}
+            appendResourceSemantics(metaHost, resource);
             revisionNode.textContent = `rev ${shortRevision(resource.persistedRevision)}`;
             revisionNode.title = resource.persistedRevision;
             metaHost.append(revisionNode);

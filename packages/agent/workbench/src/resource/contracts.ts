@@ -12,6 +12,18 @@ export type ResourceEditCapability =
     | Readonly<{kind: 'teach_required'; reason: string}>
     | Readonly<{kind: 'annotate_required'; reason: string}>;
 
+export type RecoveryResourceCondition =
+    | Readonly<{kind: 'not_found'}>
+    | Readonly<{kind: 'text_visible'; value: string}>
+    | Readonly<{kind: 'url_includes'; value: string}>;
+
+export type RecoveryResourceSemantics = Readonly<{
+    errorState?: string;
+    condition?: RecoveryResourceCondition;
+    originalAction: 'any' | 'click' | 'fill' | 'select' | 'assert';
+    retryOriginal: boolean;
+}>;
+
 export type ResourceDocumentBase = Readonly<{
     documentId: string;
     workflowName: string;
@@ -30,6 +42,7 @@ export type ProcedureResourceDocument = ResourceDocumentBase & Readonly<{
     draftSource?: string;
     inputs: readonly string[];
     outputs: readonly string[];
+    recovery?: RecoveryResourceSemantics;
 }>;
 
 export type PageKnowledgeResourceDocument = ResourceDocumentBase & Readonly<{

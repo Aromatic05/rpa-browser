@@ -109,6 +109,12 @@ export type BackendResourceEditCapability =
     | Readonly<{kind: 'dsl_source'}>
     | Readonly<{kind: 'teach_required'; reason: string}>
     | Readonly<{kind: 'annotate_required'; reason: string}>;
+export type BackendRecoveryResourceSemantics = Readonly<{
+    errorState?: string;
+    condition?: Readonly<{kind: 'not_found'} | {kind: 'text_visible'; value: string} | {kind: 'url_includes'; value: string}>;
+    originalAction: 'any' | 'click' | 'fill' | 'select' | 'assert';
+    retryOriginal: boolean;
+}>;
 export type BackendResourceDocument = Readonly<{
     documentId: string;
     workflowName: string;
@@ -123,6 +129,7 @@ export type BackendResourceDocument = Readonly<{
     draftSource?: string;
     inputs?: readonly string[];
     outputs?: readonly string[];
+    recovery?: BackendRecoveryResourceSemantics;
     pageKind?: string;
     urlPattern?: string;
     ruleCount?: number;

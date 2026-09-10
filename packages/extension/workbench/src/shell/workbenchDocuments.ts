@@ -198,6 +198,12 @@ export type WorkbenchResourceEditCapability =
     | Readonly<{kind: 'dsl_source'}>
     | Readonly<{kind: 'teach_required'; reason: string}>
     | Readonly<{kind: 'annotate_required'; reason: string}>;
+export type WorkbenchRecoveryResourceSemantics = Readonly<{
+    errorState?: string;
+    condition?: Readonly<{kind: 'not_found'} | {kind: 'text_visible'; value: string} | {kind: 'url_includes'; value: string}>;
+    originalAction: 'any' | 'click' | 'fill' | 'select' | 'assert';
+    retryOriginal: boolean;
+}>;
 export type WorkbenchResourceDocument = Readonly<{
     documentId: string;
     kind: WorkbenchResourceKind;
@@ -208,6 +214,7 @@ export type WorkbenchResourceDocument = Readonly<{
     draftSource?: string;
     inputs: readonly string[];
     outputs: readonly string[];
+    recovery?: WorkbenchRecoveryResourceSemantics;
     pageKind?: string;
     urlPattern?: string;
     ruleCount?: number;

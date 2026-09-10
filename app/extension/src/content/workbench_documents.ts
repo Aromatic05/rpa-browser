@@ -176,6 +176,12 @@ const resourceFrom = (resource: BackendResourceDocument): WorkbenchResourceDocum
     ...(resource.draftSource === undefined ? {} : {draftSource: resource.draftSource}),
     inputs: [...(resource.inputs ?? [])],
     outputs: [...(resource.outputs ?? [])],
+    ...(resource.recovery === undefined ? {} : {recovery: {
+        ...(resource.recovery.errorState === undefined ? {} : {errorState: resource.recovery.errorState}),
+        ...(resource.recovery.condition === undefined ? {} : {condition: {...resource.recovery.condition}}),
+        originalAction: resource.recovery.originalAction,
+        retryOriginal: resource.recovery.retryOriginal,
+    }}),
     ...(resource.pageKind === undefined ? {} : {pageKind: resource.pageKind}),
     ...(resource.urlPattern === undefined ? {} : {urlPattern: resource.urlPattern}),
     ...(resource.ruleCount === undefined ? {} : {ruleCount: resource.ruleCount}),

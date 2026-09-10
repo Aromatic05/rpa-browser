@@ -246,6 +246,44 @@ test('resource documents expose real actions: Replay, Annotate/Edit and Teach ag
     }
 });
 
+test('reopened Recovery renders trigger, original action and retry policy above its DSL source', async () => {
+    const calls: string[] = [];
+    const recovery = {
+        ...procedureDocument({
+            kind: 'recovery',
+            name: 'Renew session',
+            title: 'Renew session',
+            draftSource: 'click entity.session.refresh',
+        }),
+        recovery: {
+            errorState: 'Order Intake',
+            condition: {kind: 'text_visible', value: 'Session expired'},
+            originalAction: 'select',
+            retryOriginal: false,
+        },
+    } as unknown as WorkbenchResourceDocument;
+    const fixture = mount(libraryView(), {workbenchDocuments: resourceService(recovery, calls)});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="recovery:Renew session"]') as HTMLButtonElement).click();
+        await flush();
+
+        const text = bodyText(fixture);
+        assert.match(text, /Error state\s*Order Intake/);
+        assert.match(text, /Condition\s*Text visible: Session expired/);
+        assert.match(text, /Original action\s*Select/);
+        assert.match(text, /After recovery\s*Do not retry original action/);
+        assert.match(text, /click entity\.session\.refresh/);
+        for (const internal of ['browser.select_option', 'entityExists', 'matchRules', 'profileName']) {
+            assert.equal(text.includes(internal), false, `Recovery resource must not expose ${internal}`);
+        }
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('resource actions pause while another activity owns the workspace', () => {
     const busy: WorkspaceProductView = {
         ...libraryView('agent'),

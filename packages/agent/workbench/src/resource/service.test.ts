@@ -31,8 +31,16 @@ const recovery = (): Extract<WorkflowArtifact, {kind: 'checkpoint'}> => ({
         id: 'relogin',
         kind: 'recovery',
         name: 'Re-login',
-        trigger: {matchRules: []},
+        trigger: {
+            matchRules: [
+                {entityExists: {query: '', kind: 'table', businessTag: 'orders'}},
+                {textVisible: 'Session expired'},
+                {stepName: 'browser.select_option'},
+            ],
+            entityRules: {selection: 'explicit', profiles: ['orders'], strict: true},
+        },
         body: {language: 'dsl', source: 'body.dsl'},
+        policy: {maxAttempts: 1, retryOriginal: false},
     },
     stepResolves: {},
     hints: {},
@@ -59,7 +67,13 @@ const pageKnowledge = (): Extract<WorkflowArtifact, {kind: 'entity_rules'}> => (
     match: {version: 2, rules: [
         {ruleId: 'orders-table', source: 'region', expect: 'unique', match: {role: 'table'}},
     ]},
-    annotation: {version: 2, bindings: [{ruleId: 'orders-table', businessTag: 'orders'}]},
+    annotation: {version: 2, bindings: [{
+        ruleId: 'orders-table',
+        entityKey: 'ordersTable',
+        businessTag: 'orders',
+        entityKind: 'table',
+        displayName: 'Orders table',
+    }]},
 });
 
 const fakeWorkflow = () => {
@@ -164,6 +178,27 @@ test('Procedure body is a source-backed resource draft with explicit validation 
     assert.equal(fake.saves(), 1);
     assert.equal(saved.document.dirty, false);
     assert.deepEqual(validated, ['output ready = input.username']);
+});
+
+test('Recovery reopen preserves trigger, original-action and retry semantics as first-class product data', () => {
+    const fake = fakeWorkflow();
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const opened = service.open('recovery', 'relogin') as any;
+
+    assert.deepEqual(opened.recovery, {
+        errorState: 'Orders table',
+        condition: {kind: 'text_visible', value: 'Session expired'},
+        originalAction: 'select',
+        retryOriginal: false,
+    });
+    const serialized = JSON.stringify(opened.recovery);
+    assert.equal(serialized.includes('browser.select_option'), false,
+        'ordinary resource data must not leak internal Step names');
+    assert.equal(serialized.includes('ordersTable'), false,
+        'ordinary resource data must not expose internal entity identities');
 });
 
 test('invalid Procedure source never persists and concurrent external save becomes a visible conflict', async () => {
