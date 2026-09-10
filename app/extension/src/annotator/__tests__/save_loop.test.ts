@@ -141,7 +141,7 @@ test('runSaveLoop clears session draft on save success', async () => {
     let s = openState();
     s = draftEdited(s, makeDraft('edited'));
     const key = buildSessionKey(s)!;
-    await store.saveDraft(key, s.canvasDraft!, page);
+    await store.saveDraft(key, s.canvasDraft!, page, s.artifactRevision);
     assert.ok((await store.loadDraft(key, page)) !== null, 'precondition: draft stored');
 
     const client = mockClient({ save: async () => ({ profileName: 'profile-a', artifactRevision: 'rev-002', saved: true }) });
@@ -221,10 +221,23 @@ test('restoreSessionDraft restores an unsaved draft when page identity matches',
     const s = openState();
     const key = buildSessionKey(s)!;
     const unsaved = makeDraft('unsaved-session');
-    await store.saveDraft(key, unsaved, page);
+    await store.saveDraft(key, unsaved, page, 'rev-001');
     const next = await restoreSessionDraft(s, store);
     assert.deepEqual(next.canvasDraft, unsaved);
+    assert.equal(next.artifactRevision, 'rev-001');
     assert.equal(next.dirty, true);
+});
+
+test('restoreSessionDraft keeps its original CAS base instead of inheriting a newer open revision', async () => {
+    const storage = createMemoryStorage();
+    const store = createSessionStore(storage);
+    const s = {...openState(), artifactRevision: 'rev-new'};
+    const key = buildSessionKey(s)!;
+    const unsaved = makeDraft('stale-session');
+    await store.saveDraft(key, unsaved, page, 'rev-old');
+    const next = await restoreSessionDraft(s, store);
+    assert.deepEqual(next.canvasDraft, unsaved);
+    assert.equal(next.artifactRevision, 'rev-old', 'stale draft must not borrow rev-new and bypass CAS');
 });
 
 test('restoreSessionDraft finds a first-time unsaved profile by its stable page-derived name', async () => {
@@ -262,7 +275,7 @@ test('persistSessionDraft writes the current draft under the session key', async
     await persistSessionDraft(s, store);
     const key = buildSessionKey(s)!;
     const loaded = await store.loadDraft(key, page);
-    assert.deepEqual(loaded, s.canvasDraft);
+    assert.deepEqual(loaded, {draft: s.canvasDraft, baseArtifactRevision: s.artifactRevision});
 });
 
 test('persistSessionDraft is best-effort: storage failures do not throw', async () => {

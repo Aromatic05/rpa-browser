@@ -2,7 +2,7 @@ import {ActionError, ERROR_CODES} from '@rpa/shared/action';
 import type {EffectDeclaration} from '@rpa/script/effects';
 import type {AnnotatorProjection, AnnotatorTarget} from '@rpa/shared/annotator';
 import type {PageSnapshotSessionEntry} from '@rpa/executor/session';
-import type {WorkflowEntityRules} from '@rpa/workflow/artifact';
+import {buildEntityRuleExportIndex, type WorkflowEntityRules} from '@rpa/workflow/artifact';
 import type {
     LegacyAnnotation,
     LegacyCanvasDraft,
@@ -24,6 +24,61 @@ import {
     refreshPersistentTarget,
     sharedBusinessScopeNodeId,
 } from './target';
+
+/** legacyCanvas is authoring/presentation metadata only. Safety semantics are
+ * canonical on Entity Rule member bindings and must never be persisted as a
+ * second writable copy inside this sidecar. */
+const canvasWithoutEffects = (canvas: LegacyCanvasDraft): LegacyCanvasDraft => {
+    const stripped = structuredClone(canvas);
+    for (const entity of stripped.entities) {
+        for (const annotation of entity.annotations) {delete annotation.effect;}
+        for (const column of entity.columns) {
+            for (const action of column.actions) {delete action.effect;}
+        }
+    }
+    return stripped;
+};
+
+const setCanonicalEffect = (
+    target: {effect?: EffectDeclaration},
+    effect: EffectDeclaration | undefined,
+): void => {
+    delete target.effect;
+    if (effect) {target.effect = structuredClone(effect);}
+};
+
+/** Rehydrate authoring-only legacyCanvas from the same export projection used
+ * by DSL/runtime consumers. Any historical effect copy embedded in
+ * legacyCanvas is ignored. This makes canonical member bindings the single
+ * safety source of truth even for old artifacts. */
+const canvasWithCanonicalEffects = (
+    profile: WorkflowEntityRules,
+    canvas: LegacyCanvasDraft,
+): LegacyCanvasDraft => {
+    const hydrated = canvasWithoutEffects(canvas);
+    const exported = buildEntityRuleExportIndex(profile).index;
+    if (!exported) {return hydrated;}
+    const entities = new Map(exported.entities.map((entity) => [entity.businessTag, entity] as const));
+    for (const entity of hydrated.entities) {
+        const canonical = entities.get(entity.businessTag);
+        if (!canonical) {continue;}
+        for (const annotation of entity.annotations) {
+            if (annotation.type === 'field') {
+                setCanonicalEffect(annotation, canonical.fields.find((field) => field.fieldKey === annotation.businessKey)?.effect);
+            } else if (annotation.type === 'action') {
+                setCanonicalEffect(annotation, canonical.actions.find((action) => action.actionIntent === annotation.businessKey)?.effect);
+            } else {
+                delete annotation.effect;
+            }
+        }
+        for (const column of entity.columns) {
+            for (const action of column.actions) {
+                setCanonicalEffect(action, canonical.rowActions.find((candidate) => candidate.actionIntent === action.actionIntent)?.effect);
+            }
+        }
+    }
+    return hydrated;
+};
 
 export const compileLegacyCanvas = (
     canvas: LegacyCanvasDraft,
@@ -102,7 +157,7 @@ export const compileLegacyCanvas = (
             ...(entity.entityKey ? {entityKey: entity.entityKey} : {}),
             displayName: entity.name,
             ...(entity.kind === 'form' || entity.kind === 'table' ? {} : {entityKind: entity.kind}),
-            legacyCanvas: structuredClone(canvas),
+            legacyCanvas: canvasWithoutEffects(canvas),
         };
         if (entity.primaryKey) {
             rootBinding.primaryKey = {...entity.primaryKey, source: 'annotation'};
@@ -121,7 +176,6 @@ export const compileLegacyCanvas = (
                             .map((action) => ({
                                 actionIntent: action.actionIntent,
                                 ...(action.text ? {text: action.text} : {}),
-                                ...(action.effect ? {effect: action.effect} : {}),
                             })),
                     } : {}),
                 }));
@@ -255,7 +309,7 @@ export const legacyCanvasFromProfile = (
 ): LegacyCanvasDraft => {
     for (const binding of profile.annotation.bindings) {
         if (isRecord(binding.legacyCanvas)) {
-            return structuredClone(binding.legacyCanvas) as LegacyCanvasDraft;
+            return canvasWithCanonicalEffects(profile, binding.legacyCanvas as LegacyCanvasDraft);
         }
     }
     const rootBinding = profile.annotation.bindings.find((binding) =>

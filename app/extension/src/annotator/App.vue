@@ -518,9 +518,11 @@ const confirmExit = async (): Promise<void> => {
             if (!key || !snapshot.canvasDraft || !snapshot.pageIdentity || !props.sessionStore) {
                 throw new Error('草稿存储不可用');
             }
-            await props.sessionStore.saveDraft(key, snapshot.canvasDraft, snapshot.pageIdentity);
+            await props.sessionStore.saveDraft(key, snapshot.canvasDraft, snapshot.pageIdentity, snapshot.artifactRevision);
             const verified = await props.sessionStore.loadDraft(key, snapshot.pageIdentity);
-            if (!verified || stableJson(verified) !== stableJson(snapshot.canvasDraft)) {
+            if (!verified
+                || stableJson(verified.draft) !== stableJson(snapshot.canvasDraft)
+                || verified.baseArtifactRevision !== snapshot.artifactRevision) {
                 throw new Error('草稿写入校验失败');
             }
         }

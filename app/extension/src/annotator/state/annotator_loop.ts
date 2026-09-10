@@ -163,11 +163,11 @@ export const restoreSessionDraft = async (
     if (!draft) {
         return state;
     }
-    const restored = draftEdited(state, draft);
+    const restored = draftEdited({...state, artifactRevision: draft.baseArtifactRevision}, draft.draft);
     return {
         ...restored,
-        profileName: state.profileName || draft.profileName || null,
-        currentEntityId: draft.entities[0]?.id ?? restored.currentEntityId,
+        profileName: state.profileName || draft.draft.profileName || null,
+        currentEntityId: draft.draft.entities[0]?.id ?? restored.currentEntityId,
     };
 };
 
@@ -183,7 +183,7 @@ export const persistSessionDraft = async (
         return;
     }
     try {
-        await sessionStore.saveDraft(key, state.canvasDraft, state.pageIdentity);
+        await sessionStore.saveDraft(key, state.canvasDraft, state.pageIdentity, state.artifactRevision);
     } catch {
         // session draft persistence is best-effort; ignore storage failures
     }

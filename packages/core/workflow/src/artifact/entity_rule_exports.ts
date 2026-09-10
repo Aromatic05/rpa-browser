@@ -171,15 +171,18 @@ const uniqueMembers = (
 };
 
 const rowActionSymbols = (root: Record<string, unknown>, scoped: readonly Record<string, unknown>[], primaryKey: EntityRuleExportEntry['primaryKey'], entityKey: string, ruleId: string | undefined, diagnostics: EntityRuleExportDiagnostic[]): EntityRuleExportRowAction[] => {
+    // Nested column actions are retained only as a legacy metadata fallback.
+    // Scoped row-action bindings are the canonical semantic owner and must be
+    // ordered last because uniqueBy keeps the last value for a symbol.
     const values = [
-        ...scoped.filter((binding) => binding.actionRole === 'row').map((binding) => ({
-            actionIntent: binding.actionIntent,
-            effect: binding.effect,
-        })),
         ...arrayRecords(root.columns).flatMap((column) => arrayRecords(column.actions).map((action) => ({
             actionIntent: action.actionIntent,
             effect: action.effect,
         }))),
+        ...scoped.filter((binding) => binding.actionRole === 'row').map((binding) => ({
+            actionIntent: binding.actionIntent,
+            effect: binding.effect,
+        })),
     ];
     if (values.length > 0 && !primaryKey) {
         diagnostics.push(diagnostic('malformed_primary_key', 'table row actions require a valid primaryKey', {entityKey, ruleId}));

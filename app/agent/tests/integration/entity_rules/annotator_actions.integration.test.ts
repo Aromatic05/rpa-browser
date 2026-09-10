@@ -1211,8 +1211,26 @@ test('canvas-v1 save persists effect reversibility into V2 bindings export index
         const rootBinding = persisted.annotation.bindings.find((binding) => binding.businessTag === 'orders.table');
         const columnActions = (rootBinding?.columns as Array<{actions?: Array<Record<string, unknown>>}> | undefined)
             ?.find((column) => (column.actions?.length ?? 0) > 0)?.actions ?? [];
-        assert.deepEqual(columnActions[0]?.effect, {reversibility: 'compensatable'});
+        assert.equal(columnActions[0]?.effect, undefined, 'row action effect has one canonical binding owner');
+        const legacyCanvas = rootBinding?.legacyCanvas as {
+            entities?: Array<{
+                annotations?: Array<{businessKey?: string; effect?: {reversibility: string}}>;
+                columns?: Array<{actions?: Array<{actionIntent?: string; effect?: {reversibility: string}}>}>;
+            }>;
+        } | undefined;
+        const legacyEntity = legacyCanvas?.entities?.[0];
+        const legacySearch = legacyEntity?.annotations?.find((item) => item.businessKey === 'search');
+        const legacyRowAction = legacyEntity?.columns?.flatMap((column) => column.actions ?? [])
+            .find((action) => action.actionIntent === 'confirmShipment');
+        assert.equal(legacySearch?.effect, undefined, 'legacyCanvas is presentation metadata, not a safety owner');
+        assert.equal(legacyRowAction?.effect, undefined, 'legacyCanvas row actions do not duplicate canonical safety metadata');
         assert.equal(persisted.annotation.bindings.find((binding) => binding.paginationRole === 'next')?.effect, undefined);
+
+        // Simulate an old/stale artifact whose authoring sidecar disagrees with
+        // the canonical member bindings. Reopen must ignore the sidecar's
+        // safety values and rehydrate from the same export used by runtime.
+        if (legacySearch) {legacySearch.effect = {reversibility: 'reversible'};}
+        if (legacyRowAction) {legacyRowAction.effect = {reversibility: 'unknown'};}
 
         const reopened = await invokeCanvas(runtime, 'entity_rules.annotator.open', {
             profileName: 'orders-module',
@@ -1230,6 +1248,11 @@ test('canvas-v1 save persists effect reversibility into V2 bindings export index
                 .find((action) => action.effect?.reversibility === 'compensatable')?.effect,
             {reversibility: 'compensatable'},
         );
+        // Restore the deliberately corrupted authoring sidecar before the
+        // existing revision/CAS assertions below. The corruption above is a
+        // read-path compatibility fixture, not a second committed revision.
+        if (legacySearch) {delete legacySearch.effect;}
+        if (legacyRowAction) {delete legacyRowAction.effect;}
 
         const exportIndex = buildEntityRuleExportIndex(persisted);
         assert.equal(exportIndex.diagnostics.length, 0);
