@@ -8,6 +8,7 @@ import {toExecutorWorkspaceContext, type WorkspaceRouterDeps, type Workspace as 
 import type {ExecutorActionInput as WorkspaceRouterInput, ExecutorActionResult as ControlPlaneResult} from '@rpa/executor/context';
 import type { Action } from '@rpa/shared/action';
 import { replyAction } from '@rpa/shared/action';
+import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
 
 const stubAction = (
     type: string,
@@ -74,6 +75,7 @@ const createMinimalWorkspace = (name: string): RuntimeWorkspace => ({
     state: 'idle',
     executionOwner: null,
     executionLease: null,
+    activity: createWorkspaceActivityCoordinator({workspaceId: name}),
     createdAt: 0,
     updatedAt: 0,
 }) as unknown as RuntimeWorkspace;
@@ -116,6 +118,47 @@ const createRouterWithStubs = () => {
         agentControl,
     };
 };
+
+test('an active workspace Activity rejects foreign mutations before they reach a domain control', async () => {
+    const {router, recordControl, dslControl} = createRouterWithStubs();
+    const workspace = createMinimalWorkspace('ws-1');
+    const acquired = workspace.activity.acquire({kind: 'recording', phase: 'recording'});
+    assert.equal(acquired.ok, true);
+
+    await assert.rejects(
+        () => router.handle(stubAction('dsl.run', {workspaceName: 'ws-1'}), workspace),
+        (error: unknown) => error instanceof Error && error.message.includes('workspace Activity recording'),
+    );
+    assert.equal(dslControl.calls.length, 0, 'foreign mutation is rejected at the aggregate boundary');
+
+    await router.handle(stubAction('record.get', {workspaceName: 'ws-1'}), workspace);
+    assert.equal(recordControl.calls.length, 1, 'the owning Activity action family remains reachable');
+});
+
+test('workspace Activity guard admits each owner family and tab lifecycle only', async () => {
+    const cases = [
+        {owner: {kind: 'agent' as const, phase: 'active' as const}, allowed: 'agent.status'},
+        {owner: {kind: 'run' as const, phase: 'active' as const}, allowed: 'task.run.poll'},
+        {owner: {kind: 'recording' as const, phase: 'recording' as const}, allowed: 'record.get'},
+        {owner: {kind: 'replay' as const, phase: 'active' as const}, allowed: 'play.stop'},
+        {owner: {kind: 'annotate' as const, phase: 'active' as const}, allowed: 'entity_rules.annotator.open'},
+        {owner: {kind: 'teach' as const, teachKind: 'demonstration', phase: 'recording' as const}, allowed: 'record.get'},
+        {owner: {kind: 'teach' as const, teachKind: 'procedure', phase: 'recording' as const}, allowed: 'checkpoint.record.get'},
+    ];
+
+    for (const sample of cases) {
+        const {router} = createRouterWithStubs();
+        const workspace = createMinimalWorkspace(`ws-${sample.owner.kind}`);
+        const acquired = workspace.activity.acquire(sample.owner);
+        assert.equal(acquired.ok, true);
+        await router.handle(stubAction(sample.allowed, {workspaceName: workspace.name}), workspace);
+        await router.handle(stubAction('tab.list', {workspaceName: workspace.name}), workspace);
+        await assert.rejects(
+            () => router.handle(stubAction('dsl.run', {workspaceName: workspace.name}), workspace),
+            /blocked by workspace Activity/,
+        );
+    }
+});
 
 // ---- WorkspaceRouter boundary tests ----
 

@@ -5,6 +5,7 @@
  * - It MUST NOT parse domain payloads.
  * - It MUST NOT construct domain business replies.
  * - It MUST NOT know WorkspaceRegistry or other Workspace instances.
+ * - It MUST enforce the Workspace Activity owner before forwarding a domain action.
  * - It maps the Workspace aggregate to ExecutorActionInput only at the executor boundary.
  */
 import {ActionError, ERROR_CODES, type Action} from '@rpa/shared/action';
@@ -19,6 +20,7 @@ import type {McpControl} from '@rpa/mcp/runtime';
 import type {TabsControl} from './tab_control';
 import type {Workspace, WorkspaceRouterPort} from './contracts';
 import {toExecutorWorkspaceContext} from './context';
+import {assertWorkspaceActivityAllowsAction} from './activity_guard';
 
 export type WorkspaceRouterDeps = {
     tabs: TabsControl;
@@ -56,6 +58,7 @@ export const createWorkspaceRouter = (deps: WorkspaceRouterDeps): WorkspaceRoute
 
     return {
         handle: async (action, workspace) => {
+            assertWorkspaceActivityAllowsAction(workspace, action.type);
             const result = await dispatchPrefixRoute(snapshot, action.type, {action, workspace});
             if (result) {return result;}
             throw new ActionError(ERROR_CODES.ERR_UNSUPPORTED, `unsupported action: ${action.type}`);
