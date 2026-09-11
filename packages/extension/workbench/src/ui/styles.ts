@@ -1466,6 +1466,7 @@ const ideWorkbenchStyles = `
 .rpa-context-menu {
     position: fixed;
     z-index: 2147483646;
+    pointer-events: auto;
     min-width: 170px;
     padding: 4px;
     border: 1px solid #454545;

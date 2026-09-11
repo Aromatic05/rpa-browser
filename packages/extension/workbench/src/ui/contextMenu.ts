@@ -89,7 +89,8 @@ export const showContextMenu = (
     event.preventDefault();
     const document = host.ownerDocument;
     const root = host.getRootNode();
-    const mount = root.nodeType === 11 ? root as ShadowRoot : document.body;
+    const shadowRoot = root.nodeType === 11 ? root as ShadowRoot : null;
+    const mount = shadowRoot ?? document.body;
     closeActiveContextMenu(document, false);
 
     const returnFocus = activeElementFor(host) ?? host;
@@ -98,14 +99,25 @@ export const showContextMenu = (
     menu.setAttribute('role', 'menu');
 
     const buttons: HTMLButtonElement[] = [];
-    const closeOnOutside = (pointer: Event): void => {
+    const closeOnShadowPointer = (pointer: Event): void => {
         if (menu.contains(pointer.target as Node | null)) {return;}
+        active.close(true);
+    };
+    const closeOnDocumentPointer = (pointer: Event): void => {
+        if (shadowRoot) {
+            // Closed ShadowRoots intentionally hide their internal path from a
+            // listener on Document. At that boundary all internal pointer
+            // events are retargeted to the host, so defer them to the listener
+            // installed inside the ShadowRoot where the real target is visible.
+            if (pointer.target === shadowRoot.host || pointer.composedPath().includes(shadowRoot.host)) {return;}
+        } else if (menu.contains(pointer.target as Node | null)) {return;}
         active.close(true);
     };
     const close = (restoreFocus: boolean): void => {
         if (ACTIVE_MENUS.get(document)?.menu !== menu) {return;}
         ACTIVE_MENUS.delete(document);
-        document.removeEventListener('pointerdown', closeOnOutside, true);
+        shadowRoot?.removeEventListener('pointerdown', closeOnShadowPointer, true);
+        document.removeEventListener('pointerdown', closeOnDocumentPointer, true);
         menu.remove();
         if (restoreFocus && returnFocus.isConnected) {returnFocus.focus({preventScroll: true});}
     };
@@ -139,7 +151,8 @@ export const showContextMenu = (
     menu.style.left = `${String(Math.max(VIEWPORT_MARGIN, Math.min(event.clientX, maxLeft)))}px`;
     menu.style.top = `${String(Math.max(VIEWPORT_MARGIN, Math.min(event.clientY, maxTop)))}px`;
 
-    document.addEventListener('pointerdown', closeOnOutside, true);
+    shadowRoot?.addEventListener('pointerdown', closeOnShadowPointer, true);
+    document.addEventListener('pointerdown', closeOnDocumentPointer, true);
     queueMicrotask(() => {
         if (ACTIVE_MENUS.get(document)?.menu !== menu) {return;}
         enabledButtons(active)[0]?.focus({preventScroll: true});

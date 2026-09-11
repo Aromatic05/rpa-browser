@@ -93,3 +93,33 @@ test('context menu keyboard navigation reads focus from its closed ShadowRoot in
         dom.window.close();
     }
 });
+
+test('context menu keeps a real pointer click inside a closed ShadowRoot long enough to run its action', async () => {
+    const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>');
+    const document = dom.window.document;
+    const host = document.querySelector('#host') as HTMLElement;
+    const shadow = host.attachShadow({mode: 'closed'});
+    const trigger = document.createElement('button');
+    shadow.append(trigger);
+    let chosen = false;
+
+    try {
+        showContextMenu(trigger, new dom.window.MouseEvent('contextmenu', {
+            bubbles: true, cancelable: true, composed: true, clientX: 20, clientY: 20,
+        }), [{label: 'Choose', action: () => {chosen = true;}}]);
+        await Promise.resolve();
+        const item = shadow.querySelector('.rpa-context-menu-item') as HTMLButtonElement;
+        assert.ok(item);
+
+        item.dispatchEvent(new dom.window.MouseEvent('pointerdown', {
+            bubbles: true, cancelable: true, composed: true,
+        }));
+        assert.ok(shadow.querySelector('.rpa-context-menu'),
+            'document outside-click handling must not remove a menu whose composed path is inside the closed shadow root');
+        item.click();
+        assert.equal(chosen, true);
+        assert.equal(shadow.querySelector('.rpa-context-menu'), null);
+    } finally {
+        dom.window.close();
+    }
+});
