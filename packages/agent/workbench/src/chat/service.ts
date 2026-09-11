@@ -92,6 +92,22 @@ export type ChatService = Readonly<{
  * this view additionally strips the derived document fields that are purely
  * internal (e.g. full turn linkage) down to what a product surface needs.
  */
+const publicChatBlock = (block: ChatBlock): ChatBlock => {
+    if (block.kind !== 'assistant_message' || block.status !== 'failed' || !block.error) {
+        return Object.freeze({...block});
+    }
+    if (block.error.code !== 'ERR_AGENT_MODEL_REQUEST_FAILED') {
+        return Object.freeze({...block, error: Object.freeze({...block.error})});
+    }
+    return Object.freeze({
+        ...block,
+        error: Object.freeze({
+            code: block.error.code,
+            message: 'The model request failed. Check Model Settings and try again.',
+        }),
+    });
+};
+
 export const toChatView = (chat: ChatDocument): ChatDocumentView =>
     Object.freeze({
         chatId: chat.chatId,
@@ -112,7 +128,7 @@ export const toChatView = (chat: ChatDocument): ChatDocumentView =>
             userMessageId: turn.userMessageId,
             assistantMessageId: turn.assistantMessageId,
         }))),
-        blocks: Object.freeze(chat.blocks.map((block): ChatBlock => Object.freeze({...block}))),
+        blocks: Object.freeze(chat.blocks.map(publicChatBlock)),
     });
 
 export const createChatService = (options: ChatServiceOptions = {}): ChatService => {

@@ -199,6 +199,43 @@ test('service: sanitized public view excludes raw tool internals', () => {
     assert.equal('sessionId' in updated.turns[0], false);
 });
 
+test('service: public Chat view and delta sanitize persisted model-provider failure details', () => {
+    const storage = createInMemoryChatStorage();
+    const writer = createChatService({storage, now: () => 100});
+    writer.create({chatId: 'chat-provider-failure', title: 'Provider failure'});
+    const turn = writer.appendUserMessage('chat-provider-failure', {text: 'continue'});
+    writer.beginAssistant('chat-provider-failure', 101, turn.assistantMessageId);
+    const raw = '401: {"help":"https://api.alibabacloud.com/troubleshoot?q=InvalidApiKey","request_id":"provider-request-123","code":"invalid_api_key"}';
+    writer.failAssistant('chat-provider-failure', turn.assistantMessageId, {
+        code: 'ERR_AGENT_MODEL_REQUEST_FAILED',
+        message: raw,
+    }, 102);
+
+    const reader = createChatService({storage, now: () => 200});
+    const full = reader.get('chat-provider-failure');
+    assert.ok(full);
+    const failed = full.blocks.find((block) => block.kind === 'assistant_message');
+    assert.ok(failed?.kind === 'assistant_message');
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.error?.code, 'ERR_AGENT_MODEL_REQUEST_FAILED');
+    assert.equal(failed.error?.message, 'The model request failed. Check Model Settings and try again.');
+    assert.equal(JSON.stringify(full).includes('api.alibabacloud.com'), false);
+    assert.equal(JSON.stringify(full).includes('provider-request-123'), false);
+    assert.equal(JSON.stringify(full).includes('invalid_api_key'), false);
+
+    const delta = reader.delta('chat-provider-failure', 3);
+    assert.equal(delta.status, 'delta');
+    assert.equal(JSON.stringify(delta).includes('api.alibabacloud.com'), false);
+    assert.equal(JSON.stringify(delta).includes('provider-request-123'), false);
+    assert.equal(JSON.stringify(delta).includes('invalid_api_key'), false);
+    assert.equal(
+        delta.blockUpserts.find((item) => item.block.blockId === turn.assistantMessageId)?.block.kind === 'assistant_message'
+            ? (delta.blockUpserts.find((item) => item.block.blockId === turn.assistantMessageId)?.block as Extract<ChatDocument['blocks'][number], {kind: 'assistant_message'}>).error?.message
+            : undefined,
+        'The model request failed. Check Model Settings and try again.',
+    );
+});
+
 test('service: Chat delta is unchanged at the same seq, bounded for growth, and resets on a retention gap', () => {
     const storage = createInMemoryChatStorage();
     const service = createChatService({storage, now: () => 100});
