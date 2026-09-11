@@ -395,6 +395,33 @@ test('procedure recording preserves checkbox state and emits Submit exactly once
     assert.equal(artifact.bodyDsl?.match(/click entity\.formMain\.submit/g)?.length, 1);
 });
 
+test('recovery recording names semantic inputs after their business field instead of recordedValue slots', () => {
+    const steps: StepUnion[] = [
+        {id: 'select-priority', name: 'browser.select_option', args: {selector: '#priority', kind: 'native_select', values: ['high']}} as StepUnion,
+    ];
+    const enhancements = {
+        'select-priority': {version: 1 as const, target: {nodeId: 'priority', semanticHints: {
+            profileName: 'order-intake-rule', businessTag: 'order.intake', entityKind: 'form', fieldKey: 'priority', fieldLabel: 'Priority',
+        }}},
+    };
+    const artifact = buildRecordedCheckpoint(workspace, steps, enhancements, {
+        kind: 'recovery',
+        name: 'Restore order priority',
+        profileName: 'order-intake-rule',
+        businessTag: 'order.intake',
+        entityKind: 'form',
+        operation: 'select',
+        retryOriginal: false,
+    });
+
+    assert.deepEqual(artifact.checkpoint.input, {priority: ['high']});
+    assert.equal(artifact.bodyDsl, [
+        'use entity_rules "order-intake-rule" as entity',
+        'select entity.formMain.priority with input.priority',
+    ].join('\n'));
+    assert.equal(artifact.bodyDsl?.includes('recordedValue'), false);
+});
+
 test('recorded snapshots compile to DSL without a resolve sidecar', () => {
     const snapshotSteps = [{id: 'snapshot', name: 'browser.snapshot', args: {}} as StepUnion];
     const procedure = buildRecordedCheckpoint(workspace, snapshotSteps, {}, savePayload);

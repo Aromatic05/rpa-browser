@@ -23,7 +23,7 @@ export const buildRecordedRecoveryCheckpoint = (
     const operations = steps.map((step, index) => {
         const semantic = semanticHintsForStep(step.id, enrichments);
         if (semantic && semanticBelongsToOption(semantic, option)) {
-            const operation = semanticOperation(step, index, option, semantic, input);
+            const operation = semanticOperation(step, option, semantic, input);
             if (operation) {return operation;}
         }
         return fallbackOperation(step, index, enrichments, stepResolves, input);
@@ -57,11 +57,11 @@ const validateRecoveryPayload = (payload: CheckpointRecordSavePayload): void => 
     if ((payload.triggerValue || '').trim().length > 160) {throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, '触发内容不能超过 160 个字符');}
 };
 
-const semanticOperation = (step: StepUnion, index: number, option: CheckpointEntityRuleOption, semantic: {fieldKey?: string; actionIntent?: string}, input: Record<string, unknown>): RecordedDslOperation | null => {
+const semanticOperation = (step: StepUnion, option: CheckpointEntityRuleOption, semantic: {fieldKey?: string; actionIntent?: string}, input: Record<string, unknown>): RecordedDslOperation | null => {
     if (['browser.fill', 'browser.type', 'browser.set_checked', 'browser.select_option'].includes(step.name)) {
         const fieldKey = normalizeText(semantic.fieldKey);
         if (!fieldKey || !option.fields.some((field) => field.fieldKey === fieldKey)) {return null;}
-        const key = `recordedValue${String(index + 1)}`;
+        const key = semanticInputKey(input, fieldKey);
         input[key] = structuredClone(recordedValue(step));
         return {kind: 'entity', action: actionForStep(step), member: fieldKey, value: `input.${key}`};
     }
@@ -72,6 +72,13 @@ const semanticOperation = (step: StepUnion, index: number, option: CheckpointEnt
             : null;
     }
     return null;
+};
+
+const semanticInputKey = (input: Readonly<Record<string, unknown>>, fieldKey: string): string => {
+    if (!Object.hasOwn(input, fieldKey)) {return fieldKey;}
+    let suffix = 2;
+    while (Object.hasOwn(input, `${fieldKey}${String(suffix)}`)) {suffix += 1;}
+    return `${fieldKey}${String(suffix)}`;
 };
 
 const fallbackOperation = (step: StepUnion, index: number, enrichments: RecordingEnhancementMap, resolves: Record<string, StepResolve>, input: Record<string, unknown>): RecordedDslOperation => {
