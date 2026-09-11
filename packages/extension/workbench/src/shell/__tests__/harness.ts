@@ -269,7 +269,7 @@ export const composerText = (fixture: MountResult): string => {
 
 /** Labels of the document tabs, left to right. */
 export const tabLabels = (fixture: MountResult): string[] =>
-    Array.from(fixture.shadow.querySelectorAll('[data-rpa-product-tab] .rpa-tab-label')).map(
+    Array.from(fixture.shadow.querySelectorAll('[data-rpa-product-tab] .rpa-tab-activate')).map(
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
         (node) => node.textContent ?? '',
     );

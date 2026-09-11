@@ -3452,6 +3452,12 @@ test('multiple Run compare stays inside the Run document and compares only autho
             ['Submit weekly report · #opaq…un-a', 'Submit weekly report · #opaq…un-b'],
             'same Automation revision remains distinguishable by stable execution identity',
         );
+        const firstRunTab = fixture.shadow.querySelector('[data-rpa-product-tab="run:opaque-run-a"]') as HTMLElement;
+        const secondRunTab = fixture.shadow.querySelector('[data-rpa-product-tab="run:opaque-run-b"]') as HTMLElement;
+        assert.equal(firstRunTab.querySelector('.rpa-tab-label')?.textContent, 'Submit weekly report');
+        assert.equal(firstRunTab.querySelector('.rpa-tab-discriminator')?.textContent, ' · #opaq…un-a');
+        assert.equal(secondRunTab.querySelector('.rpa-tab-label')?.textContent, 'Submit weekly report');
+        assert.equal(secondRunTab.querySelector('.rpa-tab-discriminator')?.textContent, ' · #opaq…un-b');
 
         clickAction(fixture, 'compare-run');
         const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;

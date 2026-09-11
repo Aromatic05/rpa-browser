@@ -740,6 +740,9 @@ const baseProductStyles = `
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.rpa-tab-discriminator {
+    flex: 0 0 auto;
+}
 .rpa-tab-dirty,
 .rpa-tab-run-dot {
     width: 7px;

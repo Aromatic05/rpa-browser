@@ -7,10 +7,13 @@ const compactRunId = (runId: string): string => {
     return `${runId.slice(0, 4)}…${runId.slice(-4)}`;
 };
 
+export const runExecutionDiscriminatorFromId = (runId: string): string =>
+    `#${compactRunId(runId)}`;
+
 /** Stable product-facing discriminator for one execution instance.
  * Automation revision identifies code; this identifies the Run itself. */
 export const runExecutionDiscriminator = (run: Pick<WorkbenchAutomationRun, 'runId'>): string =>
-    `#${compactRunId(run.runId)}`;
+    runExecutionDiscriminatorFromId(run.runId);
 
 export const runExecutionTitle = (
     run: Pick<WorkbenchAutomationRun, 'runId' | 'automation'>,

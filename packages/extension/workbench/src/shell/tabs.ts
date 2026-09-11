@@ -8,6 +8,7 @@ import type {WorkbenchDocument, WorkbenchDocumentsState} from './documents.js';
 import {el, productIcon, type ProductIconName} from '../ui/common.js';
 import {showContextMenu} from '../ui/contextMenu.js';
 import {copyText} from '../ui/clipboard.js';
+import {runExecutionDiscriminatorFromId} from './runIdentity.js';
 
 export type TabBarActions = {
     activate(id: string): void;
@@ -115,7 +116,8 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
         activate.className = 'rpa-tab-activate';
         const iconHost = el('span', 'rpa-tab-icon');
         const label = el('span', 'rpa-tab-label');
-        activate.append(iconHost, label);
+        const discriminator = el('span', 'rpa-tab-discriminator');
+        activate.append(iconHost, label, discriminator);
         root.append(activate);
 
         let dirty: HTMLElement | null = null;
@@ -221,7 +223,15 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
             activate.setAttribute('title', uiText(visibleLabel));
             if (active) {activate.setAttribute('aria-current', 'page');}
             else {activate.removeAttribute('aria-current');}
-            label.textContent = visibleLabel;
+            const runDiscriminator = current.kind === 'run' && current.runId
+                ? runExecutionDiscriminatorFromId(current.runId)
+                : null;
+            const runSuffix = runDiscriminator === null ? '' : ` · ${runDiscriminator}`;
+            label.textContent = runSuffix && visibleLabel.endsWith(runSuffix)
+                ? visibleLabel.slice(0, -runSuffix.length)
+                : visibleLabel;
+            discriminator.textContent = runSuffix;
+            discriminator.hidden = runDiscriminator === null;
 
             const icon = tabIcon(current);
             if (icon !== lastIcon) {
