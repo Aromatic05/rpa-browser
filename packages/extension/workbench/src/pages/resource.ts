@@ -134,7 +134,12 @@ const appendRenameControl = (
             if (event.key === 'Escape') {event.preventDefault(); close();}
         });
         input.addEventListener('blur', () => {window.setTimeout(() => {if (box.isConnected) {close();}}, 0);});
-        box.append(input);
+        const controls = el('div', 'rpa-resource-rename-actions');
+        controls.append(
+            symbolButton('check', 'Save rename', 'save-resource-rename', commit),
+            symbolButton('close', 'Cancel rename', 'cancel-resource-rename', close),
+        );
+        box.append(input, controls);
         host.append(box);
         input.focus();
         input.select();

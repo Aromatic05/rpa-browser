@@ -1964,6 +1964,7 @@ const ideWorkbenchStyles = `
     font: 12px/26px 'JetBrainsMono Nerd Font Mono', 'CaskaydiaCove Nerd Font Mono', 'JetBrains Mono', 'Cascadia Mono', monospace;
 }
 .rpa-resource-rename-input:focus { border-color: #007acc; }
+.rpa-resource-rename-actions { display: flex; justify-content: flex-end; gap: 2px; margin-top: 4px; }
 .rpa-resource-error {
     margin-top: 12px;
     padding: 7px 9px;

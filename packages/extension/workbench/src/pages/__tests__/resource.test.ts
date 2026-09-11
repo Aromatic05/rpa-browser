@@ -528,8 +528,12 @@ test('Procedure Rename edits the visible title and never exposes the canonical r
         assert.equal(rename.value, 'order-form-procedure');
         assert.equal(rename.getAttribute('aria-label'), 'New resource title');
         assert.notEqual(rename.value, 'procedure-order-form-procedure', 'canonical id is never editable product copy');
+        const save = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-resource-rename"]');
+        const cancel = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="cancel-resource-rename"]');
+        assert.equal(save?.getAttribute('aria-label'), 'Save rename');
+        assert.equal(cancel?.getAttribute('aria-label'), 'Cancel rename');
 
-        rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+        cancel?.click();
         assert.deepEqual(calls, [], 'inspecting/cancelling Rename never mutates the resource');
     } finally {
         fixture.cleanup();
