@@ -10,6 +10,7 @@ import type {CheckpointRecordSavePayload} from './checkpoint/types';
 export type * from './checkpoint/types';
 export {checkpointEntityRuleOptions, requireCheckpointEntityRuleOption} from './checkpoint/options';
 export {checkpointStepSummary} from './checkpoint/summary';
+export {suggestProcedureMappings} from './checkpoint/procedure';
 
 export const buildRecordedCheckpoint = (
     workspace: ExecutorActionInput['workspace'],

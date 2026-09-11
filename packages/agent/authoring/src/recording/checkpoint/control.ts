@@ -24,6 +24,7 @@ import {
     checkpointEntityRuleOptions,
     checkpointStepSummary,
     requireCheckpointEntityRuleOption,
+    suggestProcedureMappings,
 } from '../checkpoint_recording';
 import {isRecord, requireWorkspaceName} from '../control_input';
 import {
@@ -43,6 +44,21 @@ export type CheckpointRecordControlServices = RecordingCaptureServices & Readonl
 export type CheckpointRecordControl = Readonly<{
     handle: (input: ExecutorActionInput) => Promise<ExecutorActionResult | null>;
 }>;
+
+const procedureMappingSuggestions = (
+    workspace: ExecutorActionInput['workspace'],
+    pageUrl: string,
+    session: NonNullable<ReturnType<typeof getCheckpointRecordingSession>>,
+    steps: Parameters<typeof suggestProcedureMappings>[0],
+    enrichments: Parameters<typeof suggestProcedureMappings>[1],
+) => {
+    if (session.kind !== 'procedure' || !session.profileName || !session.businessTag) {return [];}
+    const option = checkpointEntityRuleOptions(workspace, pageUrl).find((candidate) =>
+        candidate.profileName === session.profileName
+        && candidate.businessTag === session.businessTag
+        && (!session.entityKind || candidate.entityKind === session.entityKind));
+    return option ? suggestProcedureMappings(steps, enrichments, option) : [];
+};
 
 export const createCheckpointRecordControl = (
     services: CheckpointRecordControlServices,
@@ -139,6 +155,7 @@ export const createCheckpointRecordControl = (
             await stopRecordingCapture(services, workspace, action.type);
             const recordedBundle = getRecordingBundle(services.recordingState, session.token);
             const ordered = normalizeRecordingStepOrder(recordedBundle.steps, services.navDedupeWindowMs);
+            const reviewPageUrl = recordedBundle.manifest?.entryUrl || workspace.tabs.getActiveTab()?.page?.url() || '';
             services.recordingState.recordings.set(session.token, ordered);
             finishCheckpointRecording(services.recordingState, workspaceName);
             finishRecordingActivity(services.activity, activity, 'review');
@@ -147,9 +164,13 @@ export const createCheckpointRecordControl = (
                     status: 'review',
                     stepCount: ordered.length,
                     steps: checkpointStepSummary(ordered, recordedBundle.enrichments),
-                    entityRules: checkpointEntityRuleOptions(
+                    entityRules: checkpointEntityRuleOptions(workspace, reviewPageUrl),
+                    suggestedMappings: procedureMappingSuggestions(
                         workspace,
-                        recordedBundle.manifest?.entryUrl || workspace.tabs.getActiveTab()?.page?.url() || '',
+                        reviewPageUrl,
+                        session,
+                        ordered,
+                        recordedBundle.enrichments,
                     ),
                     kind: session.kind,
                     entityRule: session.profileName ? {
@@ -178,12 +199,20 @@ export const createCheckpointRecordControl = (
                 };
             }
             const bundle = getRecordingBundle(services.recordingState, session.token);
+            const reviewPageUrl = bundle.manifest?.entryUrl || '';
             return {
                 reply: replyAction(action, {
                     status: recordingActivityStatus(services.activity, session.kind),
                     stepCount: bundle.steps.length,
                     steps: checkpointStepSummary(bundle.steps, bundle.enrichments),
-                    entityRules: checkpointEntityRuleOptions(workspace, bundle.manifest?.entryUrl || ''),
+                    entityRules: checkpointEntityRuleOptions(workspace, reviewPageUrl),
+                    suggestedMappings: procedureMappingSuggestions(
+                        workspace,
+                        reviewPageUrl,
+                        session,
+                        bundle.steps,
+                        bundle.enrichments,
+                    ),
                     kind: session.kind,
                     entityRule: session.profileName ? {
                         profileName: session.profileName,

@@ -16,7 +16,7 @@ export const buildRecordedProcedureCheckpoint = (
 ): WorkflowCheckpoint => {
     const name = validateCheckpointName(workspace, payload);
     const option = requireCheckpointEntityRuleOption(workspace, '', payload);
-    const mappings = validateProcedureMappings(steps, option, mergeProcedureMappings(inferProcedureMappings(steps, enrichments, option), payload.mappings ?? []));
+    const mappings = validateProcedureMappings(steps, option, mergeProcedureMappings(suggestProcedureMappings(steps, enrichments, option), payload.mappings ?? []));
     const checkpointId = uniqueCheckpointId(workspace, name, 'procedure');
     const input: Record<string, unknown> = {};
     const stepResolves: Record<string, StepResolve> = {};
@@ -81,7 +81,11 @@ const fallbackOperation = (step: StepUnion, index: number, enrichments: Recordin
     throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, `不支持将录制步骤 ${step.name} 生成为稳定 DSL`);
 };
 
-const inferProcedureMappings = (steps: readonly StepUnion[], enrichments: RecordingEnhancementMap, option: CheckpointEntityRuleOption): CheckpointProcedureMapping[] => steps.flatMap<CheckpointProcedureMapping>((step) => {
+export const suggestProcedureMappings = (
+    steps: readonly StepUnion[],
+    enrichments: RecordingEnhancementMap,
+    option: CheckpointEntityRuleOption,
+): CheckpointProcedureMapping[] => steps.flatMap<CheckpointProcedureMapping>((step) => {
     const semantic = semanticHintsForStep(step.id, enrichments);
     if (!semanticBelongsToOption(semantic, option)) {return [];}
     if (['browser.fill', 'browser.type', 'browser.set_checked', 'browser.select_option'].includes(step.name) && normalizeText(semantic?.fieldKey) && option.fields.some((field) => field.fieldKey === semantic!.fieldKey)) {

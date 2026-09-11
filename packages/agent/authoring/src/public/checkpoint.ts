@@ -1,6 +1,7 @@
 export {
     buildRecordedCheckpoint,
     checkpointEntityRuleOptions,
+    suggestProcedureMappings,
 } from '../recording/checkpoint_recording';
 export {
     clearCheckpointRecording,
