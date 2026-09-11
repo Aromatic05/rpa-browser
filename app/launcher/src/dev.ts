@@ -29,6 +29,17 @@ const configuredLockDir = [
 ].find((value) => typeof value === 'string' && value.length > 0);
 const lockDir = path.resolve(configuredLockDir ?? path.join(root, '.dev', 'dev-runtime.lock'));
 const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const esbuildCommand = path.join(root, 'app', 'agent', 'node_modules', '.bin', process.platform === 'win32' ? 'esbuild.cmd' : 'esbuild');
+const runnerWatchArgs = [
+    '../../packages/agent/runner/src/hotreload/entry.ts',
+    '--bundle',
+    '--format=esm',
+    '--platform=node',
+    '--packages=external',
+    '--outfile=.runner-dist/plugin.mjs',
+    '--sourcemap',
+    '--watch',
+];
 const watchedPaths = [
     'app/extension/src',
     'app/extension/manifest.json',
@@ -81,7 +92,6 @@ const runCommand = async (args: string[]): Promise<void> => {
         const child = spawnManagedProcess(pnpmCommand, args, {
             cwd: root,
             stdio: 'inherit',
-            detached: false,
         });
         activeBuild = child;
         child.once('error', (error) => {
@@ -155,7 +165,6 @@ const startAgent = (): void => {
         cwd: root,
         env: {...process.env, RPA_EXTENSION_AUTO_RELOAD: 'false'},
         stdio: 'inherit',
-        detached: false,
     });
     agent = child;
     monitorChild(child, 'agent', () => agent === child);
@@ -176,10 +185,9 @@ const main = async (): Promise<void> => {
         await runCommand(['build:extension']);
         await runCommand(['--filter', './app/agent', 'test:runner:bundle']);
 
-        runnerWatch = spawnManagedProcess(pnpmCommand, ['--filter', './app/agent', 'test:runner:bundle:watch'], {
-            cwd: root,
+        runnerWatch = spawnManagedProcess(esbuildCommand, runnerWatchArgs, {
+            cwd: path.join(root, 'app', 'agent'),
             stdio: 'inherit',
-            detached: false,
         });
         monitorChild(runnerWatch, 'runner bundle watcher');
 
@@ -195,20 +203,15 @@ const main = async (): Promise<void> => {
     }
 };
 
-const beginSignalShutdown = (signal: NodeJS.Signals, exitCode: number): void => {
+const beginSignalShutdown = (signal: NodeJS.Signals): void => {
     if (stopping) {return;}
-    stopping = true;
-    rebuildQueued = false;
-    closeWatchers();
     console.info(`[rpa-dev] shutdown requested: ${signal}`);
-    terminateProcessTreeSync(activeBuild, 'SIGTERM');
-    terminateProcessTreeSync(runnerWatch, 'SIGTERM');
-    terminateProcessTreeSync(agent, 'SIGTERM');
-    instanceLock?.release();
-    instanceLock = null;
-    void shutdown('SIGTERM', exitCode).finally(() => {
-        process.exitCode = exitCode;
-    });
+    void shutdown('SIGTERM', 0)
+        .then(() => {console.info('[rpa-dev] stopped');})
+        .catch((error: unknown) => {
+            console.error('[rpa-dev] shutdown failed:', error instanceof Error ? error.message : String(error));
+            process.exitCode = 1;
+        });
 };
 
 process.once('exit', () => {
@@ -217,7 +220,7 @@ process.once('exit', () => {
     terminateProcessTreeSync(agent);
     instanceLock?.release();
 });
-process.once('SIGINT', () => {beginSignalShutdown('SIGINT', 130);});
-process.once('SIGTERM', () => {beginSignalShutdown('SIGTERM', 143);});
+process.on('SIGINT', () => {beginSignalShutdown('SIGINT');});
+process.on('SIGTERM', () => {beginSignalShutdown('SIGTERM');});
 
 await main();

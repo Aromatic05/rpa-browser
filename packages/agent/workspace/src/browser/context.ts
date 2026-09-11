@@ -10,7 +10,7 @@
  * - 只在首次调用时真正启动浏览器，后续复用同一 context
  * - start page 失败不能影响整体启动（容错）
  */
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -93,6 +93,8 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
         stopPromise?: Promise<void>;
     };
     let localChrome: LocalChrome | undefined;
+    const expectedContextClosures = new WeakSet<BrowserContext>();
+    const expectedBrowserDisconnects = new WeakSet<Browser>();
     const startUrl = options.startUrl || process.env.RPA_START_URL || 'chrome://newtab/';
     const pageLifecycle: Array<{ ts: number; event: string; url: string }> = [];
 
@@ -183,6 +185,14 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
 
                 context.on('close', () => {
                     const openPages = context.pages().filter((p) => !p.isClosed()).map((p) => p.url());
+                    if (expectedContextClosures.has(context)) {
+                        infraLog.info('[RPA:infra]', 'Browser context closed (CDP shutdown)', {
+                            endpoint,
+                            pid: ownedChrome?.pid,
+                            selfLaunched: ownedChrome !== undefined,
+                        });
+                        return;
+                    }
                     infraLog.error('[RPA:infra]', 'Browser context closed (CDP)', {
                         endpoint,
                         pid: ownedChrome?.pid,
@@ -195,6 +205,16 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
 
                 browser.on('disconnected', () => {
                     const openPages = context.pages().filter((p) => !p.isClosed()).map((p) => p.url());
+                    if (expectedBrowserDisconnects.has(browser)) {
+                        infraLog.info('[RPA:infra]', 'Chrome CDP disconnected after requested shutdown', {
+                            endpoint,
+                            pid: ownedChrome?.pid,
+                            selfLaunched: ownedChrome !== undefined,
+                        });
+                        contextRef = undefined;
+                        contextPromise = undefined;
+                        return;
+                    }
                     const stderrTail = ownedChrome?.stderr().slice(-4000) || null;
                     infraLog.error('[RPA:infra]', 'Chrome CDP disconnected (browser process exited or crashed)', {
                         endpoint,
@@ -240,8 +260,11 @@ const createCdpContextProvider = (options: ContextManagerOptions): ContextProvid
     const close = async () => {
         const context = contextRef;
         const ownedChrome = localChrome;
+        const browser = context?.browser();
         contextRef = undefined;
         contextPromise = undefined;
+        if (context) {expectedContextClosures.add(context);}
+        if (browser) {expectedBrowserDisconnects.add(browser);}
         if (context) {
             await context.close().catch(() => undefined);
         }

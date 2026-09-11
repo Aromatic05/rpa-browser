@@ -182,6 +182,7 @@ export const launchLocalChromeForCdp = async (opts: CdpLaunchOptions): Promise<C
     });
 
     let stderr = '';
+    let stopRequested = false;
     proc.stderr.on('data', (chunk) => {
         stderr += String(chunk);
     });
@@ -190,8 +191,17 @@ export const launchLocalChromeForCdp = async (opts: CdpLaunchOptions): Promise<C
 
     proc.on('exit', (code, signal) => {
         managedChromeProcesses.delete(proc);
+        if (stopRequested) {
+            infraLog.info('[RPA:infra]', 'Chrome process stopped', {
+                pid: proc.pid,
+                exitCode: code,
+                signal: signal || null,
+            });
+            opts.onExit?.(code, signal);
+            return;
+        }
         const isError = code !== 0 && code !== null;
-        infraLog.warning('[RPA:infra]', 'Chrome process exited', {
+        infraLog.warning('[RPA:infra]', 'Chrome process exited unexpectedly', {
             pid: proc.pid,
             exitCode: code,
             signal: signal || null,
@@ -204,6 +214,7 @@ export const launchLocalChromeForCdp = async (opts: CdpLaunchOptions): Promise<C
     const stop = async () =>
         { await new Promise<void>((resolve) => {
             if (proc.exitCode !== null) {resolve(); return;}
+            stopRequested = true;
             proc.once('exit', () => { resolve(); });
             proc.kill('SIGTERM');
             setTimeout(() => {
