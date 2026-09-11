@@ -49,6 +49,10 @@ export const createScriptDocumentController = (
     let requestedAutomation: string | undefined;
     let busy: ScriptDocumentBusy = null;
     let error: string | null = null;
+    let activeValidation: Readonly<{
+        sourceGeneration: number;
+        promise: Promise<ScriptDocumentOutcome>;
+    }> | null = null;
 
     const replaceDocument = (next: ProgramDocumentState | null): void => {
         documentEpoch += 1;
@@ -145,11 +149,14 @@ export const createScriptDocumentController = (
     };
 
     const validate = (): Promise<ScriptDocumentOutcome> | null => {
-        if (document === null || busy !== null) {return null;}
+        if (document === null || (busy !== null && busy !== 'validating')) {return null;}
+        if (busy === 'validating' && activeValidation?.sourceGeneration === sourceGeneration) {
+            return activeValidation.promise;
+        }
         const request = beginRequest();
         const source = document.source;
         busy = 'validating';
-        return service.validateProgram(source).then((analysis) => {
+        const promise = service.validateProgram(source).then((analysis) => {
             if (!ownsRequest(request)) {return {status: 'stale'} as const;}
             busy = null;
             if (ownsSource(request) && document !== null) {
@@ -162,6 +169,8 @@ export const createScriptDocumentController = (
             if (request.sourceGeneration === sourceGeneration) {error = 'Validation is unavailable.';}
             return {status: 'error'} as const;
         });
+        activeValidation = {sourceGeneration: request.sourceGeneration, promise};
+        return promise;
     };
 
     const save = (name?: string): Promise<ScriptDocumentOutcome> | null => {

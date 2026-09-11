@@ -2761,7 +2761,33 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderComposerHost();
                 return;
             }
-            startServiceRunSource(script.source, script.automationName);
+            const source = script.source;
+            const automationName = script.automationName;
+            const startValidated = (): void => {
+                const current = state.script;
+                if (!current || current.source !== source || current.automationName !== automationName) {return;}
+                const analysis = current.analysis;
+                if (!analysis?.executable) {
+                    renderAll();
+                    return;
+                }
+                startServiceRunSource(source, analysis.sourceHash, automationName);
+            };
+            if (script.analysis !== null) {
+                startValidated();
+                return;
+            }
+            const validation = scriptController.validate();
+            if (validation === null) {
+                state.runStartError = 'The current Script cannot be validated while another Script operation is active.';
+                renderAll();
+                return;
+            }
+            renderAll();
+            void validation.then((outcome) => {
+                if (outcome.status === 'applied') {startValidated();}
+                else {renderAll();}
+            });
         },
         replayDemonstration: (name) => {
             state.paletteOpen = false;
@@ -3014,6 +3040,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }).catch(() => undefined);
             } else if (result.status === 'not_found') {
                 state.runStartError = `Automation "${name}" no longer exists.`;
+            } else if (result.status === 'preflight_rejected') {
+                state.runStartError = result.diagnostics[0]?.message ?? 'The Automation did not pass Run preflight.';
             } else {
                 state.runStartError = `Automation "${name}" changed since it was loaded. Refresh and try again.`;
             }
@@ -3025,7 +3053,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     /** Freeze and run the exact editor buffer without persisting it first. */
-    const startServiceRunSource = (source: string, automationName?: string): void => {
+    const startServiceRunSource = (
+        source: string,
+        sourceHash: `sha256:${string}`,
+        automationName?: string,
+    ): void => {
         if (!workbenchDocuments) {return;}
         state.runStartError = null;
         const breakpointKey = automationName ? `automation:${automationName}` : 'draft';
@@ -3033,7 +3065,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             .filter(([, breakpoint]) => breakpoint.enabled)
             .map(([line, breakpoint]) => breakpoint.condition ? {line, condition: breakpoint.condition} : {line})
             .sort((a, b) => a.line - b.line);
-        void workbenchDocuments.startRunSource(source, automationName, breakpoints).then((result) => {
+        void workbenchDocuments.startRunSource(source, sourceHash, automationName, breakpoints).then((result) => {
             if (result.status === 'started') {
                 bindServiceRun(result.run);
             } else if (result.status === 'duplicate') {
@@ -3043,6 +3075,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }).catch(() => undefined);
             } else if (result.status === 'not_found') {
                 state.runStartError = 'The frozen Script could not be started.';
+            } else if (result.status === 'preflight_rejected') {
+                state.runStartError = result.diagnostics[0]?.message ?? 'The current Script did not pass Run preflight.';
             } else {
                 state.runStartError = 'The frozen Script changed before Run started.';
             }

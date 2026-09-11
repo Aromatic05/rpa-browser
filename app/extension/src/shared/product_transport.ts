@@ -336,6 +336,8 @@ export type BackendRunEvent = Readonly<{runId: string; sequence: number; occurre
 export type BackendBreakpoint = Readonly<{line: number; condition?: string}>;
 export type BackendRunStartResult =
     | Readonly<{status: 'started'; run: BackendAutomationRun}>
+    | Readonly<{status: 'preflight_rejected'; sourceHash: BackendProgramSourceHash; diagnostics: readonly BackendDslDiagnostic[]}>
+    | Readonly<{status: 'source_conflict'; expectedSourceHash: BackendProgramSourceHash; actualSourceHash: BackendProgramSourceHash}>
     | Readonly<{status: 'not_found'; automationName: string}>
     | Readonly<{status: 'conflict'; automationName: string; expectedRevision: string; actualRevision: string}>
     | Readonly<{status: 'duplicate'; runId: string}>;
@@ -410,7 +412,7 @@ export type WorkbenchBackendClient = Readonly<{
     resourceClose(documentId: string, discardChanges?: boolean): Promise<BackendResourceCloseResult>;
     entityReveal(revealTarget: string, mode: 'hover' | 'reveal', highlightMs?: number): Promise<BackendEntityRevealResult>;
     runStart(automationName: string, expectedRevision?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
-    runStartSource(source: string, automationName?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
+    runStartSource(source: string, sourceHash: BackendProgramSourceHash, automationName?: string, input?: Record<string, unknown>, breakpoints?: readonly BackendBreakpoint[]): Promise<BackendRunStartResult>;
     runGet(runId: string): Promise<BackendAutomationRun | null>;
     runHistory(limit?: number, cursor?: string): Promise<BackendRunHistoryPage>;
     runEvents(runId: string): Promise<readonly BackendRunEvent[]>;
@@ -651,7 +653,7 @@ export type WorkbenchProductRequest =
     | {verb: 'resourceReload'; documentId: string} | {verb: 'resourceClose'; documentId: string; discardChanges?: boolean}
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number}
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
-    | {verb: 'runStartSource'; source: string; automationName?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
+    | {verb: 'runStartSource'; source: string; sourceHash: BackendProgramSourceHash; automationName?: string; input?: Record<string, unknown>; breakpoints?: readonly BackendBreakpoint[]}
     | {verb: 'runGet'; runId: string} | {verb: 'runHistory'; limit?: number; cursor?: string} | {verb: 'runEvents'; runId: string}
     | {verb: 'runPause'; runId: string} | {verb: 'runResume'; runId: string}
     | {verb: 'runStepInto'; runId: string} | {verb: 'runStepOver'; runId: string} | {verb: 'runStepOut'; runId: string}
@@ -718,7 +720,18 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
             case 'resourceClose': return await wb.resourceClose(String(body.documentId), body.discardChanges === true);
             case 'entityReveal': return await wb.entityReveal(String(body.revealTarget), body.mode === 'hover' ? 'hover' : 'reveal', typeof body.highlightMs === 'number' ? body.highlightMs : undefined);
             case 'runStart': return await wb.runStart(String(body.automationName), typeof body.expectedRevision === 'string' ? body.expectedRevision : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined, Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined);
-            case 'runStartSource': return await wb.runStartSource(typeof body.source === 'string' ? body.source : '', typeof body.automationName === 'string' ? body.automationName : undefined, typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined, Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined);
+            case 'runStartSource': {
+                if (typeof body.sourceHash !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(body.sourceHash)) {
+                    throw new Error('runStartSource requires a sha256 sourceHash');
+                }
+                return await wb.runStartSource(
+                    typeof body.source === 'string' ? body.source : '',
+                    body.sourceHash as BackendProgramSourceHash,
+                    typeof body.automationName === 'string' ? body.automationName : undefined,
+                    typeof body.input === 'object' && body.input !== null && !Array.isArray(body.input) ? body.input as Record<string, unknown> : undefined,
+                    Array.isArray(body.breakpoints) ? body.breakpoints as readonly BackendBreakpoint[] : undefined,
+                );
+            }
             case 'runGet': return await wb.runGet(String(body.runId));
             case 'runHistory': return await wb.runHistory(
                 typeof body.limit === 'number' ? body.limit : undefined,
@@ -918,7 +931,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
         resourceClose: (documentId, discardChanges) => call({verb: 'resourceClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendResourceCloseResult>,
         entityReveal: (revealTarget, mode, highlightMs) => call({verb: 'entityReveal', revealTarget, mode, ...(highlightMs === undefined ? {} : {highlightMs})}) as Promise<BackendEntityRevealResult>,
         runStart: (automationName, expectedRevision, input, breakpoints) => call({verb: 'runStart', automationName, ...(expectedRevision === undefined ? {} : {expectedRevision}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
-        runStartSource: (source, automationName, input, breakpoints) => call({verb: 'runStartSource', source, ...(automationName === undefined ? {} : {automationName}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
+        runStartSource: (source, sourceHash, automationName, input, breakpoints) => call({verb: 'runStartSource', source, sourceHash, ...(automationName === undefined ? {} : {automationName}), ...(input === undefined ? {} : {input}), ...(breakpoints === undefined ? {} : {breakpoints})}) as Promise<BackendRunStartResult>,
         runGet: (runId) => call({verb: 'runGet', runId}) as Promise<BackendAutomationRun | null>,
         runHistory: (limit, cursor) => call({
             verb: 'runHistory',

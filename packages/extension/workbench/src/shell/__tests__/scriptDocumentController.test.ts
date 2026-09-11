@@ -112,3 +112,22 @@ test('Script discard cannot erase an edit made while discard is pending and alwa
     assert.equal(controller.busy(), null);
 });
 
+test('Script validation coalesces the same source request so Run can await an in-flight analysis', async () => {
+    const validation = deferred<Awaited<ReturnType<ProgramDocumentService['validateProgram']>>>();
+    const controller = createScriptDocumentController(serviceOf({
+        validateProgram: async () => await validation.promise,
+    }));
+    controller.createLocalDraft();
+    controller.applySource('output ok = input.value');
+
+    const first = controller.validate();
+    const second = controller.validate();
+    assert.ok(first);
+    assert.equal(second, first, 'same-source validation shares one authoritative request');
+    validation.resolve({sourceHash: 'sha256:coalesced', executable: true, diagnostics: []});
+
+    assert.equal((await first).status, 'applied');
+    assert.equal(controller.document()?.analysis?.sourceHash, 'sha256:coalesced');
+    assert.equal(controller.busy(), null);
+});
+

@@ -210,14 +210,15 @@ test('Workbench Run transport preserves conditional breakpoint objects without f
     } as unknown as ProductBackendClient;
     const {dispatchProductRequest} = await import('../../shared/product_transport.js');
     const breakpoints = [{line: 2}, {line: 4, condition: 'eq(input.ready, true)'}] as const;
+    const sourceHash = `sha256:${'a'.repeat(64)}` as `sha256:${string}`;
     const requests: WorkbenchProductRequest[] = [
         {verb: 'runStart', automationName: 'invoice', expectedRevision: 'rev-1', input: {ready: true}, breakpoints},
-        {verb: 'runStartSource', source: 'output result = input.ready', automationName: 'invoice', input: {ready: true}, breakpoints},
+        {verb: 'runStartSource', source: 'output result = input.ready', sourceHash, automationName: 'invoice', input: {ready: true}, breakpoints},
     ];
     for (const request of requests) {await dispatchProductRequest(client, request);}
     assert.deepEqual(calls, [
         ['invoice', 'rev-1', {ready: true}, breakpoints],
-        ['output result = input.ready', 'invoice', {ready: true}, breakpoints],
+        ['output result = input.ready', sourceHash, 'invoice', {ready: true}, breakpoints],
     ]);
 });
 

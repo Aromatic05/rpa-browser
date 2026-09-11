@@ -80,7 +80,7 @@ export type WorkbenchDocumentCommand =
     | {verb: 'entityReveal'; revealTarget: string; mode: 'hover' | 'reveal'; highlightMs?: number};
 export type WorkbenchRunCommand =
     | {verb: 'runStart'; automationName: string; expectedRevision?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
-    | {verb: 'runStartSource'; source: string; automationName?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
+    | {verb: 'runStartSource'; source: string; sourceHash: `sha256:${string}`; automationName?: string; input: Record<string, unknown>; breakpoints?: DslBreakpoint[]}
     | {verb: 'runGet'; runId: string}
     | {verb: 'runHistory'; limit?: number; cursor?: string}
     | {verb: 'runEvents'; runId: string}

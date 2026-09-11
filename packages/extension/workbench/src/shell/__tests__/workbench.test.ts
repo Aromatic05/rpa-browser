@@ -267,13 +267,18 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
             runs.set(run.runId, run);
             return Promise.resolve({ status: 'started' as const, run });
         },
-        startRunSource: (source, automationName, breakpointLines) => {
-            record('startRunSource')(source, automationName, breakpointLines);
+        startRunSource: (source, sourceHash, automationName, breakpointLines) => {
+            record('startRunSource')(source, sourceHash, automationName, breakpointLines);
+            const queued = startResults.shift();
+            if (queued) {
+                if (queued.status === 'started') {runs.set(queued.run.runId, queued.run);}
+                return Promise.resolve(queued);
+            }
             started += 1;
             const name = automationName ?? 'Untitled draft';
             const run: WorkbenchAutomationRun = {
                 runId: `run-frozen-${String(started)}`,
-                automation: {id: name, name, revision: 'sha256:frozen'},
+                automation: {id: name, name, revision: sourceHash},
                 status: 'running',
                 startedAt: 1000,
                 controls: {pause: {supported: true}, resume: {supported: true}, stepInto: {supported: true}, stepOver: {supported: true}, stepOut: {supported: true}, restart: {supported: true}, stop: {supported: true}},
@@ -2784,11 +2789,11 @@ test('dirty Script Run freezes the exact current buffer without saving or loadin
             key: 'F5', bubbles: true, cancelable: true,
         }));
         await flush();
-        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[dirty, 'invoice', []]], 'F5 runs the exact dirty buffer and excludes disabled breakpoints');
+        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[dirty, 'sha256:test', 'invoice', []]], 'F5 runs the exact analyzed dirty buffer and excludes disabled breakpoints');
         assert.equal(chatCalls(wb, 'startRun').length, 0, 'current-buffer Run never reloads the saved artifact');
         assert.deepEqual(saves, [], 'Run does not persist the current buffer');
         assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
-        assert.equal(Array.from(wb.runs.values()).at(-1)?.automation.revision, 'sha256:frozen');
+        assert.equal(Array.from(wb.runs.values()).at(-1)?.automation.revision, 'sha256:test');
 
         clickTab(fixture, 'script');
         const returned = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
@@ -2806,11 +2811,94 @@ test('dirty Script Run freezes the exact current buffer without saving or loadin
         (fixture.shadow.querySelector('[data-rpa-product-action="test-run"]') as HTMLButtonElement).click();
         await flush();
         assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [
-            [dirty, 'invoice', []],
-            [dirty, 'invoice', [{line: 1, condition: 'eq(input.ready, true)'}]],
+            [dirty, 'sha256:test', 'invoice', []],
+            [dirty, 'sha256:test', 'invoice', [{line: 1, condition: 'eq(input.ready, true)'}]],
         ], 're-enabled conditional breakpoint is frozen into the next Run');
         clickTab(fixture, 'script');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), 'Run leaves the editor buffer dirty');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Run current Script reports input-aware preflight diagnostics without creating a Run', async () => {
+    const wb = memoryWorkbench();
+    const sourceHash = 'sha256:run-input' as const;
+    wb.startResults.push({
+        status: 'preflight_rejected',
+        sourceHash,
+        diagnostics: [{
+            code: 'ERR_DSL_INPUT_REF_NOT_FOUND',
+            message: 'DSL input ref is not provided: input.value',
+            path: 'body.0.expr',
+        }],
+    });
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash, executable: true, diagnostics: []}),
+        saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const source = 'output ok = input.value\n';
+        editor.value = source;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'F5', bubbles: true, cancelable: true,
+        }));
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[source, sourceHash, undefined, []]]);
+        assert.equal(wb.runs.size, 0, 'preflight rejection creates no Run record');
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'script', 'preflight rejection keeps the Script document active');
+        assert.match(composerText(fixture), /DSL input ref is not provided: input\.value/u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Run current Script never reaches Run start when ProgramAnalysis rejects the current source', async () => {
+    const wb = memoryWorkbench();
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({
+            sourceHash: 'sha256:invalid' as const,
+            executable: false,
+            diagnostics: [{severity: 'error' as const, message: 'backend authoritative diagnostic'}],
+        }),
+        saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        editor.value = 'let broken = 1\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'F5', bubbles: true, cancelable: true,
+        }));
+        await flush();
+
+        assert.equal(chatCalls(wb, 'startRunSource').length, 0);
+        assert.equal(wb.runs.size, 0);
+        assert.match(fixture.shadow.querySelector('.rpa-editor-global-diagnostics')?.textContent ?? '', /backend authoritative diagnostic/u);
     } finally {
         fixture.cleanup();
     }
@@ -2844,7 +2932,7 @@ test('an unnamed Script draft can Run from the Composer without acquiring a pers
         assert.equal(runComposer.placeholder.includes('Run inputs'), false, 'Run mode never suggests discarded free-text inputs');
         clickAction(fixture, 'send');
         await flush();
-        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[source, undefined, []]]);
+        assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[source, 'sha256:test', undefined, []]]);
         assert.equal(chatCalls(wb, 'startRun').length, 0);
         assert.deepEqual(saves, []);
     } finally {
@@ -3026,11 +3114,11 @@ test('Run source locations navigate to the persistent Script editor and Script r
     };
     const service: WorkbenchDocumentService = {
         ...wb.service,
-        startRunSource: (runSource, automationName, breakpointLines) => {
-            wb.calls.push({name: 'startRunSource', args: [runSource, automationName, breakpointLines]});
+        startRunSource: (runSource, sourceHash, automationName, breakpointLines) => {
+            wb.calls.push({name: 'startRunSource', args: [runSource, sourceHash, automationName, breakpointLines]});
             const run: WorkbenchAutomationRun = {
                 runId: 'run-source-nav',
-                automation: {id: automationName ?? 'draft', ...(automationName ? {name: automationName} : {}), revision: 'sha256:frozen'},
+                automation: {id: automationName ?? 'draft', ...(automationName ? {name: automationName} : {}), revision: sourceHash},
                 status: 'paused',
                 startedAt: 1000,
                 sourceLocation: loop.source,

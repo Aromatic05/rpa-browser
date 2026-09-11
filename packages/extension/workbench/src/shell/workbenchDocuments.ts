@@ -12,6 +12,8 @@
  * control buttons appear only when the backend capability says `supported`.
  */
 
+import type {ProgramSourceHash} from './programDocument.js';
+
 export type WorkbenchEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv' | 'unknown';
 
 export type WorkbenchEntityRef = Readonly<{
@@ -324,6 +326,8 @@ export type WorkbenchBreakpoint = Readonly<{line: number; condition?: string}>;
 
 export type WorkbenchRunStartResult =
     | Readonly<{ status: 'started'; run: WorkbenchAutomationRun }>
+    | Readonly<{status: 'preflight_rejected'; sourceHash: ProgramSourceHash; diagnostics: readonly Readonly<{code: string; message: string; path?: string}>[]}>
+    | Readonly<{status: 'source_conflict'; expectedSourceHash: ProgramSourceHash; actualSourceHash: ProgramSourceHash}>
     | Readonly<{ status: 'not_found'; automationName: string }>
     | Readonly<{ status: 'conflict'; automationName: string; expectedRevision: string; actualRevision: string }>
     | Readonly<{ status: 'duplicate'; runId: string }>;
@@ -406,7 +410,7 @@ export type WorkbenchDocumentService = Readonly<{
     closeResource(documentId: string, discardChanges?: boolean): Promise<WorkbenchResourceCloseResult>;
     revealEntity(revealTarget: string, mode: 'hover' | 'reveal'): Promise<WorkbenchEntityRevealResult>;
     startRun(automationName: string, expectedRevision?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
-    startRunSource(source: string, automationName?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
+    startRunSource(source: string, sourceHash: ProgramSourceHash, automationName?: string, breakpoints?: readonly WorkbenchBreakpoint[]): Promise<WorkbenchRunStartResult>;
     getRun(runId: string): Promise<WorkbenchAutomationRun | null>;
     runHistory(query?: Readonly<{limit?: number; cursor?: string}>): Promise<WorkbenchRunHistoryPage>;
     runEvents(runId: string): Promise<readonly WorkbenchRunEvent[]>;

@@ -17,6 +17,7 @@ import {createDenyAllCredentialResolver, type CredentialResolver} from '@rpa/sha
 import {
     DslParseError,
     DslValidationError,
+    type DslDiagnostic,
     UnsupportedError,
 } from '@rpa/script/syntax';
 import {createDslDebugExecutionSession} from '@rpa/harness/debug';
@@ -54,6 +55,10 @@ export type CreateWorkspaceProgramExecutorOptions = {
 };
 
 export type WorkspaceProgramExecutor = AgentProgramExecutor & {
+    preflight: (program: AgentProgram) => Promise<Readonly<{
+        executable: boolean;
+        diagnostics: readonly DslDiagnostic[];
+    }>>;
     executeObserved: (
         program: AgentProgram,
         observer: DslDebugPort,
@@ -199,45 +204,63 @@ const createProgramRuntimePorts = (
 export const createWorkspaceProgramExecutor = (
     options: CreateWorkspaceProgramExecutorOptions,
 ): WorkspaceProgramExecutor => {
+    const prepareProgram = (program: AgentProgram):
+        | Readonly<{ok: true; runtime: CheckpointRuntimeSnapshot}>
+        | Readonly<{ok: false; error: DslParseError | DslValidationError | UnsupportedError}> => {
+        const workspace = options.deps.workspace();
+        const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
+        try {
+            const allCheckpoints = listRecoveryCheckpoints(checkpointProvider);
+            const recoveryCheckpoints = allCheckpoints.filter(isAutomaticRecoveryCheckpoint);
+            const checkpointStepResolves = Object.fromEntries(recoveryCheckpoints.map((checkpoint) => [
+                checkpoint.id,
+                checkpointProvider.getCheckpointResolves?.(checkpoint.id) ?? {},
+            ]));
+            const checkpointBodies = Object.fromEntries(recoveryCheckpoints.flatMap((checkpoint) => {
+                const body = checkpointProvider.getCheckpointBody?.(checkpoint.id);
+                return body ? [[checkpoint.id, body.source] as const] : [];
+            }));
+            const recoverySources = Object.values(checkpointBodies);
+            const runtime = materializeReferencedCheckpointRuntimeSnapshot({
+                sources: [program.source, ...recoverySources],
+                checkpointProvider,
+                checkpoints: allCheckpoints,
+                checkpointStepResolves,
+                checkpointBodies,
+                workflow: workspace.workflow,
+                entityRulesProvider: workspace.entityRules.getProvider(workspace.workflow),
+            });
+            compileDslSource(program.source, runtime.entityRulesResolver, runtime.resolveResolver, {
+                input: program.input,
+            });
+            return {ok: true, runtime};
+        } catch (error) {
+            if (error instanceof DslParseError || error instanceof DslValidationError || error instanceof UnsupportedError) {
+                return {ok: false, error};
+            }
+            throw error;
+        }
+    };
+    const preflight = async (program: AgentProgram) => {
+        const prepared = prepareProgram(program);
+        if (prepared.ok) {return {executable: true, diagnostics: []};}
+        const error = prepared.error;
+        return {
+            executable: false,
+            diagnostics: 'diagnostics' in error
+                ? structuredClone(error.diagnostics)
+                : [{code: error.code, message: error.message}],
+        };
+    };
     const executeProgram = async (
         program: AgentProgram,
         observer?: DslDebugPort,
         onSession?: (session: DslDebugExecutionSession) => void,
     ): Promise<AgentProgramExecutionStart> => {
         return await options.runWorkspaceExecution('agent.program.start', async () => {
-            const workspace = options.deps.workspace();
-            const checkpointProvider = workspace.checkpoint.getProvider(workspace.workflow);
-            let runtime: ReturnType<typeof materializeReferencedCheckpointRuntimeSnapshot>;
-            try {
-                const allCheckpoints = listRecoveryCheckpoints(checkpointProvider);
-                const recoveryCheckpoints = allCheckpoints.filter(isAutomaticRecoveryCheckpoint);
-                const checkpointStepResolves = Object.fromEntries(recoveryCheckpoints.map((checkpoint) => [
-                    checkpoint.id,
-                    checkpointProvider.getCheckpointResolves?.(checkpoint.id) ?? {},
-                ]));
-                const checkpointBodies = Object.fromEntries(recoveryCheckpoints.flatMap((checkpoint) => {
-                    const body = checkpointProvider.getCheckpointBody?.(checkpoint.id);
-                    return body ? [[checkpoint.id, body.source] as const] : [];
-                }));
-                const recoverySources = Object.values(checkpointBodies);
-                runtime = materializeReferencedCheckpointRuntimeSnapshot({
-                    sources: [program.source, ...recoverySources],
-                    checkpointProvider,
-                    checkpoints: allCheckpoints,
-                    checkpointStepResolves,
-                    checkpointBodies,
-                    workflow: workspace.workflow,
-                    entityRulesProvider: workspace.entityRules.getProvider(workspace.workflow),
-                });
-                compileDslSource(program.source, runtime.entityRulesResolver, runtime.resolveResolver, {
-                    input: program.input,
-                });
-            } catch (error) {
-                if (error instanceof DslParseError || error instanceof DslValidationError || error instanceof UnsupportedError) {
-                    return invalidProgram(program, error);
-                }
-                throw error;
-            }
+            const prepared = prepareProgram(program);
+            if (!prepared.ok) {return invalidProgram(program, prepared.error);}
+            const runtime = prepared.runtime;
 
             const {worldViewSource, stepExecutionPort, compensationPort} = createProgramRuntimePorts(options, runtime);
 
@@ -414,6 +437,7 @@ export const createWorkspaceProgramExecutor = (
         };
     };
     return Object.assign(executeProgram, {
+        preflight,
         executeObserved: (
             program: AgentProgram,
             observer: DslDebugPort,

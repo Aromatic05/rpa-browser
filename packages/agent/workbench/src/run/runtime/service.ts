@@ -16,6 +16,8 @@ export const createSavedAutomationRunService = (
 ): SavedAutomationRunService => {
     const now = options.now ?? Date.now;
     const createRunId = options.createRunId ?? crypto.randomUUID;
+    const sourceHash = (source: string): `sha256:${string}` =>
+        `sha256:${crypto.createHash('sha256').update(source).digest('hex')}`;
     const workspaceName = options.workspaceName ?? 'default';
     const eventStorage = options.eventStorage ?? createRunEventStorage({workspace: workspaceName, dataDir: options.dataDir});
     const launchStorage = options.launchStorage ?? createRunLaunchStorage({workspace: workspaceName, dataDir: options.dataDir});
@@ -115,6 +117,24 @@ export const createSavedAutomationRunService = (
         values: Readonly<Record<string, unknown>>;
         breakpoints?: readonly DslBreakpoint[];
     }>): Promise<StartSavedAutomationRunResult> => {
+        let preflight: Awaited<ReturnType<typeof options.executor.preflight>>;
+        try {
+            preflight = await options.executor.preflight({
+                source: input.source,
+                input: structuredClone(input.values),
+            });
+        } catch (error) {
+            knownRunIds.delete(runId);
+            throw error;
+        }
+        if (!preflight.executable) {
+            knownRunIds.delete(runId);
+            return {
+                status: 'preflight_rejected',
+                sourceHash: sourceHash(input.source),
+                diagnostics: structuredClone([...preflight.diagnostics]),
+            };
+        }
         if (options.activity) {
             const acquired = options.activity.acquire({kind: 'run', ownerId: runId, phase: 'active'});
             if (!acquired.ok) {
@@ -191,9 +211,17 @@ export const createSavedAutomationRunService = (
     };
 
     const startFrozen: SavedAutomationRunService['startFrozen'] = async (request) => {
+        const actualSourceHash = sourceHash(request.source);
+        if (request.sourceHash !== actualSourceHash) {
+            return {
+                status: 'source_conflict',
+                expectedSourceHash: request.sourceHash,
+                actualSourceHash,
+            };
+        }
         const reserved = reserveRunId();
         if (reserved.status === 'duplicate') {return reserved;}
-        const automationRevision = `sha256:${crypto.createHash('sha256').update(request.source).digest('hex')}`;
+        const automationRevision = actualSourceHash;
         return await startPinned(reserved.runId, {
             automationName: request.automationName?.trim() || 'Untitled draft',
             automationRevision,

@@ -80,7 +80,7 @@ const WORKBENCH_FIELDS: Record<WorkbenchProductCommand['verb'], ReadonlySet<stri
     resourceClose: new Set(['verb', 'documentId', 'discardChanges']),
     entityReveal: new Set(['verb', 'revealTarget', 'mode', 'highlightMs']),
     runStart: new Set(['verb', 'automationName', 'expectedRevision', 'input', 'breakpoints']),
-    runStartSource: new Set(['verb', 'source', 'automationName', 'input', 'breakpoints']),
+    runStartSource: new Set(['verb', 'source', 'sourceHash', 'automationName', 'input', 'breakpoints']),
     runGet: new Set(['verb', 'runId']),
     runHistory: new Set(['verb', 'limit', 'cursor']),
     runEvents: new Set(['verb', 'runId']),
@@ -318,9 +318,12 @@ const parseWorkbenchCommand = (record: Record<string, unknown>): WorkbenchProduc
         }
         case 'runStartSource': {
             const breakpoints = optionalBreakpoints(record);
+            const sourceHash = text('sourceHash');
+            if (!/^sha256:[0-9a-f]{64}$/u.test(sourceHash)) {reject('sourceHash must be a sha256 source revision');}
             return {
                 verb,
                 source: typeof record.source === 'string' ? record.source : reject('source must be a string'),
+                sourceHash: sourceHash as `sha256:${string}`,
                 ...(record.automationName === undefined ? {} : {automationName: text('automationName')}),
                 input: optionalObject(record, 'input') ?? {},
                 ...(breakpoints === undefined ? {} : {breakpoints}),

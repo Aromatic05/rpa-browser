@@ -330,6 +330,7 @@ test('programValidateSource accepts DSL source without requiring a persisted doc
 });
 
 test('Run Workbench commands are bounded and preserve exact revision/input', () => {
+    const sourceHash = `sha256:${'a'.repeat(64)}` as `sha256:${string}`;
     assert.deepEqual(
         parseProductCommand({
             verb: 'runStart',
@@ -349,10 +350,24 @@ test('Run Workbench commands are bounded and preserve exact revision/input', () 
     assert.deepEqual(parseProductCommand({verb: 'runStart', automationName: 'invoice'}), {
         verb: 'runStart', automationName: 'invoice', input: {},
     });
+    assert.deepEqual(parseProductCommand({
+        verb: 'runStartSource',
+        source: 'output ok = input.ok',
+        sourceHash,
+        automationName: 'invoice',
+    }), {
+        verb: 'runStartSource',
+        source: 'output ok = input.ok',
+        sourceHash,
+        automationName: 'invoice',
+        input: {},
+    });
     assert.deepEqual(parseProductCommand({verb: 'runResume', runId: 'run-1'}), {verb: 'runResume', runId: 'run-1'});
     assert.deepEqual(parseProductCommand({verb: 'runRestart', runId: 'run-1'}), {verb: 'runRestart', runId: 'run-1'});
     assert.throws(() => parseProductCommand({verb: 'runStart', automationName: 'invoice', input: []}), /input must be an object/);
     assert.throws(() => parseProductCommand({verb: 'runStart', automationName: 'invoice', expectedRevision: '  '}), /expectedRevision must be a non-empty string/);
+    assert.throws(() => parseProductCommand({verb: 'runStartSource', source: 'output ok = true'}), /sourceHash/u);
+    assert.throws(() => parseProductCommand({verb: 'runStartSource', source: 'output ok = true', sourceHash: 'sha256:stale'}), /sha256 source revision/u);
     assert.throws(
         () => parseProductCommand({verb: 'runStart', automationName: 'invoice', breakpoints: [{line: 2, condition: 'len(input.items)'}]}),
         /condition must return boolean/,

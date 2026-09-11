@@ -338,8 +338,8 @@ export const createWorkbenchDocuments = (
         const result = await workbench.runStart(automationName, expectedRevision, undefined, breakpoints);
         return result.status === 'started' ? {status: 'started', run: runFrom(result.run)} : result;
     },
-    startRunSource: async (source, automationName, breakpoints) => {
-        const result = await workbench.runStartSource(source, automationName, undefined, breakpoints);
+    startRunSource: async (source, sourceHash, automationName, breakpoints) => {
+        const result = await workbench.runStartSource(source, sourceHash, automationName, undefined, breakpoints);
         return result.status === 'started' ? {status: 'started', run: runFrom(result.run)} : result;
     },
     getRun: async (runId) => {

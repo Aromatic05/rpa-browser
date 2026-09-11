@@ -309,8 +309,17 @@ test('renders structured Run output as prose-like lines, never a JSON dump', asy
 
 test('delegates Run start and controls to the typed backend', async () => {
     const calls: string[] = [];
+    const sourceHash = `sha256:${'a'.repeat(64)}` as `sha256:${string}`;
     const service = createWorkbenchDocuments(backend({
         runStart: async (name, revision) => {calls.push(`start:${name}:${String(revision)}`); return {status: 'started', run: run()};},
+        runStartSource: async (source, hash, name) => {
+            calls.push(`start-source:${source}:${hash}:${String(name)}`);
+            return {
+                status: 'preflight_rejected',
+                sourceHash: hash,
+                diagnostics: [{code: 'ERR_DSL_INPUT_REF_NOT_FOUND', message: 'DSL input ref is not provided: input.value'}],
+            };
+        },
         runResume: async (runId) => {calls.push(`resume:${runId}`); return {ok: true, run: run()};},
         runStepInto: async (runId) => {calls.push(`step-into:${runId}`); return {ok: true, run: run()};},
         runStepOver: async (runId) => {calls.push(`step-over:${runId}`); return {ok: true, run: run()};},
@@ -321,6 +330,12 @@ test('delegates Run start and controls to the typed backend', async () => {
     }));
     const started = await service.startRun('invoice', 'rev-7');
     assert.equal(started.status, 'started');
+    const rejected = await service.startRunSource('output ok = input.value', sourceHash, 'invoice');
+    assert.deepEqual(rejected, {
+        status: 'preflight_rejected',
+        sourceHash,
+        diagnostics: [{code: 'ERR_DSL_INPUT_REF_NOT_FOUND', message: 'DSL input ref is not provided: input.value'}],
+    });
     const resumed = await service.resumeRun('run-1');
     assert.equal(resumed.ok, true);
     assert.equal((await service.stepIntoRun('run-1')).ok, true);
@@ -331,6 +346,7 @@ test('delegates Run start and controls to the typed backend', async () => {
     assert.equal((await service.restartRun('run-1')).ok, true);
     assert.deepEqual(calls, [
         'start:invoice:rev-7',
+        `start-source:output ok = input.value:${sourceHash}:invoice`,
         'resume:run-1',
         'step-into:run-1',
         'step-over:run-1',

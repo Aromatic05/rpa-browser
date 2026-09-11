@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +17,7 @@ import type {
     SavedAutomationRetainedSessionPort,
     SavedAutomationRunCoordinatorFactory,
 } from './contracts';
-import {createSavedAutomationRunService} from './service';
+import {createSavedAutomationRunService as createSavedAutomationRunServiceRaw} from './service';
 import {createRunLaunchStorage} from './storage';
 
 const loadedProgram = (
@@ -74,6 +75,23 @@ const debugSession = (
 const afterCallbacks = async (): Promise<void> => {
     await new Promise<void>((resolve) => {setImmediate(resolve);});
 };
+
+type RunServiceOptions = Parameters<typeof createSavedAutomationRunServiceRaw>[0];
+type TestExecutor = RunServiceOptions['executor'] | ((program: AgentProgram) => Promise<SavedAutomationExecutionStart>);
+const createSavedAutomationRunService = (
+    options: Omit<RunServiceOptions, 'executor'> & Readonly<{executor: TestExecutor}>,
+) => {
+    const executor = options.executor as RunServiceOptions['executor'];
+    if (typeof executor.preflight !== 'function') {
+        Object.assign(executor, {
+            preflight: async () => ({executable: true, diagnostics: []}),
+        });
+    }
+    return createSavedAutomationRunServiceRaw({...options, executor});
+};
+
+const sourceHash = (source: string): `sha256:${string}` =>
+    `sha256:${crypto.createHash('sha256').update(source).digest('hex')}`;
 
 const recordingCoordinator = (
     starts: string[],
@@ -205,13 +223,90 @@ test('startFrozen executes the exact unsaved source with a content-derived immut
         now: () => 25,
     });
     const source = 'output result = "unsaved"\n';
-    const result = await service.startFrozen({source, automationName: 'invoice', input: {value: 7}});
+    const result = await service.startFrozen({source, sourceHash: sourceHash(source), automationName: 'invoice', input: {value: 7}});
     assert.equal(result.status, 'started');
     assert.equal(result.run.automation.name, 'invoice');
     assert.match(result.run.automation.revision, /^sha256:[0-9a-f]{64}$/u);
     await afterCallbacks();
     assert.deepEqual(executed, [{source, input: {value: 7}}]);
     assert.equal(service.get('run-frozen')?.automation.revision, result.run.automation.revision);
+});
+
+test('Run preflight rejects invalid input bindings before creating a Run', async () => {
+    const source = 'output result = input.value\n';
+    const coordinatorStarts: string[] = [];
+    const executed: AgentProgram[] = [];
+    const executor = Object.assign(
+        async (program: AgentProgram) => {
+            executed.push(program);
+            return completed(program);
+        },
+        {
+            preflight: async () => ({
+                executable: false,
+                diagnostics: [{
+                    code: 'ERR_DSL_INPUT_REF_NOT_FOUND',
+                    message: 'DSL input ref is not provided: input.value',
+                    path: 'body.0.expr',
+                }],
+            }),
+        },
+    );
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => {throw new Error('frozen run must not load a persisted automation');}},
+        executor,
+        coordinatorFactory: recordingCoordinator(coordinatorStarts, () => 25),
+        createRunId: () => 'run-preflight-rejected',
+        now: () => 25,
+    });
+
+    const result = await service.startFrozen({
+        source,
+        sourceHash: sourceHash(source),
+        input: {},
+    });
+
+    assert.deepEqual(result, {
+        status: 'preflight_rejected',
+        sourceHash: sourceHash(source),
+        diagnostics: [{
+            code: 'ERR_DSL_INPUT_REF_NOT_FOUND',
+            message: 'DSL input ref is not provided: input.value',
+            path: 'body.0.expr',
+        }],
+    });
+    assert.deepEqual(coordinatorStarts, [], 'preflight rejection happens before run_started');
+    assert.deepEqual(executed, [], 'preflight rejection never enters Program execution');
+    assert.equal(service.get('run-preflight-rejected'), null);
+    assert.deepEqual(service.events('run-preflight-rejected'), []);
+});
+
+test('frozen Run rejects a stale source hash before preflight or run identity reservation', async () => {
+    const source = 'output result = "current"\n';
+    let preflightCalls = 0;
+    const executor = Object.assign(
+        async (program: AgentProgram) => completed(program),
+        {preflight: async () => {preflightCalls += 1; return {executable: true, diagnostics: []};}},
+    );
+    const service = createSavedAutomationRunService({
+        loader: {load: async () => {throw new Error('frozen run must not load a persisted automation');}},
+        executor,
+        createRunId: () => 'run-source-conflict',
+    });
+
+    const result = await service.startFrozen({
+        source,
+        sourceHash: `sha256:${'0'.repeat(64)}`,
+        input: {},
+    });
+
+    assert.deepEqual(result, {
+        status: 'source_conflict',
+        expectedSourceHash: `sha256:${'0'.repeat(64)}`,
+        actualSourceHash: sourceHash(source),
+    });
+    assert.equal(preflightCalls, 0);
+    assert.equal(service.get('run-source-conflict'), null);
 });
 
 const statementPause = (): PausedDslDebugExecution => ({

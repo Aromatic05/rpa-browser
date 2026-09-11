@@ -2,6 +2,7 @@ import type {AgentProgramExecutionStart, AgentProgram} from '@rpa/harness/execut
 import type {DslBreakpoint, DslDebugPort} from '@rpa/executor/debug';
 import type {DslDebugExecutionSession, PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {AgentProgramLibrary} from '@rpa/harness/execution';
+import type {DslDiagnostic} from '@rpa/script/syntax';
 import type {AutomationRun, DslRunProjectionOptions, RunEvent, RunExecutionPort} from '../contracts';
 import type {RunEventStorage} from '../storage';
 import type {RunLaunchStorage} from './storage';
@@ -45,6 +46,10 @@ export type SavedAutomationExecutionStart = Omit<AgentProgramExecutionStart, 'de
 }>;
 
 export type SavedAutomationExecutorPort = ((program: AgentProgram) => Promise<SavedAutomationExecutionStart>) & Readonly<{
+    preflight: (program: AgentProgram) => Promise<Readonly<{
+        executable: boolean;
+        diagnostics: readonly DslDiagnostic[];
+    }>>;
     executeObserved?: (
         program: AgentProgram,
         observer: DslDebugPort,
@@ -65,6 +70,7 @@ export type StartSavedAutomationRunInput = Readonly<{
 
 export type StartFrozenAutomationRunInput = Readonly<{
     source: string;
+    sourceHash: `sha256:${string}`;
     automationName?: string;
     input: Readonly<Record<string, unknown>>;
     breakpoints?: readonly DslBreakpoint[];
@@ -72,6 +78,8 @@ export type StartFrozenAutomationRunInput = Readonly<{
 
 export type StartSavedAutomationRunResult =
     | Readonly<{status: 'started'; run: AutomationRun}>
+    | Readonly<{status: 'preflight_rejected'; sourceHash: `sha256:${string}`; diagnostics: readonly DslDiagnostic[]}>
+    | Readonly<{status: 'source_conflict'; expectedSourceHash: `sha256:${string}`; actualSourceHash: `sha256:${string}`}>
     | Readonly<{status: 'activity_conflict'; owner: RunWorkspaceActivityKind}>
     | Readonly<{status: 'not_found'; automationName: string}>
     | Readonly<{

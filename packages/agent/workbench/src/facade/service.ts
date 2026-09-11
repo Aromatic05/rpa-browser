@@ -455,7 +455,18 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             if (!options.runService) {failDomain('ERR_BAD_STATE', 'Automation Run service is unavailable');}
             const validation = programService().validateSource(input.source, input.automationName);
             if (!validation.executable) {
-                failDomain('ERR_BAD_ARGS', validation.diagnostics[0]?.message ?? 'DSL validation failed');
+                return {
+                    status: 'preflight_rejected',
+                    sourceHash: validation.sourceHash,
+                    diagnostics: validation.diagnostics,
+                };
+            }
+            if (validation.sourceHash !== input.sourceHash) {
+                return {
+                    status: 'source_conflict',
+                    expectedSourceHash: input.sourceHash,
+                    actualSourceHash: validation.sourceHash,
+                };
             }
             const result = await options.runService.startFrozen(input);
             return result;
