@@ -519,12 +519,12 @@ test('runtime model setup changes the same ProductController from unconfigured t
     const modelSettings = {
         runtime: {resolve: () => null},
         status: () => configured
-            ? {configured: true as const, credentialConfigured: true, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'}
-            : {configured: false as const, credentialConfigured: false},
+            ? {configured: true as const, credentialConfigured: true, credentialHealth: 'unknown' as const, invocationHealth: 'unknown' as const, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'}
+            : {configured: false as const, credentialConfigured: false, credentialHealth: 'missing' as const, invocationHealth: 'unknown' as const},
         defaults: () => configured ? {provider: 'p', model: 'm'} : undefined,
         configure: async () => {
             configured = true;
-            return {configured: true as const, credentialConfigured: true, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'};
+            return {configured: true as const, credentialConfigured: true, credentialHealth: 'unknown' as const, invocationHealth: 'unknown' as const, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'};
         },
     };
     const controller = createProductController({manager, workspace: 'ws-setup', modelSettings});

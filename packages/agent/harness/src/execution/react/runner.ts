@@ -263,6 +263,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                 messages: session.messages,
                 stateErrorMessage: session.state.errorMessage,
                 controlledStop,
+                recordOutcome: modelBinding.recordOutcome,
             });
             return {
                 provider: request.provider,

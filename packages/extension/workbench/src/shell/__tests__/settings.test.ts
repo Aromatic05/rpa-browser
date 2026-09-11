@@ -22,6 +22,8 @@ test('a stale Model Settings Apply completion never overwrites input edited whil
     const firstSave = deferred<{
         configured: boolean;
         credentialConfigured: boolean;
+        credentialHealth: 'unknown';
+        invocationHealth: 'unknown';
         provider: string;
         model: string;
         baseUrl: string;
@@ -34,6 +36,8 @@ test('a stale Model Settings Apply completion never overwrites input edited whil
             read: async () => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown',
+                invocationHealth: 'unknown',
                 provider: 'openai-compatible',
                 model: 'model-a',
                 baseUrl: 'https://example.test/v1',
@@ -45,6 +49,8 @@ test('a stale Model Settings Apply completion never overwrites input edited whil
                 return {
                     configured: true,
                     credentialConfigured: true,
+                    credentialHealth: 'unknown' as const,
+                    invocationHealth: 'unknown' as const,
                     provider: input.provider,
                     model: input.model,
                     baseUrl: input.baseUrl,
@@ -67,6 +73,8 @@ test('a stale Model Settings Apply completion never overwrites input edited whil
         firstSave.resolve({
             configured: true,
             credentialConfigured: true,
+            credentialHealth: 'unknown',
+            invocationHealth: 'unknown',
             provider: 'openai-compatible',
             model: 'model-a',
             baseUrl: 'https://example.test/v1',
@@ -80,6 +88,55 @@ test('a stale Model Settings Apply completion never overwrites input edited whil
         await flush();
         assert.equal(saves.length, 2);
         assert.equal(saves[1]?.model, 'model-b', 'the next Apply submits the newer unsaved input B');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Model Settings distinguishes Agent connection from credential and provider invocation health', async () => {
+    let reads = 0;
+    const fixture = mount(idleView(), {
+        initialModelSettingsOpen: true,
+        modelSettings: {
+            read: async () => {
+                reads += 1;
+                return reads === 1
+                    ? {
+                        configured: true,
+                        credentialConfigured: true,
+                        credentialHealth: 'rejected' as const,
+                        invocationHealth: 'failed' as const,
+                        lastFailureKind: 'authentication' as const,
+                        provider: 'openai-compatible',
+                        model: 'model-a',
+                        baseUrl: 'https://example.test/v1',
+                        thinkingLevel: 'off' as const,
+                    }
+                    : {
+                        configured: true,
+                        credentialConfigured: true,
+                        credentialHealth: 'accepted' as const,
+                        invocationHealth: 'healthy' as const,
+                        provider: 'openai-compatible',
+                        model: 'model-a',
+                        baseUrl: 'https://example.test/v1',
+                        thinkingLevel: 'off' as const,
+                    };
+            },
+            save: async () => {throw new Error('unused');},
+        },
+    });
+    try {
+        await flush();
+        assert.match(fixture.shadow.textContent ?? '', /Agent connection: Connected/u);
+        assert.match(fixture.shadow.textContent ?? '', /Credential rejected by provider · Authentication rejected/u);
+
+        (fixture.shadow.querySelector('[data-rpa-product-action="workbench-menu"]') as HTMLButtonElement).click();
+        (fixture.shadow.querySelector('[data-rpa-product-action="workbench-menu"]') as HTMLButtonElement).click();
+        await flush();
+
+        assert.equal(reads, 2, 'reopening Settings refreshes authoritative model health');
+        assert.match(fixture.shadow.textContent ?? '', /Credential accepted by provider · Provider invocation healthy/u);
     } finally {
         fixture.cleanup();
     }

@@ -233,11 +233,12 @@ test('react runner rejects model request failures instead of returning an empty 
             errorMessage: 'fetch failed: connect ECONNREFUSED',
         }),
     ]);
+    const outcomes: unknown[] = [];
     const runner = createReactAgentRunner({
         tools: [],
         modelRuntime: {
             resolve: (provider, model) => provider === 'faux' && model === 'baseline'
-                ? {model: faux.getModel(), streamFn: faux.streamSimple}
+                ? {model: faux.getModel(), streamFn: faux.streamSimple, recordOutcome: (outcome) => {outcomes.push(outcome);}}
                 : null,
         },
     });
@@ -245,12 +246,48 @@ test('react runner rejects model request failures instead of returning an empty 
     await assert.rejects(
         () => runner.run({prompt: 'x', provider: 'faux', model: 'baseline'}),
         (error: unknown) => {
-            const failure = error as {code?: string; message?: string};
+            const failure = error as {code?: string; message?: string; kind?: string};
             assert.equal(failure.code, 'ERR_AGENT_MODEL_REQUEST_FAILED');
-            assert.match(failure.message ?? '', /ECONNREFUSED/);
+            assert.equal(failure.kind, 'transport');
+            assert.equal(failure.message, 'The model provider could not be reached. Check the provider endpoint and network connection.');
+            assert.equal(failure.message?.includes('ECONNREFUSED'), false, 'normal product errors never expose raw transport details');
             return true;
         },
     );
+    assert.deepEqual(outcomes, [{status: 'failed', kind: 'transport'}]);
+});
+
+test('react runner classifies provider authentication rejection without leaking the raw provider body', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'baseline'}]});
+    faux.setResponses([
+        fauxAssistantMessage([], {
+            stopReason: 'error',
+            errorMessage: '401: {"message":"Invalid API-key provided","id":"private-request-id","code":"invalid_api_key"}',
+        }),
+    ]);
+    const outcomes: unknown[] = [];
+    const runner = createReactAgentRunner({
+        tools: [],
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'baseline'
+                ? {model: faux.getModel(), streamFn: faux.streamSimple, recordOutcome: (outcome) => {outcomes.push(outcome);}}
+                : null,
+        },
+    });
+
+    await assert.rejects(
+        () => runner.run({prompt: 'x', provider: 'faux', model: 'baseline'}),
+        (error: unknown) => {
+            const failure = error as {code?: string; message?: string; kind?: string};
+            assert.equal(failure.code, 'ERR_AGENT_MODEL_REQUEST_FAILED');
+            assert.equal(failure.kind, 'authentication');
+            assert.equal(failure.message, 'Model authentication was rejected. Check the API key in Model Settings.');
+            assert.equal(failure.message?.includes('private-request-id'), false);
+            assert.equal(failure.message?.includes('invalid_api_key'), false);
+            return true;
+        },
+    );
+    assert.deepEqual(outcomes, [{status: 'failed', kind: 'authentication'}]);
 });
 
 test('react runner does not promote a runtime-aborted model turn to completed', async () => {

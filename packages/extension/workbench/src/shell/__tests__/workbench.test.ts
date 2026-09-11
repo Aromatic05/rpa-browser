@@ -506,6 +506,8 @@ test('ordinary content Model Settings exposes only credential status and the tru
             read: async () => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
                 provider: 'openai-compatible',
                 model: 'private-model-id',
                 baseUrl: 'https://private.example/v1',
@@ -537,6 +539,8 @@ test('extension-owned Model Settings opens directly and is the only surface that
             read: async () => ({
                 configured: false,
                 credentialConfigured: false,
+                credentialHealth: 'missing' as const,
+                invocationHealth: 'unknown' as const,
                 provider: 'openai-compatible',
                 model: 'reasoning-model',
                 baseUrl: 'https://example.test/v1',
@@ -544,7 +548,7 @@ test('extension-owned Model Settings opens directly and is the only surface that
             }),
             save: async (input) => {
                 saves.push(input);
-                return {...input, configured: true, credentialConfigured: true};
+                return {...input, configured: true, credentialConfigured: true, credentialHealth: 'unknown' as const, invocationHealth: 'unknown' as const};
             },
         },
     });
@@ -573,6 +577,8 @@ test('extension-owned Model Settings never exposes credential input before the a
     let resolveRead!: (value: {
         configured: boolean;
         credentialConfigured: boolean;
+        credentialHealth: 'missing';
+        invocationHealth: 'unknown';
         provider: string;
         model: string;
         baseUrl: string;
@@ -581,6 +587,8 @@ test('extension-owned Model Settings never exposes credential input before the a
     const pendingRead = new Promise<{
         configured: boolean;
         credentialConfigured: boolean;
+        credentialHealth: 'missing';
+        invocationHealth: 'unknown';
         provider: string;
         model: string;
         baseUrl: string;
@@ -593,7 +601,7 @@ test('extension-owned Model Settings never exposes credential input before the a
             read: async () => await pendingRead,
             save: async (input) => {
                 saves.push(input);
-                return {...input, configured: true, credentialConfigured: true};
+                return {...input, configured: true, credentialConfigured: true, credentialHealth: 'unknown' as const, invocationHealth: 'unknown' as const};
             },
         },
     });
@@ -608,6 +616,8 @@ test('extension-owned Model Settings never exposes credential input before the a
         resolveRead({
             configured: false,
             credentialConfigured: false,
+            credentialHealth: 'missing',
+            invocationHealth: 'unknown',
             provider: 'openai-compatible',
             model: 'reasoning-model',
             baseUrl: 'https://example.test/v1',
@@ -639,6 +649,8 @@ test('Workbench Settings persists the selected Pi Thinking level instead of hard
             read: async () => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
                 provider: 'openai-compatible',
                 model: 'reasoning-model',
                 baseUrl: 'https://example.test/v1',
@@ -649,6 +661,8 @@ test('Workbench Settings persists the selected Pi Thinking level instead of hard
                 return {
                     configured: true,
                     credentialConfigured: true,
+                    credentialHealth: 'unknown' as const,
+                    invocationHealth: 'unknown' as const,
                     provider: input.provider,
                     model: input.model,
                     baseUrl: input.baseUrl,
@@ -685,6 +699,8 @@ test('Workbench Settings search filters real setting sections and reports no mat
             read: async () => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
                 provider: 'openai-compatible',
                 model: 'reasoning-model',
                 baseUrl: 'https://example.test/v1',
@@ -693,6 +709,8 @@ test('Workbench Settings search filters real setting sections and reports no mat
             save: async (input) => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
                 provider: input.provider,
                 model: input.model,
                 baseUrl: input.baseUrl,

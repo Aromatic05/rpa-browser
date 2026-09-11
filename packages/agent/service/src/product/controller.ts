@@ -165,6 +165,8 @@ export const createProductController = (options: ProductControllerOptions): Prod
         modelStatus: () => options.modelSettings?.status() ?? Object.freeze({
             configured: Boolean(options.defaults?.provider && options.defaults.model),
             credentialConfigured: false,
+            credentialHealth: 'missing' as const,
+            invocationHealth: 'unknown' as const,
             ...(options.defaults?.provider ? {provider: options.defaults.provider} : {}),
             ...(options.defaults?.model ? {model: options.defaults.model} : {}),
         }),

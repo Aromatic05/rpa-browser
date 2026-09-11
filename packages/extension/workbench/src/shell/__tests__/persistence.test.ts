@@ -471,6 +471,8 @@ test('Settings keeps the active model input node, selection and focus across bac
             read: async () => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
                 provider: 'openai-compatible',
                 model: 'reasoning-model',
                 baseUrl: 'https://example.test/v1',
@@ -479,6 +481,8 @@ test('Settings keeps the active model input node, selection and focus across bac
             save: async (input) => ({
                 configured: true,
                 credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
                 provider: input.provider,
                 model: input.model,
                 baseUrl: input.baseUrl,

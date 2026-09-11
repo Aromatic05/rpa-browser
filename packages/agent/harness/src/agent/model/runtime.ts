@@ -1,12 +1,14 @@
 import type {Api, Model} from '@earendil-works/pi-ai';
 import {streamSimple as streamOpenAICompletions} from '@earendil-works/pi-ai/api/openai-completions';
 import type {StreamFn, ThinkingLevel} from '@earendil-works/pi-agent-core';
+import type {AgentModelInvocationOutcome} from './failure';
 
 export type AgentModelBinding = {
     model: Model<Api>;
     streamFn: StreamFn;
     thinkingLevel?: ThinkingLevel;
     getApiKey?: (provider: string) => string | undefined | Promise<string | undefined>;
+    recordOutcome?: (outcome: AgentModelInvocationOutcome) => void;
 };
 
 export type AgentModelRuntime = {

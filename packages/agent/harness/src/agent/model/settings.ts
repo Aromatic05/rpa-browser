@@ -9,10 +9,17 @@ import {
     ModelCredentialError,
     type AgentModelRuntime,
 } from './runtime';
+import type {AgentModelFailureKind, AgentModelInvocationOutcome} from './failure';
+
+export type AgentModelCredentialHealth = 'missing' | 'unknown' | 'accepted' | 'rejected';
+export type AgentModelInvocationHealth = 'unknown' | 'healthy' | 'failed';
 
 export type AgentModelSetupStatus = Readonly<{
     configured: boolean;
     credentialConfigured: boolean;
+    credentialHealth: AgentModelCredentialHealth;
+    invocationHealth: AgentModelInvocationHealth;
+    lastFailureKind?: AgentModelFailureKind;
     provider?: string;
     model?: string;
     baseUrl?: string;
@@ -137,6 +144,9 @@ export const createAgentModelSettings = async (
     const secretPath = path.join(baseDir, '.rpa', 'secrets', 'model-api-key');
     const secretRef = `file:${path.relative(baseDir, secretPath)}`;
     let current = persistedModelConfig(await readConfigFile(configPath), options.initial);
+    let credentialHealth: Exclude<AgentModelCredentialHealth, 'missing'> = 'unknown';
+    let invocationHealth: AgentModelInvocationHealth = 'unknown';
+    let lastFailureKind: AgentModelFailureKind | undefined;
 
     const configured = (): boolean =>
         current.provider.trim().length > 0
@@ -151,13 +161,31 @@ export const createAgentModelSettings = async (
         }
     };
 
-    const status = (): AgentModelSetupStatus => Object.freeze({
-        configured: configured(),
-        credentialConfigured: credentialConfigured(),
-        ...(configured()
-            ? {provider: current.provider, model: current.model, baseUrl: current.baseUrl, thinkingLevel: current.thinkingLevel}
-            : {}),
-    });
+    const status = (): AgentModelSetupStatus => {
+        const hasCredential = credentialConfigured();
+        return Object.freeze({
+            configured: configured(),
+            credentialConfigured: hasCredential,
+            credentialHealth: hasCredential ? credentialHealth : 'missing',
+            invocationHealth,
+            ...(lastFailureKind === undefined ? {} : {lastFailureKind}),
+            ...(configured()
+                ? {provider: current.provider, model: current.model, baseUrl: current.baseUrl, thinkingLevel: current.thinkingLevel}
+                : {}),
+        });
+    };
+
+    const recordOutcome = (outcome: AgentModelInvocationOutcome): void => {
+        if (outcome.status === 'succeeded') {
+            if (credentialConfigured()) {credentialHealth = 'accepted';}
+            invocationHealth = 'healthy';
+            lastFailureKind = undefined;
+            return;
+        }
+        invocationHealth = 'failed';
+        lastFailureKind = outcome.kind;
+        if (outcome.kind === 'authentication' && credentialConfigured()) {credentialHealth = 'rejected';}
+    };
 
     const defaults = (): Readonly<{provider: string; model: string}> | undefined =>
         configured() ? Object.freeze({provider: current.provider, model: current.model}) : undefined;
@@ -165,7 +193,7 @@ export const createAgentModelSettings = async (
     const runtime: AgentModelRuntime = {
         resolve: (provider, model) => {
             if (!configured() || provider !== current.provider || model !== current.model) {return null;}
-            return createOpenAICompatibleAgentModelRuntimeWithCredential({
+            const binding = createOpenAICompatibleAgentModelRuntimeWithCredential({
                 provider: current.provider,
                 model: current.model,
                 baseUrl: current.baseUrl,
@@ -182,6 +210,7 @@ export const createAgentModelSettings = async (
                     }
                 },
             }).resolve(provider, model);
+            return binding ? {...binding, recordOutcome} : null;
         },
     };
 
@@ -223,7 +252,16 @@ export const createAgentModelSettings = async (
         }
         const next = {provider, model, baseUrl, apiKeyRef, thinkingLevel: input.thinkingLevel ?? current.thinkingLevel};
         await persist(next);
+        const modelIdentityChanged = current.provider !== next.provider
+            || current.model !== next.model
+            || current.baseUrl !== next.baseUrl
+            || suppliedKey.length > 0;
         current = next;
+        if (modelIdentityChanged) {
+            credentialHealth = 'unknown';
+            invocationHealth = 'unknown';
+            lastFailureKind = undefined;
+        }
         return status();
     };
 

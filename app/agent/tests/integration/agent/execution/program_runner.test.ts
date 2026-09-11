@@ -364,25 +364,32 @@ test('program-first runner rejects model request failures instead of returning a
         }),
     ]);
     let executed = false;
+    const outcomes: unknown[] = [];
     const runner = createProgramFirstAgentRunner({
         readTools: [],
         executeProgram: async (program) => {
             executed = true;
             return {summary: {...program, status: 'completed', text: 'should not run'}};
         },
-        modelRuntime: runtime(faux),
+        modelRuntime: {
+            resolve: (provider, model) => provider === 'faux' && model === 'planner'
+                ? {model: faux.getModel(), streamFn: faux.streamSimple, recordOutcome: (outcome) => {outcomes.push(outcome);}}
+                : null,
+        },
     });
 
     await assert.rejects(
         () => runner.run({prompt: 'Summarize this page', provider: 'faux', model: 'planner'}),
         (error: unknown) => {
-            const failure = error as {code?: string; message?: string};
+            const failure = error as {code?: string; message?: string; kind?: string};
             assert.equal(failure.code, 'ERR_AGENT_MODEL_REQUEST_FAILED');
-            assert.match(failure.message ?? '', /ECONNREFUSED/);
+            assert.equal(failure.kind, 'transport');
+            assert.equal(failure.message, 'The model provider could not be reached. Check the provider endpoint and network connection.');
             return true;
         },
     );
     assert.equal(executed, false);
+    assert.deepEqual(outcomes, [{status: 'failed', kind: 'transport'}]);
 });
 
 test('program-first runner does not promote a runtime-aborted model turn to completed', async () => {

@@ -66,10 +66,16 @@ export type BackendTaskDiagnostics = Readonly<{
 }>;
 export type BackendLibrarySummary = Record<string, unknown>;
 export type BackendThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type BackendModelCredentialHealth = 'missing' | 'unknown' | 'accepted' | 'rejected';
+export type BackendModelInvocationHealth = 'unknown' | 'healthy' | 'failed';
+export type BackendModelFailureKind = 'authentication' | 'transport' | 'provider';
 const BACKEND_THINKING_LEVELS = new Set<BackendThinkingLevel>(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 export type BackendModelSetupStatus = Readonly<{
     configured: boolean;
     credentialConfigured: boolean;
+    credentialHealth: BackendModelCredentialHealth;
+    invocationHealth: BackendModelInvocationHealth;
+    lastFailureKind?: BackendModelFailureKind;
     provider?: string;
     model?: string;
     baseUrl?: string;

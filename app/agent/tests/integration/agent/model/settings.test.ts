@@ -23,7 +23,12 @@ test('first-run model setup persists only a secret reference and updates the liv
             requirePrivateFileMode: true,
         });
         const settings = await createAgentModelSettings({initial: emptyModel, secretResolver: resolver, baseDir});
-        assert.deepEqual(settings.status(), {configured: false, credentialConfigured: false});
+        assert.deepEqual(settings.status(), {
+            configured: false,
+            credentialConfigured: false,
+            credentialHealth: 'missing',
+            invocationHealth: 'unknown',
+        });
 
         const status = await settings.configure({
             provider: 'openai-compatible',
@@ -34,6 +39,8 @@ test('first-run model setup persists only a secret reference and updates the liv
         assert.deepEqual(status, {
             configured: true,
             credentialConfigured: true,
+            credentialHealth: 'unknown',
+            invocationHealth: 'unknown',
             provider: 'openai-compatible',
             model: 'model-x',
             baseUrl: 'https://example.test/v1',
@@ -53,6 +60,14 @@ test('first-run model setup persists only a secret reference and updates the liv
         const binding = settings.runtime.resolve('openai-compatible', 'model-x');
         assert.ok(binding, 'new model is available without restarting the Agent');
         assert.equal(await binding.getApiKey?.('openai-compatible'), 'secret-value');
+        binding.recordOutcome?.({status: 'failed', kind: 'authentication'});
+        assert.equal(settings.status().credentialHealth, 'rejected');
+        assert.equal(settings.status().invocationHealth, 'failed');
+        assert.equal(settings.status().lastFailureKind, 'authentication');
+        binding.recordOutcome?.({status: 'succeeded'});
+        assert.equal(settings.status().credentialHealth, 'accepted');
+        assert.equal(settings.status().invocationHealth, 'healthy');
+        assert.equal(settings.status().lastFailureKind, undefined);
         assert.deepEqual(settings.defaults(), {provider: 'openai-compatible', model: 'model-x'});
     } finally {
         await fs.rm(baseDir, {recursive: true, force: true});
@@ -160,6 +175,8 @@ test('saved model setup is restored by a fresh settings instance after process r
         assert.deepEqual(restarted.status(), {
             configured: true,
             credentialConfigured: true,
+            credentialHealth: 'unknown',
+            invocationHealth: 'unknown',
             provider: 'openai-compatible',
             model: 'persisted-model',
             baseUrl: 'https://example.test/v1',

@@ -126,6 +126,9 @@ import {
 } from './keybindings.js';
 
 type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+type ModelCredentialHealth = 'missing' | 'unknown' | 'accepted' | 'rejected';
+type ModelInvocationHealth = 'unknown' | 'healthy' | 'failed';
+type ModelFailureKind = 'authentication' | 'transport' | 'provider';
 type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
 import {
     setUiLocale,
@@ -178,6 +181,9 @@ export type ProductUIOptions = {
         read: () => Promise<Readonly<{
             configured: boolean;
             credentialConfigured: boolean;
+            credentialHealth: ModelCredentialHealth;
+            invocationHealth: ModelInvocationHealth;
+            lastFailureKind?: ModelFailureKind;
             provider?: string;
             model?: string;
             baseUrl?: string;
@@ -186,6 +192,9 @@ export type ProductUIOptions = {
         save?: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ModelThinkingLevel}>) => Promise<Readonly<{
             configured: boolean;
             credentialConfigured: boolean;
+            credentialHealth: ModelCredentialHealth;
+            invocationHealth: ModelInvocationHealth;
+            lastFailureKind?: ModelFailureKind;
             provider?: string;
             model?: string;
             baseUrl?: string;
@@ -295,6 +304,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             saving: boolean;
             configured: boolean;
             credentialConfigured: boolean;
+            credentialHealth: ModelCredentialHealth;
+            invocationHealth: ModelInvocationHealth;
+            lastFailureKind: ModelFailureKind | null;
             provider: string;
             model: string;
             baseUrl: string;
@@ -349,6 +361,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             saving: false,
             configured: false,
             credentialConfigured: false,
+            credentialHealth: 'missing',
+            invocationHealth: 'unknown',
+            lastFailureKind: null,
             provider: 'openai-compatible',
             model: '',
             baseUrl: '',
@@ -1111,9 +1126,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         );
     };
 
-    const loadModelSettings = (): void => {
+    const loadModelSettings = (refresh = false): void => {
         const service = opts.modelSettings;
-        if (!service || state.modelSettings.loading || state.modelSettings.loaded) {return;}
+        if (!service || state.modelSettings.loading || state.modelSettings.dirty || (!refresh && state.modelSettings.loaded)) {return;}
         state.modelSettings.loading = true;
         state.modelSettings.error = null;
         void service.read().then((status) => {
@@ -1123,6 +1138,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 loading: false,
                 configured: status.configured,
                 credentialConfigured: status.credentialConfigured,
+                credentialHealth: status.credentialHealth,
+                invocationHealth: status.invocationHealth,
+                lastFailureKind: status.lastFailureKind ?? null,
                 provider: status.provider ?? 'openai-compatible',
                 model: status.model ?? '',
                 baseUrl: status.baseUrl ?? '',
@@ -1165,6 +1183,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     loaded: true,
                     configured: status.configured,
                     credentialConfigured: status.credentialConfigured,
+                    credentialHealth: status.credentialHealth,
+                    invocationHealth: status.invocationHealth,
+                    lastFailureKind: status.lastFailureKind ?? null,
                     provider: status.provider ?? submitted.provider,
                     model: status.model ?? submitted.model,
                     baseUrl: status.baseUrl ?? submitted.baseUrl,
@@ -1179,6 +1200,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     loaded: true,
                     configured: status.configured,
                     credentialConfigured: status.credentialConfigured,
+                    credentialHealth: status.credentialHealth,
+                    invocationHealth: status.invocationHealth,
+                    lastFailureKind: status.lastFailureKind ?? null,
                     dirty: true,
                     error: null,
                 };
@@ -1287,7 +1311,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     if (opening) {captureOverlayReturnFocus();}
                     state.menuOpen = opening;
                     state.paletteOpen = false;
-                    if (state.menuOpen) {loadModelSettings();}
+                    if (state.menuOpen) {loadModelSettings(true);}
                     renderGlobalOverlay();
                     if (!opening) {restoreOverlayReturnFocus();}
                 },
@@ -1544,8 +1568,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     : opts.modelSettings.save ? 'trusted' : 'readonly';
             if (variant !== modelVariant) {buildModelVariant(variant);}
 
+            const credentialText = state.modelSettings.credentialHealth === 'missing'
+                ? (variant === 'trusted' ? 'API key required' : 'Credential missing')
+                : state.modelSettings.credentialHealth === 'rejected'
+                    ? 'Credential rejected by provider'
+                    : state.modelSettings.credentialHealth === 'accepted'
+                        ? 'Credential accepted by provider'
+                        : (variant === 'trusted' ? 'Credential stored locally · not yet verified' : 'Credential configured · not yet verified');
+            const invocationText = state.modelSettings.invocationHealth === 'healthy'
+                ? 'Provider invocation healthy'
+                : state.modelSettings.invocationHealth === 'unknown'
+                    ? 'Provider not yet checked'
+                    : state.modelSettings.lastFailureKind === 'transport'
+                        ? 'Provider unreachable'
+                        : state.modelSettings.lastFailureKind === 'authentication'
+                            ? 'Authentication rejected'
+                            : 'Provider request failed';
+
             if (variant === 'readonly' && credentialState) {
-                credentialState.textContent = state.modelSettings.credentialConfigured ? 'Credential configured' : 'Credential missing';
+                credentialState.textContent = `${credentialText} · ${invocationText}`;
             } else if (variant === 'trusted' && modelInput && baseUrlInput && thinkingSelect && credentialInput && credentialState && applyButton && modelError) {
                 if (!state.modelSettings.dirty) {
                     if (!inputIsActive(modelInput)) {modelInput.value = state.modelSettings.model;}
@@ -1553,7 +1594,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     thinkingSelect.value = state.modelSettings.thinkingLevel;
                     if (!inputIsActive(credentialInput)) {credentialInput.value = trustedCredentialDraft;}
                 }
-                credentialState.textContent = state.modelSettings.credentialConfigured ? 'Credential stored locally' : 'API key required';
+                credentialState.textContent = `${credentialText} · ${invocationText}`;
                 applyButton.disabled = state.modelSettings.saving
                     || !state.modelSettings.model.trim()
                     || !state.modelSettings.baseUrl.trim();
@@ -1722,7 +1763,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     openSettings: () => {
                         state.paletteOpen = false;
                         state.menuOpen = true;
-                        loadModelSettings();
+                        loadModelSettings(true);
                         renderGlobalOverlay();
                     },
                     newDraft: programDocuments.available
@@ -2048,7 +2089,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             captureOverlayReturnFocus();
             state.menuOpen = true;
             state.paletteOpen = false;
-            loadModelSettings();
+            loadModelSettings(true);
             renderGlobalOverlay();
         },
         rerender: renderAll,

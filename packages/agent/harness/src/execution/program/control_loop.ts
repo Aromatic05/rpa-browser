@@ -10,7 +10,7 @@ import {contentText, type ToolResultMessage} from '@earendil-works/pi-ai';
 import {continuePiAgentAfterOutputLimit, createPiAgentSession, type PiAgentSession} from '../../agent/loop/pi_session';
 import type {AgentConversation, AgentConversationStore} from '../../agent/conversation';
 import type {ModelRequestedInteraction} from '../../agent/interaction';
-import type {AgentModelRuntime} from '../../agent/model/runtime';
+import type {AgentModelBinding, AgentModelRuntime} from '../../agent/model/runtime';
 import {getDefaultAgentModelRuntime} from '../../agent/model/runtime';
 import {throwIfAgentModelRequestFailed} from '../../agent/model/failure';
 import type {AgentToolClassification} from '../../agent/tools/policy';
@@ -144,6 +144,7 @@ type RetainedControlLoopDeps = {
  */
 export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): RetainedControlLoop => {
     let session: PiAgentSession | null = null;
+    let recordModelOutcome: AgentModelBinding['recordOutcome'];
     let activeRequest: AgentRunRequest | null = null;
     let conversation: AgentConversation | undefined;
     const controller: GovernanceController = deps.governance?.controller
@@ -300,6 +301,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
                 {code: 'ERR_AGENT_MODEL_UNAVAILABLE'},
             );
         }
+        recordModelOutcome = modelBinding.recordOutcome;
         conversation = request.conversationId && deps.conversationStore
             ? await deps.conversationStore.open(request.conversationId)
             : undefined;
@@ -360,6 +362,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             messages: session?.messages ?? [],
             stateErrorMessage: session?.state.errorMessage,
             controlledStop,
+            recordOutcome: recordModelOutcome,
         });
         const base: ProgramControlLoopRunResult = {
             provider: request.provider,

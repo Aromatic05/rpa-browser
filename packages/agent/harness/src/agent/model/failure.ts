@@ -4,12 +4,36 @@ type AssistantTermination = Readonly<{
     errorMessage?: unknown;
 }>;
 
+export type AgentModelFailureKind = 'authentication' | 'transport' | 'provider';
+
+export type AgentModelInvocationOutcome =
+    | Readonly<{status: 'succeeded'}>
+    | Readonly<{status: 'failed'; kind: AgentModelFailureKind}>;
+
+const SAFE_FAILURE_MESSAGES: Readonly<Record<AgentModelFailureKind, string>> = Object.freeze({
+    authentication: 'Model authentication was rejected. Check the API key in Model Settings.',
+    transport: 'The model provider could not be reached. Check the provider endpoint and network connection.',
+    provider: 'The model request failed. Check Model Settings and try again.',
+});
+
+const classifyFailure = (message: string): AgentModelFailureKind => {
+    if (/\b401\b|invalid[_ -]?api[_ -]?key|api[- ]?key[^\n]{0,40}(?:invalid|incorrect|expired)|\bunauthenticated\b|authentication (?:failed|rejected)/iu.test(message)) {
+        return 'authentication';
+    }
+    if (/\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b|fetch failed|network (?:error|failure)|connection (?:refused|reset)|socket hang up/iu.test(message)) {
+        return 'transport';
+    }
+    return 'provider';
+};
+
 export class AgentModelRequestError extends Error {
     readonly code = 'ERR_AGENT_MODEL_REQUEST_FAILED';
+    readonly kind: AgentModelFailureKind;
 
-    constructor(message: string) {
-        super(message);
+    constructor(kind: AgentModelFailureKind) {
+        super(SAFE_FAILURE_MESSAGES[kind]);
         this.name = 'AgentModelRequestError';
+        this.kind = kind;
     }
 }
 
@@ -47,6 +71,7 @@ export const throwIfAgentModelRequestFailed = (input: Readonly<{
     messages: readonly unknown[];
     stateErrorMessage?: string;
     controlledStop: boolean;
+    recordOutcome?: (outcome: AgentModelInvocationOutcome) => void;
 }>): void => {
     const latest = latestAssistant(input.messages);
     const stopReason = typeof latest?.stopReason === 'string' ? latest.stopReason : undefined;
@@ -54,16 +79,24 @@ export const throwIfAgentModelRequestFailed = (input: Readonly<{
         ?? errorText(input.stateErrorMessage)
         ?? 'model request failed';
 
+    const fail = (): never => {
+        const kind = classifyFailure(message);
+        input.recordOutcome?.({status: 'failed', kind});
+        throw new AgentModelRequestError(kind);
+    };
+
     if (stopReason === 'error') {
-        throw new AgentModelRequestError(message);
+        fail();
     }
     if (stopReason === 'aborted' && !input.controlledStop) {
-        throw new AgentModelRequestError(message);
+        fail();
     }
     if (stopReason === 'length' && !input.controlledStop) {
+        input.recordOutcome?.({status: 'succeeded'});
         throw new AgentModelOutputLimitError();
     }
     if (!latest && errorText(input.stateErrorMessage) && !input.controlledStop) {
-        throw new AgentModelRequestError(message);
+        fail();
     }
+    if (latest && stopReason !== 'aborted') {input.recordOutcome?.({status: 'succeeded'});}
 };
