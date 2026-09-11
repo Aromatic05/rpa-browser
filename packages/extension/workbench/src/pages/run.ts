@@ -115,14 +115,16 @@ const renderSaveAutomation = (ctx: DocumentContext, task: AgentTaskView): HTMLEl
     }
     const wrap = el('div', 'rpa-run-save');
     const saveState = ctx.view.automationSave;
-    if (saveState?.status === 'saved') {
-        wrap.append(statusLine('✓', `Saved as ${saveState.name}`, 'success'));
+    const saveOperation = saveState?.operation;
+    if (saveState && saveOperation?.status === 'succeeded') {
+        const savedName = saveState.name;
+        wrap.append(statusLine('✓', `Saved as ${savedName}`, 'success'));
         const row = el('div', 'rpa-row');
         row.append(
-            button('Open in Workbench', () => { ctx.actions.openAutomation(saveState.name); }, 'ghost', {
+            button('Open in Workbench', () => { ctx.actions.openAutomation(savedName); }, 'ghost', {
                 dataAction: 'open-saved-automation',
             }),
-            button('Run it', () => { ctx.actions.runAutomation(saveState.name); }, 'primary', {
+            button('Run it', () => { ctx.actions.runAutomation(savedName); }, 'primary', {
                 disabled: ctx.view.connection !== 'connected' || isActiveActivity(ctx.view),
                 dataAction: 'run-saved-automation',
             }),
@@ -152,9 +154,9 @@ const renderSaveAutomation = (ctx: DocumentContext, task: AgentTaskView): HTMLEl
     input.dataset.rpaProductField = 'automation-name';
     input.addEventListener('input', () => { ctx.ui.automationName = input.value; });
     wrap.append(input);
-    if (saveState?.status === 'conflict' || saveState?.status === 'failed') {
-        wrap.append(muted(saveState.message ?? uiText('Saving failed.')));
-    } else if (saveState?.status === 'saving') {
+    if (saveOperation?.status === 'rejected' || saveOperation?.status === 'failed') {
+        wrap.append(muted(saveOperation.fault.message));
+    } else if (saveOperation?.status === 'pending') {
         wrap.append(muted(uiText('Saving…')));
     }
     const validation = muted(uiText('Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.'));
@@ -162,14 +164,14 @@ const renderSaveAutomation = (ctx: DocumentContext, task: AgentTaskView): HTMLEl
     const row = el('div', 'rpa-row');
     const saveButton = button('Save', () => { ctx.commands.saveAutomation(ctx.ui.automationName); }, 'primary', {
         disabled: ctx.view.connection !== 'connected'
-            || saveState?.status === 'saving'
+            || saveOperation?.status === 'pending'
             || !isValidAutomationName(ctx.ui.automationName),
         dataAction: 'confirm-save-automation',
     });
-    input.disabled = saveState?.status === 'saving';
+    input.disabled = saveOperation?.status === 'pending';
     input.addEventListener('input', () => {
         const valid = isValidAutomationName(input.value);
-        saveButton.disabled = ctx.view.connection !== 'connected' || saveState?.status === 'saving' || !valid;
+        saveButton.disabled = ctx.view.connection !== 'connected' || saveOperation?.status === 'pending' || !valid;
         validation.hidden = valid;
     });
     row.append(

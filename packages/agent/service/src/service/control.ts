@@ -1,5 +1,6 @@
 import {replyAction} from '@rpa/shared/action';
 import {ActionError, ERROR_CODES, type ErrorCode} from '@rpa/shared/action';
+import {ProductFaultError, type ProductFault} from '@rpa/shared/product';
 import type {ExecutorActionInput, ExecutorActionResult} from '@rpa/executor/context';
 import type {WorkspaceServiceStartResult, WorkspaceServiceStatusResult, WorkspaceServiceStopResult} from '@rpa/executor/runtime';
 import {AgentRequestError, parseAgentRunRequest} from '@rpa/harness/execution';
@@ -14,9 +15,9 @@ import type {SessionRetentionPolicy} from '@rpa/harness/session';
 import type {WorkspaceAgentService} from './runtime';
 import {
     dispatchProductCommand,
-    ProductCommandError,
     type ProductController,
 } from '../product';
+import {makeProductFault} from '../product/fault';
 
 export type AgentControl = {
     start: () => Promise<WorkspaceServiceStartResult>;
@@ -55,7 +56,7 @@ const toInteractionActionError = (error: unknown): ActionError => {
     throw error;
 };
 
-const PRODUCT_COMMAND_ACTION_CODES: Record<string, ErrorCode> = {
+const PRODUCT_FAULT_ACTION_CODES: Record<string, ErrorCode> = {
     ERR_STALE: ERROR_CODES.ERR_STALE,
     ERR_ACTIVITY_CONFLICT: ERROR_CODES.ERR_CONFLICT,
     ERR_CONFLICT: ERROR_CODES.ERR_CONFLICT,
@@ -64,23 +65,36 @@ const PRODUCT_COMMAND_ACTION_CODES: Record<string, ErrorCode> = {
     ERR_NOT_FOUND: ERROR_CODES.ERR_NOT_FOUND,
 };
 
-/** Preserves product semantics inside the Action failure envelope: the
- *  original product code travels in `details` next to the mapped Action code. */
-const toProductActionError = (error: unknown): ActionError => {
-    if (error instanceof ProductCommandError) {
-        return new ActionError(
-            PRODUCT_COMMAND_ACTION_CODES[error.code] ?? ERROR_CODES.ERR_INTERNAL,
-            error.message,
-            {productCode: error.code},
-        );
-    }
+const productFaultFromControlError = (error: unknown): ProductFault | null => {
+    if (error instanceof ProductFaultError) {return error.fault;}
     if (error instanceof ActivityConflictError) {
-        return new ActionError(ERROR_CODES.ERR_CONFLICT, error.message, {productCode: error.code});
+        return makeProductFault('ERR_ACTIVITY_CONFLICT', 'The workspace is already in use by another activity.', 'workspace');
     }
     if (error instanceof SessionCancelledError) {
-        return new ActionError(ERROR_CODES.ERR_BAD_STATE, error.message, {productCode: error.code});
+        return makeProductFault('ERR_CANCELLED', 'The task was cancelled.', 'product');
     }
-    return toInteractionActionError(error);
+    if (error instanceof InteractionValidationError) {
+        return makeProductFault('ERR_BAD_ARGS', 'The interaction response is not valid.');
+    }
+    if (error instanceof InteractionConcurrencyError) {
+        return makeProductFault('ERR_STALE', 'The interaction changed before this action could be applied. Refresh and try again.');
+    }
+    if (error instanceof InteractionStateError) {
+        return makeProductFault('ERR_BAD_STATE', 'This interaction action is not available in the current state.');
+    }
+    return null;
+};
+
+/** Action is transport only. Product semantics cross it as one canonical
+ * ProductFault object; Action code/message remain internal routing metadata. */
+const toProductActionError = (error: unknown): ActionError => {
+    const fault = productFaultFromControlError(error);
+    if (!fault) {throw error;}
+    return new ActionError(
+        PRODUCT_FAULT_ACTION_CODES[fault.code] ?? ERROR_CODES.ERR_INTERNAL,
+        fault.message,
+        {productFault: fault},
+    );
 };
 
 const parseRetentionPolicy = (payload: unknown): SessionRetentionPolicy => {

@@ -1,6 +1,7 @@
 import { createLogger, type Logger } from '../shared/logger.js';
 import type { Action } from '@rpa/shared/action';
 import { ACTION_TYPES } from '@rpa/shared/action';
+import {productFault} from '@rpa/shared/product';
 import { MSG } from '../shared/protocol.js';
 import type {ActionClient} from '@rpa/shared/client';
 import {
@@ -414,7 +415,17 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
             (async () => {
                 const request = typedMessage.request as ProductRequestEnvelope | undefined;
                 if (!request || typeof request !== 'object' || typeof request.verb !== 'string') {
-                    sendResponse({ ok: false, error: { code: 'bad_args', message: 'invalid product request' } });
+                    sendResponse({
+                        ok: false,
+                        error: productFault({
+                            code: 'ERR_BAD_ARGS',
+                            category: 'precondition',
+                            message: 'The product request is not valid.',
+                            retryable: false,
+                            suggestedActions: [],
+                            owner: 'product',
+                        }),
+                    });
                     return;
                 }
                 let productRequest: ProductRequestEnvelope = request;
@@ -431,7 +442,14 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     if (!bound) {
                         sendResponse({
                             ok: false,
-                            error: { code: 'bad_args', message: 'current page is not bound to the workspace' },
+                            error: productFault({
+                                code: 'ERR_PAGE_NOT_BOUND',
+                                category: 'stale',
+                                message: 'The current page is no longer attached to this workspace.',
+                                retryable: false,
+                                suggestedActions: ['refresh'],
+                                owner: 'workspace',
+                            }),
                         });
                         return;
                     }
@@ -447,12 +465,17 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                 }, request.verb === 'buildPropose' ? {timeoutMs: 120_000} : undefined);
                 sendResponse(productReplyFromAction(reply));
             })().catch((error: unknown) => {
+                log.error('product command transport failed', error);
                 sendResponse({
                     ok: false,
-                    error: {
-                        code: 'unreachable',
-                        message: error instanceof Error ? error.message : String(error),
-                    },
+                    error: productFault({
+                        code: 'ERR_TRANSPORT',
+                        category: 'transport',
+                        message: 'The product service is unavailable.',
+                        retryable: true,
+                        suggestedActions: ['retry'],
+                        owner: 'transport',
+                    }),
                 });
             });
             return true;

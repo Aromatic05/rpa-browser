@@ -1,11 +1,12 @@
 import type {WorkbenchFacade} from '@rpa/workbench/facade';
-import {ProductCommandError, PRODUCT_USER_ACTOR, type ProductController} from '../controller';
+import {PRODUCT_USER_ACTOR, type ProductController} from '../controller';
 import {isWorkbenchProductCommand, parseProductCommand} from './parse';
 import {classifyWorkbenchProductError} from './error';
+import {productError} from '../fault';
 
 const requireTaskView = <T extends {taskId: string} | null>(view: T, taskId: string): NonNullable<T> => {
     if (view === null) {
-        throw new ProductCommandError('ERR_NOT_FOUND', `task not found: ${taskId}`);
+        throw productError('ERR_NOT_FOUND', 'The task is no longer available.');
     }
     return view;
 };
@@ -19,7 +20,7 @@ export const dispatchProductCommand = async (
 ): Promise<unknown> => {
     const parsed = parseProductCommand(command);
     if (isWorkbenchProductCommand(parsed)) {
-        if (!workbench) {throw new ProductCommandError('ERR_BAD_STATE', 'workbench facade is unavailable');}
+        if (!workbench) {throw productError('ERR_UNSUPPORTED', 'Workbench is not available in this product surface.');}
         try {
             switch (parsed.verb) {
             case 'workbenchSnapshot': return workbench.snapshot();
@@ -186,7 +187,12 @@ export const dispatchProductCommand = async (
         case 'librarySummary': {
             const summary = await product.librarySummary();
             if (summary === null) {
-                throw new ProductCommandError('ERR_NOT_FOUND', 'library projection is unavailable on this workspace service');
+                throw productError(
+                    'ERR_LIBRARY_UNAVAILABLE',
+                    'Resource index is unavailable in this workspace.',
+                    'product',
+                    {category: 'unsupported'},
+                );
             }
             return summary;
         }

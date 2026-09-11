@@ -8,6 +8,7 @@
  * through a `CommandPort`. No raw RPC names, session/run/continuation ids,
  * provider/model/executionMode, or internal action names appear in this layer.
  */
+import type {ProductFault, ProductOperation} from '@rpa/shared/product';
 
 export type WorkspaceActivityKind = 'idle' | 'agent' | 'run' | 'recording' | 'replay' | 'annotate' | 'teach';
 
@@ -55,13 +56,6 @@ export type AnnotateStage = 'scope' | 'recognize' | 'review' | 'edit';
 export type LibraryHealth = 'ready' | 'needs_review' | 'broken' | 'unknown';
 
 export type GuidanceMode = 'manual' | 'teach' | 'annotate';
-
-export type StartErrorKind = 'service' | 'auth' | 'workspace';
-
-export type StartError = {
-    kind: StartErrorKind;
-    message: string;
-};
 
 /** Sanitized observable task activity (AgentProductInteraction §12.2). */
 export type ActivityEvent =
@@ -168,17 +162,17 @@ export type TaskResultView = {
     recoverySummary?: string;
 };
 
+export type ProductOperationState<T> = Readonly<{status: 'pending'}> | ProductOperation<T>;
+
 export type AutomationSaveState = {
-    status: 'saving' | 'saved' | 'conflict' | 'failed';
     name: string;
-    message?: string;
+    operation: ProductOperationState<Readonly<{name: string}>>;
 };
 
 export type LibraryActionState = {
     kind: 'automation' | 'demonstration';
     name: string;
-    status: 'starting' | 'started' | 'failed';
-    message?: string;
+    operation: ProductOperationState<null>;
 };
 
 /** Sanitized AgentTaskView (AgentProductInteraction §12.1). */
@@ -291,7 +285,7 @@ export type WorkspaceProductView = {
     history: TaskHistoryEntry[];
     automationSave?: AutomationSaveState;
     libraryAction?: LibraryActionState;
-    startError?: StartError;
+    startFault?: ProductFault;
     reconnectAttempts?: number;
     lastKnownAt?: number;
 };

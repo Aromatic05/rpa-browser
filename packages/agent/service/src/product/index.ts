@@ -10,7 +10,7 @@ export {
     ORPHAN_PAUSE_ERROR_CODE,
 } from './projection';
 export type {ProjectAgentTaskViewInput} from './projection';
-export {createProductController, ProductCommandError, PRODUCT_USER_ACTOR} from './controller';
+export {createProductController, PRODUCT_USER_ACTOR} from './controller';
 export type {ProductController, ProductControllerOptions, ProductTaskList} from './controller';
 export {parseProductCommand} from './command/parse';
 export {dispatchProductCommand} from './command/dispatch';

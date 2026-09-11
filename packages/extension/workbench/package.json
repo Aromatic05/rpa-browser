@@ -14,6 +14,7 @@
     "test": "node --import tsx --test \"src/shell/__tests__/*.test.ts\" \"src/editor/__tests__/*.test.ts\" \"src/pages/__tests__/*.test.ts\" \"src/editor/rpaLanguageService.test.ts\""
   },
   "dependencies": {
+    "@rpa/shared": "workspace:*",
     "@codemirror/autocomplete": "^6.20.3",
     "@codemirror/commands": "^6.11.0",
     "@codemirror/language": "^6.12.4",

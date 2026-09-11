@@ -60,7 +60,7 @@ const sendGuard = (ctx: ComposerContext): SendGuard => {
     if (ctx.busy === true) {return {ok: false, reason: 'Busy'};}
     if (ctx.view.connection !== 'connected') {return {ok: false, reason: 'Disconnected'};}
     if (ctx.mode !== 'run' && ctx.view.modelConfigured === false) {return {ok: false, reason: 'Model not configured'};}
-    if (ctx.view.startError !== undefined) {return {ok: false, reason: 'Unavailable'};}
+    if (ctx.view.startFault !== undefined) {return {ok: false, reason: 'Unavailable'};}
     if (ctx.mode === 'agent' && ctx.chatTurnMachine?.active === true) {return {ok: false, reason: ctx.chatTurnMachine.label};}
     if (isActiveActivity(ctx.view)) {return {ok: false, reason: 'Workspace busy'};}
     if (ctx.mode !== 'run' && ctx.ui.composer.trim().length === 0 && (ctx.attachments?.length ?? 0) === 0) {

@@ -85,7 +85,6 @@ export type {
     ProductSurface,
     RecoveryOption,
     RecoverySummary,
-    StartError,
     TeachKind,
     TeachPhase,
     TeachView,

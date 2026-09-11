@@ -1043,16 +1043,16 @@ await log('Workbench execution-producing Chat actions are pinned to the originat
     }
 });
 
-await log('MSG.PRODUCT converts Action failures preserving stale/not_found/conflict/bad_args classification', async () => {
+await log('MSG.PRODUCT converts legacy Action failures to safe ProductFault fallbacks', async () => {
     globalThis.chrome = createChromeMock();
     const cases = [
-        ['ERR_STALE', 'stale', undefined],
-        ['ERR_NOT_FOUND', 'not_found', undefined],
-        ['ERR_CONFLICT', 'conflict', 'ERR_ACTIVITY_CONFLICT'],
-        ['ERR_BAD_ARGS', 'bad_args', undefined],
-        ['ERR_CLOSED', 'unreachable', undefined],
+        ['ERR_STALE', 'stale'],
+        ['ERR_NOT_FOUND', 'stale'],
+        ['ERR_CONFLICT', 'conflict'],
+        ['ERR_BAD_ARGS', 'precondition'],
+        ['ERR_CLOSED', 'transport'],
     ];
-    for (const [code, expected, productCode] of cases) {
+    for (const [code, expected] of cases) {
         const router = createCmdRouter({
             sessionWorkspaceName: 'ws-bound',
             actionClient: {
@@ -1063,8 +1063,7 @@ await log('MSG.PRODUCT converts Action failures preserving stale/not_found/confl
                     replyTo: action.id,
                     payload: {
                         code,
-                        message: 'product command failed',
-                        ...(productCode === undefined ? {} : {details: {productCode}}),
+                        message: 'RAW_ACTION_SENTINEL',
                     },
                 }),
             },
@@ -1078,8 +1077,8 @@ await log('MSG.PRODUCT converts Action failures preserving stale/not_found/confl
         );
         await new Promise((resolve) => setTimeout(resolve, 10));
         assert.equal(response?.ok, false, `${code} must map to a failed reply`);
-        assert.equal(response.error.code, expected, `${code} maps to ${expected}`);
-        assert.equal(response.error.detailCode, productCode ?? code, 'the original product code is preserved');
+        assert.equal(response.error.category, expected, `${code} maps to ${expected}`);
+        assert.equal(response.error.message.includes('RAW_ACTION_SENTINEL'), false, 'raw Action messages never cross the Product boundary');
     }
 });
 
@@ -1098,7 +1097,7 @@ await log('MSG.PRODUCT rejects malformed requests without touching the WS plane'
     router.handleMessage({type: MSG.PRODUCT, request: {verb: 42}}, {}, (payload) => { response = payload; });
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(response?.ok, false);
-    assert.equal(response.error.code, 'bad_args');
+    assert.equal(response.error.code, 'ERR_BAD_ARGS');
 });
 
 await log('source guard: product normal path has no service base URL configuration left', async () => {

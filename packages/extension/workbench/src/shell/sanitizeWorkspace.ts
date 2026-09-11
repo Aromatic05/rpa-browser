@@ -2,6 +2,7 @@
  * Workspace-domain sanitizers: Teach/Annotate authoring, the Library summary,
  * history, and the authoritative WorkspaceProductView itself.
  */
+import {isProductFault, type ProductFault} from '@rpa/shared/product';
 import type {
     AnnotateView,
     AutomationSummary,
@@ -12,7 +13,6 @@ import type {
     PageKnowledgeSummary,
     ProcedureSummary,
     RecoverySummary,
-    StartError,
     TaskHistoryEntry,
     TeachKind,
     TeachView,
@@ -30,7 +30,6 @@ import {
     isLibraryHealth,
     isOutcome,
     isRecord,
-    isStartErrorKind,
     isTeachKind,
     isTeachPhase,
     isWorkspaceActivityKind,
@@ -272,17 +271,8 @@ const sanitizeHistory = (raw: unknown): TaskHistoryEntry[] => {
     });
 };
 
-const sanitizeStartError = (raw: unknown): StartError | undefined => {
-    if (!isRecord(raw)) {
-        return undefined;
-    }
-    const kind = isStartErrorKind(raw.kind) ? raw.kind : undefined;
-    const message = asNonEmptyString(raw.message);
-    if (!kind || !message) {
-        return undefined;
-    }
-    return { kind, message };
-};
+const sanitizeProductFault = (raw: unknown): ProductFault | undefined =>
+    isProductFault(raw) ? structuredClone(raw) : undefined;
 
 /**
  * Normalize a raw backend workspace projection into the typed product view.
@@ -303,7 +293,7 @@ export const sanitizeWorkspaceView = (raw: unknown): WorkspaceProductView => {
         librarySummary: sanitizeLibrary(record.librarySummary),
         libraryUnavailable: asBoolean(record.libraryUnavailable) ?? undefined,
         history: sanitizeHistory(record.history),
-        startError: sanitizeStartError(record.startError),
+        startFault: sanitizeProductFault(record.startFault),
         reconnectAttempts: asNumber(record.reconnectAttempts),
         lastKnownAt: asNumber(record.lastKnownAt),
     };

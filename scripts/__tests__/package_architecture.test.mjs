@@ -22,7 +22,7 @@ const allowedPackageDependencies = Object.freeze({
     mcp: ['executor', 'runner', 'script', 'shared'],
     workspace: ['authoring', 'executor', 'mcp', 'runner', 'shared', 'workflow'],
     harness: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
-    'ex-workbench': [],
+    'ex-workbench': ['shared'],
 });
 
 const packageNamespaces = Object.freeze({
@@ -549,10 +549,31 @@ test('Product command parsing and dispatch have separate owners', () => {
     assert.match(productIndex, /\.\/command\/dispatch/u);
     assert.match(dispatch, /classifyWorkbenchProductError/u);
     assert.doesNotMatch(dispatch, /\/not found\/u/u);
-    assert.doesNotMatch(dispatch, /throw new ProductCommandError\('ERR_BAD_ARGS', message\)/u);
-    assert.match(errors, /WORKBENCH_PRODUCT_CODES/u);
+    assert.doesNotMatch(dispatch, /ProductCommandError/u);
+    assert.match(errors, /WORKBENCH_PRODUCT_ERRORS/u);
+    assert.match(errors, /ProductFaultError/u);
     assert.match(errors, /return null/u);
     assertRelativeTypeScriptGraphIsAcyclic(commandRoot, 'Service Product Command');
+});
+
+test('Product boundary has one canonical cross-runtime fault contract', () => {
+    const readProductionTree = (directory) => walkSourceFiles(directory)
+        .filter((filePath) => filePath.endsWith('.ts') && !/\.test\.ts$/u.test(filePath) && !filePath.split(path.sep).includes('__tests__'))
+        .map((filePath) => readFileSync(filePath, 'utf8'))
+        .join('\n');
+    const serviceProduct = readProductionTree(path.join(packageDirectory('service'), 'src', 'product'));
+    const extensionProduct = [
+        readProductionTree(path.join(root, 'app', 'extension', 'src', 'shared')),
+        readProductionTree(path.join(root, 'app', 'extension', 'src', 'content')),
+        readProductionTree(path.join(packageDirectory('ex-workbench'), 'src')),
+    ].join('\n');
+    const sharedProduct = readProductionTree(path.join(packageDirectory('shared'), 'src', 'product'));
+    assert.match(sharedProduct, /export type ProductFault/u);
+    assert.match(sharedProduct, /export type ProductOperation/u);
+    assert.match(serviceProduct, /@rpa\/shared\/product/u);
+    assert.match(extensionProduct, /@rpa\/shared\/product/u);
+    assert.doesNotMatch(serviceProduct, /ProductCommandError/u);
+    assert.doesNotMatch(extensionProduct, /ProductTransportError/u);
 });
 
 test('Product event stream projection owns Session synchronization outside ProductController', () => {
@@ -573,7 +594,7 @@ test('Product event stream projection owns Session synchronization outside Produ
     assert.match(eventProjection, /trackers\.delete\(taskId\)/u);
     assert.match(eventProjection, /events\.delete\(taskId\)/u);
     assert.match(controller, /createProductEventProjection/u);
-    assert.match(controller, /ERR_NOT_FOUND.*task not found/su);
+    assert.match(controller, /productError\('ERR_NOT_FOUND'/u);
     assert.doesNotMatch(controller, /type TaskTracker|subscribeActivity|effectsEmitted|toolCalls: Map/u);
     assert.match(publicProduct, /\.\.\/product\/events\/log/u);
     assertRelativeTypeScriptGraphIsAcyclic(eventsRoot, 'Service Product Events');

@@ -6,7 +6,9 @@ import {
     InteractionValidationError,
 } from '@rpa/harness/interaction';
 import {SessionCancelledError, ActivityConflictError, type SessionManager} from '@rpa/harness/session';
-import {ProductCommandError, type ProductController} from '../product';
+import {ProductFaultError} from '@rpa/shared/product';
+import type {ProductController} from '../product';
+import {makeProductFault, productFaultHttpStatus} from '../product/fault';
 import type {AgentServiceSecurity} from './security/contracts';
 import {authorizeHttpEndpoint, readJsonBody, writeJson, writeJsonSafe} from './http/io';
 import {handleProductHttpRequest} from './http/product';
@@ -38,9 +40,10 @@ export const createAgentHttpServer = async (
     const security = options.security;
 
     const server = http.createServer((req, res) => {
+        let pathname = '';
         void (async () => {
             const url = new URL(req.url || '/', `http://${req.headers.host || `${host}:${String(options.port)}`}`);
-            const pathname = url.pathname;
+            pathname = url.pathname;
 
             if (req.method === 'GET' && pathname === healthPath) {
                 writeJson(res, 200, {
@@ -86,25 +89,23 @@ export const createAgentHttpServer = async (
                 res.end();
                 return;
             }
-            if (error instanceof ProductCommandError) {
-                if (
-                    error.code === 'ERR_STALE'
-                    || error.code === 'ERR_ACTIVITY_CONFLICT'
-                    || error.code === 'ERR_CONFLICT'
-                    || error.code === 'ERR_BAD_STATE'
-                ) {
-                    writeJsonSafe(res, 409, {error: error.message, code: error.code}, security);
-                    return;
-                }
-                if (error.code === 'ERR_NOT_FOUND') {
-                    writeJsonSafe(res, 404, {error: error.message, code: error.code}, security);
-                    return;
-                }
-                if (error.code === 'ERR_BAD_ARGS') {
-                    writeJsonSafe(res, 400, {error: error.message, code: error.code}, security);
-                    return;
-                }
-                writeJsonSafe(res, 500, {error: error.message, code: error.code}, security);
+            if (error instanceof ProductFaultError) {
+                writeJsonSafe(res, productFaultHttpStatus(error.fault), {fault: error.fault}, security);
+                return;
+            }
+            if (pathname === productPath || pathname.startsWith(`${productPath}/`)) {
+                const fault = error instanceof AgentRequestError || error instanceof SyntaxError || error instanceof InteractionValidationError
+                    ? makeProductFault('ERR_BAD_ARGS', 'The product request is not valid.')
+                    : error instanceof ActivityConflictError
+                        ? makeProductFault('ERR_ACTIVITY_CONFLICT', 'The workspace is already in use by another activity.', 'workspace')
+                        : error instanceof SessionCancelledError
+                            ? makeProductFault('ERR_CANCELLED', 'The task was cancelled.')
+                            : error instanceof InteractionConcurrencyError
+                                ? makeProductFault('ERR_STALE', 'The interaction changed before this action could be applied. Refresh and try again.')
+                                : error instanceof InteractionStateError
+                                    ? makeProductFault('ERR_BAD_STATE', 'This interaction action is not available in the current state.')
+                                    : makeProductFault('ERR_INTERNAL', 'The product action failed.');
+                writeJsonSafe(res, productFaultHttpStatus(fault), {fault}, security);
                 return;
             }
             if (error instanceof AgentRequestError || error instanceof SyntaxError || error instanceof InteractionValidationError) {

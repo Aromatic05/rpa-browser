@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {dispatchProductCommand} from './command/dispatch';
 import {parseProductCommand} from './command/parse';
-import {ProductCommandError} from './controller';
+import {ProductFaultError} from '@rpa/shared/product';
 import {createWorkbenchFacade, type WorkbenchFacade} from '@rpa/workbench/facade';
 
 const manager = {subscribeActivity: () => () => undefined} as never;
@@ -150,15 +150,15 @@ test('Workbench domain failures map to stable Product categories and internal fa
 
     await assert.rejects(
         () => dispatchProductCommand({} as never, {verb: 'chatGet', chatId: 'missing'}, workbench),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_NOT_FOUND',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_NOT_FOUND',
     );
     await assert.rejects(
         () => dispatchProductCommand({} as never, {verb: 'chatCreate', title: 'duplicate'}, workbench),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_CONFLICT',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_CONFLICT',
     );
     await assert.rejects(
         () => dispatchProductCommand({} as never, {verb: 'chatBranch', chatId: 'chat-1', turnId: 'turn-1'}, workbench),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_BAD_STATE',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_STATE',
     );
     await assert.rejects(
         () => dispatchProductCommand({} as never, {verb: 'programDraftGet'}, workbench),

@@ -15,6 +15,7 @@
     "./annotator": "./src/public/annotator.ts",
     "./entity": "./src/public/entity.ts",
     "./activity": "./src/public/activity.ts",
+    "./product": "./src/public/product.ts",
     "./tab": "./src/public/tab.ts"
   },
   "scripts": {

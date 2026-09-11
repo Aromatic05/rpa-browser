@@ -2,7 +2,7 @@ import type {GuidanceMode, TeachKind} from '@rpa/harness/interaction';
 import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {normalizeChatAttachments, type ChatAttachmentPayload} from '@rpa/workbench/chat';
 import {compileDslBreakpoint, type DslBreakpoint} from '@rpa/executor/debug';
-import {ProductCommandError} from '../controller';
+import {productError} from '../fault';
 import type {ProductCommand, ProductCommandEnvelope, WorkbenchProductCommand} from './contracts';
 
 const GUIDANCE_MODES = new Set<string>(['manual', 'teach', 'annotate']);
@@ -105,7 +105,7 @@ export const isWorkbenchProductCommand = (command: ProductCommandEnvelope): comm
     WORKBENCH_VERBS.has(command.verb);
 
 function reject(message: string): never {
-    throw new ProductCommandError('ERR_BAD_ARGS', message);
+    throw productError('ERR_BAD_ARGS', message);
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

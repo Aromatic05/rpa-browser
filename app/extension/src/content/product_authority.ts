@@ -1,8 +1,5 @@
-import {
-    ProductTransportError,
-    type ProductBackendClient,
-    type WorkbenchBackendClient,
-} from '../shared/product_transport.js';
+import {ProductFaultError, productFault} from '@rpa/shared/product';
+import type {ProductBackendClient, WorkbenchBackendClient} from '../shared/product_transport.js';
 
 export type ContentCommandAuthority = Readonly<{
     isActive: () => boolean;
@@ -95,7 +92,14 @@ export const browserContentCommandAuthority = (
 
 export const requireContentCommandAuthority = (authority: ContentCommandAuthority): void => {
     if (!authority.isActive()) {
-        throw new ProductTransportError('auth', AUTHORITY_ERROR);
+        throw new ProductFaultError(productFault({
+            code: 'ERR_UNTRUSTED_PRODUCT_CALLER',
+            category: 'precondition',
+            message: AUTHORITY_ERROR,
+            retryable: false,
+            suggestedActions: [],
+            owner: 'product',
+        }));
     }
 };
 

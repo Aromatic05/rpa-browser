@@ -17,12 +17,21 @@ import type {
     GuidanceMode,
     LibraryActionState,
     LibrarySummary,
-    StartError,
     TaskControlTransition,
     TeachKind,
     TeachView,
     WorkspaceProductView,
 } from "@rpa/ex-workbench/contracts";
+import {
+    ProductFaultError,
+    productFailed,
+    productFault,
+    productRejected,
+    productSucceeded,
+    type ProductFault,
+    type ProductFaultCategory,
+    type ProductFaultOwner,
+} from '@rpa/shared/product';
 import {
     isTerminalStatus,
     sanitizeActivityEvent,
@@ -31,7 +40,6 @@ import {
 } from "@rpa/ex-workbench/shell";
 import {sanitizeTaskView} from "@rpa/ex-workbench/shell";
 import {
-    ProductTransportError,
     type BackendEvent,
     type BackendTaskDiagnostics,
     type BackendTaskView,
@@ -39,6 +47,27 @@ import {
     type ProductBackendClient,
     type WorkbenchBackendClient,
 } from '../shared/product_transport.js';
+
+const localProductFault = (
+    code: string,
+    category: ProductFaultCategory,
+    message: string,
+    owner: ProductFaultOwner = 'product',
+    retryable = false,
+): ProductFault => productFault({
+    code,
+    category,
+    message,
+    owner,
+    retryable,
+    suggestedActions: retryable ? ['retry'] : category === 'credential' ? ['open_settings'] : [],
+});
+
+const productFaultFor = (error: unknown, fallback: ProductFault): ProductFault =>
+    error instanceof ProductFaultError ? error.fault : fallback;
+
+const isTransportFailure = (error: unknown): boolean =>
+    error instanceof ProductFaultError && error.fault.category === 'transport';
 
 /** Coarse recorder state projected by the narrow checkpoint-recorder bridge. */
 export type StructuredTeachSnapshot = {
@@ -163,7 +192,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         timelines: Map<string, ActivityEvent[]>;
         lastSeq: Map<string, number>;
         tookMode: { taskId: string; mode: GuidanceMode } | null;
-        startError: StartError | undefined;
+        startFault: ProductFault | undefined;
         timer: ReturnType<typeof setTimeout> | null;
         running: boolean;
         failures: number;
@@ -195,7 +224,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         timelines: new Map(),
         lastSeq: new Map(),
         tookMode: null,
-        startError: undefined,
+        startFault: undefined,
         timer: null,
         running: false,
         failures: 0,
@@ -231,9 +260,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
         || Boolean(state.view.activeTask && !isTerminalStatus(state.view.activeTask.status))
         || state.workbenchActive;
 
-    const setStartError = (kind: StartError['kind'], message: string): void => {
-        state.startError = { kind, message };
-        state.view = { ...state.view, startError: state.startError };
+    const setStartFault = (fault: ProductFault): void => {
+        state.startFault = fault;
+        state.view = { ...state.view, startFault: fault };
         emit();
     };
 
@@ -269,18 +298,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
         return transition;
     };
 
-    const startErrorFor = (error: unknown): StartError => {
-        if (error instanceof ProductTransportError) {
-            if (error.code === 'auth') {
-                return { kind: 'auth', message: error.message };
-            }
-            if (error.code === 'conflict') {
-                return { kind: 'workspace', message: error.message };
-            }
-            return { kind: 'service', message: error.message };
-        }
-        return { kind: 'service', message: error instanceof Error ? error.message : String(error) };
-    };
+    const startFaultFor = (error: unknown): ProductFault => productFaultFor(
+        error,
+        localProductFault('ERR_INTERNAL', 'internal', 'The product action could not be completed.'),
+    );
 
     const bridge = (): ProductAuthoringBridge | undefined => options.authoring;
 
@@ -396,7 +417,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             state.library = merged.librarySummary;
             state.libraryUnavailable = false;
         } catch (error) {
-            if (error instanceof ProductTransportError && error.code === 'not_found') {
+            if (error instanceof ProductFaultError && error.fault.code === 'ERR_LIBRARY_UNAVAILABLE') {
                 state.libraryUnavailable = true;
                 return;
             }
@@ -467,7 +488,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 await fetchLibrary();
             }
         } catch (error) {
-            if (error instanceof ProductTransportError && error.code === 'unreachable') {
+            if (isTransportFailure(error)) {
                 applyDisconnected();
                 return;
             }
@@ -482,10 +503,12 @@ export const createProductController = (options: ProductControllerOptions): Prod
         if (!ok) {
             if ((type === 'record.start' || type === 'checkpoint.record.start')
                 && authoring?.activity === 'teach') {
-                const failure = isRecord(reply?.payload) ? reply.payload : {};
-                setStartError('service', typeof failure.message === 'string' && failure.message
-                    ? failure.message
-                    : 'the recording service could not start the activity');
+                setStartFault(localProductFault(
+                    'ERR_AUTHORING_START',
+                    'internal',
+                    'The recording service could not start this activity.',
+                    'authoring',
+                ));
                 void endAuthoringActivity('discarded');
             }
             return;
@@ -718,7 +741,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             connection: 'connected',
             reconnectAttempts: 0,
             lastKnownAt: now(),
-            ...(state.startError ? { startError: state.startError } : {}),
+            ...(state.startFault ? { startFault: state.startFault } : {}),
         };
         const sanitized = sanitizeWorkspaceView(record);
         if (sanitized.activeTask) {
@@ -751,17 +774,18 @@ export const createProductController = (options: ProductControllerOptions): Prod
         if (taskControl) {
             sanitized.taskControl = taskControl;
         }
-        // A workspace-conflict start error is only truthful while the workspace
+        // A workspace-conflict start fault is only truthful while the workspace
         // is still occupied; clear it as soon as the projection returns to idle.
         if (
-            state.startError?.kind === 'workspace'
+            state.startFault?.owner === 'workspace'
+            && state.startFault.category === 'conflict'
             && sanitized.activity.kind === 'idle'
             && sanitized.activeTask === undefined
         ) {
-            state.startError = undefined;
+            state.startFault = undefined;
         }
-        if (state.startError) {
-            sanitized.startError = state.startError;
+        if (state.startFault) {
+            sanitized.startFault = state.startFault;
         }
         state.failures = 0;
         state.view = sanitized;
@@ -856,7 +880,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 try {
                     rawActive = await client.taskView(state.currentTaskId);
                 } catch (error) {
-                    if (error instanceof ProductTransportError && error.code === 'not_found') {
+                    if (error instanceof ProductFaultError && error.fault.code === 'ERR_NOT_FOUND') {
                         state.currentTaskId = undefined;
                     }
                 }
@@ -887,7 +911,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             }
             applyConnected(rawWorkspace, rawActive, historyRaw);
         } catch (error) {
-            if (error instanceof ProductTransportError && error.code === 'unreachable') {
+            if (isTransportFailure(error)) {
                 applyDisconnected();
             } else {
                 // Non-connectivity failure: keep the last-known projection
@@ -922,11 +946,11 @@ export const createProductController = (options: ProductControllerOptions): Prod
             await run(target);
             await syncOnce();
         } catch (error) {
-            if (error instanceof ProductTransportError && error.code === 'unreachable') {
+            if (isTransportFailure(error)) {
                 applyDisconnected();
                 return;
             }
-            if (error instanceof ProductTransportError && error.code === 'stale') {
+            if (error instanceof ProductFaultError && error.fault.category === 'stale') {
                 // The token no longer matches the current interaction: refresh the
                 // authoritative projection and never auto-retry a stale resolution.
                 await syncOnce();
@@ -944,22 +968,35 @@ export const createProductController = (options: ProductControllerOptions): Prod
         const cleanName = name.trim();
         if (!cleanName || state.view.connection !== 'connected' || state.view.activity.kind !== 'idle') {return;}
         if (!operation) {
-            setLibraryAction({kind, name: cleanName, status: 'failed', message: 'This action is not available on this page.'});
+            setLibraryAction({
+                kind,
+                name: cleanName,
+                operation: productRejected(localProductFault(
+                    'ERR_UNSUPPORTED',
+                    'unsupported',
+                    'This action is not available on this page.',
+                    kind === 'demonstration' ? 'authoring' : 'run',
+                )),
+            });
             return;
         }
-        setLibraryAction({kind, name: cleanName, status: 'starting'});
+        setLibraryAction({kind, name: cleanName, operation: {status: 'pending'}});
         void (async () => {
             try {
                 const started = await operation(cleanName);
                 setLibraryAction(started
-                    ? {kind, name: cleanName, status: 'started'}
-                    : {kind, name: cleanName, status: 'failed', message: 'The action could not be started.'});
+                    ? {kind, name: cleanName, operation: productSucceeded(null)}
+                    : {kind, name: cleanName, operation: productFailed(localProductFault(
+                        'ERR_OPERATION_NOT_STARTED',
+                        'internal',
+                        'The action could not be started.',
+                        kind === 'demonstration' ? 'authoring' : 'run',
+                    ))});
             } catch (error) {
                 setLibraryAction({
                     kind,
                     name: cleanName,
-                    status: 'failed',
-                    message: error instanceof Error ? error.message : 'The action could not be started.',
+                    operation: productFailed(startFaultFor(error)),
                 });
             }
             await syncOnce();
@@ -984,9 +1021,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
                             typeof rawTask.lastSeq === 'number' ? rawTask.lastSeq : 0,
                         );
                     }
-                    state.startError = undefined;
+                    state.startFault = undefined;
                 } catch (error) {
-                    setStartError(startErrorFor(error).kind, error instanceof Error ? error.message : String(error));
+                    setStartFault(startFaultFor(error));
                 }
                 await syncOnce();
             })();
@@ -999,7 +1036,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 try {
                     await client.pauseTask(task.taskId);
                 } catch (error) {
-                    if (error instanceof ProductTransportError && error.code === 'unreachable') {
+                    if (isTransportFailure(error)) {
                         applyDisconnected();
                         return;
                     }
@@ -1016,7 +1053,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 try {
                     await client.resumeTask(task.taskId);
                 } catch (error) {
-                    if (error instanceof ProductTransportError && error.code === 'unreachable') {
+                    if (isTransportFailure(error)) {
                         applyDisconnected();
                         return;
                     }
@@ -1035,7 +1072,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 try {
                     await client.stopTask(task.taskId);
                 } catch (error) {
-                    if (error instanceof ProductTransportError && error.code === 'unreachable') {
+                    if (isTransportFailure(error)) {
                         applyDisconnected();
                         return;
                     }
@@ -1056,9 +1093,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
                         state.timelines.set(newTaskId, []);
                         state.lastSeq.set(newTaskId, typeof rawTask.lastSeq === 'number' ? rawTask.lastSeq : 0);
                     }
-                    state.startError = undefined;
+                    state.startFault = undefined;
                 } catch (error) {
-                    setStartError(startErrorFor(error).kind, error instanceof Error ? error.message : String(error));
+                    setStartFault(startFaultFor(error));
                 }
                 await syncOnce();
             })();
@@ -1248,13 +1285,13 @@ export const createProductController = (options: ProductControllerOptions): Prod
             state.automationSave = undefined;
             state.currentTaskId = undefined;
             state.historyDetail = undefined;
-            state.startError = undefined;
+            state.startFault = undefined;
             state.view = {
                 ...state.view,
                 activeTask: undefined,
                 historyDetail: undefined,
                 automationSave: undefined,
-                startError: undefined,
+                startFault: undefined,
             };
             emit();
         },
@@ -1262,21 +1299,25 @@ export const createProductController = (options: ProductControllerOptions): Prod
             const task = state.view.activeTask;
             const cleanName = name.trim();
             if (task?.status !== 'completed' || task.result?.saveEligible !== true || !cleanName) {return;}
-            state.automationSave = {status: 'saving', name: cleanName};
+            state.automationSave = {name: cleanName, operation: {status: 'pending'}};
             state.view = {...state.view, automationSave: state.automationSave};
             emit();
             void (async () => {
                 try {
                     const saved = await client.saveAutomation(task.taskId, cleanName);
                     state.automationSave = saved.saved
-                        ? {status: 'saved', name: saved.name}
-                        : {status: 'conflict', name: saved.name, message: 'An automation with this name already exists.'};
+                        ? {name: saved.name, operation: productSucceeded({name: saved.name})}
+                        : {name: saved.name, operation: productRejected(localProductFault(
+                            'ERR_CONFLICT',
+                            'conflict',
+                            'An Automation with this name already exists.',
+                            'program',
+                        ))};
                     if (saved.saved) {await fetchLibrary();}
                 } catch (error) {
                     state.automationSave = {
-                        status: 'failed',
                         name: cleanName,
-                        message: error instanceof Error ? error.message : 'Saving failed.',
+                        operation: productFailed(startFaultFor(error)),
                     };
                 }
                 await syncOnce();
@@ -1303,22 +1344,33 @@ export const createProductController = (options: ProductControllerOptions): Prod
         profileName?: string,
     ): Promise<void> => {
         if (state.view.activity.kind !== 'idle' || state.authoring) {
-            setStartError('workspace', 'this workspace is already in use by another activity');
+            setStartFault(localProductFault(
+                'ERR_ACTIVITY_CONFLICT',
+                'conflict',
+                'The workspace is already in use by another activity.',
+                'workspace',
+                true,
+            ));
             return;
         }
         const authoring = options.authoring;
         if (!authoring) {
-            setStartError('service', 'authoring tools are not available on this page');
+            setStartFault(localProductFault(
+                'ERR_UNSUPPORTED',
+                'unsupported',
+                'Authoring tools are not available on this page.',
+                'authoring',
+            ));
             return;
         }
         try {
             await client.beginAuthoring(input);
         } catch (error) {
-            setStartError(startErrorFor(error).kind, error instanceof Error ? error.message : String(error));
+            setStartFault(startFaultFor(error));
             await syncOnce();
             return;
         }
-        state.startError = undefined;
+        state.startFault = undefined;
         state.authoring = input.activity === 'teach'
             ? {
                 activity: 'teach',
@@ -1338,7 +1390,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                     authoring.beginStructuredTeach(input.teachKind, selector);
                 }
             } catch (error) {
-                setStartError(startErrorFor(error).kind, error instanceof Error ? error.message : String(error));
+                setStartFault(startFaultFor(error));
                 await endAuthoringActivity('discarded');
                 return;
             }
@@ -1347,7 +1399,14 @@ export const createProductController = (options: ProductControllerOptions): Prod
         }
         const opened = await authoring.openAnnotator(profileName).catch(() => false);
         if (!opened) {
-            setStartError('service', 'the annotator could not be opened on this page');
+            setStartFault(productFault({
+                code: 'ERR_ANNOTATOR_UNAVAILABLE',
+                category: 'unsupported',
+                message: 'The Annotator could not be opened on this page.',
+                retryable: false,
+                suggestedActions: ['open_target_page'],
+                owner: 'authoring',
+            }));
             await endAuthoringActivity('discarded');
             return;
         }

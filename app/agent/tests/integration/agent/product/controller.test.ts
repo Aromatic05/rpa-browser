@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
-import {createProductController, ProductCommandError} from '@rpa/service/product';
+import {createProductController} from '@rpa/service/product';
 import {createProductEventLog} from '@rpa/service/product';
 import {encodeInteractionToken} from '@rpa/service/product';
 import {createWorkspaceActivityCoordinator} from '@rpa/shared/activity';
@@ -9,6 +9,7 @@ import type {ProductInteractionCard} from '@rpa/service/product';
 import type {ModelRequestedInteraction} from '@rpa/harness/interaction';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {flush, makeRequest, makeResult} from '../service/session/helpers';
+import {ProductFaultError} from '@rpa/shared/product';
 
 const approvalPause = {reason: 'barrier', continuationId: 'cont-1', stepName: 'browser.submit', risk: 'irreversible'} as const;
 
@@ -207,7 +208,7 @@ test('a stale interaction token is rejected and nothing is executed', async () =
 
     await assert.rejects(
         () => controller.approveTask({taskId: view.taskId, interactionToken: 'not-a-token'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_STALE',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_STALE',
     );
     assert.equal(manager.listInteractions(view.taskId)!.length, 1, 'the interaction stays pending');
 });
@@ -221,7 +222,7 @@ test('a stale revision is rejected with a product-level stale error', async () =
 
     await assert.rejects(
         () => controller.approveTask({taskId: view.taskId, interactionToken: encodeInteractionToken(interaction.id, interaction.revision - 1)}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_STALE',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_STALE',
     );
 });
 
@@ -363,7 +364,7 @@ test('Session retention removes legacy Product event access for the pruned task'
     assert.equal(controller.taskView(view.taskId), null);
     assert.throws(
         () => controller.events(view.taskId, 0),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_NOT_FOUND',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_NOT_FOUND',
     );
 });
 
@@ -438,11 +439,11 @@ test('startTask requires a provider/model default and rejects empty prompts', ()
     const controller = createProductController({manager, workspace: 'ws-x'});
     assert.throws(
         () => controller.startTask({prompt: 'anything'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_BAD_ARGS',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_ARGS',
     );
     assert.throws(
         () => controller.startTask({prompt: '   ', provider: 'p', model: 'm'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_BAD_ARGS',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_ARGS',
     );
 });
 
@@ -508,7 +509,7 @@ test('a completed Program with runtime inputs is not exposed as directly runnabl
     assert.notEqual(completed.result?.saveEligible, true);
     await assert.rejects(
         () => controller.saveAutomation({taskId: started.taskId, name: 'not-runnable-yet'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_BAD_STATE',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_STATE',
     );
 });
 
@@ -531,7 +532,7 @@ test('runtime model setup changes the same ProductController from unconfigured t
     assert.equal(controller.workspaceView().modelConfigured, false);
     assert.throws(
         () => controller.startTask({prompt: 'before setup'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_BAD_ARGS',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_ARGS',
     );
 
     await controller.configureModel({provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'secret'});

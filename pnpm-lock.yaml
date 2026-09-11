@@ -565,6 +565,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.10
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../../core/shared
       web-tree-sitter:
         specifier: ^0.27.0
         version: 0.27.0

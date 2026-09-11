@@ -8,7 +8,6 @@ import type {
     GuidanceMode,
     LibraryHealth,
     RecoveryOption,
-    StartErrorKind,
     TeachKind,
     TeachPhase,
     TaskLifecycleStatus,
@@ -107,7 +106,3 @@ export const isAnnotateStage = (value: unknown): value is AnnotateStage =>
 const LIBRARY_HEALTHS: ReadonlyArray<LibraryHealth> = ['ready', 'needs_review', 'broken', 'unknown'];
 export const isLibraryHealth = (value: unknown): value is LibraryHealth =>
     typeof value === 'string' && LIBRARY_HEALTHS.some((health) => health === value);
-
-const START_ERROR_KINDS: ReadonlyArray<StartErrorKind> = ['service', 'auth', 'workspace'];
-export const isStartErrorKind = (value: unknown): value is StartErrorKind =>
-    typeof value === 'string' && START_ERROR_KINDS.some((kind) => kind === value);

@@ -3,15 +3,28 @@ import assert from 'node:assert/strict';
 import { createProductController } from '../../content/product_controller.js';
 import type { ProductControllerHandle } from '../../content/product_controller.js';
 import {
-    ProductTransportError,
     type BackendEventsResponse,
     type BackendTaskList,
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
+import {ProductFaultError, productFault, type ProductFaultCategory} from '@rpa/shared/product';
 
 type CallLog = { name: string; args: unknown[] };
+
+const fixtureFault = (
+    code: string,
+    category: ProductFaultCategory,
+    message = 'fixture product fault',
+): ProductFaultError => new ProductFaultError(productFault({
+    code,
+    category,
+    message,
+    retryable: category === 'transport' || category === 'conflict',
+    suggestedActions: category === 'stale' ? ['refresh'] : category === 'transport' || category === 'conflict' ? ['retry'] : [],
+    owner: category === 'conflict' ? 'workspace' : category === 'transport' ? 'transport' : 'product',
+}));
 
 const settle = async (): Promise<void> => {
     for (let index = 0; index < 12; index += 1) {
@@ -46,9 +59,10 @@ const approvalInteraction = {
 
 const workspace = (active?: BackendTaskView): BackendWorkspaceView => ({
     workspace: 'ws-1',
-    reservation: {
-        owner: active ? 'task' : 'none',
-        ...(active ? { ownerTaskId: active.taskId } : {}),
+    activity: {
+        revision: 1,
+        kind: active ? 'agent' : 'idle',
+        ...(active ? {phase: 'active', ownerTaskId: active.taskId} : {}),
         humanControl: 'none',
     },
     ...(active ? { activeTask: active } : {}),
@@ -164,8 +178,10 @@ class StubBackend implements ProductBackendClient {
 
     beginAuthoringImpl: (input: {activity: string; teachKind?: string}) => BackendWorkspaceView = (input) => ({
         workspace: 'ws-1',
-        reservation: {
-            owner: input.activity === 'teach' ? 'standalone_teach' : 'standalone_annotate',
+        activity: {
+            revision: 1,
+            kind: input.activity,
+            phase: 'setup',
             humanControl: 'none',
             ...(input.activity === 'teach' && input.teachKind ? {teachKind: input.teachKind} : {}),
         },
@@ -178,7 +194,7 @@ class StubBackend implements ProductBackendClient {
 
     endAuthoringImpl: () => BackendWorkspaceView = () => ({
         workspace: 'ws-1',
-        reservation: { owner: 'none', humanControl: 'none' },
+        activity: {revision: 2, kind: 'idle', humanControl: 'none'},
     });
 
     endAuthoring(outcome: string): Promise<BackendWorkspaceView> {
@@ -208,7 +224,7 @@ test('adapter maps the real backend workspace projection into the typed view', a
     const view = controller.getView();
     assert.equal(view.workspace, 'ws-1');
     assert.equal(view.connection, 'connected');
-    assert.equal(view.reservation, 'task', 'reservation object maps owner task -> product task');
+    assert.equal(view.activity.kind, 'agent', 'backend Agent Activity maps into the product view');
     const activeTask = view.activeTask;
     if (!activeTask) {
         assert.fail('expected a projected active task');
@@ -234,14 +250,14 @@ test('adapter maps the real backend workspace projection into the typed view', a
     assert.equal(serialized.includes('provider'), false);
 });
 
-test('a reservation-only Workbench activity keeps the controller on the active refresh cadence', async () => {
+test('a backend-only Workbench activity keeps the controller on the active refresh cadence', async () => {
     const backend = new StubBackend();
     let workspaceCalls = 0;
     backend.workspaceImpl = () => {
         workspaceCalls += 1;
         return {
             workspace: 'ws-1',
-            reservation: {owner: 'task', ownerTaskId: 'workbench-chat-session', humanControl: 'none'},
+            activity: {revision: 1, kind: 'run', phase: 'active', humanControl: 'none'},
         };
     };
     const controller = createProductController({
@@ -253,7 +269,7 @@ test('a reservation-only Workbench activity keeps the controller on the active r
     controller.start();
     try {
         await new Promise((resolve) => setTimeout(resolve, 55));
-        assert.ok(workspaceCalls >= 2, `expected active reservation polling, got ${String(workspaceCalls)} workspace reads`);
+        assert.ok(workspaceCalls >= 2, `expected active Activity polling, got ${String(workspaceCalls)} workspace reads`);
     } finally {
         controller.stop();
     }
@@ -264,7 +280,7 @@ test('a native Workbench Run can promote the shared controller from idle to acti
     let workspaceCalls = 0;
     backend.workspaceImpl = () => {
         workspaceCalls += 1;
-        return {workspace: 'ws-1', reservation: {owner: 'none', humanControl: 'none'}};
+        return {workspace: 'ws-1', activity: {revision: 1, kind: 'idle', humanControl: 'none'}};
     };
     const controller = createProductController({
         client: backend,
@@ -297,7 +313,7 @@ test('terminal tasks list into history when the workspace is idle', async () => 
     const controller = create(backend);
     await controller.refresh();
     const view = controller.getView();
-    assert.equal(view.reservation, 'idle', 'owner none projects to idle');
+    assert.equal(view.activity.kind, 'idle');
     assert.equal(view.history.length, 2, 'terminal tasks project into history');
     assert.deepEqual(
         view.history.map((entry) => entry.outcome).sort(),
@@ -329,8 +345,8 @@ test('a task result stays selected after completion until the user starts a new 
 
     active = undefined;
     await controller.refresh();
-    assert.equal(controller.getView().reservation, 'idle');
-    assert.equal(controller.getView().activeTask?.status, 'completed', 'result remains visible after reservation release');
+    assert.equal(controller.getView().activity.kind, 'idle');
+    assert.equal(controller.getView().activeTask?.status, 'completed', 'result remains visible after Activity release');
     assert.equal(controller.getView().activeTask?.result?.saveEligible, true);
 
     controller.commands.newTask();
@@ -629,7 +645,7 @@ test('a stale interaction token triggers an authoritative refresh and never auto
     let stale = true;
     backend.approveImpl = () => {
         if (stale) {
-            throw new ProductTransportError('stale', 'the interaction token is invalid or stale', { detailCode: 'ERR_STALE' });
+            throw fixtureFault('ERR_STALE', 'stale', 'The interaction is stale.');
         }
         return task({ status: 'running' });
     };
@@ -657,13 +673,13 @@ test('disconnect keeps the last-known sanitized projection with no fake changes'
     assert.ok(controller.getView().activeTask);
 
     backend.workspaceImpl = () => {
-        throw new ProductTransportError('unreachable', 'connection refused');
+        throw fixtureFault('ERR_TRANSPORT', 'transport');
     };
     await controller.refresh();
     const offline = controller.getView();
     assert.equal(offline.connection, 'disconnected');
     assert.ok(offline.activeTask, 'last-known active task is preserved');
-    assert.equal(offline.reservation, 'task', 'last-known reservation is preserved');
+    assert.equal(offline.activity.kind, 'agent', 'last-known Activity is preserved');
     assert.equal(offline.reconnectAttempts, 1);
 });
 
@@ -672,7 +688,7 @@ test('manual reconnect returns to connected and clears auto-attempt count', asyn
     let reachable = true;
     backend.workspaceImpl = () => {
         if (!reachable) {
-            throw new ProductTransportError('unreachable', 'connection refused');
+            throw fixtureFault('ERR_TRANSPORT', 'transport');
         }
         return workspace();
     };
@@ -693,7 +709,7 @@ test('a start command failure surfaces a truthful start error and stays open', a
     const backend = new StubBackend();
     backend.workspaceImpl = () => workspace(task({ status: 'running' }));
     backend.startImpl = () => {
-        throw new ProductTransportError('conflict', 'workspace already has an active activity', { detailCode: 'ERR_ACTIVITY_CONFLICT' });
+        throw fixtureFault('ERR_ACTIVITY_CONFLICT', 'conflict', 'The workspace is already in use.');
     };
     const controller = create(backend);
     await controller.refresh();
@@ -701,7 +717,8 @@ test('a start command failure surfaces a truthful start error and stays open', a
     controller.commands.startTask('second task');
     await settle();
     const view = controller.getView();
-    assert.equal(view.startError?.kind, 'workspace');
+    assert.equal(view.startFault?.owner, 'workspace');
+    assert.equal(view.startFault?.category, 'conflict');
     assert.equal(view.connection, 'connected', 'a workspace conflict is not a connectivity failure');
     assert.ok(view.activeTask, 'the occupying task stays visible while the conflict holds');
 });

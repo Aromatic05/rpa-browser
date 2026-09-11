@@ -137,7 +137,7 @@ test.describe('closed-beta: workspace activity reservation', () => {
 
 const extractProductCode = (error: unknown): string => {
     const message = error instanceof Error ? error.message : String(error);
-    const detail = /"productCode":"([A-Z_]+)"/u.exec(message);
+    const detail = /"productFault":\{[^}]*"code":"([A-Z_]+)"/u.exec(message);
     if (detail) {
         return detail[1];
     }

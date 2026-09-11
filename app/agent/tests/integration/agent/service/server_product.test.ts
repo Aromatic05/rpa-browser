@@ -125,7 +125,7 @@ test('product HTTP surface starts a task, projects it, and exposes the workspace
         assert.equal(workspace.status, 200);
         const workspaceBody = await workspace.json() as any;
         assert.equal(workspaceBody.workspace, 'agent-server-product');
-        assert.equal(workspaceBody.reservation.owner, 'task');
+        assert.equal(workspaceBody.activity.kind, 'agent');
         assert.equal(workspaceBody.activeTask?.taskId, view.taskId);
         assert.equal(JSON.stringify(workspaceBody).includes('sessionId'), false);
 
@@ -200,7 +200,7 @@ test('a stale product interaction token returns 409 ERR_STALE and executes nothi
 
         const stale = await post(`${harness.baseUrl}/agent/product/tasks/${view.taskId}/approve`, {interactionToken: 'not-a-token'});
         assert.equal(stale.status, 409);
-        assert.equal((await stale.json() as any).code, 'ERR_STALE');
+        assert.equal((await stale.json() as any).fault.code, 'ERR_STALE');
         assert.equal(harness.resumeCalls, 0);
     } finally {
         await harness.stop();
@@ -208,14 +208,14 @@ test('a stale product interaction token returns 409 ERR_STALE and executes nothi
     }
 });
 
-test('a second task start over HTTP is rejected with a reservation conflict', async () => {
+test('a second task start over HTTP is rejected with an Activity conflict', async () => {
     const harness = await makeHarness({defaults: true});
     try {
         const first = await post(`${harness.baseUrl}/agent/product/tasks`, {prompt: 'first'});
         assert.equal(first.status, 202);
         const second = await post(`${harness.baseUrl}/agent/product/tasks`, {prompt: 'second'});
         assert.equal(second.status, 409);
-        assert.equal((await second.json() as any).code, 'ERR_ACTIVITY_CONFLICT');
+        assert.equal((await second.json() as any).fault.code, 'ERR_ACTIVITY_CONFLICT');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
@@ -230,7 +230,7 @@ test('a Product bad-state failure is an HTTP 409 state conflict, not a 400 argum
         const view = await started.json() as any;
         const save = await post(`${harness.baseUrl}/agent/product/tasks/${view.taskId}/save`, {name: 'too-early'});
         assert.equal(save.status, 409);
-        assert.equal((await save.json() as any).code, 'ERR_BAD_STATE');
+        assert.equal((await save.json() as any).fault.code, 'ERR_BAD_STATE');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
@@ -296,32 +296,32 @@ test('the product task composer requires configured provider/model defaults', as
     try {
         const started = await post(`${harness.baseUrl}/agent/product/tasks`, {prompt: 'fill'});
         assert.equal(started.status, 400);
-        assert.equal((await started.json() as any).code, 'ERR_BAD_ARGS');
+        assert.equal((await started.json() as any).fault.code, 'ERR_BAD_ARGS');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
     }
 });
 
-test('standalone authoring over HTTP acquires, projects and releases the reservation', async () => {
+test('standalone authoring over HTTP acquires, projects and releases the Activity', async () => {
     const harness = await makeHarness({defaults: true});
     try {
         const began = await post(`${harness.baseUrl}/agent/product/authoring/begin`, {activity: 'teach', teachKind: 'procedure'});
         assert.equal(began.status, 200);
         const view = await began.json() as any;
-        assert.equal(view.reservation.owner, 'standalone_teach');
+        assert.equal(view.activity.kind, 'teach');
 
         const blocked = await post(`${harness.baseUrl}/agent/product/authoring/begin`, {activity: 'annotate'});
         assert.equal(blocked.status, 409);
-        assert.equal((await blocked.json() as any).code, 'ERR_ACTIVITY_CONFLICT');
+        assert.equal((await blocked.json() as any).fault.code, 'ERR_ACTIVITY_CONFLICT');
 
         const secondTask = await post(`${harness.baseUrl}/agent/product/tasks`, {prompt: 'steal'});
         assert.equal(secondTask.status, 409);
-        assert.equal((await secondTask.json() as any).code, 'ERR_ACTIVITY_CONFLICT');
+        assert.equal((await secondTask.json() as any).fault.code, 'ERR_ACTIVITY_CONFLICT');
 
         const ended = await post(`${harness.baseUrl}/agent/product/authoring/end`, {outcome: 'discarded'});
         assert.equal(ended.status, 200);
-        assert.equal((await ended.json() as any).reservation.owner, 'none');
+        assert.equal((await ended.json() as any).activity.kind, 'idle');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
@@ -337,7 +337,10 @@ test('authoring begin validates the activity and teach kind', async () => {
         assert.equal(badKind.status, 400);
         const badOutcome = await post(`${harness.baseUrl}/agent/product/authoring/end`, {outcome: 'pending'});
         assert.equal(badOutcome.status, 400);
-        assert.equal((await badKind.json() as any).error.includes('teachKind'), true);
+        const fault = (await badKind.json() as any).fault;
+        assert.equal(fault.code, 'ERR_BAD_ARGS');
+        assert.equal(fault.category, 'precondition');
+        assert.equal(JSON.stringify(fault).includes('teachKind'), false, 'parser details do not cross the Product boundary');
     } finally {
         await harness.stop();
         portAllocator.release('agent-server-product', 'agent');
@@ -360,7 +363,10 @@ test('the product library endpoint projects real health evidence and reports una
     try {
         const res = await fetch(`${plain.baseUrl}/agent/product/library`);
         assert.equal(res.status, 404);
-        assert.equal((await res.json() as any).code, 'ERR_LIBRARY_UNAVAILABLE');
+        const fault = (await res.json() as any).fault;
+        assert.equal(fault.code, 'ERR_LIBRARY_UNAVAILABLE');
+        assert.equal(fault.category, 'unsupported');
+        assert.equal(fault.owner, 'product');
     } finally {
         await plain.stop();
         portAllocator.release('agent-server-product', 'agent');

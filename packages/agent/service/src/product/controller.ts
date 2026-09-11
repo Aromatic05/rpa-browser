@@ -4,6 +4,7 @@ import type {AgentModelSettings} from '@rpa/harness/model';
 import type {LibraryAssetSummary} from '@rpa/harness/library';
 import {isTerminalSessionState, type SessionManager} from '@rpa/harness/session';
 import type {WorkspaceActivityCoordinator} from '@rpa/shared/activity';
+import {ProductFaultError} from '@rpa/shared/product';
 import {projectAgentTaskView} from './projection';
 import {projectTaskDiagnostics} from './diagnostics';
 import {createProductEventLog} from './events/log';
@@ -34,17 +35,9 @@ import type {
     WorkspaceLibrarySummary,
     WorkspaceProductView,
 } from './types';
+import {productError} from './fault';
 
 export const PRODUCT_USER_ACTOR = 'product-user';
-
-export class ProductCommandError extends Error {
-    readonly code: string;
-
-    constructor(code: string, message: string) {
-        super(message);
-        this.code = code;
-    }
-}
 
 export type ProductControllerOptions = Readonly<{
     manager: SessionManager;
@@ -118,7 +111,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
     const requireToken = (token: string): {interactionId: string; revision: number} => {
         const decoded = decodeInteractionToken(token);
         if (!decoded) {
-            throw new ProductCommandError('ERR_STALE', 'the interaction token is invalid or stale; refresh the task and review the updated interaction');
+            throw productError('ERR_STALE', 'The interaction is out of date. Refresh the task and review the current request.');
         }
         return decoded;
     };
@@ -128,7 +121,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         const provider = input.provider ?? dynamicDefaults?.provider ?? options.defaults?.provider;
         const model = input.model ?? dynamicDefaults?.model ?? options.defaults?.model;
         if (!provider || !model) {
-            throw new ProductCommandError('ERR_BAD_ARGS', 'provider/model defaults are not configured for the product task composer');
+            throw productError('ERR_BAD_ARGS', 'Model settings are required before starting a task.', 'model');
         }
         return {
             prompt: input.prompt.trim(),
@@ -177,24 +170,24 @@ export const createProductController = (options: ProductControllerOptions): Prod
         }),
         configureModel: async (input) => {
             if (!options.modelSettings) {
-                throw new ProductCommandError('ERR_BAD_STATE', 'runtime model setup is not available');
+                throw productError('ERR_BAD_STATE', 'Model settings are not available in this workspace.', 'model');
             }
             try {
                 return await options.modelSettings.configure(input);
             } catch (error) {
-                throw new ProductCommandError(
-                    'ERR_BAD_ARGS',
-                    error instanceof Error ? error.message : 'model setup failed',
-                );
+                if (error instanceof ProductFaultError) {throw error;}
+                throw productError('ERR_BAD_ARGS', 'Model settings could not be saved.', 'model');
             }
         },
         startTask: (input) => {
             if (input.prompt.trim().length === 0) {
-                throw new ProductCommandError('ERR_BAD_ARGS', 'prompt must not be empty');
+                throw productError('ERR_BAD_ARGS', 'Enter a task before starting it.');
             }
             const tabName = input.tabName?.trim();
             if (tabName && options.activateTaskTab && !options.activateTaskTab(tabName)) {
-                throw new ProductCommandError('ERR_STALE', 'the page that started this task is no longer available');
+                throw productError('ERR_STALE', 'The page that started this task is no longer available.', 'workspace', {
+                    suggestedActions: ['refresh'],
+                });
             }
             const snapshot = manager.start(requestWithDefaults(input));
             sync();
@@ -231,7 +224,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             const snapshot = manager.status(input.taskId);
             if (!snapshot) {return null;}
             if (snapshot.state !== 'running') {
-                throw new ProductCommandError('ERR_BAD_STATE', 'only a running task can be paused');
+                throw productError('ERR_BAD_STATE', 'Only a running task can be paused.');
             }
             manager.pause(input.taskId);
             sync();
@@ -242,7 +235,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             const snapshot = manager.status(input.taskId);
             if (!snapshot) {return null;}
             if (snapshot.state !== 'paused' || snapshot.result?.pausedByUser !== true || !snapshot.resumable) {
-                throw new ProductCommandError('ERR_BAD_STATE', 'task is not a user-paused resumable task');
+                throw productError('ERR_BAD_STATE', 'This task is not currently resumable.');
             }
             await manager.resume(input.taskId);
             sync();
@@ -260,7 +253,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             const previous = manager.status(input.taskId);
             if (!previous) {return null;}
             if (!isTerminalSessionState(previous.state)) {
-                throw new ProductCommandError('ERR_BAD_STATE', 'only a finished task can be retried');
+                throw productError('ERR_BAD_STATE', 'Only a finished task can be retried.');
             }
             const snapshot = manager.start(requestWithDefaults({prompt: previous.request.prompt}));
             sync();
@@ -268,23 +261,20 @@ export const createProductController = (options: ProductControllerOptions): Prod
         },
         saveAutomation: async (input) => {
             const name = input.name.trim();
-            if (!name) {throw new ProductCommandError('ERR_BAD_ARGS', 'automation name must not be empty');}
+            if (!name) {throw productError('ERR_BAD_ARGS', 'Enter a name for the Automation.');}
             if (!options.saveAutomation) {
-                throw new ProductCommandError('ERR_BAD_STATE', 'automation saving is not available on this workspace');
+                throw productError('ERR_BAD_STATE', 'Saving an Automation is not available in this workspace.', 'workspace');
             }
             const snapshot = manager.status(input.taskId);
-            if (!snapshot) {throw new ProductCommandError('ERR_NOT_FOUND', `task not found: ${input.taskId}`);}
+            if (!snapshot) {throw productError('ERR_NOT_FOUND', 'The task is no longer available.');}
             if (snapshot.state !== 'completed' || snapshot.result === null) {
-                throw new ProductCommandError('ERR_BAD_STATE', 'only a completed task can be saved as an automation');
+                throw productError('ERR_BAD_STATE', 'Only a completed task can be saved as an Automation.');
             }
             const program = [...(snapshot.result.programs ?? [])]
                 .reverse()
                 .find((candidate) => candidate.status === 'completed' && Object.keys(candidate.input).length === 0);
             if (!program) {
-                throw new ProductCommandError(
-                    'ERR_BAD_STATE',
-                    'completed task has no directly runnable zero-input Program to save',
-                );
+                throw productError('ERR_BAD_STATE', 'This task has no directly runnable zero-input Program to save.', 'program');
             }
             const saved = await options.saveAutomation({
                 name,
@@ -357,9 +347,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 : {kind: 'annotate' as const, phase: 'active' as const};
             const acquired = workspaceActivity.acquire(owner);
             if (!acquired.ok) {
-                throw new ProductCommandError(
+                throw productError(
                     'ERR_ACTIVITY_CONFLICT',
-                    'the workspace is already owned by another activity; standalone authoring was not started',
+                    'The workspace is already in use by another activity.',
+                    'workspace',
                 );
             }
             return workspaceView();
@@ -378,7 +369,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         events: (taskId, afterSeq) => {
             sync();
             if (manager.status(taskId) === null) {
-                throw new ProductCommandError('ERR_NOT_FOUND', `task not found: ${taskId}`);
+                throw productError('ERR_NOT_FOUND', 'The task is no longer available.');
             }
             return events.eventsAfter(taskId, afterSeq);
         },

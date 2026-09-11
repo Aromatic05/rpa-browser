@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSessionManager, ActivityConflictError} from '@rpa/harness/session';
-import {createProductController, ProductCommandError} from '@rpa/service/product';
+import {createProductController} from '@rpa/service/product';
 import {librarySummaryFrom} from '@rpa/service/product';
 import {encodeInteractionToken} from '@rpa/service/product';
 import type {LibraryAssetSummary} from '@rpa/harness/library';
 import type {AgentRunResult} from '@rpa/harness/execution';
 import {makeResult} from '../service/session/helpers';
+import {ProductFaultError} from '@rpa/shared/product';
 
 const takeoverPause: AgentRunResult = makeResult({
     requestedInteraction: {
@@ -80,7 +81,7 @@ test('begin Annotate conflicts with an active Teach and vice versa', () => {
     controller.beginAuthoring({activity: 'teach', teachKind: 'recovery'});
     assert.throws(
         () => controller.beginAuthoring({activity: 'annotate'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_ACTIVITY_CONFLICT',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_ACTIVITY_CONFLICT',
     );
 });
 
@@ -92,7 +93,7 @@ test('a waiting_for_user Task keeps ownership and blocks standalone authoring', 
     assert.equal(controller.taskView(view.taskId)!.status, 'waiting_for_user');
     assert.throws(
         () => controller.beginAuthoring({activity: 'annotate'}),
-        (error: unknown) => error instanceof ProductCommandError && error.code === 'ERR_ACTIVITY_CONFLICT',
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_ACTIVITY_CONFLICT',
         'waiting_for_user keeps the Agent Activity',
     );
     assert.equal(manager.activity.read().activity?.ownerId, view.taskId);

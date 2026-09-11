@@ -6,11 +6,8 @@ import {
     guardContentProductClient,
     type ContentCommandAuthority,
 } from '../product_authority.js';
-import {
-    ProductTransportError,
-    type ProductBackendClient,
-    type WorkbenchBackendClient,
-} from '../../shared/product_transport.js';
+import type {ProductBackendClient, WorkbenchBackendClient} from '../../shared/product_transport.js';
+import {ProductFaultError} from '@rpa/shared/product';
 
 const fakeClient = (calls: string[]): ProductBackendClient => {
     const workbench = {
@@ -77,7 +74,9 @@ test('content authority keeps projection reads available but denies privileged P
 
     const denied = async (run: () => Promise<unknown>): Promise<void> => {
         await assert.rejects(run, (error: unknown) =>
-            error instanceof ProductTransportError && error.code === 'auth');
+            error instanceof ProductFaultError
+            && error.fault.code === 'ERR_UNTRUSTED_PRODUCT_CALLER'
+            && error.fault.category === 'precondition');
     };
     await denied(async () => await client.startTask('synthetic prompt'));
     await denied(async () => await client.beginAuthoring({activity: 'annotate'}));

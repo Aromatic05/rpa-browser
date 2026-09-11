@@ -11,6 +11,14 @@
  */
 
 import { MSG } from './protocol.js';
+import {
+    ProductFaultError,
+    isProductFault,
+    productFault,
+    type ProductFault,
+    type ProductFaultCategory,
+    type ProductFaultOwner,
+} from '@rpa/shared/product';
 
 export type BackendTaskView = Record<string, unknown>;
 export type BackendWorkspaceView = Record<string, unknown>;
@@ -435,35 +443,26 @@ export type AuthoringActivity = 'teach' | 'annotate';
 
 export type AuthoringOutcome = 'saved' | 'discarded';
 
-export type ProductTransportErrorCode =
-    | 'unreachable'
-    | 'auth'
-    | 'not_found'
-    | 'stale'
-    | 'conflict'
-    | 'bad_args'
-    | 'http';
+const productClientFault = (
+    code: string,
+    category: ProductFaultCategory,
+    message: string,
+    owner: ProductFaultOwner = 'product',
+    retryable = false,
+): ProductFault => productFault({
+    code,
+    category,
+    message,
+    owner,
+    retryable,
+    suggestedActions: retryable ? ['retry'] : category === 'credential' ? ['open_settings'] : [],
+});
 
-export class ProductTransportError extends Error {
-    readonly code: ProductTransportErrorCode;
-    readonly status?: number;
-    readonly detailCode?: string;
+const transportFault = (): ProductFault =>
+    productClientFault('ERR_TRANSPORT', 'transport', 'The product service is unavailable.', 'transport', true);
 
-    constructor(
-        code: ProductTransportErrorCode,
-        message: string,
-        details?: { status?: number; detailCode?: string },
-    ) {
-        super(message);
-        this.name = 'ProductTransportError';
-        this.code = code;
-        this.status = details?.status;
-        this.detailCode = details?.detailCode;
-    }
-}
-
-export const isProductTransportError = (error: unknown): error is ProductTransportError =>
-    error instanceof ProductTransportError;
+const preconditionFault = (code: string, message: string): ProductFault =>
+    productClientFault(code, 'precondition', message);
 
 /** Typed product command surface resolved for one agent product request. */
 export interface ProductBackendClient {
@@ -497,30 +496,38 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const taskBase = (taskId: string): string => `/agent/product/tasks/${encodeURIComponent(taskId)}`;
 
-const toError = (res: {status: number}, body: unknown): ProductTransportError => {
+const toError = (res: {status: number}, body: unknown): ProductFaultError => {
     const record = isRecord(body) ? body : {};
-    const detailCode = typeof record.code === 'string' ? record.code : undefined;
-    const message =
-        (typeof record.error === 'string' && record.error.trim() ? record.error.trim() : '')
-        || (typeof record.message === 'string' && record.message.trim() ? record.message.trim() : '')
-        || `HTTP ${String(res.status)}`;
+    if (isProductFault(record.fault)) {return new ProductFaultError(record.fault);}
     const status = res.status;
     if (status === 401 || status === 403) {
-        return new ProductTransportError('auth', message, { status, detailCode });
+        return new ProductFaultError(productClientFault(
+            'ERR_CREDENTIAL',
+            'credential',
+            'Model or product credentials were rejected.',
+            'model',
+        ));
     }
     if (status === 404) {
-        return new ProductTransportError('not_found', message, { status, detailCode });
-    }
-    if (status === 409 && (detailCode === 'ERR_STALE' || detailCode === 'ERR_INTERACTION_CONCURRENCY')) {
-        return new ProductTransportError('stale', message, { status, detailCode });
+        return new ProductFaultError(productClientFault(
+            'ERR_NOT_FOUND',
+            'stale',
+            'The requested product item is no longer available.',
+        ));
     }
     if (status === 409) {
-        return new ProductTransportError('conflict', message, { status, detailCode });
+        return new ProductFaultError(productClientFault(
+            'ERR_CONFLICT',
+            'conflict',
+            'The product state changed before this action could be applied.',
+            'workspace',
+            true,
+        ));
     }
     if (status === 400) {
-        return new ProductTransportError('bad_args', message, { status, detailCode });
+        return new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The product request is not valid.'));
     }
-    return new ProductTransportError('http', message, { status, detailCode });
+    return new ProductFaultError(transportFault());
 };
 
 export type ProductHttpClientOptions = {
@@ -532,7 +539,7 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
     const fetcher = options.fetch ?? fetch;
     const base = options.baseUrl.trim().replace(/\/+$/u, '');
     if (!/^https?:\/\//u.test(base)) {
-        throw new ProductTransportError('unreachable', 'product service base URL must be an absolute http(s) URL');
+        throw new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The product service address is not valid.'));
     }
 
     const request = async <T>(method: 'GET' | 'POST', urlPath: string, body?: unknown): Promise<T> => {
@@ -543,11 +550,8 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
                 headers: { 'content-type': 'application/json' },
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             });
-        } catch (error) {
-            throw new ProductTransportError(
-                'unreachable',
-                error instanceof Error ? error.message : 'network request failed',
-            );
+        } catch {
+            throw new ProductFaultError(transportFault());
         }
         if (!res.ok) {
             let raw: unknown;
@@ -561,7 +565,7 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
         try {
             return (await res.json()) as T;
         } catch {
-            throw new ProductTransportError('unreachable', 'empty or malformed product response');
+            throw new ProductFaultError(transportFault());
         }
     };
 
@@ -753,15 +757,15 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
         case 'workspaceView':
             return await client.workspaceView();
         case 'modelStatus':
-            if (!client.modelStatus) {throw new ProductTransportError('bad_args', 'model settings are unavailable');}
+            if (!client.modelStatus) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Model settings are not available.', 'model'));}
             return await client.modelStatus();
         case 'configureModel':
-            if (!client.configureModel) {throw new ProductTransportError('bad_args', 'model settings are unavailable');}
+            if (!client.configureModel) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Model settings are not available.', 'model'));}
             if (body.thinkingLevel !== undefined && (
                 typeof body.thinkingLevel !== 'string'
                 || !BACKEND_THINKING_LEVELS.has(body.thinkingLevel as BackendThinkingLevel)
             )) {
-                throw new ProductTransportError('bad_args', 'invalid model thinking level');
+                throw new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The selected model thinking level is not valid.'));
             }
             return await client.configureModel({
                 provider: typeof body.provider === 'string' ? body.provider : '',
@@ -777,7 +781,7 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
         case 'taskView':
             return await client.taskView(typeof body.taskId === 'string' ? body.taskId : '');
         case 'taskDiagnostics':
-            if (!client.taskDiagnostics) {throw new ProductTransportError('bad_args', 'task diagnostics are unavailable');}
+            if (!client.taskDiagnostics) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Task diagnostics are not available.'));}
             return await client.taskDiagnostics(typeof body.taskId === 'string' ? body.taskId : '');
         case 'events':
             return await client.events(
@@ -844,26 +848,19 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
                     : 'procedure';
                 return await client.beginAuthoring({ activity: 'teach', teachKind });
             }
-            throw new ProductTransportError('bad_args', `unsupported authoring activity: ${String(body.activity)}`);
+            throw new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The requested authoring activity is not valid.'));
         case 'endAuthoring':
             return await client.endAuthoring(body.outcome === 'saved' ? 'saved' : 'discarded');
         case 'librarySummary':
             return await client.librarySummary();
         default:
-            throw new ProductTransportError('bad_args', `unsupported product request verb: ${String(body.verb)}`);
+            throw new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The requested product action is not supported.'));
     }
-};
-
-export type ProductMessageError = {
-    code: ProductTransportErrorCode;
-    message: string;
-    status?: number;
-    detailCode?: string;
 };
 
 export type ProductMessageReply =
     | { ok: true; data?: unknown }
-    | { ok: false; error: ProductMessageError };
+    | { ok: false; error: ProductFault };
 
 /** Content-side client: proxies each product call to the SW which holds the
  *  CORS-free HTTP fetch against the configured product service. */
@@ -876,11 +873,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
         if (reply?.ok) {
             return reply.data;
         }
-        const failed = reply?.error ?? { code: 'unreachable' as const, message: 'product transport failed' };
-        throw new ProductTransportError(failed.code, failed.message, {
-            status: failed.status,
-            detailCode: failed.detailCode,
-        });
+        throw new ProductFaultError(reply?.error && isProductFault(reply.error) ? reply.error : transportFault());
     };
     const workbench: WorkbenchBackendClient = {
         snapshot: () => call({verb: 'workbenchSnapshot'}) as Promise<BackendWorkbenchSnapshot>,
@@ -995,8 +988,9 @@ export const createProductMessageClient = (): ProductBackendClient => {
     };
 };
 
-/** Action-plane classification of an `agent.product` reply from the SW's
- *  trusted WebSocket; the UI keeps consuming only ProductMessageReply. */
+/** Action is only a transport envelope. Canonical ProductFault is preserved
+ * byte-for-byte when present; legacy/non-product failures receive one safe
+ * fallback projection here and never expose the raw Action message. */
 export type ProductActionReplyLike = Readonly<{
     v: number;
     type: string;
@@ -1004,20 +998,24 @@ export type ProductActionReplyLike = Readonly<{
     replyTo?: string;
 }>;
 
-const ACTION_ERROR_CODE_TO_TRANSPORT: Record<string, ProductTransportErrorCode> = {
-    ERR_STALE: 'stale',
-    ERR_INTERACTION_CONCURRENCY: 'stale',
-    ERR_NOT_FOUND: 'not_found',
-    ERR_WORKSPACE_SNAPSHOT_NOT_FOUND: 'not_found',
-    ERR_CONFLICT: 'conflict',
-    ERR_ACTIVITY_CONFLICT: 'conflict',
-    ERR_BAD_STATE: 'conflict',
-    ERR_BAD_ARGS: 'bad_args',
-    ERR_UNSUPPORTED: 'bad_args',
-    ERR_TIMEOUT: 'unreachable',
-    ERR_CLOSED: 'unreachable',
-    ERR_CONNECT: 'unreachable',
-    ERR_RECONNECT: 'unreachable',
+const fallbackActionFault = (code: string): ProductFault => {
+    if (code === 'ERR_STALE' || code === 'ERR_INTERACTION_CONCURRENCY' || code === 'ERR_NOT_FOUND'
+        || code === 'ERR_WORKSPACE_SNAPSHOT_NOT_FOUND') {
+        return productClientFault('ERR_STALE', 'stale', 'The product view is out of date. Refresh and try again.');
+    }
+    if (code === 'ERR_CONFLICT' || code === 'ERR_ACTIVITY_CONFLICT') {
+        return productClientFault('ERR_CONFLICT', 'conflict', 'The workspace changed before this action could be applied.', 'workspace', true);
+    }
+    if (code === 'ERR_BAD_ARGS' || code === 'ERR_BAD_STATE') {
+        return preconditionFault(code, 'This product action is not valid in the current state.');
+    }
+    if (code === 'ERR_UNSUPPORTED') {
+        return productClientFault('ERR_UNSUPPORTED', 'unsupported', 'This product action is not supported.');
+    }
+    if (code === 'ERR_TIMEOUT' || code === 'ERR_CLOSED' || code === 'ERR_CONNECT' || code === 'ERR_RECONNECT') {
+        return transportFault();
+    }
+    return productClientFault('ERR_INTERNAL', 'internal', 'The product action failed.');
 };
 
 export const productReplyFromAction = (reply: ProductActionReplyLike): ProductMessageReply => {
@@ -1026,17 +1024,10 @@ export const productReplyFromAction = (reply: ProductActionReplyLike): ProductMe
     }
     const record = isRecord(reply.payload) ? reply.payload : {};
     const code = typeof record.code === 'string' ? record.code : 'ERR_INTERNAL';
-    const message = typeof record.message === 'string' && record.message.trim().length > 0
-        ? record.message
-        : `product action failed: ${code}`;
     const details = isRecord(record.details) ? record.details : undefined;
-    const detailCode = typeof details?.productCode === 'string' ? details.productCode : code;
+    const fault = isProductFault(details?.productFault) ? details.productFault : fallbackActionFault(code);
     return {
         ok: false,
-        error: {
-            code: ACTION_ERROR_CODE_TO_TRANSPORT[code] ?? 'http',
-            message,
-            detailCode,
-        },
+        error: fault,
     };
 };

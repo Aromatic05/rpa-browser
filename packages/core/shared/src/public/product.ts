@@ -1,0 +1,16 @@
+export {
+    PRODUCT_FAULT_CATEGORIES,
+    PRODUCT_FAULT_OWNERS,
+    PRODUCT_SUGGESTED_ACTIONS,
+    ProductFaultError,
+    isProductFault,
+    productFailed,
+    productFault,
+    productRejected,
+    productSucceeded,
+    type ProductFault,
+    type ProductFaultCategory,
+    type ProductFaultOwner,
+    type ProductOperation,
+    type ProductSuggestedAction,
+} from '../product/operation';

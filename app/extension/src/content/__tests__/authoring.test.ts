@@ -7,13 +7,26 @@ import {
     type StructuredTeachSnapshot,
 } from '../../content/product_controller.js';
 import {
-    ProductTransportError,
     type BackendEventsResponse,
     type BackendTaskList,
     type BackendTaskView,
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
+import {ProductFaultError, productFault, type ProductFaultCategory} from '@rpa/shared/product';
+
+const fixtureFault = (
+    code: string,
+    category: ProductFaultCategory,
+    owner: 'product' | 'workspace' | 'authoring' = 'product',
+): ProductFaultError => new ProductFaultError(productFault({
+    code,
+    category,
+    message: 'fixture product fault',
+    retryable: category === 'conflict' || category === 'transport',
+    suggestedActions: category === 'conflict' || category === 'transport' ? ['retry'] : [],
+    owner,
+}));
 
 const settle = async (): Promise<void> => {
     for (let index = 0; index < 12; index += 1) {
@@ -178,9 +191,7 @@ const makeClient = (options: {libraryUnavailable?: boolean} = {}): ProductBacken
     client.librarySummary = (): Promise<Record<string, unknown>> => {
         log('librarySummary', []);
         if (options.libraryUnavailable) {
-            return Promise.reject(new ProductTransportError('not_found', 'library projection unavailable', {
-                detailCode: 'ERR_LIBRARY_UNAVAILABLE',
-            }));
+            return Promise.reject(fixtureFault('ERR_LIBRARY_UNAVAILABLE', 'unsupported'));
         }
         return Promise.resolve({
             procedures: [{ name: 'Ensure login', health: 'needs_review' }],
@@ -222,7 +233,8 @@ test('an Agent Activity blocks standalone Teach and Annotate on the client', asy
 
     assert.equal(client.live.some((entry) => entry.name === 'beginAuthoring'), false,
         'no standalone Activity may be requested while an Agent Activity owns the workspace');
-    assert.equal(controller.getView().startError?.kind, 'workspace');
+    assert.equal(controller.getView().startFault?.owner, 'workspace');
+    assert.equal(controller.getView().startFault?.category, 'conflict');
     assert.equal(bridge.log.some((entry) => entry.name === 'beginStructuredTeach'), false,
         'the recorder must not be opened for a blocked activity');
 });
@@ -488,7 +500,8 @@ test('a failed annotator open releases the Activity instead of faking an activit
         client.live.find((entry) => entry.name === 'endAuthoring')?.args,
         ['discarded'],
     );
-    assert.equal(controller.getView().startError?.kind, 'service');
+    assert.equal(controller.getView().startFault?.owner, 'authoring');
+    assert.equal(controller.getView().startFault?.code, 'ERR_ANNOTATOR_UNAVAILABLE');
 });
 
 test('task-linked takeover Teach reuses the Agent Activity, launches the tool and returns the saved reference to the same task', async () => {
@@ -575,7 +588,7 @@ test('Library Run and Replay dispatch through the existing execution bridges and
     assert.deepEqual(controller.getView().libraryAction, {
         kind: 'automation',
         name: 'weekly-report',
-        status: 'started',
+        operation: {status: 'succeeded', value: null},
     });
 
     controller.commands.replayDemonstration('vendor-onboarding');
@@ -584,7 +597,7 @@ test('Library Run and Replay dispatch through the existing execution bridges and
     assert.deepEqual(controller.getView().libraryAction, {
         kind: 'demonstration',
         name: 'vendor-onboarding',
-        status: 'started',
+        operation: {status: 'succeeded', value: null},
     });
 });
 

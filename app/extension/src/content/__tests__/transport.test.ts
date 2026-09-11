@@ -4,9 +4,9 @@ import {
     createProductHttpClient,
     dispatchProductRequest,
     productReplyFromAction,
-    ProductTransportError,
 } from '../../shared/product_transport.js';
 import type { ProductBackendClient, ProductRequest, WorkbenchProductRequest } from '../../shared/product_transport.js';
+import {ProductFaultError, productFault} from '@rpa/shared/product';
 
 const json = (body: unknown, status = 200): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -97,39 +97,69 @@ test('deny carries an optional requestedAlternative without inventing one', asyn
     assert.equal(calls[0].body, '{"interactionToken":"tok","reason":"reason"}');
 });
 
-test('http client maps backend error responses to typed transport errors', async () => {
-    const cases: Array<[number, Record<string, unknown>, string]> = [
-        [409, { code: 'ERR_STALE', error: 'stale' }, 'stale'],
-        [409, { code: 'ERR_ACTIVITY_CONFLICT', error: 'busy' }, 'conflict'],
-        [401, { code: 'ERR_AUTH', error: 'denied' }, 'auth'],
-        [400, { code: 'ERR_BAD_ARGS', error: 'prompt required' }, 'bad_args'],
-        [500, { error: 'boom' }, 'http'],
+test('http client preserves canonical ProductFault and never promotes raw response detail', async () => {
+    const canonical = productFault({
+        code: 'ERR_STALE',
+        category: 'stale',
+        message: 'This view is out of date. Refresh and try again.',
+        retryable: false,
+        suggestedActions: ['refresh'],
+        owner: 'product',
+    });
+    const {fetcher} = captureFetch(() => json({
+        fault: canonical,
+        error: 'RAW_PROVIDER_SENTINEL',
+        request_id: 'req-sensitive',
+    }, 409));
+    const client = createProductHttpClient({baseUrl: 'http://127.0.0.1:7434', fetch: fetcher});
+    await assert.rejects(client.workspaceView(), (error: unknown) => {
+        assert.ok(error instanceof ProductFaultError);
+        assert.deepEqual(error.fault, canonical);
+        assert.equal(error.message.includes('RAW_PROVIDER_SENTINEL'), false);
+        return true;
+    });
+});
+
+test('legacy HTTP failures receive one safe ProductFault fallback without raw body text', async () => {
+    const cases: Array<[number, string]> = [
+        [409, 'conflict'],
+        [401, 'credential'],
+        [400, 'precondition'],
+        [500, 'transport'],
     ];
-    for (const [status, body, code] of cases) {
+    for (const [status, category] of cases) {
+        const body = {code: 'LEGACY_CODE', error: 'RAW_LEGACY_SENTINEL', request_id: 'req-sensitive'};
         const { fetcher } = captureFetch(() => json(body, status));
         const client = createProductHttpClient({ baseUrl: 'http://127.0.0.1:7434', fetch: fetcher });
         await assert.rejects(
             client.workspaceView(),
-            (error: unknown) => error instanceof ProductTransportError && error.code === code,
+            (error: unknown) => error instanceof ProductFaultError
+                && error.fault.category === category
+                && !error.fault.message.includes('RAW_LEGACY_SENTINEL'),
         );
     }
 });
 
-test('http client classifies a network failure as unreachable', async () => {
+test('http client classifies a network failure as a safe retryable transport fault', async () => {
     const { fetcher } = captureFetch(() => {
         throw new TypeError('Failed to fetch');
     });
     const client = createProductHttpClient({ baseUrl: 'http://127.0.0.1:7435', fetch: fetcher });
     await assert.rejects(
         client.workspaceView(),
-        (error: unknown) => error instanceof ProductTransportError && error.code === 'unreachable',
+        (error: unknown) => error instanceof ProductFaultError
+            && error.fault.category === 'transport'
+            && error.fault.retryable
+            && !error.fault.message.includes('Failed to fetch'),
     );
 });
 
 test('http client rejects a non-http base URL', () => {
     assert.throws(
         () => createProductHttpClient({ baseUrl: 'agentservice' }),
-        (error: unknown) => error instanceof ProductTransportError && error.code === 'unreachable',
+        (error: unknown) => error instanceof ProductFaultError
+            && error.fault.code === 'ERR_BAD_ARGS'
+            && error.fault.category === 'precondition',
     );
 });
 
@@ -317,7 +347,9 @@ test('dispatchProductRequest rejects an untrusted unsupported Thinking level bef
             baseUrl: 'https://example.test/v1',
             thinkingLevel: 'ultra',
         } as unknown as ProductRequest),
-        (error: unknown) => error instanceof ProductTransportError && error.code === 'bad_args',
+        (error: unknown) => error instanceof ProductFaultError
+            && error.fault.code === 'ERR_BAD_ARGS'
+            && error.fault.category === 'precondition',
     );
     assert.equal(calls, 0);
 });
@@ -332,31 +364,51 @@ test('productReplyFromAction converts an agent.product result into a UI reply pa
     assert.deepEqual(reply, { ok: true, data: { taskId: 'task-1', status: 'running' } });
 });
 
-test('productReplyFromAction preserves stale/not_found/conflict/bad_args classification from Action failures', () => {
-    const cases: Array<[string, string, string | undefined]> = [
-        ['ERR_STALE', 'stale', undefined],
-        ['ERR_NOT_FOUND', 'not_found', undefined],
-        ['ERR_CONFLICT', 'conflict', 'ERR_ACTIVITY_CONFLICT'],
-        ['ERR_BAD_STATE', 'conflict', undefined],
-        ['ERR_BAD_ARGS', 'bad_args', undefined],
-        ['ERR_TIMEOUT', 'unreachable', undefined],
-        ['ERR_WEIRD', 'http', undefined],
+test('productReplyFromAction preserves canonical ProductFault and ignores raw Action message', () => {
+    const fault = productFault({
+        code: 'ERR_ACTIVITY_CONFLICT',
+        category: 'conflict',
+        message: 'The workspace is already in use by another activity.',
+        retryable: true,
+        suggestedActions: ['retry'],
+        owner: 'workspace',
+    });
+    const reply = productReplyFromAction({
+        v: 1,
+        type: 'agent.product.failed',
+        replyTo: 'req-1',
+        payload: {code: 'ERR_CONFLICT', message: 'RAW_ACTION_SENTINEL', details: {productFault: fault}},
+    });
+    assert.equal(reply.ok, false);
+    if (reply.ok) {throw new Error('expected failed product reply');}
+    assert.deepEqual(reply.error, fault);
+    assert.equal(reply.error.message.includes('RAW_ACTION_SENTINEL'), false);
+});
+
+test('productReplyFromAction gives legacy Action failures one safe fallback classification', () => {
+    const cases: Array<[string, string]> = [
+        ['ERR_STALE', 'stale'],
+        ['ERR_NOT_FOUND', 'stale'],
+        ['ERR_CONFLICT', 'conflict'],
+        ['ERR_BAD_STATE', 'precondition'],
+        ['ERR_BAD_ARGS', 'precondition'],
+        ['ERR_TIMEOUT', 'transport'],
+        ['ERR_WEIRD', 'internal'],
     ];
-    for (const [code, expected, productCode] of cases) {
+    for (const [code, expected] of cases) {
         const reply = productReplyFromAction({
             v: 1,
             type: 'agent.product.failed',
             replyTo: 'req-1',
             payload: {
                 code,
-                message: 'nope',
-                ...(productCode === undefined ? {} : { details: { productCode } }),
+                message: 'RAW_ACTION_SENTINEL',
             },
         });
         assert.equal(reply.ok, false, `${code} must fail`);
-        assert.equal(reply.error.code, expected, `${code} classifies as ${expected}`);
-        assert.equal(reply.error.detailCode, productCode ?? code);
-        assert.equal(reply.error.message, 'nope');
+        if (reply.ok) {throw new Error('expected failed product reply');}
+        assert.equal(reply.error.category, expected, `${code} classifies as ${expected}`);
+        assert.equal(reply.error.message.includes('RAW_ACTION_SENTINEL'), false);
     }
 });
 test('Workbench Untitled Script transport forwards get update and discard without inventing a Program identity', async () => {

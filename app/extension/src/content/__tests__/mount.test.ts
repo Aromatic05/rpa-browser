@@ -5,7 +5,6 @@ import { buildAuthoringBridge, mountProductFromContent as mountProductFromConten
 import type { ProductMountHandle, ProductMountOptions } from '../../content/product_mount.js';
 import type {RpaLanguageService} from '@rpa/ex-workbench/contracts';
 import {
-    ProductTransportError,
     type BackendEventsResponse,
     type BackendTaskDiagnostics,
     type BackendTaskList,
@@ -15,6 +14,7 @@ import {
     type ProductBackendClient,
     type WorkbenchBackendClient,
 } from '../../shared/product_transport.js';
+import {ProductFaultError, productFault} from '@rpa/shared/product';
 import {mountProductUI, type ProductUIHandle} from "@rpa/ex-workbench/shell";
 import {createCheckpointRecorderController} from '../../content/panels/checkpoint/controller.js';
 import type {CheckpointRecorderUIHandle, CheckpointRecorderUIOptions} from '../../content/panels/checkpoint/controller.js';
@@ -686,7 +686,14 @@ test('reconnecting restores the connected surface after an offline window', asyn
         let offline = false;
         client.workspaceView = async () => {
             if (offline) {
-                throw new ProductTransportError('unreachable', 'connection refused');
+                throw new ProductFaultError(productFault({
+                    code: 'ERR_TRANSPORT',
+                    category: 'transport',
+                    message: 'The product service is unavailable.',
+                    retryable: true,
+                    suggestedActions: ['retry'],
+                    owner: 'transport',
+                }));
             }
             return await original();
         };

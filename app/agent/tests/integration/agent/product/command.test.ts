@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dispatchProductCommand, parseProductCommand, ProductCommandError, type ProductController} from '@rpa/service/product';
+import {dispatchProductCommand, parseProductCommand, type ProductController} from '@rpa/service/product';
+import {ProductFaultError, productFault} from '@rpa/shared/product';
 
 type Stub = {
     product: ProductController;
@@ -44,13 +45,13 @@ const stubProduct = (overrides: Partial<Record<keyof ProductController, unknown>
 
 const badArgs = (fn: () => unknown): void => {
     assert.throws(fn, (error: unknown) =>
-        error instanceof ProductCommandError && error.code === 'ERR_BAD_ARGS');
+        error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_ARGS');
 };
 
 const rejectsCode = (promise: Promise<unknown>, code: string): Promise<void> =>
     assert.rejects(
         () => promise,
-        (error: unknown) => error instanceof ProductCommandError && error.code === code,
+        (error: unknown) => error instanceof ProductFaultError && error.fault.code === code,
     );
 
 test('parseProductCommand normalizes every registered verb', () => {
@@ -218,19 +219,19 @@ test('dispatchProductCommand maps missing task/interaction results to ERR_NOT_FO
         'ERR_NOT_FOUND',
     );
     const noLibrary = stubProduct({librarySummary: () => Promise.resolve(null)});
-    await rejectsCode(dispatchProductCommand(noLibrary.product, {verb: 'librarySummary'}), 'ERR_NOT_FOUND');
+    await rejectsCode(dispatchProductCommand(noLibrary.product, {verb: 'librarySummary'}), 'ERR_LIBRARY_UNAVAILABLE');
 });
 
 test('dispatchProductCommand preserves controller product errors unchanged', async () => {
     const {product} = stubProduct({
-        approveTask: () => Promise.reject(new ProductCommandError('ERR_STALE', 'interaction token is stale')),
+        approveTask: () => Promise.reject(new ProductFaultError(productFault({code: 'ERR_STALE', category: 'stale', message: 'interaction is stale', retryable: false, suggestedActions: ['refresh'], owner: 'product'}))),
     });
     await rejectsCode(
         dispatchProductCommand(product, {verb: 'approve', taskId: 't', interactionToken: 'stale-token'}),
         'ERR_STALE',
     );
     const conflict = stubProduct({
-        beginAuthoring: () => {throw new ProductCommandError('ERR_ACTIVITY_CONFLICT', 'workspace owned');},
+        beginAuthoring: () => {throw new ProductFaultError(productFault({code: 'ERR_ACTIVITY_CONFLICT', category: 'conflict', message: 'workspace owned', retryable: true, suggestedActions: ['retry'], owner: 'workspace'}));},
     });
     await rejectsCode(
         dispatchProductCommand(conflict.product, {verb: 'beginAuthoring', activity: 'annotate'}),

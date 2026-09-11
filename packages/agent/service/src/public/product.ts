@@ -5,7 +5,6 @@ export {
     createProductEventLog,
 } from '../product/events/log';
 export {
-    ProductCommandError,
     createProductController,
     dispatchProductCommand,
     parseProductCommand,

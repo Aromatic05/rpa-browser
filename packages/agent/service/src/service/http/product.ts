@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {AgentRequestError} from '@rpa/harness/execution';
 import type {ProductController} from '../../product';
+import {makeProductFault} from '../../product/fault';
 import type {AgentServiceEndpoint, AgentServiceSecurity} from '../security/contracts';
 import {authorizeHttpEndpoint, readJsonBody, writeJsonSafe} from './io';
 
@@ -47,8 +48,12 @@ export const handleProductHttpRequest = async (input: Readonly<{
         const summary = await product.librarySummary();
         if (summary === null) {
             writeJsonSafe(res, 404, {
-                error: 'library projection is unavailable on this workspace service',
-                code: 'ERR_LIBRARY_UNAVAILABLE',
+                fault: makeProductFault(
+                    'ERR_LIBRARY_UNAVAILABLE',
+                    'Resource index is unavailable in this workspace.',
+                    'product',
+                    {category: 'unsupported'},
+                ),
             }, security);
             return true;
         }
@@ -108,7 +113,7 @@ export const handleProductHttpRequest = async (input: Readonly<{
             writeJsonSafe(res, 200, product.listTasks(), security);
             return true;
         }
-        writeJsonSafe(res, 405, {error: 'method not allowed'}, security);
+        writeJsonSafe(res, 405, {fault: makeProductFault('ERR_UNSUPPORTED', 'This product endpoint does not support that method.')}, security);
         return true;
     }
 
@@ -118,14 +123,14 @@ export const handleProductHttpRequest = async (input: Readonly<{
     if (req.method === 'GET' && route.verb === undefined) {
         if (!await authorizeHttpEndpoint(req, res, security, 'sessionList')) {return true;}
         const view = product.taskView(route.taskId);
-        if (!view) {writeJsonSafe(res, 404, {error: 'task not found'}, security); return true;}
+        if (!view) {writeJsonSafe(res, 404, {fault: makeProductFault('ERR_NOT_FOUND', 'The task is no longer available.')}, security); return true;}
         writeJsonSafe(res, 200, view, security);
         return true;
     }
     if (req.method === 'GET' && route.verb === 'diagnostics') {
         if (!await authorizeHttpEndpoint(req, res, security, 'sessionList')) {return true;}
         const diagnostics = product.taskDiagnostics(route.taskId);
-        if (!diagnostics) {writeJsonSafe(res, 404, {error: 'task not found'}, security); return true;}
+        if (!diagnostics) {writeJsonSafe(res, 404, {fault: makeProductFault('ERR_NOT_FOUND', 'The task is no longer available.')}, security); return true;}
         writeJsonSafe(res, 200, diagnostics, security);
         return true;
     }
@@ -134,14 +139,14 @@ export const handleProductHttpRequest = async (input: Readonly<{
         const url = new URL(req.url || '/', 'http://localhost');
         const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0');
         if (!Number.isInteger(afterSeq) || afterSeq < 0) {
-            writeJsonSafe(res, 400, {error: 'afterSeq must be a non-negative integer'}, security);
+            writeJsonSafe(res, 400, {fault: makeProductFault('ERR_BAD_ARGS', 'The event cursor is not valid.')}, security);
             return true;
         }
         writeJsonSafe(res, 200, product.events(route.taskId, afterSeq), security);
         return true;
     }
     if (req.method !== 'POST' || route.verb === undefined) {
-        writeJsonSafe(res, 405, {error: 'method not allowed'}, security);
+        writeJsonSafe(res, 405, {fault: makeProductFault('ERR_UNSUPPORTED', 'This product endpoint does not support that method.')}, security);
         return true;
     }
 
@@ -220,10 +225,10 @@ export const handleProductHttpRequest = async (input: Readonly<{
             });
             break;
         default:
-            writeJsonSafe(res, 404, {error: 'unknown task command'}, security);
+            writeJsonSafe(res, 404, {fault: makeProductFault('ERR_UNSUPPORTED', 'This task action is not supported.')}, security);
             return true;
     }
-    if (!view) {writeJsonSafe(res, 404, {error: 'task not found'}, security); return true;}
+    if (!view) {writeJsonSafe(res, 404, {fault: makeProductFault('ERR_NOT_FOUND', 'The task is no longer available.')}, security); return true;}
     writeJsonSafe(res, 200, view, security);
     return true;
 };
