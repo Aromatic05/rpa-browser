@@ -2521,7 +2521,7 @@ const ideWorkbenchStyles = `
 .rpa-settings-keybinding-row {
     min-height: 38px;
     display: grid;
-    grid-template-columns: minmax(0,1fr) 132px 26px;
+    grid-template-columns: minmax(0,1fr) 164px 26px;
     align-items: center;
     gap: 8px;
 }

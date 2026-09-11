@@ -1608,7 +1608,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 if (!row) {continue;}
                 const capturing = state.keybindingCapture === definition.id;
                 row.capture.classList.toggle('rpa-settings-keybinding--capture', capturing);
-                row.capture.textContent = capturing ? 'Press keys…' : formatKeybinding(resolvedBindings[definition.id]);
+                const displayBinding = formatKeybinding(resolvedBindings[definition.id]);
+                row.capture.textContent = capturing ? 'Press keys…' : displayBinding;
+                row.capture.title = capturing ? 'Press the new keybinding' : displayBinding;
                 row.reset.disabled = keybindings.overrides()[definition.id] === undefined;
             }
             keybindingError.textContent = state.keybindingError ?? '';

@@ -775,6 +775,10 @@ test('Keybindings Settings captures portable shortcuts, rejects conflicts and pe
         let binding = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-keybinding="debug.stepOver"]');
         assert.ok(binding);
         assert.equal(binding.textContent, 'F10');
+        const commandPalette = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-keybinding="workbench.commandPalette"]');
+        assert.ok(commandPalette);
+        assert.equal(commandPalette.textContent, 'Ctrl/Cmd + Shift + P');
+        assert.equal(commandPalette.title, 'Ctrl/Cmd + Shift + P', 'the complete shortcut remains available as a tooltip');
         binding.click();
 
         fixture.dom.window.document.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
