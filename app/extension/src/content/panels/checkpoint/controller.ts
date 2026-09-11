@@ -191,6 +191,23 @@ export const readSteps = (action: Action): RecordedStepSummary[] => {
     });
 };
 
+export const readSuggestedMappings = (action: Action): Record<string, string> => {
+    const payload = isRecord(action.payload) ? action.payload : {};
+    if (!Array.isArray(payload.suggestedMappings)) {return {};}
+    const mappings: Record<string, string> = {};
+    for (const item of payload.suggestedMappings) {
+        if (!isRecord(item) || typeof item.stepId !== 'string') {continue;}
+        if (item.kind === 'input' && typeof item.fieldKey === 'string') {
+            mappings[item.stepId] = `input:${item.fieldKey}`;
+        } else if (item.kind === 'action' && typeof item.actionIntent === 'string') {
+            mappings[item.stepId] = `action:${item.actionIntent}`;
+        } else if (item.kind === 'row_action' && typeof item.actionIntent === 'string') {
+            mappings[item.stepId] = `row_action:${item.actionIntent}`;
+        }
+    }
+    return mappings;
+};
+
 export const readEntityRules = (action: Action): EntityRuleOption[] => {
     const payload = isRecord(action.payload) ? action.payload : {};
     if (!Array.isArray(payload.entityRules)) {return [];}
@@ -361,7 +378,9 @@ export const createCheckpointRecorderController = (
                 recordedText: compactValue(step.recordedValue),
                 rowTargetText,
                 input: isInputStep(step),
-                mapping: view.mappings[step.stepId] ?? 'recorded',
+                mapping: options.some((option) => option.value === view.mappings[step.stepId])
+                    ? view.mappings[step.stepId]!
+                    : 'recorded',
                 options,
             };
         });
@@ -417,52 +436,10 @@ export const createCheckpointRecorderController = (
         syncView();
     };
 
-    const initializeMappings = (): void => {
+    const initializeMappings = (action: Action): void => {
+        view.mappings = readSuggestedMappings(action);
         const entity = selectedEntity();
-        if (!entity) {view.mappings = {}; syncView(); return;}
-        const next: Record<string, string> = {};
-        for (const step of view.steps) {
-            if (isInputStep(step)) {
-                const exactFieldKey = step.profileName === entity.profileName
-                    && step.businessTag === entity.businessTag
-                    ? step.fieldKey
-                    : undefined;
-                const normalizedHint = step.fieldHint?.trim().toLowerCase();
-                const matches = entity.fields.filter((field) =>
-                    field.fieldKey === exactFieldKey
-                    || field.label.trim().toLowerCase() === normalizedHint
-                    || field.fieldKey.trim().toLowerCase() === normalizedHint);
-                const chosen = matches.at(0) ?? (entity.fields.length === 1 ? entity.fields.at(0) : undefined);
-                next[step.stepId] = chosen ? `input:${chosen.fieldKey}` : 'recorded';
-            } else if (isActionStep(step)) {
-                const exactActionIntent = step.profileName === entity.profileName
-                    && step.businessTag === entity.businessTag
-                    ? step.actionHint
-                    : undefined;
-                const normalizedHint = step.actionHint?.trim().toLowerCase();
-                if (step.actionRole === 'row'
-                    && step.rowPrimaryKey
-                    && entity.primaryKey?.fieldKey === step.rowPrimaryKey.fieldKey) {
-                    const rowAction = entity.rowActions.find((action) =>
-                        action.actionIntent === exactActionIntent
-                        || action.actionIntent.trim().toLowerCase() === normalizedHint
-                        || action.label.trim().toLowerCase() === normalizedHint);
-                    if (rowAction) {
-                        next[step.stepId] = `row_action:${rowAction.actionIntent}`;
-                        continue;
-                    }
-                }
-                const matches = entity.actions.filter((action) =>
-                    action.actionIntent === exactActionIntent
-                    || action.actionIntent.trim().toLowerCase() === normalizedHint
-                    || action.label.trim().toLowerCase() === normalizedHint
-                    || step.label.toLowerCase().includes(action.label.trim().toLowerCase()));
-                const chosen = matches.at(0) ?? (entity.actions.length === 1 ? entity.actions.at(0) : undefined);
-                next[step.stepId] = chosen ? `action:${chosen.actionIntent}` : 'recorded';
-            }
-        }
-        view.mappings = next;
-        if (!entity.outputs.some((output) => output.kind === view.outputKind)) {view.outputKind = 'none';}
+        if (entity && !entity.outputs.some((output) => output.kind === view.outputKind)) {view.outputKind = 'none';}
         syncView();
     };
 
@@ -477,7 +454,7 @@ export const createCheckpointRecorderController = (
     const applyReview = (action: Action): void => {
         view.steps = readSteps(action);
         applyEntityRuleOptions(action);
-        initializeMappings();
+        initializeMappings(action);
     };
 
     const run = async (type: string, payload?: Record<string, unknown>): Promise<Action | null> => {

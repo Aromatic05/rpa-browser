@@ -31,6 +31,11 @@ const procedureReviewPayload = {
         {index: 3, stepId: 'click-query', stepName: 'browser.click', label: '点击 查询', profileName: 'order-query-rule', businessTag: 'orders.query', actionHint: 'query'},
     ],
     kind: 'procedure',
+    suggestedMappings: [
+        {stepId: 'fill-order', kind: 'input', fieldKey: 'orderNo'},
+        {stepId: 'fill-buyer', kind: 'input', fieldKey: 'buyer'},
+        {stepId: 'click-query', kind: 'action', actionIntent: 'query'},
+    ],
     entityRule: {profileName: 'order-query-rule', businessTag: 'orders.query', entityKind: 'table'},
     entityRules: [{
         profileName: 'order-query-rule',
@@ -124,6 +129,72 @@ test('procedure recording preserves mappings after save failure and saves the re
             {stepId: 'fill-buyer', kind: 'input', fieldKey: 'buyer'},
             {stepId: 'click-query', kind: 'action', actionIntent: 'query'},
         ],
+        outputKind: 'none',
+    });
+    controller.unmount();
+});
+
+test('procedure review never guesses a lone business action for a click without an action proposal', async () => {
+    const calls: Array<{type: string; payload?: Record<string, unknown>}> = [];
+    const payload = {
+        status: 'review',
+        stepCount: 2,
+        steps: [
+            {
+                index: 1,
+                stepId: 'focus-customer',
+                stepName: 'browser.click',
+                label: '点击 Customer name',
+                profileName: 'page-localhost',
+                businessTag: 'form.main',
+                fieldKey: 'customer',
+                fieldHint: 'Customer name',
+            },
+            {
+                index: 2,
+                stepId: 'submit',
+                stepName: 'browser.click',
+                label: '点击 Submit order',
+                profileName: 'page-localhost',
+                businessTag: 'form.main',
+                actionHint: 'submit',
+            },
+        ],
+        kind: 'procedure',
+        suggestedMappings: [{stepId: 'submit', kind: 'action', actionIntent: 'submit'}],
+        entityRule: {profileName: 'page-localhost', businessTag: 'form.main', entityKind: 'form'},
+        entityRules: [{
+            profileName: 'page-localhost',
+            businessTag: 'form.main',
+            entityKind: 'form',
+            label: '业务表单',
+            fields: [{fieldKey: 'customer', label: 'Customer name', targetKind: 'form.field'}],
+            actions: [{actionIntent: 'submit', label: 'Submit order', targetKind: 'form.action'}],
+            rowActions: [],
+            outputs: [{kind: 'none', label: '无'}],
+        }],
+    };
+    const controller = createController(async (type, body) => {
+        calls.push({type, payload: body});
+        if (type === 'checkpoint.record.get') {return reply(type, {...payload, status: 'idle', steps: []});}
+        if (type === 'checkpoint.record.start') {return reply(type, {status: 'recording'});}
+        if (type === 'checkpoint.record.stop') {return reply(type, payload);}
+        return reply(type, {saved: true});
+    });
+
+    await flush();
+    await controller.launch();
+    await controller.start();
+    await controller.stop();
+
+    assert.equal(controller.view.procedureSteps.find((step) => step.stepId === 'focus-customer')?.mapping, 'recorded');
+    assert.equal(controller.view.procedureSteps.find((step) => step.stepId === 'submit')?.mapping, 'action:submit');
+    controller.setName('a5-safe-procedure');
+    assert.equal(await controller.save(), true);
+    assert.deepEqual(calls.at(-1)?.payload, {
+        kind: 'procedure',
+        name: 'a5-safe-procedure',
+        mappings: [{stepId: 'submit', kind: 'action', actionIntent: 'submit'}],
         outputKind: 'none',
     });
     controller.unmount();
@@ -305,6 +376,16 @@ test('row actions explain their target and save a primary-key mapping', async ()
                 actionHint: 'confirmShipment',
                 actionRole: 'row',
                 rowPrimaryKey: {fieldKey: 'orderNo', value: 'SO-002'},
+            },
+        ],
+        suggestedMappings: [
+            {stepId: 'fill-order', kind: 'input', fieldKey: 'orderNo'},
+            {
+                stepId: 'confirm-shipment',
+                kind: 'row_action',
+                actionIntent: 'confirmShipment',
+                primaryKeyFieldKey: 'orderNo',
+                inputKey: 'orderNo',
             },
         ],
         entityRule: {profileName: 'order-table-rule', businessTag: 'orders.table', entityKind: 'table'},
