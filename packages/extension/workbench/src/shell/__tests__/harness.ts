@@ -75,7 +75,7 @@ export const createCommandRecorder = (): { commands: CommandPort; calls: Command
 export type MountOptions = {
     initialWidth?: number;
     now?: () => number;
-    renderDeveloperSurface?: (root: HTMLElement) => void;
+    renderDeveloperSurface?: ProductUIOptions['renderDeveloperSurface'];
     programDocuments?: ProgramDocumentService;
     workbenchDocuments?: WorkbenchDocumentService;
     languageService?: Promise<RpaLanguageService>;

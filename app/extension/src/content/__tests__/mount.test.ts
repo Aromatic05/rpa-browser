@@ -15,7 +15,7 @@ import {
     type WorkbenchBackendClient,
 } from '../../shared/product_transport.js';
 import {ProductFaultError, productFault} from '@rpa/shared/product';
-import {mountProductUI, type ProductUIHandle} from "@rpa/ex-workbench/shell";
+import {mountProductUI, type ProductUIHandle, type WorkbenchAutomationRun} from "@rpa/ex-workbench/shell";
 import {createCheckpointRecorderController} from '../../content/panels/checkpoint/controller.js';
 import type {CheckpointRecorderUIHandle, CheckpointRecorderUIOptions} from '../../content/panels/checkpoint/controller.js';
 
@@ -702,6 +702,74 @@ test('Developer mode renders bounded session/context/cache diagnostics without r
             for (const secret of ['SECRET_PROMPT', 'SECRET_SELECTOR', 'SECRET_PROGRAM_SOURCE']) {
                 assert.equal(text.includes(secret), false, `${secret} must not render in Developer diagnostics`);
             }
+        } finally {
+            handle.unmount();
+        }
+    } finally {
+        restore();
+    }
+});
+
+test('Developer mode identifies a selected Formal Run without falling back to legacy task diagnostics', async () => {
+    const {restore} = setupDom();
+    try {
+        const client = connectedClient();
+        let taskDiagnosticsCalls = 0;
+        client.taskDiagnostics = async () => {
+            taskDiagnosticsCalls += 1;
+            throw new Error('Formal Run must not use legacy task diagnostics');
+        };
+        const formalRun: WorkbenchAutomationRun = {
+            runId: 'formal-run-42',
+            automation: {id: 'invoice', name: 'Invoice automation', revision: 'sha256:abcdef123456'},
+            status: 'failed',
+            startedAt: 1000,
+            endedAt: 2000,
+            location: 'submit_invoice · Line 12',
+            progress: {completed: 3, total: 4},
+            failure: {code: 'ERR_STEP_FAILED', message: 'Invoice submission failed.'},
+            controls: undefined,
+        };
+        let developerRoot: HTMLElement | null = null;
+        const handle = mountProductFromContent({
+            workspaceName: 'ws-1',
+            mountCheckpointRecorderImpl: mountTestRecorder,
+            dispatchAction: () => Promise.resolve({}),
+            client,
+            mountProductUIImpl: (options) => {
+                const root = document.createElement('div');
+                options.renderDeveloperSurface?.(root, {kind: 'service_run', run: formalRun});
+                developerRoot = root;
+                return {
+                    setView: () => undefined,
+                    setWorkbenchSnapshot: () => undefined,
+                    setDeveloperEnabled: () => undefined,
+                    unmount: () => undefined,
+                    open: () => undefined,
+                    close: () => undefined,
+                };
+            },
+        });
+        try {
+            await settle();
+            assert.ok(developerRoot);
+            const text = developerRoot.textContent ?? '';
+            for (const expected of [
+                'Formal Run',
+                'formal-run-42',
+                'Invoice automation',
+                'sha256:abcdef123456',
+                'failed',
+                'submit_invoice · Line 12',
+                '3 / 4',
+                'ERR_STEP_FAILED',
+                'Invoice submission failed.',
+                'Session, context and cache accounting are not available for Formal Runs on this surface.',
+            ]) {
+                assert.equal(text.includes(expected), true, `${expected} is visible for the selected Formal Run`);
+            }
+            assert.equal(text.includes('No active or selected task'), false);
+            assert.equal(taskDiagnosticsCalls, 0);
         } finally {
             handle.unmount();
         }

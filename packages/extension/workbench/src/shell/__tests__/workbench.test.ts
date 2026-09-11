@@ -1975,6 +1975,30 @@ test('starting a saved automation through the service opens a Run tab bound to t
     }
 });
 
+test('Developer surface receives the exact selected Formal Run instead of legacy task identity', async () => {
+    const wb = memoryWorkbench();
+    const selections: Array<Readonly<{kind: 'none'}> | Readonly<{kind: 'service_run'; run: WorkbenchAutomationRun}>> = [];
+    const fixture = mount(libraryView(), {
+        workbenchDocuments: wb.service,
+        renderDeveloperSurface: (_root, selection) => {selections.push(selection);},
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        fixture.handle.setDeveloperEnabled(true);
+        await flush();
+
+        const selected = selections.at(-1);
+        assert.equal(selected?.kind, 'service_run');
+        if (selected?.kind !== 'service_run') {throw new Error('expected Formal Run developer selection');}
+        assert.equal(selected.run.runId, 'run-1');
+        assert.equal(selected.run.automation.name, 'Submit weekly report');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('run controls follow backend capabilities and call the run control service', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(libraryView(), { workbenchDocuments: wb.service });

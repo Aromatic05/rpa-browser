@@ -13,7 +13,12 @@
 import { MSG } from '../shared/protocol.js';
 import type { Action } from '@rpa/shared/action';
 import { button, el, muted, sectionTitle } from "@rpa/ex-workbench/ui";
-import { mountProductUI, type ProductUIHandle } from "@rpa/ex-workbench/shell";
+import {
+    mountProductUI,
+    type ProductUIHandle,
+    type WorkbenchAutomationRun,
+    type WorkbenchDeveloperSelection,
+} from "@rpa/ex-workbench/shell";
 import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
@@ -338,12 +343,16 @@ export const buildAuthoringBridge = (
     };
 };
 
-const renderDeveloperSurface = (root: HTMLElement, controller: ProductControllerHandle): void => {
+const renderDeveloperSurface = (
+    root: HTMLElement,
+    controller: ProductControllerHandle,
+    selection: WorkbenchDeveloperSelection,
+): void => {
     root.dataset.rpaProductDevSurface = 'true';
     root.append(sectionTitle('Developer mode'));
     root.append(muted('Session, model, context and cache diagnostics live here. Raw prompts, attachments, tool args and Program source stay out of this surface.'));
     const view = controller.getView();
-    const task = view.activeTask ?? view.historyDetail;
+    const task = selection.kind === 'service_run' ? undefined : view.activeTask ?? view.historyDetail;
     const override = task?.devOverride;
     if (override?.model || override?.executionMode) {
         const parts: string[] = [];
@@ -357,7 +366,9 @@ const renderDeveloperSurface = (root: HTMLElement, controller: ProductController
     }
     const diagnosticsHost = el('div', 'rpa-dev-diagnostics');
     root.append(diagnosticsHost);
-    if (!task) {
+    if (selection.kind === 'service_run') {
+        diagnosticsHost.append(renderFormalRunDiagnostics(selection.run));
+    } else if (!task) {
         diagnosticsHost.append(muted('No active or selected task. Open a Run or History entry to inspect its session diagnostics.'));
     } else if (!controller.taskDiagnostics) {
         diagnosticsHost.append(muted('Session diagnostics are unavailable on this backend.'));
@@ -471,6 +482,33 @@ const renderTaskDiagnostics = (diagnostics: BackendTaskDiagnostics): HTMLElement
     return root;
 };
 
+const renderFormalRunDiagnostics = (run: WorkbenchAutomationRun): HTMLElement => {
+    const root = el('div', 'rpa-dev-diagnostics-content');
+    root.append(diagnosticSection('Formal Run', [
+        diagnosticValue('Run', run.runId),
+        diagnosticValue('Automation', run.automation.name ?? run.automation.id),
+        diagnosticValue('Revision', run.automation.revision),
+        diagnosticValue('State', run.status),
+        diagnosticValue('Started', new Date(run.startedAt).toISOString()),
+        ...(run.endedAt === undefined ? [] : [diagnosticValue('Ended', new Date(run.endedAt).toISOString())]),
+        ...(run.location === undefined ? [] : [diagnosticValue('Location', run.location)]),
+        ...(run.progress === undefined ? [] : [diagnosticValue(
+            'Progress',
+            run.progress.total === undefined
+                ? String(run.progress.completed)
+                : `${String(run.progress.completed)} / ${String(run.progress.total)}`,
+        )]),
+    ]));
+    if (run.failure) {
+        root.append(diagnosticSection('Failure', [
+            diagnosticValue('Code', run.failure.code),
+            diagnosticValue('Message', run.failure.message),
+        ]));
+    }
+    root.append(muted('Session, context and cache accounting are not available for Formal Runs on this surface.'));
+    return root;
+};
+
 export const mountProductFromContent = (options: ProductMountOptions): ProductMountHandle => {
     const existing = document.getElementById('rpa-product-panel');
     if (existing) {
@@ -561,8 +599,8 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
                 },
             } : {}),
             now: options.now,
-            renderDeveloperSurface: (root) => {
-                renderDeveloperSurface(root, controller);
+            renderDeveloperSurface: (root, selection) => {
+                renderDeveloperSurface(root, controller, selection);
             },
         });
         const mount: WorkspaceMount = {controller, uiHandle, unsubscribe: () => undefined, disposed: false};

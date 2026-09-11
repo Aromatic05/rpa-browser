@@ -137,6 +137,10 @@ import {
 
 const ROOT_ID = 'rpa-product-panel';
 
+export type WorkbenchDeveloperSelection =
+    | Readonly<{kind: 'none'}>
+    | Readonly<{kind: 'service_run'; run: WorkbenchAutomationRun}>;
+
 export type ProductUIOptions = {
     view: WorkspaceProductView;
     commands: CommandPort;
@@ -144,7 +148,7 @@ export type ProductUIOptions = {
      *  their own packages; the shell never imports them directly). */
     pages: WorkbenchPageFactories;
     initialWidth?: number;
-    renderDeveloperSurface?: (root: HTMLElement) => void;
+    renderDeveloperSurface?: (root: HTMLElement, selection: WorkbenchDeveloperSelection) => void;
     now?: () => number;
     /**
      * Program document service for the Script document (WorkbenchInfrastructure
@@ -1804,7 +1808,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             muted(uiText('Provider, model, execution mode, session ids, raw reports and internal actions live here.')),
         );
         surfaceRoot.append(dev);
-        opts.renderDeveloperSurface?.(surfaceRoot);
+        const active = findDocument(state.documents, state.documents.activeId);
+        const run = active?.kind === 'run' && active.source === 'service' && active.runId !== undefined
+            ? state.serviceRuns.get(active.runId)
+            : undefined;
+        opts.renderDeveloperSurface?.(
+            surfaceRoot,
+            run ? {kind: 'service_run', run} : {kind: 'none'},
+        );
     };
 
     const documentContext = (): DocumentContext => ({

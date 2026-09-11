@@ -12,7 +12,7 @@ export {isRecord, asString, asNonEmptyString, asNumber, asBoolean, asStringArray
 export {WORKBENCH_KEYBINDING_DEFINITIONS, keybindingFromKeyboardEvent, isValidKeybinding, matchesKeybinding, keyboardEventInitFromKeybinding, defaultKeybindings, normalizeKeybindingOverrides, resolveKeybindings, findKeybindingConflict, formatKeybinding, keybindingDefinition, createChromeWorkbenchKeybindingStore, isWorkbenchKeybindingCommandId} from '../shell/keybindings';
 export type {WorkbenchKeybindingCommandId, WorkbenchKeybindingCategory, WorkbenchKeybindingDefinition, WorkbenchKeybindingOverrides, WorkbenchKeybindings, WorkbenchKeybindingStore} from '../shell/keybindings';
 export {mountProductUI} from '../shell/mount';
-export type {ProductUIOptions, ProductUIHandle} from '../shell/mount';
+export type {ProductUIOptions, ProductUIHandle, WorkbenchDeveloperSelection} from '../shell/mount';
 export {renderPalette} from '../shell/palette';
 export type {PaletteActions, PaletteContext} from '../shell/palette';
 export {isProgramDirty, unavailableProgramDocuments, applySourceEdit, createDraftDocument} from '../shell/programDocument';
