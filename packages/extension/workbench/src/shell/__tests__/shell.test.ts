@@ -265,6 +265,7 @@ test('tabs translate vertical wheel motion into horizontal scrolling and always 
         assert.equal(bar.getAttribute('role'), null, 'tab chrome buttons remain outside the document group');
         const activeTab = fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-activate') as HTMLButtonElement;
         assert.equal(activeTab.getAttribute('aria-current'), 'page', 'the activation control exposes the current document');
+        assert.equal(activeTab.title, 'Script · Untitled', 'tab identity remains available as a full tooltip when the strip overflows');
         scroller.scrollLeft = 12;
         const wheel = new fixture.dom.window.WheelEvent('wheel', {deltaY: 40, bubbles: true, cancelable: true});
         scroller.dispatchEvent(wheel);

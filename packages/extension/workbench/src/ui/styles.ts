@@ -1360,6 +1360,7 @@ const ideWorkbenchStyles = `
 .rpa-tabs-scroll::-webkit-scrollbar { display: none; }
 .rpa-tab {
     position: relative;
+    flex: 0 0 auto;
     min-width: 44px;
     height: 36px;
     gap: 6px;

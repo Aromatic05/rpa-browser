@@ -216,10 +216,12 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
         const update = (current: WorkbenchDocument): void => {
             const active = ctx.documents.activeId === id;
             root.classList.toggle('rpa-tab--active', active);
-            activate.setAttribute('aria-label', uiText(`Open ${tabLabel(current)}`));
+            const visibleLabel = tabLabel(current);
+            activate.setAttribute('aria-label', uiText(`Open ${visibleLabel}`));
+            activate.setAttribute('title', uiText(visibleLabel));
             if (active) {activate.setAttribute('aria-current', 'page');}
             else {activate.removeAttribute('aria-current');}
-            label.textContent = tabLabel(current);
+            label.textContent = visibleLabel;
 
             const icon = tabIcon(current);
             if (icon !== lastIcon) {
