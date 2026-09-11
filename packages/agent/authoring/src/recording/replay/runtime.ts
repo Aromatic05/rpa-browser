@@ -246,24 +246,28 @@ const tabNotBoundError = (): ReplayError => ({
     message: 'replay target tab not bound',
 });
 
-const remapStepTabName = (
+const resolveRuntimeTabId = (
+    recordedTabRef: RecordedTabRef | undefined,
+    tabBindings: ReplayTabBindings,
+): {ok: true; runtimeTabId: RuntimeTabId} | {ok: false; error: ReplayError} => {
+    if (!recordedTabRef) {return {ok: false, error: tabNotBoundError()};}
+    const binding = tabBindings.get(recordedTabRef);
+    if (!binding?.runtimeTabId || binding.closed) {return {ok: false, error: tabNotBoundError()};}
+    return {ok: true, runtimeTabId: binding.runtimeTabId};
+};
+
+const remapLifecycleStepTabName = (
     step: StepUnion,
     recordedTabRef: RecordedTabRef | undefined,
     tabBindings: ReplayTabBindings,
-): { ok: true; step: StepUnion; recordedTabRef: RecordedTabRef } | { ok: false; error: ReplayError } => {
-    if (!recordedTabRef) {
-        return { ok: false, error: tabNotBoundError() };
-    }
-    const binding = tabBindings.get(recordedTabRef);
-    if (!binding?.runtimeTabId || binding.closed) {
-        return { ok: false, error: tabNotBoundError() };
-    }
+): {ok: true; step: StepUnion} | {ok: false; error: ReplayError} => {
+    const resolved = resolveRuntimeTabId(recordedTabRef, tabBindings);
+    if (!resolved.ok) {return resolved;}
     return {
         ok: true,
-        recordedTabRef,
         step: {
             ...step,
-            args: { ...asRecord(step.args), tabName: binding.runtimeTabId },
+            args: {...asRecord(step.args), tabName: resolved.runtimeTabId},
         } as StepUnion,
     };
 };
@@ -330,8 +334,12 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
         typeof req.replayOptions?.stepIntervalMs === 'number' && req.replayOptions.stepIntervalMs > 0
             ? Math.floor(req.replayOptions.stepIntervalMs)
             : 0;
-    const runOne = async (step: StepUnion): Promise<RunStepsResult> => {
-        const { pipe, checkpoint } = await runStepList(req.workspaceName, [step], req.deps, { stopOnError: true, stepResolves: req.stepResolves });
+    const runOne = async (step: StepUnion, runtimeTabId?: RuntimeTabId): Promise<RunStepsResult> => {
+        const {pipe, checkpoint} = await runStepList(req.workspaceName, [step], req.deps, {
+            stopOnError: true,
+            stepResolves: req.stepResolves,
+            runtimeTabId,
+        });
         const items = pipe.items;
         const results = items.map((item) => ({ stepId: item.stepId, ok: item.ok, data: item.data, error: item.error }));
         return { ok: checkpoint.status !== 'failed' && results.every((item) => item.ok), results };
@@ -475,11 +483,12 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
             };
         }
         let remappedStep = originalStep;
+        let executionRuntimeTabId: RuntimeTabId | undefined;
         let syntheticResponse: RunStepsResult | undefined;
         const runtimeTabsBeforeStep = snapshotRuntimeTabNames(req.workspace);
 
         if (originalStep.name === 'browser.switch_tab') {
-            const remapped = remapStepTabName(originalStep, recordedTabRef, tabBindings);
+            const remapped = remapLifecycleStepTabName(originalStep, recordedTabRef, tabBindings);
             if (!remapped.ok) { return { ok: false, results: stepResults, error: remapped.error }; }
             remappedStep = remapped.step;
         } else if (originalStep.name === 'browser.close_tab') {
@@ -508,7 +517,7 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
                 logEffectStateChange(originalStep.id, 'consume_pending_closed_effect', effectBeforeStep);
                 syntheticResponse = { ok: true, results: [{ stepId: originalStep.id, ok: true }] };
             } else if (mappedRuntimeTabId && req.workspace.tabs.hasTab(mappedRuntimeTabId)) {
-                const remapped = remapStepTabName(originalStep, recordedTabRef, tabBindings);
+                const remapped = remapLifecycleStepTabName(originalStep, recordedTabRef, tabBindings);
                 if (!remapped.ok) { return { ok: false, results: stepResults, error: remapped.error }; }
                 remappedStep = remapped.step;
             } else {
@@ -540,12 +549,12 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
                 };
             }
         } else {
-            const remapped = remapStepTabName(originalStep, recordedTabRef, tabBindings);
-            if (!remapped.ok) { return { ok: false, results: stepResults, error: remapped.error }; }
-            remappedStep = remapped.step;
+            const target = resolveRuntimeTabId(recordedTabRef, tabBindings);
+            if (!target.ok) {return {ok: false, results: stepResults, error: target.error};}
+            executionRuntimeTabId = target.runtimeTabId;
         }
 
-        const response = syntheticResponse || await runOne(remappedStep);
+        const response = syntheticResponse || await runOne(remappedStep, executionRuntimeTabId);
         if (remappedStep.name === 'browser.create_tab' && response.ok) {
             const createResult = response.results[response.results.length - 1];
             const data = asRecord(createResult.data);

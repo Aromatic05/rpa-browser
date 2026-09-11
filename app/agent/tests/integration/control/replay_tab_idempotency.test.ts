@@ -53,6 +53,12 @@ const createHarness = () => {
     const createdByExecutor: string[] = [];
     const switchedTabs: string[] = [];
     const closedTabs: string[] = [];
+    const executionTargets: Array<{
+        stepId: string;
+        name: string;
+        runtimeTabId?: string;
+        argsTabName?: string;
+    }> = [];
     let seq = 0;
 
     const workspace: any = {name: 'ws-test', tabs};
@@ -87,11 +93,22 @@ const createHarness = () => {
                     await tabs.closeTab(s.args.tabName);
                     return {stepId: s.id, ok: true};
                 },
-                'browser.click': async (s: Extract<StepUnion, {name: 'browser.click'}>) => {
+                'browser.click': async (
+                    s: Extract<StepUnion, {name: 'browser.click'}>,
+                    _deps: unknown,
+                    _workspaceName: string,
+                    context?: {runtimeTabId?: string},
+                ) => {
+                    executionTargets.push({
+                        stepId: s.id,
+                        name: s.name,
+                        runtimeTabId: context?.runtimeTabId,
+                        argsTabName: (s.args as {tabName?: string}).tabName,
+                    });
                     if (s.args.selector === '#popup') {tabs.createTab({tabName: 'popup-runtime'});}
                     if (s.args.selector === '#close-side') {await tabs.closeTab('popup-runtime');}
                     if (s.args.selector === '#self-close') {
-                        const runtimeTabName = String((s.args as {tabName?: string}).tabName || '');
+                        const runtimeTabName = String(context?.runtimeTabId || '');
                         await tabs.closeTab(runtimeTabName);
                         return {
                             stepId: s.id,
@@ -104,12 +121,25 @@ const createHarness = () => {
                     }
                     return {stepId: s.id, ok: true};
                 },
-                'browser.goto': async (s: Extract<StepUnion, {name: 'browser.goto'}>) => ({stepId: s.id, ok: true, data: s.args.url}),
+                'browser.goto': async (
+                    s: Extract<StepUnion, {name: 'browser.goto'}>,
+                    _deps: unknown,
+                    _workspaceName: string,
+                    context?: {runtimeTabId?: string},
+                ) => {
+                    executionTargets.push({
+                        stepId: s.id,
+                        name: s.name,
+                        runtimeTabId: context?.runtimeTabId,
+                        argsTabName: (s.args as {tabName?: string}).tabName,
+                    });
+                    return {stepId: s.id, ok: true, data: s.args.url};
+                },
             }),
         },
     };
 
-    return {workspace, runtime, deps, tabs, createdByExecutor, switchedTabs, closedTabs};
+    return {workspace, runtime, deps, tabs, createdByExecutor, switchedTabs, closedTabs, executionTargets};
 };
 
 test('entry RecordedTabRef binds explicitly while same-URL side tabs are never guessed as runtime identity', async () => {
@@ -179,6 +209,44 @@ test('side-effect tab creation binds its RecordedTabRef to the observed runtime 
     assert.deepEqual(h.createdByExecutor, ['rt-1']);
     assert.equal(h.tabs.hasTab(popup), false);
     assert.equal(h.tabs.hasTab(activeCreated), false);
+});
+
+test('ordinary replay steps use the RecordedTabRef binding as execution context without mutating Step args', async () => {
+    const h = createHarness();
+    const entry = ref('recorded-entry');
+    const details = ref('recorded-details');
+    const steps: StepUnion[] = [
+        step('m1', 'browser.click', {selector: '#popup'}),
+        step('m2', 'browser.create_tab', {tabName: details}),
+        step('m3', 'browser.goto', {url: 'https://details.test'}),
+        step('m4', 'browser.click', {selector: '#approve'}),
+    ];
+
+    const result = await replayRecording({
+        workspaceName: h.workspace.name,
+        initialTabName: 'tab-main',
+        steps,
+        stopOnError: true,
+        workspace: h.workspace,
+        runtime: h.runtime,
+        pageRegistry: {} as any,
+        deps: h.deps,
+        recordingTopology: topology(entry, [
+            {tabRef: entry, url: 'https://main.test', title: 'Main', active: true},
+        ], {m1: entry, m2: details, m3: details, m4: details}),
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(h.tabs.getActiveTab()?.runtimeTabId, 'tab-main',
+        'targeted execution must not depend on or rewrite user-visible active tab');
+    assert.deepEqual(
+        h.executionTargets.map(({stepId, runtimeTabId, argsTabName}) => ({stepId, runtimeTabId, argsTabName})),
+        [
+            {stepId: 'm1', runtimeTabId: 'tab-main', argsTabName: undefined},
+            {stepId: 'm3', runtimeTabId: 'popup-runtime', argsTabName: undefined},
+            {stepId: 'm4', runtimeTabId: 'popup-runtime', argsTabName: undefined},
+        ],
+    );
 });
 
 test('missing, mismatched and closed runtime bindings fail closed', async () => {
