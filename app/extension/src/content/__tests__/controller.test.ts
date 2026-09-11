@@ -250,6 +250,39 @@ test('adapter maps the real backend workspace projection into the typed view', a
     assert.equal(serialized.includes('provider'), false);
 });
 
+test('Library unavailable is retryable state and self-heals after backoff', async () => {
+    const backend = new StubBackend();
+    let attempts = 0;
+    let clock = 10_000;
+    backend.librarySummaryImpl = () => {
+        attempts += 1;
+        if (attempts === 1) {
+            throw fixtureFault('ERR_LIBRARY_UNAVAILABLE', 'unsupported');
+        }
+        return {procedures: [{name: 'Recovered procedure', health: 'ready'}]};
+    };
+    const controller = createProductController({
+        client: backend,
+        workspace: 'ws-1',
+        now: () => clock,
+    });
+
+    await controller.refresh();
+    assert.equal(attempts, 1);
+    assert.equal(controller.getView().libraryUnavailable, true);
+
+    await controller.refresh();
+    assert.equal(attempts, 1, 'Library retry is backoff-bounded instead of hammering every refresh');
+
+    clock += 1_000;
+    await controller.refresh();
+    assert.equal(attempts, 2, 'Library is retried after its recovery deadline');
+    assert.equal(controller.getView().libraryUnavailable, undefined);
+    assert.deepEqual(controller.getView().librarySummary.procedures, [
+        {name: 'Recovered procedure', health: 'ready'},
+    ]);
+});
+
 test('a backend-only Workbench activity keeps the controller on the active refresh cadence', async () => {
     const backend = new StubBackend();
     let workspaceCalls = 0;

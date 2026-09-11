@@ -305,7 +305,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     const bridge = (): ProductAuthoringBridge | undefined => options.authoring;
 
+    const libraryRetryMs = Math.max(1_000, pollIntervalMs);
     let libraryLoadedOnce = false;
+    let libraryRetryAt = 0;
 
     const resetAuthoringLocal = (): void => {
         state.authoring = null;
@@ -416,7 +418,11 @@ export const createProductController = (options: ProductControllerOptions): Prod
             });
             state.library = merged.librarySummary;
             state.libraryUnavailable = false;
+            libraryLoadedOnce = true;
+            libraryRetryAt = 0;
         } catch (error) {
+            libraryLoadedOnce = false;
+            libraryRetryAt = now() + libraryRetryMs;
             if (error instanceof ProductFaultError && error.fault.code === 'ERR_LIBRARY_UNAVAILABLE') {
                 state.libraryUnavailable = true;
                 return;
@@ -892,8 +898,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             if (state.authoring?.activity === 'teach') {
                 await syncTeachSnapshot();
             }
-            if (!libraryLoadedOnce && !state.libraryUnavailable) {
-                libraryLoadedOnce = true;
+            if (!libraryLoadedOnce && now() >= libraryRetryAt) {
                 await fetchLibrary();
             }
             let historyRaw: unknown[] | undefined;
