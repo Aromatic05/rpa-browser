@@ -29,6 +29,8 @@ const configuredLockDir = [
 ].find((value) => typeof value === 'string' && value.length > 0);
 const lockDir = path.resolve(configuredLockDir ?? path.join(root, '.dev', 'dev-runtime.lock'));
 const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const agentRoot = path.join(root, 'app', 'agent');
+const agentTsxLoader = path.join(agentRoot, 'node_modules', 'tsx', 'dist', 'loader.mjs');
 const esbuildCommand = path.join(root, 'app', 'agent', 'node_modules', '.bin', process.platform === 'win32' ? 'esbuild.cmd' : 'esbuild');
 const runnerWatchArgs = [
     '../../packages/agent/runner/src/hotreload/entry.ts',
@@ -160,10 +162,14 @@ const monitorChild = (
 };
 
 const startAgent = (): void => {
-    const agentScript = mode === 'cdp' ? 'dev:cdp' : 'dev';
-    const child = spawnManagedProcess(pnpmCommand, ['--filter', './app/agent', agentScript], {
-        cwd: root,
-        env: {...process.env, RPA_EXTENSION_AUTO_RELOAD: 'false'},
+    const {RPA_BROWSER_MODE: _ignoredBrowserMode, ...baseEnv} = process.env;
+    const child = spawnManagedProcess(process.execPath, ['--import', agentTsxLoader, 'src/entrypoints/agent.ts'], {
+        cwd: agentRoot,
+        env: {
+            ...baseEnv,
+            RPA_EXTENSION_AUTO_RELOAD: 'false',
+            ...(mode === 'cdp' ? {RPA_BROWSER_MODE: 'cdp'} : {}),
+        },
         stdio: 'inherit',
     });
     agent = child;

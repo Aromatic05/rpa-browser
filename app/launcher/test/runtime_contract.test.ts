@@ -19,6 +19,8 @@ test('dev and dev:cdp share the launcher development supervisor', () => {
     assert.match(runtimeSource, /dev-runtime\.lock/);
     assert.match(runtimeSource, /runnerWatchArgs/);
     assert.equal(runtimeSource.includes("['--filter', './app/agent', 'test:runner:bundle:watch']"), false, 'runner watcher must not be wrapped by pnpm');
+    assert.match(runtimeSource, /spawnManagedProcess\(process\.execPath, \['--import', agentTsxLoader, 'src\/entrypoints\/agent\.ts'\]/u);
+    assert.equal(runtimeSource.includes("spawnManagedProcess(pnpmCommand, ['--filter', './app/agent', agentScript]"), false, 'agent must not be wrapped by pnpm during supervised restart/shutdown');
 });
 
 test('development runtime watches only tracked extension inputs', () => {
