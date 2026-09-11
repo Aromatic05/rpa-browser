@@ -1116,6 +1116,96 @@ test('pending fill keeps its first causal sequence when a later change updates t
     }
 });
 
+test('out-of-order enrichment completion cannot reorder accepted recorder steps', async () => {
+    const name = uniqueName('record-enrichment-causal');
+    cleanup(name);
+    const page = {
+        url: () => 'https://example.test/order',
+        isClosed: () => false,
+        addInitScript: async () => undefined,
+        exposeBinding: async () => undefined,
+        evaluate: async () => undefined,
+        frames: () => [],
+        mainFrame: () => ({url: () => 'https://example.test/order'}),
+        waitForTimeout: async () => undefined,
+        on: () => undefined,
+        context: () => ({}),
+    };
+    const {registry, recordingState} = createWorkspaceHarness({getPage: async () => page as any});
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {releaseFirst = resolve;});
+    let firstStarted!: () => void;
+    const firstStartedGate = new Promise<void>((resolve) => {firstStarted = resolve;});
+    let secondFinished!: () => void;
+    const secondFinishedGate = new Promise<void>((resolve) => {secondFinished = resolve;});
+    const completionOrder: string[] = [];
+    setRecordedStepEnricherForTest(async ({event}) => {
+        if (event.selector === '#first') {
+            firstStarted();
+            await firstGate;
+            completionOrder.push('first');
+            return {version: 1};
+        }
+        if (event.selector === '#second') {
+            completionOrder.push('second');
+            secondFinished();
+            return {version: 1};
+        }
+        return {version: 1};
+    });
+    try {
+        const workflow = createWorkflowOnFs(name);
+        workflow.save({kind: 'dsl', name: 'main', content: 'wait 1', stepResolves: {}});
+        const workspace = registry.createWorkspace(name, workflow);
+        workspace.tabs.createTab({tabName: 'tab-1'});
+        workspace.tabs.bindPage('tab-1', page as any);
+        await workspace.router.handle({
+            v: 1, id: 'record-enrichment-causal-start', type: 'record.start', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        const token = recordingState.workspaceUnsavedRecording.get(name);
+        assert.ok(token);
+        const sink = createRecorderEventSinkHandler({
+            recordingState,
+            navDedupeWindowMs: 1200,
+            emit: () => undefined,
+            findWorkspaceNameByTabName: (tabName) => tabName === 'tab-1' ? name : null,
+        });
+
+        await sink({
+            tabName: 'tab-1', ts: 200, type: 'click', selector: '#first',
+        }, page as any, 'tab-1');
+        await firstStartedGate;
+        await sink({
+            tabName: 'tab-1', ts: 100, type: 'click', selector: '#second',
+        }, page as any, 'tab-1');
+        await secondFinishedGate;
+
+        const beforeFirstFinishes = recordingState.recordings.get(token) ?? [];
+        assert.deepEqual(
+            beforeFirstFinishes.map((step) => ({selector: (step.args as {selector?: string}).selector, recordSeq: step.meta?.recordSeq})),
+            [
+                {selector: '#first', recordSeq: 1},
+                {selector: '#second', recordSeq: 2},
+            ],
+            'accepted recordSeq order must not follow timestamps or enrichment completion order',
+        );
+        assert.deepEqual(completionOrder, ['second']);
+
+        releaseFirst();
+        await workspace.router.handle({
+            v: 1, id: 'record-enrichment-causal-stop', type: 'record.stop', workspaceName: name, payload: {},
+        } as any, workspace as any);
+        const steps = recordingState.recordings.get(token) ?? [];
+        assert.deepEqual(completionOrder, ['second', 'first']);
+        assert.deepEqual(steps.map((step) => step.meta?.recordSeq), [1, 2]);
+        assert.deepEqual(steps.map((step) => (step.args as {selector?: string}).selector), ['#first', '#second']);
+    } finally {
+        releaseFirst?.();
+        setRecordedStepEnricherForTest(null);
+        cleanup(name);
+    }
+});
+
 test('standalone checkbox recording preserves checked state instead of degrading to click', async () => {
     const name = uniqueName('record-checkbox-semantics');
     cleanup(name);
