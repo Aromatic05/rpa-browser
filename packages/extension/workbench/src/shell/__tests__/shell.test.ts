@@ -7,6 +7,7 @@ import {
     flush,
     idleView,
     keydown,
+    libraryView,
     mount,
     openPanel,
     runningTask,
@@ -15,6 +16,7 @@ import {
     waitingView,
 } from './harness.js';
 import {EMPTY_WORKBENCH_PRESENTATION} from '../presentation.js';
+import {productFault} from '@rpa/shared/product';
 
 test('the right-docked workbench starts open and collapse returns to the launcher', () => {
     const fixture = mount(idleView());
@@ -89,6 +91,37 @@ test('browser-reserved document shortcuts are unassigned by default while Ctrl/C
         keydown(fixture, 'Escape');
         assert.equal(fixture.shadow.querySelector('.rpa-palette'), null);
         assert.equal(activeDocumentKind(fixture), 'chat');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Annotate overlay renders an unsupported-page ProductFault instead of leaving Open Annotator silent', () => {
+    const fixture = mount(libraryView());
+    try {
+        openPanel(fixture);
+        clickAction(fixture, 'open-palette');
+        const filter = fixture.shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+        filter.value = '>annotate';
+        filter.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="command:annotate-page"]') as HTMLButtonElement).click();
+        assert.ok(fixture.shadow.querySelector('[data-rpa-product-action="open-annotator"]'));
+
+        fixture.handle.setView({
+            ...libraryView(),
+            startFault: productFault({
+                code: 'ERR_UNSUPPORTED',
+                category: 'unsupported',
+                message: 'Authoring tools are not available on this page.',
+                owner: 'authoring',
+                retryable: false,
+                suggestedActions: [],
+            }),
+        });
+
+        const panelText = fixture.panel.textContent ?? '';
+        assert.match(panelText, /Annotator unavailable/u);
+        assert.match(panelText, /Authoring tools are not available on this page\./u);
     } finally {
         fixture.cleanup();
     }

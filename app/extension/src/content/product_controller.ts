@@ -303,6 +303,49 @@ export const createProductController = (options: ProductControllerOptions): Prod
         localProductFault('ERR_INTERNAL', 'internal', 'The product action could not be completed.'),
     );
 
+    const annotatorUnavailableFault = (): ProductFault => productFault({
+        code: 'ERR_ANNOTATOR_UNAVAILABLE',
+        category: 'unsupported',
+        message: 'The Annotator could not be opened on this page.',
+        retryable: false,
+        suggestedActions: ['open_target_page'],
+        owner: 'authoring',
+    });
+
+    const openAnnotator = async (profileName?: string): Promise<boolean> => {
+        const authoring = options.authoring;
+        if (!authoring) {
+            setStartFault(localProductFault(
+                'ERR_UNSUPPORTED',
+                'unsupported',
+                'Authoring tools are not available on this page.',
+                'authoring',
+            ));
+            return false;
+        }
+        try {
+            const opened = await authoring.openAnnotator(profileName);
+            if (!opened) {
+                setStartFault(annotatorUnavailableFault());
+                return false;
+            }
+            state.startFault = undefined;
+            return true;
+        } catch (error) {
+            setStartFault(startFaultFor(error));
+            return false;
+        }
+    };
+
+    const reopenActiveAnnotator = async (): Promise<void> => {
+        const current = state.authoring;
+        if (current?.activity !== 'annotate') {return;}
+        const opened = await openAnnotator();
+        if (state.authoring !== current) {return;}
+        if (opened) {current.annotateCanvasOpen = true;}
+        await syncOnce();
+    };
+
     const bridge = (): ProductAuthoringBridge | undefined => options.authoring;
 
     const libraryRetryMs = Math.max(1_000, pollIntervalMs);
@@ -1197,13 +1240,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         openAnnotate: () => {
             const authoring = state.authoring;
             if (authoring?.activity === 'annotate') {
-                void (async () => {
-                    const opened = await options.authoring?.openAnnotator();
-                    if (opened) {
-                        authoring.annotateCanvasOpen = true;
-                    }
-                    await syncOnce();
-                })();
+                void reopenActiveAnnotator();
                 return;
             }
             void beginStandalone({ activity: 'annotate' });
@@ -1220,7 +1257,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         openCurrentActivity: () => {
             const authoring = state.authoring;
             if (authoring?.activity === 'annotate' && !authoring.annotateCanvasOpen) {
-                void options.authoring?.openAnnotator();
+                void reopenActiveAnnotator();
             }
         },
         startTeach: (kind, businessArea) => {
@@ -1402,16 +1439,8 @@ export const createProductController = (options: ProductControllerOptions): Prod
             await syncOnce();
             return;
         }
-        const opened = await authoring.openAnnotator(profileName).catch(() => false);
+        const opened = await openAnnotator(profileName);
         if (!opened) {
-            setStartFault(productFault({
-                code: 'ERR_ANNOTATOR_UNAVAILABLE',
-                category: 'unsupported',
-                message: 'The Annotator could not be opened on this page.',
-                retryable: false,
-                suggestedActions: ['open_target_page'],
-                owner: 'authoring',
-            }));
             await endAuthoringActivity('discarded');
             return;
         }

@@ -504,6 +504,28 @@ test('a failed annotator open releases the Activity instead of faking an activit
     assert.equal(controller.getView().startFault?.code, 'ERR_ANNOTATOR_UNAVAILABLE');
 });
 
+test('a failed Annotator reopen surfaces the same fault without releasing the existing Activity', async () => {
+    const client = makeClient();
+    const bridge = makeBridge();
+    const controller = create(client, bridge);
+    await controller.refresh();
+
+    controller.commands.openAnnotate();
+    await settle();
+    controller.noteAnnotateCanvas(false);
+    await settle();
+    bridge.openResult = false;
+
+    controller.commands.openAnnotate();
+    await settle();
+
+    assert.equal(controller.getView().activity.kind, 'annotate', 'failed Reopen keeps the existing Activity available for retry on the target page');
+    assert.equal(controller.getView().authoring?.annotate?.canvasOpen, false);
+    assert.equal(controller.getView().startFault?.owner, 'authoring');
+    assert.equal(controller.getView().startFault?.code, 'ERR_ANNOTATOR_UNAVAILABLE');
+    assert.equal(client.live.some((entry) => entry.name === 'endAuthoring'), false, 'failed Reopen must not discard an existing annotation session');
+});
+
 test('task-linked takeover Teach reuses the Agent Activity, launches the tool and returns the saved reference to the same task', async () => {
     const client = makeClient();
     const bridge = makeBridge();

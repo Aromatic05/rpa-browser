@@ -233,6 +233,7 @@ export const renderTeachOverlay = (root: HTMLElement, ctx: DocumentContext): voi
 
 export const renderAnnotateOverlay = (root: HTMLElement, ctx: DocumentContext): void => {
     const annotate = ctx.view.authoring?.annotate;
+    const fault = ctx.view.startFault?.owner === 'authoring' ? ctx.view.startFault : undefined;
     if (ctx.view.activity.kind === 'annotate' || annotate?.active) {
         const cardBody: Array<Node | string> = [];
         if (!annotate) {
@@ -255,6 +256,12 @@ export const renderAnnotateOverlay = (root: HTMLElement, ctx: DocumentContext): 
             } else {
                 cardBody.push(muted(uiText('No unsaved changes reported by the canvas.')));
             }
+        }
+        if (fault) {
+            cardBody.push(
+                statusLine('⚠', 'Annotator unavailable', 'waiting'),
+                muted(uiText(fault.message)),
+            );
         }
         if (annotate?.savedSummary) {
             const summary = annotate.savedSummary;
@@ -289,6 +296,12 @@ export const renderAnnotateOverlay = (root: HTMLElement, ctx: DocumentContext): 
     const cardBody: Array<Node | string> = [
         muted(uiText('Open the annotator canvas to label this page’s business objects into Page Knowledge.')),
     ];
+    if (fault) {
+        cardBody.push(
+            statusLine('⚠', 'Annotator unavailable', 'waiting'),
+            muted(uiText(fault.message)),
+        );
+    }
     const row = el('div', 'rpa-row');
     row.append(
         button(
