@@ -3038,6 +3038,11 @@ test('an unnamed Script draft can Run from the Composer without acquiring a pers
         const runComposer = fixture.shadow.querySelector('[data-rpa-product-composer]') as HTMLTextAreaElement;
         assert.equal(runComposer.hidden, true, 'Run mode hides free text until a typed Run input contract exists');
         assert.equal(runComposer.placeholder.includes('Run inputs'), false, 'Run mode never suggests discarded free-text inputs');
+        const runPrimary = fixture.shadow.querySelector('[data-rpa-product-action="send"]') as HTMLButtonElement;
+        const editorRun = fixture.shadow.querySelector('[data-rpa-product-action="test-run"]') as HTMLButtonElement;
+        assert.equal(runPrimary.getAttribute('aria-label'), 'Run current script');
+        assert.equal(runPrimary.querySelector('path')?.getAttribute('d'), editorRun.querySelector('path')?.getAttribute('d'),
+            'Run mode uses the same play glyph as the Script Run action instead of a message-send arrow');
         clickAction(fixture, 'send');
         await flush();
         assert.deepEqual(chatCalls(wb, 'startRunSource').map((call) => call.args), [[source, 'sha256:test', undefined, []]]);

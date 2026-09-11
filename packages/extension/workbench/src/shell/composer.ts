@@ -197,7 +197,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
             primaryButton.title = machine.state === 'resuming' ? machine.label : 'Continue';
             primaryButton.disabled = machine.primaryDisabled;
         } else {
-            primaryButton.append(productIcon('send'));
+            primaryButton.append(productIcon(ctx.mode === 'run' ? 'run' : 'send'));
             primaryButton.dataset.rpaProductAction = 'send';
             primaryButton.setAttribute('aria-label', ctx.mode === 'run' ? 'Run current script' : 'Send');
         const guard = sendGuard(ctx);
