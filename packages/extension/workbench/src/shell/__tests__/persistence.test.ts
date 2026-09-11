@@ -19,6 +19,7 @@ import type { RpaLanguageService } from "../../contracts/language";
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
 import {createMemoryWorkbenchAttachmentStagingStore} from '../attachmentStaging.js';
 import {productFault} from '@rpa/shared/product';
+import {productStyles} from '../../ui/styles.js';
 import type {
     WorkbenchChatBlock,
     WorkbenchChatDocument,
@@ -26,6 +27,12 @@ import type {
     WorkbenchResourceDocument,
     WorkbenchSnapshot,
 } from '../workbenchDocuments.js';
+
+test('Settings scroll surface uses the Workbench dark scrollbar contract', () => {
+    assert.match(productStyles, /\.rpa-menu\s*\{[^}]*color-scheme:\s*dark;/su);
+    assert.match(productStyles, /\.rpa-menu\s*\{[^}]*scrollbar-color:\s*rgba\(121,121,121,\.42\) #1e1e1e;/su);
+    assert.match(productStyles, /\.rpa-menu\s*\{[^}]*scrollbar-width:\s*thin;/su);
+});
 
 const chatSummary = (chatId: string, title = 'Chat', updatedAt = 1, lastSeq = 0) => ({
     chatId, title, updatedAt, lastSeq,

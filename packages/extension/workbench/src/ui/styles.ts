@@ -2460,6 +2460,9 @@ const ideWorkbenchStyles = `
     border-radius: 6px;
     background: #1e1e1e;
     box-shadow: 0 12px 36px rgba(0,0,0,.48);
+    color-scheme: dark;
+    scrollbar-color: rgba(121,121,121,.42) #1e1e1e;
+    scrollbar-width: thin;
 }
 .rpa-settings-heading {
     position: sticky;
