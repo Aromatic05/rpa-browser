@@ -401,6 +401,9 @@ test('DSL-backed Procedure continuously validates and saves through the editor s
         await flush();
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
         assert.ok(editor, 'Procedure exposes its DSL body as a source editor');
+        assert.equal(fixture.shadow.querySelector('.rpa-resource-editor-kind')?.textContent, 'Procedure');
+        assert.equal(fixture.shadow.querySelector('.rpa-resource-editor-title')?.textContent, 'Ensure login',
+            'Procedure keeps a strong in-document identity even when the tab label is constrained');
         assert.equal(editor.value, 'output ready = input.ready');
 
         typeInto(fixture, 'resource-source', 'output ready = input.next');

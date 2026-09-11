@@ -1854,7 +1854,7 @@ const ideWorkbenchStyles = `
 .rpa-resource-editor-meta {
     position: relative;
     flex: 0 0 auto;
-    min-height: 30px;
+    min-height: 42px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1863,6 +1863,9 @@ const ideWorkbenchStyles = `
     background: #1e1e1e;
     color: #858585;
 }
+.rpa-resource-editor-identity { min-width: 120px; max-width: 36%; margin-right: 4px; display: grid; gap: 1px; line-height: 1.2; }
+.rpa-resource-editor-kind { color: #858585; font-size: 10px; }
+.rpa-resource-editor-title { margin: 0; color: #f0f0f0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .rpa-resource-chip {
     min-width: 0;
     display: inline-flex;

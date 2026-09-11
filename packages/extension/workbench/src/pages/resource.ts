@@ -348,6 +348,10 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
 
         const meta = el('div', 'rpa-resource-editor-meta');
         metaHost = meta;
+        meta.append(el('div', 'rpa-resource-editor-identity', [
+            el('span', 'rpa-resource-editor-kind', [KIND_LABELS[resource.kind]]),
+            el('h2', 'rpa-resource-editor-title', [resource.title ?? resource.name]),
+        ]));
         if (resource.inputs.length > 0) {meta.append(renderChip('in', resource.inputs));}
         if (resource.outputs.length > 0) {meta.append(renderChip('out', resource.outputs));}
         appendResourceSemantics(meta, resource);
@@ -409,6 +413,10 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
         }
         if (metaHost && revisionNode) {
             metaHost.replaceChildren();
+            metaHost.append(el('div', 'rpa-resource-editor-identity', [
+                el('span', 'rpa-resource-editor-kind', [KIND_LABELS[resource.kind]]),
+                el('h2', 'rpa-resource-editor-title', [resource.title ?? resource.name]),
+            ]));
             if (resource.inputs.length > 0) {metaHost.append(renderChip('in', resource.inputs));}
             if (resource.outputs.length > 0) {metaHost.append(renderChip('out', resource.outputs));}
             appendResourceSemantics(metaHost, resource);
