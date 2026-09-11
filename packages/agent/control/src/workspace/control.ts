@@ -168,7 +168,9 @@ export const handleWorkspaceControlAction = async ({action, registry}: Workspace
             const entries = Array.isArray(payload.entries) ? payload.entries : [];
             const log = getLogger('ext');
             for (const entry of entries) {
-                const level = entry.level === 'error' || entry.level === 'warning' ? entry.level : 'info';
+                const level = entry.level === 'debug' || entry.level === 'warning' || entry.level === 'error'
+                    ? entry.level
+                    : 'info';
                 log[level](`[ext:${entry.scope || '?'}]`, ...(Array.isArray(entry.args) ? entry.args : []));
             }
             return {reply: replyAction(action, {accepted: entries.length}), events: []};

@@ -13,3 +13,15 @@ for (const relative of ['dist/content/product_mount.js', 'dist/start/newtab.js']
         `${relative} must bundle browser npm dependencies instead of shipping bare specifiers`,
     );
 }
+
+const serviceWorker = fs.readFileSync(path.join(root, 'dist/entry/sw.js'), 'utf8');
+assert.equal(
+    /\.warning\(\s*['"]\[RPA:ws\.tap\]/u.test(serviceWorker),
+    false,
+    'service worker websocket tap must never use the warning channel',
+);
+assert.equal(
+    /\.debug\(\s*['"]\[RPA:ws\.tap\]/u.test(serviceWorker),
+    true,
+    'service worker websocket tap remains available only through explicit debug logging',
+);

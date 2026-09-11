@@ -152,7 +152,7 @@ const initializeRuntime = async () => {
             router.handleInboundAction(action);
             actionBus.publish(action);
         },
-        tap: (stage, data) => { log.warning('[RPA:ws.tap]', {ts: Date.now(), stage, ...data}); },
+        tap: (stage, data) => { log.debug('[RPA:ws.tap]', {ts: Date.now(), stage, ...data}); },
         onError: (error) => { log.warning('ws error', {message: error.message}); },
     });
 
