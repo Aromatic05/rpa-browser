@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
 import {resolveAtomicActionTarget, withSnapshotIgnoredHitTestPassThrough} from '@rpa/snapshot/control';
@@ -8,8 +8,9 @@ export const executeBrowserDragAndDrop = async (
     step: Step<'browser.drag_and_drop'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const source = await resolveAtomicActionTarget(binding.page, {
         nodeId: step.args.sourceNodeId,
         selector: step.args.sourceSelector,

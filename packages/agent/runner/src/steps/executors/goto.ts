@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { mapTraceError } from '../helpers/target';
 
@@ -7,8 +7,9 @@ export const executeBrowserGoto = async (
     step: Step<'browser.goto'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const timeout = deps.config.waitPolicy.navigationTimeoutMs;
     const currentUrl = binding.page.url();
     if (currentUrl === step.args.url) {

@@ -24,7 +24,7 @@ export const createWorkspaceEntityReveal = (options: Readonly<{
     tabs: WorkspaceTabs;
     runStepsDeps: RunStepsDeps;
 }>): WorkspaceEntityReveal => async (input) => {
-    const activeTabName = options.tabs.getActiveTab()?.name ?? null;
+    const activeTabName = options.tabs.getActiveTab()?.runtimeTabId ?? null;
     const requested = input.tabName ?? activeTabName;
     if (!requested || !options.tabs.hasTab(requested)) {
         return {status: 'stale', message: 'entity page is not currently available'};

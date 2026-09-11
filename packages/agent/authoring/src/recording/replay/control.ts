@@ -164,7 +164,7 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
             }
 
             const replayWorkspaceName = currentWorkspaceName;
-            const initialTabName = currentTab.name;
+            const initialTabName = currentTab.runtimeTabId;
             const releaseStartupExecution = acquireWorkspaceExecution(workspace, action.type);
             try {
                 const initialBinding = await services.runtime.awaitExecutableTab({

@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { mapTraceError } from '../helpers/target';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
@@ -8,8 +8,9 @@ export const executeBrowserMouse = async (
     step: Step<'browser.mouse'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     if (step.args.action === 'wheel' && typeof step.args.deltaY !== 'number') {
         return { stepId: step.id, ok: false, error: { code: 'ERR_INTERNAL', message: 'mouse wheel requires deltaY' } };
     }

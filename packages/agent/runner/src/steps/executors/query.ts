@@ -12,8 +12,13 @@ export const executeBrowserQuery = async (
         deps,
         workspaceName,
         step.entityRules || 'op' in step.args
-            ? {explicit: true, entityRules: step.entityRules, entityRulesProvider: context?.entityRulesProvider}
-            : {entityRulesProvider: context?.entityRulesProvider},
+            ? {
+                explicit: true,
+                tabName: context?.runtimeTabId,
+                entityRules: step.entityRules,
+                entityRulesProvider: context?.entityRulesProvider,
+            }
+            : {tabName: context?.runtimeTabId, entityRulesProvider: context?.entityRulesProvider},
     );
     const result = queryPageSessionEntry(entry, step.args);
     return result.ok

@@ -28,6 +28,7 @@ export const executeBrowserSnapshot = async (
 
     const {entry, binding} = await ensureFreshPageSession(deps, workspaceName, {
         explicit: step.args.refresh === true,
+        tabName: context?.runtimeTabId,
         entityRulesProvider: context?.entityRulesProvider,
     });
     const built = buildSnapshotProjection(entry, {

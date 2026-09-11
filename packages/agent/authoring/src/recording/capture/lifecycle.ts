@@ -53,7 +53,7 @@ const quiesceRecordingCapture = async (
         flushWorkspacePendingRecordEvents(
             services.recordingState,
             workspace.name,
-            activeTab?.name || '',
+            activeTab?.runtimeTabId || '',
             activeTab?.page || undefined,
         );
     } catch (error) {
@@ -81,7 +81,7 @@ export const startRecordingCapture = async (
                 services.recordingState,
                 workspace.name,
                 tab.page,
-                tab.name,
+                tab.runtimeTabId,
                 services.navDedupeWindowMs,
             );
             await setRecorderRuntimeEnabled(tab.page, true);

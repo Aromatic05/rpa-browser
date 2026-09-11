@@ -430,7 +430,7 @@ test('TabsControl tab.activated sets tab active', async () => {
 
     const result = await tabsControl.handle(action, workspace);
     assert.equal(result.reply.type, 'tab.activated.result');
-    assert.equal(workspace.tabs.getActiveTab()?.name, 'a');
+    assert.equal(workspace.tabs.getActiveTab()?.runtimeTabId, 'a');
 });
 
 test('TabsControl ignores browser activation echoes while Replay owns active-tab state', async () => {
@@ -460,7 +460,7 @@ test('TabsControl ignores browser activation echoes while Replay owns active-tab
         workspace,
     );
 
-    assert.equal(workspace.tabs.getActiveTab()?.name, 'replay-owned');
+    assert.equal(workspace.tabs.getActiveTab()?.runtimeTabId, 'replay-owned');
     assert.equal((result.reply.payload as Record<string, unknown>).ignored, 'replay-owned');
 });
 

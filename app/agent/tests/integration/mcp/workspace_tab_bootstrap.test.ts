@@ -119,7 +119,7 @@ test('goto awaits the selected workspace page then executes the current step', a
     assert.equal(harness.calls.length, 1);
     assert.equal(harness.calls[0].name, 'browser.goto');
     assert.deepEqual(harness.calls[0].args, { url: 'https://example.com' });
-    assert.equal(harness.workspace.tabs.getActiveTab()?.name, 'existing');
+    assert.equal(harness.workspace.tabs.getActiveTab()?.runtimeTabId, 'existing');
 });
 
 test('goto can await a page for an existing metadata-only tab', async () => {
@@ -171,14 +171,14 @@ test('workspace execution blocks tab-scoped MCP tools while list_tabs remains ob
         () => harness.handlers['browser.get_page_info']({tabName: 'other-tab'}),
         (error: unknown) => error instanceof ActionError && error.code === ERROR_CODES.ERR_BAD_STATE,
     );
-    assert.equal(harness.workspace.tabs.getActiveTab()?.name, 'owned-tab');
+    assert.equal(harness.workspace.tabs.getActiveTab()?.runtimeTabId, 'owned-tab');
     assert.equal(harness.calls.length, 0);
 
     const observed = await harness.handlers['browser.list_tabs']({});
     assert.equal(observed.ok, true);
     assert.equal(harness.calls.length, 1);
     assert.equal(harness.calls[0].name, 'browser.list_tabs');
-    assert.equal(harness.workspace.tabs.getActiveTab()?.name, 'owned-tab');
+    assert.equal(harness.workspace.tabs.getActiveTab()?.runtimeTabId, 'owned-tab');
 });
 
 test('browser.create_tab rejects the removed MCP tabName argument', async () => {

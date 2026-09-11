@@ -88,12 +88,13 @@ const createWorkspace = (
     browserSession: { pageRegistry },
 } as unknown as RuntimeWorkspace);
 
-test('workspace tabs create metadata and reject duplicate names', () => {
+test('workspace tabs expose one canonical runtime identity and reject duplicates', () => {
     const { tabs } = createTabs();
     const created = tabs.createTab({ tabName: 'tab-1', at: 10 });
-    assert.equal(created.name, 'tab-1');
+    assert.equal(created.runtimeTabId, 'tab-1');
+    assert.equal('tabId' in created, false, 'runtime tabs must not expose a second synthetic identity');
     assert.equal(created.page, null);
-    assert.equal(tabs.getActiveTab()?.name, 'tab-1');
+    assert.equal(tabs.getActiveTab()?.runtimeTabId, 'tab-1');
     assert.throws(() => tabs.createTab({ tabName: 'tab-1' }), /tab already exists/);
 });
 
@@ -139,7 +140,7 @@ test('closeTab closes its page and selects the next tab', async () => {
     tabs.setActiveTab('first');
     await tabs.closeTab('first');
     assert.equal(first.isClosed(), true);
-    assert.equal(tabs.getActiveTab()?.name, 'second');
+    assert.equal(tabs.getActiveTab()?.runtimeTabId, 'second');
 });
 
 test('closeTab wraps page close failures', async () => {
@@ -164,8 +165,8 @@ test('tab resolution uses explicit names or the active tab', () => {
     tabs.createTab({ tabName: 'a' });
     tabs.createTab({ tabName: 'b' });
     tabs.setActiveTab('b');
-    assert.equal(tabs.resolveTab().name, 'b');
-    assert.equal(tabs.resolveTab('a').name, 'a');
+    assert.equal(tabs.resolveTab().runtimeTabId, 'b');
+    assert.equal(tabs.resolveTab('a').runtimeTabId, 'a');
     assert.throws(() => tabs.resolveTab('missing'), /tab not found/);
 });
 
@@ -218,7 +219,7 @@ test('createExecutableTab materializes metadata and a browser page', async () =>
     });
     assert.equal(binding.page.url(), 'https://entry.test');
     assert.equal(tabs.getTab('new-tab')?.page, binding.page);
-    assert.equal(tabs.getActiveTab()?.name, 'new-tab');
+    assert.equal(tabs.getActiveTab()?.runtimeTabId, 'new-tab');
 });
 
 test('createExecutableTab uses the tab lifecycle action plane when a dispatcher is available', async () => {
@@ -263,7 +264,7 @@ test('createExecutableTab uses the tab lifecycle action plane when a dispatcher 
     assert.equal(dispatched.length, 1);
     assert.equal(binding.page, page);
     assert.equal(tabs.getTab('new-tab')?.page, page);
-    assert.equal(tabs.getActiveTab()?.name, 'new-tab');
+    assert.equal(tabs.getActiveTab()?.runtimeTabId, 'new-tab');
 });
 
 test('awaitExecutableTab reuses the existing binding and preserves trace cache for the same page', async () => {
@@ -306,7 +307,7 @@ test('createExecutableTab makes the new tab active when other tabs already exist
         startUrl: 'about:blank#created',
     });
 
-    assert.equal(tabs.getActiveTab()?.name, 'created');
+    assert.equal(tabs.getActiveTab()?.runtimeTabId, 'created');
 });
 
 test('page binding resolution never brings the browser window to the desktop foreground', async () => {

@@ -1,11 +1,10 @@
-import crypto from 'node:crypto';
 import type {Page} from 'playwright';
+import {asRuntimeTabId, type RuntimeTabId} from '@rpa/shared/tab';
 
 export type TabBindingState = 'unbound' | 'bound' | 'stale';
 
 export type RuntimeTab = {
-    tabId: string;
-    name: string;
+    runtimeTabId: RuntimeTabId;
     page: Page | null;
     binding: TabBindingState;
     url: string;
@@ -75,8 +74,7 @@ export const createWorkspaceTabs = (deps: WorkspaceTabsDeps): WorkspaceTabs => {
         }
         const at = input.at ?? now();
         const tab: RuntimeTab = {
-            tabId: crypto.randomUUID(),
-            name: input.tabName,
+            runtimeTabId: asRuntimeTabId(input.tabName),
             page: null,
             binding: 'unbound',
             url: '',

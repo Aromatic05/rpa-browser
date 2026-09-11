@@ -69,7 +69,7 @@ export const createCheckpointRecordControl = (
                     binding = await services.runtime.awaitExecutableTab({
                         workspace,
                         pageRegistry: services.pageRegistry,
-                        tabName: activeTab.name,
+                        tabName: activeTab.runtimeTabId,
                         timeoutMs: 1500,
                     });
                     entityOption = requireCheckpointEntityRuleOption(
@@ -84,13 +84,13 @@ export const createCheckpointRecordControl = (
                     releaseStartupExecution();
                 }
                 const initialTabs = workspace.tabs.listTabs().map((tab) => ({
-                    tabName: tab.name,
+                    tabName: tab.runtimeTabId,
                     tabRef: createRecordedTabRef(),
                     url: tab.url,
                     title: tab.title,
-                    active: tab.name === activeTab.name,
+                    active: tab.runtimeTabId === activeTab.runtimeTabId,
                 }));
-                const entryTabRef = initialTabs.find((tab) => tab.tabName === activeTab.name)?.tabRef;
+                const entryTabRef = initialTabs.find((tab) => tab.tabName === activeTab.runtimeTabId)?.tabRef;
                 if (!entryTabRef) {
                     throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'checkpoint recording could not bind the entry tab');
                 }

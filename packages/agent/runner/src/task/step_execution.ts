@@ -4,6 +4,7 @@ import {injectStepResolve} from '@rpa/script/steps';
 import {getLogger} from '@rpa/shared/logging';
 import {shouldMarkPageSessionDirtyByStep} from '../session';
 import type {ExecuteStepRuntimeOptions, RunStepsDeps} from '../runtime/contracts';
+import type {RuntimeTabId} from '@rpa/shared/tab';
 import {resolveStepEntityRulesExecution} from '@rpa/executor/rules';
 import {resolveStepArgsRefs} from './step_refs';
 
@@ -13,10 +14,11 @@ const markPageSessionDirtyAfterStep = async (
     deps: RunStepsDeps,
     workspaceName: string,
     step: StepUnion,
+    runtimeTabId?: RuntimeTabId,
 ): Promise<void> => {
     try {
         const workspace = requireRunStepsWorkspace(deps, workspaceName);
-        const tabName = workspace.tabs.getActiveTab()?.name;
+        const tabName = runtimeTabId ?? workspace.tabs.getActiveTab()?.runtimeTabId;
         if (!tabName) {throw new Error(`active tab not found: ${workspaceName}`);}
         const binding = await deps.runtime.awaitExecutableTab({
             workspace,
@@ -98,12 +100,15 @@ export const executeStepWithRuntimeContracts = async (
     const mayMutatePage = shouldMarkPageSessionDirtyByStep(runtimeStep.step.name, runtimeStep.step.args);
     try {
         return await fn(runtimeStep.step, deps, workspaceName, {
+            runtimeTabId: options.runtimeTabId,
             checkpointProvider: options.checkpointProvider,
             entityRulesProvider: options.entityRulesProvider,
             entityRulesResolver: options.entityRulesResolver,
             resolveResolver: options.resolveResolver,
         });
     } finally {
-        if (mayMutatePage) {await markPageSessionDirtyAfterStep(deps, workspaceName, runtimeStep.step);}
+        if (mayMutatePage) {
+            await markPageSessionDirtyAfterStep(deps, workspaceName, runtimeStep.step, options.runtimeTabId);
+        }
     }
 };

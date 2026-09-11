@@ -1,5 +1,5 @@
 import {evaluateComputeExpression, type ComputeEvalScope} from '@rpa/script/compute';
-import type {RunLocalStepResults, RunStepsDeps} from '../../runtime/contracts';
+import type {RunLocalStepResults, RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import {awaitPageBoundBinding} from '../../runtime/binding';
 import type {Step, StepResult} from '@rpa/script/steps';
 
@@ -7,8 +7,9 @@ export const executeBrowserCompute = async (
     step: Step<'browser.compute'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const cache = binding.traceCtx.cache as {computeScope?: unknown; runnerStepResults?: unknown};
     const scope: ComputeEvalScope = {
         ...readEvalScope(cache.computeScope),

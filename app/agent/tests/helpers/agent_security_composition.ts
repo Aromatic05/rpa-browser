@@ -256,8 +256,7 @@ export const buildSecurityWorkspace = async (
 
     const tabs = {
         getActiveTab: () => ({
-            tabId: 'tab-1',
-            name: 'main',
+            runtimeTabId: 'main',
             page,
             binding: 'bound',
             url: '/secret-form',

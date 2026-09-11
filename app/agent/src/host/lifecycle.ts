@@ -68,7 +68,7 @@ export const createRuntimeLifecycle = (deps: RuntimeLifecycleDeps): RuntimeLifec
                 pageUrl: page.url(),
                 knownWorkspaces: deps.workspaceRegistry.listWorkspaces().map((workspace) => workspace.name),
                 knownTabs: deps.workspaceRegistry.listWorkspaces().flatMap((workspace) =>
-                    workspace.tabs.listTabs().map((tab) => `${workspace.name}/${tab.name}`),
+                    workspace.tabs.listTabs().map((tab) => `${workspace.name}/${tab.runtimeTabId}`),
                 ),
             });
             return;
@@ -165,7 +165,7 @@ export const createMcpPageLifecycle = (deps: McpPageLifecycleDeps): McpPageLifec
                 pageUrl: page.url(),
                 knownWorkspaces: deps.workspaceRegistry.listWorkspaces().map((item) => item.name),
                 knownTabs: deps.workspaceRegistry.listWorkspaces().flatMap((item) =>
-                    item.tabs.listTabs().map((tab) => `${item.name}/${tab.name}`),
+                    item.tabs.listTabs().map((tab) => `${item.name}/${tab.runtimeTabId}`),
                 ),
             });
             return;

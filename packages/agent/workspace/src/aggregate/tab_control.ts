@@ -52,17 +52,16 @@ export const createTabsControl = (deps: {
 
         switch (action.type) {
             case 'tab.list': {
-                const active = workspace.tabs.getActiveTab()?.name;
+                const active = workspace.tabs.getActiveTab()?.runtimeTabId;
                 return {
                     reply: replyAction(action, {
                         workspaceName: workspace.name,
                         tabs: workspace.tabs.listTabs().map((tab) => ({
-                            tabName: tab.name,
-                            tabId: tab.tabId,
+                            tabName: tab.runtimeTabId,
                             binding: tab.binding,
                             url: tab.url,
                             title: tab.title,
-                            active: active === tab.name,
+                            active: active === tab.runtimeTabId,
                             createdAt: tab.createdAt,
                             updatedAt: tab.updatedAt,
                         })),

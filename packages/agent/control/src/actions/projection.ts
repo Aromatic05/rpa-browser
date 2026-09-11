@@ -31,7 +31,7 @@ export const createWorkspaceListAction = (registry: WorkspaceRegistry, reason: s
         reason,
         workspaces: registry.listWorkspaces().map((workspace) => ({
             workspaceName: workspace.name,
-            activeTabName: workspace.tabs.getActiveTab()?.name ?? null,
+            activeTabName: workspace.tabs.getActiveTab()?.runtimeTabId ?? null,
             tabCount: workspace.tabs.listTabs().length,
             createdAt: workspace.createdAt,
             updatedAt: workspace.updatedAt,

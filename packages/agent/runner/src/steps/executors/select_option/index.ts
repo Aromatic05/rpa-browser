@@ -1,14 +1,15 @@
 import { awaitPageBoundBinding } from '../../../runtime/binding';
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../../runtime/contracts';
 import {executeSelectOptionOnPage} from '@rpa/snapshot/control';
 
 export const executeBrowserSelectOption = async (
     step: Step<'browser.select_option'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const result = await executeSelectOptionOnPage(binding.page, {
         kind: step.args.kind,
         values: step.args.values,

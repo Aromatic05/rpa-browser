@@ -9,7 +9,10 @@ export const executeBrowserGetContent = async (
     workspaceName: string,
     context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const {entry} = await ensureFreshPageSession(deps, workspaceName, {entityRulesProvider: context?.entityRulesProvider});
+    const {entry} = await ensureFreshPageSession(deps, workspaceName, {
+        tabName: context?.runtimeTabId,
+        entityRulesProvider: context?.entityRulesProvider,
+    });
     const resolved = resolveSnapshotContentRef(entry, step.args.ref);
     if (!resolved.ok) {
         return {

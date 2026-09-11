@@ -25,8 +25,8 @@ export const resolveTabNameOrActiveWs = (deps: WorkspaceMcpToolDeps, tabName?: s
         return tabName;
     }
     const activeTab = deps.workspace.tabs.getActiveTab();
-    if (activeTab?.name) {
-        return activeTab.name;
+    if (activeTab?.runtimeTabId) {
+        return activeTab.runtimeTabId;
     }
     throw new Error('active tab not found');
 };
@@ -44,9 +44,9 @@ const resolveScopeWs = (
         return { tabName: explicitTabName };
     }
     const activeTab = deps.workspace.tabs.getActiveTab();
-    if (!activeTab?.name) {return null;}
-    deps.workspace.tabs.setActiveTab(activeTab.name);
-    return { tabName: activeTab.name };
+    if (!activeTab?.runtimeTabId) {return null;}
+    deps.workspace.tabs.setActiveTab(activeTab.runtimeTabId);
+    return { tabName: activeTab.runtimeTabId };
 };
 
 export const runSingleStepWs = async (

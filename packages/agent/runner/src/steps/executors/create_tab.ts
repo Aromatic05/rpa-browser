@@ -12,15 +12,15 @@ const findNewWorkspaceTab = async (
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         const tabs = workspace.tabs.listTabs();
-        const created = tabs.find((tab) => !knownTabNames.has(tab.name));
-        if (created?.name) {
-            return created.name;
+        const created = tabs.find((tab) => !knownTabNames.has(tab.runtimeTabId));
+        if (created?.runtimeTabId) {
+            return created.runtimeTabId;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
     }
     const tabs = workspace.tabs.listTabs();
-    const created = tabs.find((tab) => !knownTabNames.has(tab.name));
-    return created?.name || null;
+    const created = tabs.find((tab) => !knownTabNames.has(tab.runtimeTabId));
+    return created?.runtimeTabId || null;
 };
 
 export const executeBrowserCreateTab = async (
@@ -29,8 +29,8 @@ export const executeBrowserCreateTab = async (
     workspaceName: string,
 ): Promise<StepResult> => {
     const workspace = requireRunStepsWorkspace(deps, workspaceName);
-    const knownTabNames = new Set(workspace.tabs.listTabs().map((tab) => tab.name));
-    const activeTabName = workspace.tabs.getActiveTab()?.name;
+    const knownTabNames = new Set(workspace.tabs.listTabs().map((tab) => tab.runtimeTabId));
+    const activeTabName = workspace.tabs.getActiveTab()?.runtimeTabId;
     if (!activeTabName) {
         try {
             const tabName = await ensureWorkspaceActiveTab(deps, workspaceName);

@@ -33,7 +33,7 @@ export const executeBrowserAssert = async (
         };
     }
 
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
 
     if (urlIncludes) {
         const info = await binding.traceTools['trace.page.getInfo']();
@@ -78,7 +78,12 @@ export const executeBrowserAssert = async (
         const {entry} = await ensureFreshPageSession(
             deps,
             workspaceName,
-            {explicit: true, entityRules: step.entityRules, entityRulesProvider: context?.entityRulesProvider},
+            {
+                explicit: true,
+                tabName: context?.runtimeTabId,
+                entityRules: step.entityRules,
+                entityRulesProvider: context?.entityRulesProvider,
+            },
         );
         const entities = filterPageSessionEntities(
             buildPageSessionEntityView(entry).entities,

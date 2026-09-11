@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
 import {executeAtomicHover} from '@rpa/snapshot/control';
@@ -8,8 +8,9 @@ export const executeBrowserHover = async (
     step: Step<'browser.hover'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const result = await executeAtomicHover(binding.page, {
         nodeId: step.args.nodeId ?? step.resolve?.hint?.target?.nodeId,
         selector: step.args.selector ?? step.resolve?.hint?.locator?.direct?.query,

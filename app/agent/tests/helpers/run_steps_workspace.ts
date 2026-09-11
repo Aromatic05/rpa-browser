@@ -102,7 +102,7 @@ export const completeRunStepsDeps = (
     } as RunStepsDeps['runtime'];
 
     const tab = {
-        name: tabName,
+        runtimeTabId: tabName,
         page,
         url: page.url?.() || '',
         title: '',

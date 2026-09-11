@@ -37,7 +37,7 @@ test('router tab.setActive changes the active tab', async () => {
         ws,
     );
     assert.equal(result.reply.type, 'tab.setActive.result');
-    assert.equal(ws.tabs.getActiveTab()?.name, 'second');
+    assert.equal(ws.tabs.getActiveTab()?.runtimeTabId, 'second');
 });
 
 test('router tab.opened preserves command createId as tab identity without committing workspace tab', async () => {
@@ -388,7 +388,7 @@ test('tab.bound creates workspace tab and sets active', async () => {
     assert.equal((result.reply.payload as any).tabName, 'bound-tab');
     // tab.bound commits the workspace tab
     assert.equal(ws.tabs.hasTab('bound-tab'), true);
-    assert.equal(ws.tabs.getActiveTab()?.name, 'bound-tab');
+    assert.equal(ws.tabs.getActiveTab()?.runtimeTabId, 'bound-tab');
 });
 
 test('tab.bound updates existing tab without recreating', async () => {
@@ -403,7 +403,7 @@ test('tab.bound updates existing tab without recreating', async () => {
     );
     assert.equal(result.reply.type, 'tab.bound.result');
     assert.equal(ws.tabs.hasTab('existing'), true);
-    assert.equal(ws.tabs.getActiveTab()?.name, 'existing');
+    assert.equal(ws.tabs.getActiveTab()?.runtimeTabId, 'existing');
 });
 
 test('tab.bound rejects empty tabName', async () => {

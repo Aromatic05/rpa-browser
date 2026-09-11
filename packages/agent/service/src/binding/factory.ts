@@ -171,7 +171,7 @@ export const createWorkspaceAgentFactory = (
                     } : {}),
                 };
             }
-            const activeTabName = deps.tabs.getActiveTab()?.name;
+            const activeTabName = deps.tabs.getActiveTab()?.runtimeTabId;
             const ref = workbenchEntities.register({
                 ...presentation.entityBinding,
                 ...(activeTabName ? {tabName: activeTabName} : {}),
@@ -285,7 +285,7 @@ export const createWorkspaceAgentFactory = (
             runService: savedAutomationRuns,
             resolveResourceService: resolveWorkbenchResources,
             entityService: workbenchEntities,
-            currentTabName: () => deps.tabs.getActiveTab()?.name,
+            currentTabName: () => deps.tabs.getActiveTab()?.runtimeTabId,
             activateTaskTab: (tabName) => {
                 if (!deps.tabs.hasTab(tabName)) {return false;}
                 deps.tabs.setActiveTab(tabName);

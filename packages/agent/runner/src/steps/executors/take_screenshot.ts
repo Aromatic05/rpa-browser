@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import {resolveAtomicActionTarget} from '@rpa/snapshot/control';
 
@@ -10,8 +10,9 @@ export const executeBrowserTakeScreenshot = async (
     step: Step<'browser.take_screenshot'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const target = {
         nodeId: step.args.nodeId ?? step.resolve?.hint?.target?.nodeId,
         selector: step.args.selector ?? step.resolve?.hint?.locator?.direct?.query,

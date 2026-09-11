@@ -16,6 +16,7 @@ import type {ExecutorPageRegistryPort, ExecutorWorkspaceContext} from '@rpa/exec
 import type {ExecutionBindings} from '@rpa/executor/execution';
 import { isValidStepResolve } from '@rpa/script/steps';
 import { getLogger } from '@rpa/shared/logging';
+import {asRuntimeTabId, type RuntimeTabId} from '@rpa/shared/tab';
 import type {RecordedTabRef} from '@rpa/workflow/artifact';
 import crypto from 'node:crypto';
 
@@ -33,10 +34,6 @@ const REPLAY_ERROR_CODES = {
     TAB_CREATE_RESULT_INVALID: 'ERR_REPLAY_TAB_CREATE_RESULT_INVALID',
     TAB_TOPOLOGY_INVALID: 'ERR_REPLAY_TAB_TOPOLOGY_INVALID',
 } as const;
-
-declare const runtimeTabIdBrand: unique symbol;
-type RuntimeTabId = string & {readonly [runtimeTabIdBrand]: 'RuntimeTabId'};
-const asRuntimeTabId = (value: string): RuntimeTabId => value as RuntimeTabId;
 
 export type ReplayTopology = Readonly<{
     entryTabRef: RecordedTabRef;
@@ -184,7 +181,7 @@ const clearPendingClosedTabEffect = (register: TabEffectRegister): void => {
 };
 
 const snapshotRuntimeTabNames = (workspace: ExecutorWorkspaceContext): Set<string> =>
-    new Set(workspace.tabs.listTabs().map((tab) => tab.name));
+    new Set(workspace.tabs.listTabs().map((tab) => tab.runtimeTabId));
 
 const waitForNewTabEffect = async (
     workspace: ExecutorWorkspaceContext,

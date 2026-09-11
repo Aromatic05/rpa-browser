@@ -21,7 +21,7 @@ export { getEffectiveRecoveryMaxAttempts as getEffectiveCheckpointMaxAttempts };
 
 const getCheckpointBinding = async (failedCtx: FailedCtx) => {
     const workspace = requireRunStepsWorkspace(failedCtx.deps, failedCtx.workspaceName);
-    const tabName = workspace.tabs.getActiveTab()?.name;
+    const tabName = workspace.tabs.getActiveTab()?.runtimeTabId;
     if (!tabName) {
         throw new Error(`active tab not found: ${failedCtx.workspaceName}`);
     }

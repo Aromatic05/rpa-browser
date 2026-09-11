@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
 import {executeAtomicClick} from '@rpa/snapshot/control';
@@ -8,8 +8,9 @@ export const executeBrowserClick = async (
     step: Step<'browser.click'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const target = targetFromStep(step);
     if (!target.nodeId && !target.selector) {
         return failed(step.id, 'ERR_BAD_ARGS', 'browser.click requires an exact nodeId or selector');

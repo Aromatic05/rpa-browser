@@ -8,17 +8,17 @@ export const executeBrowserListTabs = async (
     workspaceName: string,
 ): Promise<StepResult> => {
     const workspace = requireRunStepsWorkspace(deps, workspaceName);
-    const activeTabName = workspace.tabs.getActiveTab()?.name;
+    const activeTabName = workspace.tabs.getActiveTab()?.runtimeTabId;
     return {
         stepId: step.id,
         ok: true,
         data: {
             tab_id: activeTabName,
             tabs: workspace.tabs.listTabs().filter((tab) => tab.page && !tab.page.isClosed()).map((tab) => ({
-                tabName: tab.name,
+                tabName: tab.runtimeTabId,
                 url: tab.url,
                 title: tab.title,
-                active: tab.name === activeTabName,
+                active: tab.runtimeTabId === activeTabName,
             })),
         },
     };

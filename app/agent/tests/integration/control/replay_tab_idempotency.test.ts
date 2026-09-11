@@ -280,7 +280,7 @@ test('unused initial RecordedTabRefs stay topology-only and do not create runtim
     const h = createHarness();
     const entry = ref('recorded-entry');
     const unused = ref('recorded-unused');
-    const before = h.tabs.listTabs().map((tab) => tab.name);
+    const before = h.tabs.listTabs().map((tab) => tab.runtimeTabId);
 
     const result = await replayRecording({
         workspaceName: h.workspace.name,
@@ -298,7 +298,7 @@ test('unused initial RecordedTabRefs stay topology-only and do not create runtim
     });
 
     assert.equal(result.ok, true);
-    assert.deepEqual(h.tabs.listTabs().map((tab) => tab.name), before);
+    assert.deepEqual(h.tabs.listTabs().map((tab) => tab.runtimeTabId), before);
     assert.equal(h.tabs.hasTab(unused), false);
 });
 

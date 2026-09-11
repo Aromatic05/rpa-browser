@@ -152,7 +152,7 @@ export const createExecutionBindings = (options: ExecutionBindingsOptions): Exec
                 hasExecutionBinding: Boolean(bindings.get(keyOf(input.workspace.name, input.tabName))),
                 isBindableUrl: isBindableUrl(runtimeTab?.url || ''),
                 knownTabs: input.workspace.tabs.listTabs().map((tab) => ({
-                    tabName: tab.name,
+                    tabName: tab.runtimeTabId,
                     url: tab.url,
                     title: tab.title,
                     hasPage: Boolean(tab.page && !tab.page.isClosed()),

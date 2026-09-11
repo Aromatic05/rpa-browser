@@ -48,7 +48,7 @@ export const getFailedCtx = async (input: {
     let currentUrl: string | undefined;
     try {
         const workspace = requireRunStepsWorkspace(input.deps, input.workspaceName);
-        const tabName = workspace.tabs.getActiveTab()?.name;
+        const tabName = workspace.tabs.getActiveTab()?.runtimeTabId;
         if (!tabName) {
             throw new Error(`active tab not found: ${input.workspaceName}`);
         }

@@ -104,7 +104,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                     binding = await services.runtime.awaitExecutableTab({
                         workspace,
                         pageRegistry: services.pageRegistry,
-                        tabName: activeTab.name,
+                        tabName: activeTab.runtimeTabId,
                         timeoutMs: 1500,
                     });
                     if (!listExecutableRecordingTabs(workspace).length) {
@@ -117,13 +117,13 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
                     releaseStartupExecution();
                 }
                 const initialTabs = workspace.tabs.listTabs().map((tab) => ({
-                    tabName: tab.name,
+                    tabName: tab.runtimeTabId,
                     tabRef: createRecordedTabRef(),
                     url: tab.url,
                     title: tab.title,
-                    active: tab.name === activeTab.name,
+                    active: tab.runtimeTabId === activeTab.runtimeTabId,
                 }));
-                const entryTabRef = initialTabs.find((tab) => tab.tabName === activeTab.name)?.tabRef;
+                const entryTabRef = initialTabs.find((tab) => tab.tabName === activeTab.runtimeTabId)?.tabRef;
                 if (!entryTabRef) {
                     throw new ActionError(ERROR_CODES.ERR_BAD_STATE, 'record.start could not bind the entry tab');
                 }
@@ -182,7 +182,7 @@ export const createRecordControl = (services: RecordControlServices): RecordCont
             const workflow = workspace.workflow;
             const recordLog = getLogger('record');
             const token = services.recordingState.workspaceUnsavedRecording.get(workspaceName) || `unsaved:${workspaceName}`;
-            const activeTabName = workspace.tabs.getActiveTab()?.name || '';
+            const activeTabName = workspace.tabs.getActiveTab()?.runtimeTabId || '';
             flushWorkspacePendingRecordEvents(services.recordingState, workspaceName, activeTabName);
             const pendingCount = services.recordingState.pendingEnhancements.get(token)?.size || 0;
             recordLog('save_wait_enrichment', { workspaceName, pendingCount });

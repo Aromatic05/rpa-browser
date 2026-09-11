@@ -3,6 +3,7 @@ import {requireRunStepsWorkspace} from './workspace';
 import type { RunStepsDeps } from './contracts';
 import type { ExecutionBinding } from '@rpa/executor/execution';
 import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
+import {asRuntimeTabId, type RuntimeTabId} from '@rpa/shared/tab';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -25,27 +26,27 @@ const waitForLiveTab = async (workspace: ExecutorWorkspaceContext, timeoutMs: nu
 export const ensureWorkspaceActiveTab = async (
     deps: RunStepsDeps,
     workspaceName: string,
-): Promise<string> => {
+): Promise<RuntimeTabId> => {
     const workspace = requireRunStepsWorkspace(deps, workspaceName);
     const existing = findLiveTab(workspace);
     if (existing) {
-        if (workspace.tabs.getActiveTab()?.name !== existing.name) {
-            workspace.tabs.setActiveTab(existing.name);
+        if (workspace.tabs.getActiveTab()?.runtimeTabId !== existing.runtimeTabId) {
+            workspace.tabs.setActiveTab(existing.runtimeTabId);
         }
-        return existing.name;
+        return existing.runtimeTabId;
     }
 
     await workspace.browserSession.start();
     const bootstrapTimeoutMs = Math.max(deps.config.waitPolicy.pageReadyTimeoutMs, 3000);
     const startupTab = await waitForLiveTab(workspace, bootstrapTimeoutMs);
     if (startupTab) {
-        if (workspace.tabs.getActiveTab()?.name !== startupTab.name) {
-            workspace.tabs.setActiveTab(startupTab.name);
+        if (workspace.tabs.getActiveTab()?.runtimeTabId !== startupTab.runtimeTabId) {
+            workspace.tabs.setActiveTab(startupTab.runtimeTabId);
         }
-        return startupTab.name;
+        return startupTab.runtimeTabId;
     }
 
-    const tabName = crypto.randomUUID();
+    const tabName = asRuntimeTabId(crypto.randomUUID());
     await deps.runtime.createExecutableTab({
         workspace,
         pageRegistry: workspace.browserSession.pageRegistry,

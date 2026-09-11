@@ -206,7 +206,7 @@ export const stopWorkspace = async (workspace: Workspace): Promise<void> => {
 
 export const workspaceSummary = (workspace: Workspace) => ({
     workspaceName: workspace.name,
-    activeTabName: workspace.tabs.getActiveTab()?.name ?? null,
+    activeTabName: workspace.tabs.getActiveTab()?.runtimeTabId ?? null,
     tabCount: workspace.tabs.listTabs().length,
     browserSession: {
         status: workspace.browser.status,

@@ -14,7 +14,8 @@
     "./storage": "./src/public/storage.ts",
     "./annotator": "./src/public/annotator.ts",
     "./entity": "./src/public/entity.ts",
-    "./activity": "./src/public/activity.ts"
+    "./activity": "./src/public/activity.ts",
+    "./tab": "./src/public/tab.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

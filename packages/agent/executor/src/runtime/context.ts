@@ -8,6 +8,7 @@ import type {
     WorkspaceServiceStopResult,
 } from './service/types';
 import type {Workflow} from '@rpa/workflow/storage';
+import type {RuntimeTabId} from '@rpa/shared/tab';
 
 /** Low-level execution/replay state. Recording ownership is represented only
  * by WorkspaceActivity; it must never be duplicated here. */
@@ -24,8 +25,7 @@ export type WorkspaceExecutionLease = Readonly<{
 
 export type WorkspaceTabBindingState = 'unbound' | 'bound' | 'stale';
 export type WorkspaceTab = {
-    tabId: string;
-    name: string;
+    runtimeTabId: RuntimeTabId;
     page: Page | null;
     binding: WorkspaceTabBindingState;
     url: string;

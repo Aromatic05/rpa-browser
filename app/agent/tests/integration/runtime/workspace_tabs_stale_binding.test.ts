@@ -73,9 +73,9 @@ test('a disappeared page moves the tab to a deterministic stale state without lo
     const stale = tabs.getTab('tab-1')!;
     assert.equal(stale.binding, 'stale');
     assert.equal(stale.page, null);
-    assert.equal(stale.tabId, tab.tabId);
+    assert.equal(stale.runtimeTabId, tab.runtimeTabId);
     assert.equal(stale.createdAt, 5);
-    assert.equal(stale.name, 'tab-1');
+    assert.equal(stale.runtimeTabId, 'tab-1');
 });
 
 test('rebinding a stale tab restores bound state on the same stable identity', async () => {
@@ -89,7 +89,7 @@ test('rebinding a stale tab restores bound state on the same stable identity', a
     const replacement = createStubPage({ url: 'https://replacement.test' });
     const rebound = tabs.bindPage('tab-1', replacement);
     assert.equal(rebound?.binding, 'bound');
-    assert.equal(rebound?.tabId, tab.tabId);
+    assert.equal(rebound?.runtimeTabId, tab.runtimeTabId);
     assert.equal(rebound?.url, 'https://replacement.test');
 });
 
@@ -116,7 +116,7 @@ test('awaitTabPage and createTabPage deterministically rebind stale tabs', async
     pages['tab-1'] = refreshed;
     const awaited = await tabs.awaitTabPage('tab-1', 50);
     assert.equal(tabs.getTab('tab-1')?.binding, 'bound');
-    assert.equal(tabs.getTab('tab-1')?.tabId, tab.tabId);
+    assert.equal(tabs.getTab('tab-1')?.runtimeTabId, tab.runtimeTabId);
     assert.equal(awaited, refreshed);
 });
 
@@ -133,12 +133,12 @@ test('multi-tab identity stays stable while one tab goes stale', async () => {
     pageA.emitTest('close');
     assert.equal(tabs.getTab('a')?.binding, 'stale');
     assert.equal(tabs.getTab('b')?.binding, 'bound');
-    assert.equal(tabs.resolveTab().name, 'a');
-    assert.notEqual(a.tabId, b.tabId);
+    assert.equal(tabs.resolveTab().runtimeTabId, 'a');
+    assert.notEqual(a.runtimeTabId, b.runtimeTabId);
 
     const rebindA = createStubPage({ url: 'https://a2.test' });
-    assert.equal(tabs.bindPage('a', rebindA)?.tabId, a.tabId);
-    assert.equal(tabs.getTab('b')?.tabId, b.tabId);
+    assert.equal(tabs.bindPage('a', rebindA)?.runtimeTabId, a.runtimeTabId);
+    assert.equal(tabs.getTab('b')?.runtimeTabId, b.runtimeTabId);
 });
 
 test('closeTab detaches the page and unbinds the returned tab', async () => {
@@ -151,7 +151,7 @@ test('closeTab detaches the page and unbinds the returned tab', async () => {
     assert.equal(closed?.binding, 'unbound');
     assert.equal(closed?.page, null);
     assert.equal(tabs.hasTab('first'), false);
-    assert.equal(tabs.getActiveTab()?.name, 'second');
+    assert.equal(tabs.getActiveTab()?.runtimeTabId, 'second');
 });
 
 test('reset drops every runtime tab identity after the owning browser context is destroyed', () => {
@@ -192,5 +192,6 @@ test('tab.report keeps a stale tab stale and tab.list exposes deterministic bind
     const payload = result.reply.payload as { tabs: Array<Record<string, unknown>> };
     assert.equal(payload.tabs[0].tabName, 'stale-tab');
     assert.equal(payload.tabs[0].binding, 'stale');
-    assert.equal(payload.tabs[0].tabId, tab.tabId);
+    assert.equal(payload.tabs[0].tabName, tab.runtimeTabId);
+    assert.equal('tabId' in payload.tabs[0], false, 'wire projection must not expose a second runtime identity');
 });

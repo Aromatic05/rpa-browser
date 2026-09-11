@@ -23,6 +23,7 @@ import type {
 import type { StepResolve } from '@rpa/script/steps';
 import type { DslEntityRulesResolver, DslResolveResolver } from '@rpa/executor/language';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {RuntimeTabId} from '@rpa/shared/tab';
 import { summarizeStepArgs } from './step_event_summary';
 import {
     closeResultPipe,
@@ -106,7 +107,9 @@ const executeOne = async (
     entityRulesProvider?: WorkspaceEntityRulesProvider,
     entityRulesResolver?: DslEntityRulesResolver,
     resolveResolver?: DslResolveResolver,
+    runtimeTabId?: RuntimeTabId,
 ): Promise<ExecStepResult> => await executeStepWithRuntimeContracts(step, workspaceName, deps, {
+    runtimeTabId,
     runLocalStepResults,
     stepResolves,
     checkpointProvider,
@@ -120,10 +123,11 @@ const writeRunnerStepResultCache = async (
     workspaceName: string,
     runId: string,
     result: ExecStepResult,
+    runtimeTabId?: RuntimeTabId,
 ) => {
     try {
         const workspace = requireRunStepsWorkspace(deps, workspaceName);
-        const tabName = workspace.tabs.getActiveTab()?.name;
+        const tabName = runtimeTabId ?? workspace.tabs.getActiveTab()?.runtimeTabId;
         if (!tabName) {return;}
         const binding = await deps.runtime.awaitExecutableTab({
             workspace,
@@ -279,6 +283,7 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
                 checkpointRuntime.entityRulesProvider,
                 checkpointRuntime.entityRulesResolver,
                 checkpointRuntime.resolveResolver,
+                req.runtimeTabId,
             );
 
             await writeStepEvent(resolvedDeps.stepSinks, {
@@ -321,6 +326,7 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
                             checkpointRuntime!.entityRulesProvider,
                             checkpointRuntime!.entityRulesResolver,
                             checkpointRuntime!.resolveResolver,
+                            req.runtimeTabId,
                         ),
                         checkpoints: checkpointRuntime.checkpoints,
                         checkpointStepResolves: checkpointRuntime.checkpointStepResolves,
@@ -362,7 +368,13 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
                 data: finalResult.data,
                 error: finalResult.error,
             };
-            await writeRunnerStepResultCache(resolvedDeps, req.workspaceName, req.runId, finalResult);
+            await writeRunnerStepResultCache(
+                resolvedDeps,
+                req.workspaceName,
+                req.runId,
+                finalResult,
+                req.runtimeTabId,
+            );
             pushResultPipe(req.resultPipe, output);
             activeResultPublished = true;
             activeStep = undefined;
@@ -398,6 +410,7 @@ export const runStepList = async (
     steps: StepUnion[],
     deps: RunStepsDeps,
     opts?: {
+        runtimeTabId?: RuntimeTabId;
         stopOnError?: boolean;
         runId?: string;
         stepResolves?: Record<string, StepResolve>;
@@ -413,6 +426,7 @@ export const runStepList = async (
         {
             runId: opts?.runId || crypto.randomUUID(),
             workspaceName,
+            runtimeTabId: opts?.runtimeTabId,
             stepsQueue: queue,
             resultPipe: pipe,
             signalChannel: signals,

@@ -6,6 +6,7 @@ import type {ExecutorWorkspaceContext} from '@rpa/executor/context';
 import type { Action } from '@rpa/shared/action';
 import type { Page } from 'playwright';
 import type {WorkspaceEntityRulesProvider} from '@rpa/executor/rules';
+import type {RuntimeTabId} from '@rpa/shared/tab';
 import type {PageSnapshotSessionPort} from '@rpa/executor/session';
 import type { SnapshotProjectionBaselinePort } from '@rpa/executor/projection';
 import type {
@@ -106,6 +107,7 @@ export type RunStepsDeps = RunStepsHostDeps & {
 };
 
 export type RunStepsExecutionContext = {
+    runtimeTabId?: RuntimeTabId;
     checkpointProvider?: CheckpointProvider;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
     entityRulesResolver?: DslEntityRulesResolver;
@@ -122,6 +124,7 @@ export type RunLocalStepResults = Record<
 >;
 
 export type ExecuteStepRuntimeOptions = {
+    runtimeTabId?: RuntimeTabId;
     runLocalStepResults?: RunLocalStepResults;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
     stepResolves?: Record<string, StepResolve>;
@@ -133,6 +136,7 @@ export type ExecuteStepRuntimeOptions = {
 export type RunStepsRequest = {
     runId: string;
     workspaceName: string;
+    runtimeTabId?: RuntimeTabId;
     stepsQueue: StepsQueue;
     resultPipe: ResultPipe;
     signalChannel: SignalChannel;

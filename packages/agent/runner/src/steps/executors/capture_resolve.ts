@@ -59,7 +59,10 @@ export const executeBrowserCaptureResolve = async (
     const normalizedLimit = normalizeCaptureResolveLimit(args.limit);
     if (!normalizedLimit.ok) {return {stepId: step.id, ok: false, error: normalizedLimit.error};}
 
-    const {entry} = await ensureFreshPageSession(deps, workspaceName, {entityRulesProvider: context?.entityRulesProvider});
+    const {entry} = await ensureFreshPageSession(deps, workspaceName, {
+        tabName: context?.runtimeTabId,
+        entityRulesProvider: context?.entityRulesProvider,
+    });
     const candidates = findCandidates(entry, step).slice(0, normalizedLimit.value);
     if (candidates.length === 0) {
         return {

@@ -1,5 +1,5 @@
 import type { Step, StepResult } from '@rpa/script/steps';
-import type { RunStepsDeps } from '../../runtime/contracts';
+import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import {executeAtomicType} from '@rpa/snapshot/control';
 
@@ -13,8 +13,9 @@ export const executeBrowserType = async (
     step: Step<'browser.type'>,
     deps: RunStepsDeps,
     workspaceName: string,
+    context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
-    const binding = await awaitPageBoundBinding(deps, workspaceName);
+    const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const result = await executeAtomicType(binding.page, {
         nodeId: step.args.nodeId ?? step.resolve?.hint?.target?.nodeId,
         selector: step.args.selector ?? step.resolve?.hint?.locator?.direct?.query,

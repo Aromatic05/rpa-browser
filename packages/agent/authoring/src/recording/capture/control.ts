@@ -32,7 +32,7 @@ export const createRecordingCaptureControl = (
         return await trackWorkspaceRecordingEvent(services.recordingState, workspace.name, async () => {
             const recordLog = getLogger('record');
             const activeTab = workspace.tabs.getActiveTab();
-            const fallbackTabName = activeTab?.name || '';
+            const fallbackTabName = activeTab?.runtimeTabId || '';
             if (!fallbackTabName) {
                 throw new ActionError(ERROR_CODES.ERR_BAD_ARGS, 'active tab not found');
             }
@@ -45,7 +45,7 @@ export const createRecordingCaptureControl = (
                 : '';
             const sourceTab = sourceTabName ? workspace.tabs.getTab(sourceTabName) : null;
             const targetTab = sourceTab || activeTab;
-            const tabName = targetTab?.name || fallbackTabName;
+            const tabName = targetTab?.runtimeTabId || fallbackTabName;
             let page = targetTab?.page || null;
             if (isWorkspaceRecordingEnabled(services.recordingState, workspace.name) && !page) {
                 try {

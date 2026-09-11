@@ -14,6 +14,7 @@ export const executeBrowserEntity = async (
     runtimeContext?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
     const context = await ensureFreshPageSession(deps, workspaceName, {
+        tabName: runtimeContext?.runtimeTabId,
         entityRulesProvider: runtimeContext?.entityRulesProvider,
     });
     const page = context.binding.page;
