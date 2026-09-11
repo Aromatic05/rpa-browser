@@ -59,6 +59,25 @@ const openController = async (
     return {controller, id, source};
 };
 
+const openTwoResources = async (
+    service: WorkbenchDocumentService,
+): Promise<Readonly<{
+    controller: ReturnType<typeof createResourceDocumentController>;
+    sourceId: string;
+    dependentId: string;
+}>> => {
+    const controller = createResourceDocumentController(service);
+    const sourceId = 'resource:procedure:source';
+    const dependentId = 'resource:procedure:dependent';
+    const source = controller.open(sourceId, 'procedure', 'source');
+    const dependent = controller.open(dependentId, 'procedure', 'dependent');
+    assert.ok(source);
+    assert.ok(dependent);
+    assert.equal((await source).status, 'applied');
+    assert.equal((await dependent).status, 'applied');
+    return {controller, sourceId, dependentId};
+};
+
 test('Resource validation never overwrites a newer draft and releases busy state', async () => {
     const validation = deferred<WorkbenchResourceDocument>();
     const initial = resource('source A');
@@ -142,4 +161,118 @@ test('Resource close with a concurrent edit reopens and reattaches the newer dra
     assert.equal(latest.status, 'ready');
     assert.equal(latest.document.draftSource, 'source B');
     assert.equal(controller.isClosing(id), false);
+});
+
+test('Resource rename applies a clean dependent refactor change to the already-open editor state', async () => {
+    const source = resource('output source = true', 'rev-source-1', 'source');
+    const dependent = resource('use checkpoint "source"', 'rev-dependent-1', 'dependent');
+    const rewritten = resource('use checkpoint "procedure-renamed"', 'rev-dependent-2', 'dependent');
+    const renamed = {...source, name: 'procedure-renamed', title: 'Renamed', persistedRevision: 'rev-source-2'};
+    const {controller, sourceId, dependentId} = await openTwoResources(serviceOf({
+        openResource: async (_kind, name) => name === 'source' ? source : dependent,
+        renameResource: async () => ({
+            ok: true,
+            document: renamed,
+            referencesChanged: 1,
+            artifactsChanged: 2,
+            changes: [
+                {change: 'updated', document: renamed},
+                {change: 'updated', document: rewritten},
+            ],
+        }),
+    }));
+
+    const request = controller.rename(sourceId, 'Renamed');
+    assert.ok(request);
+    assert.equal((await request).status, 'renamed');
+
+    const latest = controller.get(dependentId);
+    assert.equal(latest?.status, 'ready');
+    if (latest?.status !== 'ready') {throw new Error('expected ready dependent');}
+    assert.equal(latest.document.draftSource, 'use checkpoint "procedure-renamed"');
+    assert.equal(latest.document.persistedRevision, 'rev-dependent-2');
+    assert.equal(latest.document.dirty, false);
+    assert.equal(latest.document.saveConflict, null);
+});
+
+test('Resource rename keeps a dirty dependent draft and projects the backend external refactor as an explicit conflict', async () => {
+    const source = resource('output source = true', 'rev-source-1', 'source');
+    const dependent = resource('use checkpoint "source"', 'rev-dependent-1', 'dependent');
+    const renamed = {...source, name: 'procedure-renamed', title: 'Renamed', persistedRevision: 'rev-source-2'};
+    const service = serviceOf({
+        openResource: async (_kind, name) => name === 'source' ? source : dependent,
+        updateResourceDraft: async (_documentId, nextSource) => ({...dependent, draftSource: nextSource, dirty: true}),
+        renameResource: async () => ({
+            ok: true,
+            document: renamed,
+            referencesChanged: 1,
+            artifactsChanged: 2,
+            changes: [
+                {change: 'updated', document: renamed},
+                {
+                    change: 'external_change',
+                    documentId: dependent.documentId,
+                    resourceKind: 'procedure',
+                    name: dependent.name,
+                    previousRevision: 'rev-dependent-1',
+                    currentRevision: 'rev-dependent-2',
+                },
+            ],
+        }),
+    });
+    const {controller, sourceId, dependentId} = await openTwoResources(service);
+    controller.editSource(dependentId, 'use checkpoint "source"\noutput local = true');
+
+    const request = controller.rename(sourceId, 'Renamed');
+    assert.ok(request);
+    await request;
+
+    const latest = controller.get(dependentId);
+    assert.equal(latest?.status, 'ready');
+    if (latest?.status !== 'ready') {throw new Error('expected ready dependent');}
+    assert.equal(latest.document.draftSource, 'use checkpoint "source"\noutput local = true');
+    assert.deepEqual(latest.document.saveConflict, {
+        expectedRevision: 'rev-dependent-1',
+        actualRevision: 'rev-dependent-2',
+    });
+    assert.match(latest.error ?? '', /another open resource was renamed/u);
+});
+
+test('Resource rename never overwrites a dependent edit that began while the refactor request was pending', async () => {
+    const source = resource('output source = true', 'rev-source-1', 'source');
+    const dependent = resource('use checkpoint "source"', 'rev-dependent-1', 'dependent');
+    const rewritten = resource('use checkpoint "procedure-renamed"', 'rev-dependent-2', 'dependent');
+    const renamed = {...source, name: 'procedure-renamed', title: 'Renamed', persistedRevision: 'rev-source-2'};
+    const rename = deferred<Awaited<ReturnType<WorkbenchDocumentService['renameResource']>>>();
+    const {controller, sourceId, dependentId} = await openTwoResources(serviceOf({
+        openResource: async (_kind, name) => name === 'source' ? source : dependent,
+        updateResourceDraft: async (_documentId, nextSource) => ({...dependent, draftSource: nextSource, dirty: true}),
+        renameResource: async () => await rename.promise,
+    }));
+
+    const request = controller.rename(sourceId, 'Renamed');
+    assert.ok(request);
+    controller.editSource(dependentId, 'use checkpoint "source"\noutput local = true');
+    rename.resolve({
+        ok: true,
+        document: renamed,
+        referencesChanged: 1,
+        artifactsChanged: 2,
+        changes: [
+            {change: 'updated', document: renamed},
+            {change: 'updated', document: rewritten},
+        ],
+    });
+    await request;
+
+    const latest = controller.get(dependentId);
+    assert.equal(latest?.status, 'ready');
+    if (latest?.status !== 'ready') {throw new Error('expected ready dependent');}
+    assert.equal(latest.document.draftSource, 'use checkpoint "source"\noutput local = true');
+    assert.equal(latest.document.dirty, true);
+    assert.deepEqual(latest.document.saveConflict, {
+        expectedRevision: 'rev-dependent-1',
+        actualRevision: 'rev-dependent-2',
+    });
+    assert.match(latest.error ?? '', /another open resource was renamed/u);
 });

@@ -415,10 +415,10 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
         if (reteach) {
             reteach.disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view);
         }
-        if (resource.saveConflict) {
-            editor.setNotice('This resource changed on disk. Reload before saving.', 'error');
-        } else if (state?.status === 'ready' && state.error) {
+        if (state?.status === 'ready' && state.error) {
             editor.setNotice(state.error, 'error');
+        } else if (resource.saveConflict) {
+            editor.setNotice('This resource changed on disk. Reload before saving.', 'error');
         }
     };
 

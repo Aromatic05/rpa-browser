@@ -281,6 +281,9 @@ export const createResourceDocumentController = (
         if (!service || current?.status !== 'ready' || current.busy !== null || closingGenerations.has(id)) {return null;}
         const loadGeneration = loadGenerations.get(id) ?? 0;
         const mutationGeneration = currentMutation(id);
+        const refactorMutationGenerations = new Map(
+            [...states.entries()].map(([stateId]) => [stateId, currentMutation(stateId)] as const),
+        );
         states.set(id, {...current, busy: 'renaming', error: undefined});
         return service.renameResource(current.document.documentId, newName).then((result) => {
             if (!loadOwned(id, loadGeneration)) {return {status: 'stale'} as const;}
@@ -302,6 +305,49 @@ export const createResourceDocumentController = (
             }
             const document = mutationChanged ? mergeLatestDraft(result.document, latest) : result.document;
             states.set(id, readyState(document, result.document.draftSource));
+            for (const change of result.changes) {
+                if (change.change === 'updated') {
+                    if (change.document.documentId === result.document.documentId) {continue;}
+                    const target = [...states.entries()].find(([, candidate]) =>
+                        candidate.status === 'ready' && candidate.document.documentId === change.document.documentId);
+                    if (!target) {continue;}
+                    const [targetId, targetState] = target;
+                    if (targetState.status !== 'ready') {continue;}
+                    const changedLocally = currentMutation(targetId) !== (refactorMutationGenerations.get(targetId) ?? 0);
+                    if (changedLocally || targetState.document.dirty) {
+                        states.set(targetId, {
+                            ...targetState,
+                            document: {
+                                ...targetState.document,
+                                saveConflict: {
+                                    expectedRevision: targetState.document.persistedRevision,
+                                    actualRevision: change.document.persistedRevision,
+                                },
+                            },
+                            error: 'This resource changed because another open resource was renamed. Reload before saving.',
+                        });
+                        continue;
+                    }
+                    states.set(targetId, readyState(change.document, change.document.draftSource));
+                    continue;
+                }
+                const target = [...states.entries()].find(([, candidate]) =>
+                    candidate.status === 'ready' && candidate.document.documentId === change.documentId);
+                if (!target) {continue;}
+                const [targetId, targetState] = target;
+                if (targetState.status !== 'ready') {continue;}
+                states.set(targetId, {
+                    ...targetState,
+                    document: {
+                        ...targetState.document,
+                        saveConflict: {
+                            expectedRevision: change.previousRevision,
+                            actualRevision: change.currentRevision,
+                        },
+                    },
+                    error: 'This resource changed because another open resource was renamed. Reload before saving.',
+                });
+            }
             return {status: 'renamed', document} as const;
         }).catch((cause: unknown) => {
             if (!loadOwned(id, loadGeneration)) {return {status: 'stale'} as const;}
