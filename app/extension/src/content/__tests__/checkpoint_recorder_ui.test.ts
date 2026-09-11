@@ -105,7 +105,7 @@ test('procedure recording preserves mappings after save failure and saves the re
     });
     await controller.stop();
     assert.equal(controller.view.phase, 'review');
-    assert.equal(controller.view.title, '标注检查点');
+    assert.equal(controller.view.title, '编辑 Procedure');
     assert.equal(controller.view.summary, '已录制：填写 订单编号、填写 采购人、点击 查询');
     assert.equal(previews.at(-1), null);
     assert.equal(controller.view.procedureSteps[0]?.mapping, 'input:orderNo');
@@ -264,7 +264,7 @@ test('restored recording auto-hides while keeping the active launcher state', as
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(controller.view.phase, 'recording');
     assert.equal(controller.view.visible, false);
-    assert.equal(controller.view.launcherLabel, '录制中');
+    assert.equal(controller.view.launcherLabel, '正在录制 Procedure');
     assert.equal(controller.view.launcherActive, true);
     controller.unmount();
 });
@@ -285,7 +285,7 @@ test('closing setup and Escape both clear the selected entity preview', async ()
     assert.equal(previews.at(-1), null);
     assert.equal(active.at(-1), false);
     assert.equal(controller.view.visible, false);
-    assert.equal(controller.view.launcherLabel, '录制检查点');
+    assert.equal(controller.view.launcherLabel, '录制 Procedure / Recovery');
 
     await controller.launch();
     assert.equal(controller.handleEscapeKey(), true);
@@ -343,7 +343,7 @@ test('Escape hides recording and review without canceling the recording', async 
     assert.equal(controller.view.phase, 'review');
     assert.equal(controller.handleEscapeKey(), true);
     assert.equal(controller.view.visible, false);
-    assert.equal(controller.view.launcherLabel, '保存检查点');
+    assert.equal(controller.view.launcherLabel, '保存 Procedure');
     assert.equal(calls.includes('checkpoint.record.cancel'), false);
     controller.unmount();
 });

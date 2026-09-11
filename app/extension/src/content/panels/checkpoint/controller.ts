@@ -293,9 +293,9 @@ export const createCheckpointRecorderController = (
         phase: 'idle',
         visible: false,
         launcherVisible: true,
-        launcherLabel: '录制检查点',
+        launcherLabel: '录制 Procedure / Recovery',
         launcherActive: false,
-        title: '录制检查点',
+        title: '录制 Procedure / Recovery',
         subtitle: '',
         summary: '没有录制到页面操作，请重新录制。',
         busy: false,
@@ -325,17 +325,19 @@ export const createCheckpointRecorderController = (
 
     const selectedEntity = (): EntityRuleOption | undefined =>
         view.entityRules.find((item) => entityOptionKey(item) === view.entityKey);
+    const productKindLabel = (): 'Procedure' | 'Recovery' =>
+        view.kind === 'recovery' ? 'Recovery' : 'Procedure';
 
     const syncView = (): void => {
         view.title = view.phase === 'setup'
             ? (view.kind === 'recovery' ? '选择错误状态' : '选择业务区域')
             : view.phase === 'recording'
-                ? '正在录制检查点'
+                ? `正在录制 ${productKindLabel()}`
             : view.phase === 'review' || view.phase === 'saving'
-                ? '标注检查点'
+                ? `编辑 ${productKindLabel()}`
                 : view.phase === 'success'
-                    ? '检查点已保存'
-                    : '录制检查点';
+                    ? `${productKindLabel()} 已保存`
+                    : '录制 Procedure / Recovery';
         view.subtitle = view.phase === 'review' || view.phase === 'saving' ? `${String(view.steps.length)} 个操作` : '';
         view.summary = view.steps.length
             ? `已录制：${view.steps.slice(0, 5).map((step) => step.label).join('、')}${view.steps.length > 5 ? '…' : ''}`
@@ -430,7 +432,7 @@ export const createCheckpointRecorderController = (
         options.onActiveChange?.(false);
         void clearEntityPreview();
         if (recordingHideTimer) {clearTimeout(recordingHideTimer); recordingHideTimer = null;}
-        view.launcherLabel = '录制检查点';
+        view.launcherLabel = '录制 Procedure / Recovery';
         view.launcherActive = false;
         setDockVisible(false);
         syncView();
@@ -517,7 +519,7 @@ export const createCheckpointRecorderController = (
         view.phase = 'review';
         applyReview(action);
         await clearEntityPreview();
-        view.launcherLabel = '保存检查点';
+        view.launcherLabel = `保存 ${productKindLabel()}`;
         view.launcherActive = false;
         setDockVisible(true);
         syncView();
@@ -578,7 +580,7 @@ export const createCheckpointRecorderController = (
     });
 
     const save = async (): Promise<boolean> => {
-        if (!view.name.trim()) {view.error = '请填写检查点名称'; syncView(); return false;}
+        if (!view.name.trim()) {view.error = `请填写 ${productKindLabel()} 名称`; syncView(); return false;}
         const payload = view.kind === 'procedure' ? procedurePayload() : recoveryPayload();
         if (!payload) {syncView(); return false;}
         view.phase = 'saving';
@@ -587,7 +589,7 @@ export const createCheckpointRecorderController = (
         if (!action) {view.phase = 'review'; syncView(); return false;}
         view.phase = 'success';
         options.onActiveChange?.(false);
-        view.launcherLabel = '检查点已保存';
+        view.launcherLabel = `${productKindLabel()} 已保存`;
         view.launcherActive = false;
         syncView();
         if (successTimer) {clearTimeout(successTimer);}
@@ -614,7 +616,7 @@ export const createCheckpointRecorderController = (
             if (selected) {view.entityKey = entityOptionKey(selected);}
             if (status === 'review') {applyReview(action);} else {view.steps = readSteps(action);}
             options.onActiveChange?.(true);
-            view.launcherLabel = status === 'recording' ? '录制中' : '保存检查点';
+            view.launcherLabel = status === 'recording' ? `正在录制 ${productKindLabel()}` : `保存 ${productKindLabel()}`;
             view.launcherActive = status === 'recording';
             setDockVisible(true);
             syncView();

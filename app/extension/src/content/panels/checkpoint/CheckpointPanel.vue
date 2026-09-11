@@ -34,7 +34,7 @@ const props = defineProps<{
             :hidden="!props.view.launcherVisible"
             :disabled="props.view.busy"
             type="button"
-            aria-label="录制业务检查点或错误恢复"
+            aria-label="录制 Procedure 或 Recovery"
             data-rpa-checkpoint-action="launch"
             @click="props.onLaunch"
         >{{ props.view.launcherLabel }}</button>
@@ -45,12 +45,12 @@ const props = defineProps<{
         :style="props.view.dockPosition ? {left: `${props.view.dockPosition.left}px`, top: `${props.view.dockPosition.top}px`, bottom: 'auto'} : undefined"
         :hidden="!props.view.visible"
         role="dialog"
-        aria-label="检查点录制与标注"
+        aria-label="Procedure / Recovery 录制与编辑"
     >
         <header>
             <strong>{{ props.view.title }}</strong>
             <small>{{ props.view.subtitle }}</small>
-            <button type="button" aria-label="收起检查点面板" :hidden="props.view.phase === 'idle'" @pointerdown.stop @click.stop="props.onClose">×</button>
+            <button type="button" aria-label="收起 Procedure / Recovery 面板" :hidden="props.view.phase === 'idle'" @pointerdown.stop @click.stop="props.onClose">×</button>
         </header>
         <div class="checkpoint-body">
             <template v-if="props.view.phase === 'idle' && props.view.error">
@@ -69,8 +69,8 @@ const props = defineProps<{
                             data-rpa-checkpoint-field="kind"
                             @change="props.onKindChange(($event.target as HTMLSelectElement).value as CheckpointKind)"
                         >
-                            <option value="procedure">业务过程</option>
-                            <option value="recovery">错误恢复</option>
+                            <option value="procedure">Procedure（业务过程）</option>
+                            <option value="recovery">Recovery（错误恢复）</option>
                         </select>
                     </label>
                     <label>
@@ -108,8 +108,8 @@ const props = defineProps<{
                     <span class="record-dot"></span>
                     <span class="checkpoint-copy">
                         {{ props.view.kind === 'recovery'
-                            ? '请在错误状态下完成恢复操作。系统会记录命中的业务字段和操作。'
-                            : '请在页面上完成这个业务过程，完成后回来确认输入、输出和成立条件。' }}
+                            ? '请在错误状态下完成这个 Recovery。系统会记录命中的业务字段和操作。'
+                            : '请在页面上完成这个 Procedure，完成后回来确认输入、输出和成立条件。' }}
                     </span>
                 </div>
                 <div class="checkpoint-actions">
@@ -137,8 +137,8 @@ const props = defineProps<{
                     <label>
                         用途
                         <select :value="props.view.kind" data-rpa-checkpoint-field="kind" disabled>
-                            <option value="procedure">业务过程</option>
-                            <option value="recovery">错误恢复</option>
+                            <option value="procedure">Procedure（业务过程）</option>
+                            <option value="recovery">Recovery（错误恢复）</option>
                         </select>
                     </label>
                 </div>
@@ -159,7 +159,7 @@ const props = defineProps<{
                         </label>
                         <section class="checkpoint-section">
                             <strong>输入与操作</strong>
-                            <p v-if="!props.view.selectedEntity" class="checkpoint-note">请先标注页面中的业务区域、字段和操作，再创建业务检查点。</p>
+                            <p v-if="!props.view.selectedEntity" class="checkpoint-note">请先标注页面中的业务区域、字段和操作，再创建 Procedure。</p>
                             <div v-else class="checkpoint-map-list">
                                 <label v-for="step in props.view.procedureSteps" :key="step.stepId" class="checkpoint-map-row">
                                     <span class="checkpoint-map-copy">
@@ -203,13 +203,13 @@ const props = defineProps<{
                     <button class="danger" type="button" data-rpa-checkpoint-action="discard" :disabled="props.view.busy" @click="props.onCancel">放弃</button>
                     <button type="button" data-rpa-checkpoint-action="restart" :disabled="props.view.busy" @click="props.onRestart">重新录制</button>
                     <button class="primary" type="button" data-rpa-checkpoint-action="save" :disabled="props.view.busy || props.view.steps.length === 0 || !props.view.selectedEntity" @click="props.onSave">
-                        {{ props.view.phase === 'saving' || props.view.busy ? '保存中…' : '保存检查点' }}
+                        {{ props.view.phase === 'saving' || props.view.busy ? '保存中…' : `保存 ${props.view.kind === 'recovery' ? 'Recovery' : 'Procedure'}` }}
                     </button>
                 </div>
             </template>
             <template v-else-if="props.view.phase === 'success'">
                 <span class="checkpoint-success">
-                    {{ props.view.kind === 'procedure' ? '以后可以用新的输入重复执行这个业务过程。' : '以后遇到相同错误时可以自动执行。' }}
+                    {{ props.view.kind === 'procedure' ? '以后可以用新的输入重复执行这个 Procedure。' : '以后遇到相同错误时可以自动执行这个 Recovery。' }}
                 </span>
             </template>
         </div>
