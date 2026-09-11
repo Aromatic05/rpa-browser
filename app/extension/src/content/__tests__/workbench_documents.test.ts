@@ -98,7 +98,7 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
     programCreate: async () => {throw new Error('unused');},
     programUpdateDraft: async () => {throw new Error('unused');},
     programValidate: async () => {throw new Error('unused');},
-    programValidateSource: async () => ({valid: true, diagnostics: []}),
+    programValidateSource: async () => ({sourceHash: 'sha256:test', executable: true, diagnostics: []}),
     programSave: async () => {throw new Error('unused');},
     programReload: async () => {throw new Error('unused');},
     programClose: async () => {throw new Error('unused');},

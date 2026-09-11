@@ -1,6 +1,7 @@
-import type {WorkbenchBackendClient} from '../shared/product_transport.js';
+import type {BackendProgramAnalysis, BackendProgramDocument, WorkbenchBackendClient} from '../shared/product_transport.js';
 import {
     createDraftDocument,
+    type ProgramAnalysis,
     type ProgramDiagnostic,
     type ProgramDocumentService,
     type ProgramDocumentState,
@@ -13,19 +14,18 @@ const diagnosticsFrom = (
     message: diagnostic.path ? `${diagnostic.message} (${diagnostic.path})` : diagnostic.message,
 }));
 
-const stateFrom = (document: Readonly<{
-    programName: string;
-    persistedRevision: string;
-    draftSource: string;
-    dirty: boolean;
-    analysis: Readonly<{sourceHash: string; executable: boolean; diagnostics: readonly Readonly<{code: string; message: string; path?: string}>[]}> | null;
-}>): ProgramDocumentState => ({
+const analysisFrom = (analysis: BackendProgramAnalysis): ProgramAnalysis => ({
+    sourceHash: analysis.sourceHash,
+    executable: analysis.executable,
+    diagnostics: diagnosticsFrom(analysis.diagnostics),
+});
+
+const stateFrom = (document: BackendProgramDocument): ProgramDocumentState => ({
     automationName: document.programName,
     source: document.draftSource,
     savedSource: document.dirty ? '' : document.draftSource,
     revision: document.persistedRevision,
-    compileState: document.analysis ? (document.analysis.executable ? 'valid' : 'invalid') : 'idle',
-    diagnostics: diagnosticsFrom(document.analysis?.diagnostics ?? []),
+    analysis: document.analysis ? analysisFrom(document.analysis) : null,
 });
 
 /**
@@ -47,8 +47,7 @@ export const createWorkbenchProgramDocuments = (
     const draftState = (source: string): ProgramDocumentState => ({
         source,
         savedSource: '',
-        compileState: 'idle',
-        diagnostics: [],
+        analysis: null,
     });
 
     return {
@@ -73,7 +72,7 @@ export const createWorkbenchProgramDocuments = (
         },
         validateProgram: async (source) => {
             const result = await workbench.programValidateSource(source);
-            return diagnosticsFrom(result.diagnostics);
+            return analysisFrom(result);
         },
         saveProgram: async (document, requestedName) => {
             const name = document.automationName ?? requestedName?.trim();

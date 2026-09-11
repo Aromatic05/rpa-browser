@@ -16,7 +16,7 @@ export type {ProductUIOptions, ProductUIHandle} from '../shell/mount';
 export {renderPalette} from '../shell/palette';
 export type {PaletteActions, PaletteContext} from '../shell/palette';
 export {isProgramDirty, unavailableProgramDocuments, applySourceEdit, createDraftDocument} from '../shell/programDocument';
-export type {ProgramDiagnostic, ProgramCompileState, ProgramDocumentState, ProgramDocumentService} from '../shell/programDocument';
+export type {ProgramDiagnostic, ProgramSourceHash, ProgramAnalysis, ProgramDocumentState, ProgramDocumentService} from '../shell/programDocument';
 export {relativeTimeLabel, isTerminalStatus, isActiveActivity, interactionWaitingKind, phaseLabel, validateClarificationValue, noopCommandPort} from '../shell/projection';
 export type {WaitingKind} from '../shell/projection';
 export {deriveTitle, sanitizeActivityEvent, sanitizeTaskView} from '../shell/sanitize';

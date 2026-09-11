@@ -149,15 +149,11 @@ export const createScriptDocumentController = (
         const request = beginRequest();
         const source = document.source;
         busy = 'validating';
-        return service.validateProgram(source).then((diagnostics) => {
+        return service.validateProgram(source).then((analysis) => {
             if (!ownsRequest(request)) {return {status: 'stale'} as const;}
             busy = null;
             if (ownsSource(request) && document !== null) {
-                document = {
-                    ...document,
-                    diagnostics,
-                    compileState: diagnostics.some((diagnostic) => diagnostic.severity === 'error') ? 'invalid' : 'valid',
-                };
+                document = {...document, analysis};
             }
             return {status: 'applied'} as const;
         }).catch(() => {

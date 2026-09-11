@@ -13,7 +13,7 @@ const backendDocument = (overrides: Partial<BackendProgramDocument> = {}): Backe
     persistedRevision: 'rev-1',
     draftSource: 'output result = input.value',
     dirty: false,
-    diagnostics: [],
+    analysis: null,
     saveConflict: null,
     lifecycle: 'open',
     ...overrides,
@@ -36,8 +36,8 @@ const fakeWorkbench = (overrides: Partial<WorkbenchBackendClient> = {}): Workben
     programOpen: async () => backendDocument(),
     programCreate: async (name, source) => backendDocument({documentId: `doc:${name}`, programName: name, draftSource: source ?? ''}),
     programUpdateDraft: async (_documentId, source) => backendDocument({draftSource: source, dirty: true}),
-    programValidate: async () => ({valid: true, diagnostics: [], document: backendDocument()}),
-    programValidateSource: async () => ({valid: true, diagnostics: []}),
+    programValidate: async () => ({analysis: {sourceHash: 'sha256:test', executable: true, diagnostics: []}, document: backendDocument()}),
+    programValidateSource: async () => ({sourceHash: 'sha256:test', executable: true, diagnostics: []}),
     programSave: async () => ({ok: true, document: backendDocument({persistedRevision: 'rev-2'})}),
     programReload: async () => backendDocument(),
     programClose: async () => ({ok: true, document: backendDocument({lifecycle: 'closed'})}),
@@ -58,16 +58,18 @@ test('validates an unsaved Script buffer without persisting it', async () => {
         programValidateSource: async (source) => {
             validateCalls += 1;
             assert.equal(source, 'output x = input.x');
-            return {valid: false, diagnostics: [{code: 'ERR_DSL_TEST', message: 'invalid', path: 'body.0'}]};
+            return {sourceHash: 'sha256:invalid', executable: false, diagnostics: [{code: 'ERR_DSL_TEST', message: 'invalid', path: 'body.0'}]};
         },
         programUpdateDraft: async () => {mutationCalls += 1; return backendDocument();},
         programSave: async () => {mutationCalls += 1; return {ok: true, document: backendDocument()};},
     }));
 
-    const diagnostics = await service.validateProgram('output x = input.x');
+    const analysis = await service.validateProgram('output x = input.x');
     assert.equal(validateCalls, 1);
     assert.equal(mutationCalls, 0);
-    assert.deepEqual(diagnostics, [{severity: 'error', message: 'invalid (body.0)'}]);
+    assert.equal(analysis.sourceHash, 'sha256:invalid');
+    assert.equal(analysis.executable, false);
+    assert.deepEqual(analysis.diagnostics, [{severity: 'error', message: 'invalid (body.0)'}]);
 });
 
 test('saves an opened Script through draft update and revision CAS', async () => {

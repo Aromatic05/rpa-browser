@@ -21,7 +21,13 @@ export type ProgramDiagnostic = {
     column?: number;
 };
 
-export type ProgramCompileState = 'idle' | 'validating' | 'valid' | 'invalid';
+export type ProgramSourceHash = `sha256:${string}`;
+
+export type ProgramAnalysis = Readonly<{
+    sourceHash: ProgramSourceHash;
+    executable: boolean;
+    diagnostics: readonly ProgramDiagnostic[];
+}>;
 
 /** Editor buffer state for one open Automation (or an unsaved draft). */
 export type ProgramDocumentState = {
@@ -33,8 +39,7 @@ export type ProgramDocumentState = {
     savedSource: string;
     /** Opaque backend revision of `savedSource`, used for expected-revision saves. */
     revision?: string;
-    compileState: ProgramCompileState;
-    diagnostics: ProgramDiagnostic[];
+    analysis: ProgramAnalysis | null;
 };
 
 export const isProgramDirty = (state: ProgramDocumentState): boolean => state.source !== state.savedSource;
@@ -52,7 +57,7 @@ export type ProgramDocumentService = {
     loadDraft(): Promise<ProgramDocumentState>;
     updateDraft(source: string): Promise<ProgramDocumentState>;
     discardDraft(): Promise<ProgramDocumentState>;
-    validateProgram(source: string): Promise<ProgramDiagnostic[]>;
+    validateProgram(source: string): Promise<ProgramAnalysis>;
     saveProgram(document: ProgramDocumentState, name?: string): Promise<ProgramDocumentState>;
 };
 
@@ -63,7 +68,7 @@ const unavailable = (): Promise<never> =>
 export const unavailableProgramDocuments = (): ProgramDocumentService => ({
     available: false,
     openProgram: unavailable,
-    createDraft: () => ({ source: '', savedSource: '', compileState: 'idle', diagnostics: [] }),
+    createDraft: () => ({source: '', savedSource: '', analysis: null}),
     loadDraft: () => Promise.resolve(createDraftDocument()),
     updateDraft: (source) => Promise.resolve({...createDraftDocument(), source}),
     discardDraft: () => Promise.resolve(createDraftDocument()),
@@ -76,12 +81,11 @@ export const applySourceEdit = (state: ProgramDocumentState, source: string): Pr
     if (source === state.source) {
         return state;
     }
-    return { ...state, source, compileState: 'idle' };
+    return {...state, source, analysis: null};
 };
 
 export const createDraftDocument = (): ProgramDocumentState => ({
     source: '',
     savedSource: '',
-    compileState: 'idle',
-    diagnostics: [],
+    analysis: null,
 });

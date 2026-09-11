@@ -34,8 +34,7 @@ const document = (
     source,
     savedSource: source,
     ...(revision === undefined ? {} : {revision}),
-    compileState: 'idle',
-    diagnostics: [],
+    analysis: null,
 });
 
 const serviceOf = (overrides: Partial<ProgramDocumentService>): ProgramDocumentService => ({
@@ -45,7 +44,7 @@ const serviceOf = (overrides: Partial<ProgramDocumentService>): ProgramDocumentS
     loadDraft: async () => document(''),
     updateDraft: async (source) => document(source),
     discardDraft: async () => document(''),
-    validateProgram: async () => [],
+    validateProgram: async () => ({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
     saveProgram: async (current, name) => ({
         ...current,
         ...(name === undefined ? {} : {automationName: name}),

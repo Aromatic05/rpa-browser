@@ -26,26 +26,29 @@ const memoryProgramService = (overrides: Partial<ProgramDocumentService> = {}): 
             source: `prepare\nreport\n`,
             savedSource: `prepare\nreport\n`,
             revision: 'rev-1',
-            compileState: 'valid',
-            diagnostics: [],
+            analysis: null,
         }),
-        createDraft: () => ({ source: '', savedSource: '', compileState: 'idle', diagnostics: [] }),
-        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        validateProgram: (source) => Promise.resolve(
-            source.includes('error')
-                ? [{ severity: 'error' as const, message: 'Unexpected token', line: 2, column: 4 }]
-                : [],
-        ),
+        createDraft: () => ({ source: '', savedSource: '', analysis: null }),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: (source) => {
+            const diagnostics = source.includes('error')
+                ? [{severity: 'error' as const, message: 'Unexpected token', line: 2, column: 4}]
+                : [];
+            return Promise.resolve({
+                sourceHash: 'sha256:test' as const,
+                executable: diagnostics.length === 0,
+                diagnostics,
+            });
+        },
         saveProgram: (document, name) => {
             saved.push({ name, source: document.source });
             return Promise.resolve<ProgramDocumentState>({
                 ...document,
                 automationName: name ?? document.automationName,
                 savedSource: document.source,
-                compileState: 'valid',
-                diagnostics: [],
+                analysis: null,
             });
         },
         ...overrides,
@@ -221,19 +224,19 @@ test('Untitled Script restores from backend draft storage and a later mount sees
     const updates: string[] = [];
     const service: ProgramDocumentService = {
         available: true,
-        openProgram: async (name) => ({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid', diagnostics: []}),
-        createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
-        loadDraft: async () => ({source: durableSource, savedSource: '', compileState: 'idle', diagnostics: []}),
+        openProgram: async (name) => ({automationName: name, source: '', savedSource: '', revision: 'rev-1', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: async () => ({source: durableSource, savedSource: '', analysis: null}),
         updateDraft: async (source) => {
             updates.push(source);
             durableSource = source;
-            return {source, savedSource: '', compileState: 'idle', diagnostics: []};
+            return {source, savedSource: '', analysis: null};
         },
         discardDraft: async () => {
             durableSource = '';
-            return {source: '', savedSource: '', compileState: 'idle', diagnostics: []};
+            return {source: '', savedSource: '', analysis: null};
         },
-        validateProgram: async () => [],
+        validateProgram: async () => ({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: async (document) => document,
     };
 
@@ -271,15 +274,15 @@ test('late Untitled hydration never overwrites source typed after mount', async 
     let durableSource = '';
     const service: ProgramDocumentService = {
         available: true,
-        openProgram: async (name) => ({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid', diagnostics: []}),
-        createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
+        openProgram: async (name) => ({automationName: name, source: '', savedSource: '', revision: 'rev-1', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
         loadDraft: async () => await load,
         updateDraft: async (source) => {
             durableSource = source;
-            return {source, savedSource: '', compileState: 'idle', diagnostics: []};
+            return {source, savedSource: '', analysis: null};
         },
-        discardDraft: async () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
-        validateProgram: async () => [],
+        discardDraft: async () => ({source: '', savedSource: '', analysis: null}),
+        validateProgram: async () => ({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: async (document) => document,
     };
     const fixture = mount(idleView(), {programDocuments: service});
@@ -289,7 +292,7 @@ test('late Untitled hydration never overwrites source typed after mount', async 
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
         editor.value = 'output user = input.value\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
-        release({source: 'output stale = input.value\n', savedSource: '', compileState: 'idle', diagnostics: []});
+        release({source: 'output stale = input.value\n', savedSource: '', analysis: null});
         await flush();
         assert.equal(editor.value, 'output user = input.value\n');
         assert.equal(durableSource, 'output user = input.value\n');
@@ -330,14 +333,79 @@ test('a late Script Save completion preserves source typed after the save reques
             source: sourceA,
             savedSource: sourceA,
             revision: 'rev-2',
-            compileState: 'valid',
-            diagnostics: [],
+            analysis: null,
         });
         await flush();
 
         assert.equal(editor.value, sourceB, 'Save(A) completion must not replace local source B');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'),
             'newer source remains dirty relative to newly persisted source A');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Script Problems and inline diagnostics use only authoritative ProgramAnalysis', async () => {
+    const probe = scriptContextProbe();
+    const languageService = {
+        analyze: async () => ({
+            diagnostics: [{severity: 'error' as const, message: 'local Tree-sitter diagnostic'}],
+            symbols: [],
+            folds: [],
+            definitionAt: () => null,
+            referencesAt: () => [],
+            renameAt: () => [],
+            selectionRangesAt: () => [],
+            breadcrumbsAt: () => [],
+            completionsAt: () => [],
+        }),
+        dispose: () => undefined,
+    };
+    let validationCount = 0;
+    const service = memoryProgramService({
+        validateProgram: async () => {
+            validationCount += 1;
+            return validationCount === 1
+                ? {sourceHash: 'sha256:clean', executable: true, diagnostics: []}
+                : {
+                    sourceHash: 'sha256:backend-error',
+                    executable: false,
+                    diagnostics: [{severity: 'error', message: 'backend authoritative diagnostic'}],
+                };
+        },
+    });
+    const fixture = mount(libraryView(), {
+        programDocuments: service,
+        languageService: Promise.resolve(languageService),
+        pages: probe.pages,
+    });
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        openAutomationFromQuickOpen(fixture);
+        await flush();
+        await new Promise((resolve) => setTimeout(resolve, 380));
+        await flush();
+
+        clickAction(fixture, 'editor-problems');
+        assert.equal(fixture.shadow.querySelector('.rpa-editor-auxiliary-title')?.textContent, 'Problems · 0');
+        assert.match(fixture.shadow.querySelector('.rpa-editor-auxiliary-body')?.textContent ?? '', /No problems in this buffer/u);
+        assert.equal(fixture.shadow.textContent?.includes('local Tree-sitter diagnostic'), false,
+            'Tree-sitter diagnostics do not participate in Script validity');
+        assert.equal(probe.current().script?.analysis?.executable, true);
+
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        editor.value = 'backend-error';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        await new Promise((resolve) => setTimeout(resolve, 380));
+        await flush();
+
+        assert.equal(probe.current().script?.analysis?.sourceHash, 'sha256:backend-error');
+        assert.equal(fixture.shadow.querySelector('.rpa-editor-auxiliary-title')?.textContent, 'Problems · 1');
+        assert.match(fixture.shadow.querySelector('.rpa-editor-auxiliary-body')?.textContent ?? '', /backend authoritative diagnostic/u);
+        assert.match(fixture.shadow.querySelector('.rpa-editor-global-diagnostics')?.textContent ?? '', /backend authoritative diagnostic/u,
+            'the same authoritative diagnostic is rendered inline');
+        assert.equal(fixture.shadow.textContent?.includes('local Tree-sitter diagnostic'), false);
     } finally {
         fixture.cleanup();
     }
@@ -360,13 +428,12 @@ test('a late explicit Script validation never attaches source A diagnostics to e
         editor.value = 'output clean = input.b\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
 
-        validation.resolve([{severity: 'error', message: 'A-only diagnostic', line: 1, column: 1}]);
+        validation.resolve({sourceHash: 'sha256:source-a', executable: false, diagnostics: [{severity: 'error', message: 'A-only diagnostic', line: 1, column: 1}]});
         await flush();
         const current = probe.current().script;
         assert.ok(current);
         assert.equal(current.source, 'output clean = input.b\n');
-        assert.deepEqual(current.diagnostics, [], 'stale validation result is discarded');
-        assert.equal(current.compileState, 'idle');
+        assert.equal(current.analysis, null, 'stale validation result is discarded');
     } finally {
         fixture.cleanup();
     }
@@ -385,8 +452,7 @@ test('a late Script Reload completion cannot discard edits made after Reload was
                     source: 'output persisted = input.old\n',
                     savedSource: 'output persisted = input.old\n',
                     revision: 'rev-1',
-                    compileState: 'valid',
-                    diagnostics: [],
+                    analysis: null,
                 });
             }
             return reload.promise;
@@ -407,8 +473,7 @@ test('a late Script Reload completion cannot discard edits made after Reload was
             source: 'output persisted = input.server\n',
             savedSource: 'output persisted = input.server\n',
             revision: 'rev-2',
-            compileState: 'valid',
-            diagnostics: [],
+            analysis: null,
         });
         await flush();
 
@@ -443,11 +508,11 @@ test('out-of-order Automation opens keep the newest requested Script', async () 
         clickTab(fixture, 'script');
         openNamedAutomation(fixture, 'Automation A');
         openNamedAutomation(fixture, 'Automation B');
-        openB.resolve({automationName: 'Automation B', source: 'output b = input.b\n', savedSource: 'output b = input.b\n', revision: 'b', compileState: 'valid', diagnostics: []});
+        openB.resolve({automationName: 'Automation B', source: 'output b = input.b\n', savedSource: 'output b = input.b\n', revision: 'b', analysis: null});
         await flush();
         assert.equal((fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement).value, 'output b = input.b\n');
 
-        openA.resolve({automationName: 'Automation A', source: 'output a = input.a\n', savedSource: 'output a = input.a\n', revision: 'a', compileState: 'valid', diagnostics: []});
+        openA.resolve({automationName: 'Automation A', source: 'output a = input.a\n', savedSource: 'output a = input.a\n', revision: 'a', analysis: null});
         await flush();
         assert.equal((fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement).value, 'output b = input.b\n',
             'late Open(A) must not overwrite already accepted Open(B)');
@@ -475,8 +540,7 @@ test('a late cross-Automation Reveal completion cannot replace source edited aft
             source: 'output remote = input.old\n',
             savedSource: 'output remote = input.old\n',
             revision: 'remote',
-            compileState: 'valid',
-            diagnostics: [],
+            analysis: null,
         });
         await flush();
 

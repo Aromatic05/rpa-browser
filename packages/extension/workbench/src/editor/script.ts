@@ -162,8 +162,9 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
             run.addEventListener('click', () => {ctx.actions.runScriptBuffer();});
             codelens.prepend(run);
         }
-        run.disabled = script.compileState === 'invalid';
-        run.setAttribute('title', script.compileState === 'invalid' ? 'Fix Script errors before running' : 'Run current buffer');
+        const invalid = script.analysis?.executable === false;
+        run.disabled = invalid;
+        run.setAttribute('title', invalid ? 'Fix Script errors before running' : 'Run current buffer');
     };
 
     const syncOpenRunAction = (context: DocumentContext): void => {
@@ -209,7 +210,7 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
             editorEpoch = next.scriptDocumentEpoch;
             editor = createSourceEditor({
                 source,
-                diagnostics: editorDiagnostics(script?.diagnostics ?? []),
+                diagnostics: editorDiagnostics(script?.analysis?.diagnostics ?? []),
                 field: 'script-source',
                 ariaLabel: 'Automation source',
                 actions: [],
@@ -224,9 +225,9 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
                 onToggleBreakpoint: (line, enabled) => {latestContext.actions.toggleScriptBreakpoint(line, enabled);},
                 onSetBreakpointEnabled: (line, enabled) => {latestContext.actions.setScriptBreakpointEnabled(line, enabled);},
                 onSetBreakpointCondition: (line, condition) => {latestContext.actions.setScriptBreakpointCondition(line, condition);},
-                ...(next.languageService ? {languageService: next.languageService} : {}),
+                ...(next.languageService ? {languageService: next.languageService, languageDiagnostics: false} : {}),
                 ...(next.programDocuments.available ? {
-                    validate: async (value: string) => editorDiagnostics(await next.programDocuments.validateProgram(value)),
+                    requestValidation: () => {latestContext.actions.validateScript();},
                 } : {}),
                 onInput: (value) => {
                     next.actions.editScriptSource(value);
@@ -256,7 +257,7 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
             next.scriptDebug.disabledBreakpointLines,
             new Map(next.scriptDebug.conditionalBreakpoints.map((breakpoint) => [breakpoint.line, breakpoint.condition])),
         );
-        editor.setDiagnostics(editorDiagnostics(script?.diagnostics ?? []));
+        editor.setDiagnostics(editorDiagnostics(script?.analysis?.diagnostics ?? []));
         if (next.scriptError) {
             editor.setNotice(next.scriptError, 'error');
         }

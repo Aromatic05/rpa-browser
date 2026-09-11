@@ -45,14 +45,13 @@ const memoryProgramService = (): ProgramDocumentService => ({
         source: 'prepare\nreport\n',
         savedSource: 'prepare\nreport\n',
         revision: 'rev-1',
-        compileState: 'valid',
-        diagnostics: [],
+        analysis: null,
     }),
-    createDraft: () => ({source: '', savedSource: '', compileState: 'idle', diagnostics: []}),
-    loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-    updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-    discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-    validateProgram: () => Promise.resolve([]),
+    createDraft: () => ({source: '', savedSource: '', analysis: null}),
+    loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+    updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+    discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+    validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
     saveProgram: (document) => Promise.resolve(document),
 });
 
@@ -292,7 +291,14 @@ test('Script Find/Replace uses the persistent editor and participates in undo hi
 
 test('Script Problems and Outline navigate the same persistent editor model', async () => {
     const fixture = mount(libraryView(), {
-        programDocuments: memoryProgramService(),
+        programDocuments: {
+            ...memoryProgramService(),
+            validateProgram: async () => ({
+                sourceHash: 'sha256:problems',
+                executable: false,
+                diagnostics: [{severity: 'error', message: 'Synthetic output problem', line: 2, column: 1}],
+            }),
+        },
         languageService: languageService(),
     });
     try {
@@ -300,7 +306,7 @@ test('Script Problems and Outline navigate the same persistent editor model', as
         const before = editor;
         editor.value = 'let total = 42\noutput result = total\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
-        await new Promise((resolve) => setTimeout(resolve, 120));
+        await new Promise((resolve) => setTimeout(resolve, 380));
         await flush();
 
         clickAction(fixture, 'editor-problems');

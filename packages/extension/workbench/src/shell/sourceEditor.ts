@@ -51,7 +51,10 @@ export type SourceEditorOptions = Readonly<{
     onSetBreakpointCondition?: (line: number, condition: string | null) => void;
     onSelectionChange?: (selection: Readonly<{startLine: number; endLine: number; empty: boolean}>) => void;
     languageService?: Promise<RpaLanguageService>;
+    /** Keep Tree-sitter for symbols/folds/navigation without making its diagnostics authoritative. */
+    languageDiagnostics?: boolean;
     keybindings?: WorkbenchKeybindings;
+    requestValidation?: (source: string) => void;
     validate?: (source: string) => Promise<readonly SourceEditorDiagnostic[]>;
     onInput: (source: string) => void;
     onSave?: (source: string) => void | Promise<void>;
@@ -601,9 +604,14 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
     }
 
     function scheduleValidation(source: string): void {
-        if (!options.validate) {return;}
+        if (!options.requestValidation && !options.validate) {return;}
         if (validationTimer !== null) {clearTimeout(validationTimer);}
         validationTimer = setTimeout(() => {
+            if (view.state.doc.toString() !== source) {return;}
+            if (options.requestValidation) {
+                options.requestValidation(source);
+                return;
+            }
             void options.validate?.(source).then((diagnostics) => {
                 if (view.state.doc.toString() !== source) {return;}
                 setDiagnostics(diagnostics);
@@ -965,7 +973,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             languageSnapshot = snapshot;
             languageSnapshotSource = source;
             folds = snapshot.folds;
-            syntaxDiagnostics = snapshot.diagnostics.map(languageDiagnostic);
+            syntaxDiagnostics = options.languageDiagnostics === false ? [] : snapshot.diagnostics.map(languageDiagnostic);
             view.dispatch({effects: languageRefresh.of(revision)});
             syncDiagnostics();
             renderBreadcrumb(view);

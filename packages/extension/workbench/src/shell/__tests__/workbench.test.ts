@@ -2724,12 +2724,12 @@ test('dirty Script Run freezes the exact current buffer without saving or loadin
     const persisted = 'output result = "saved"\n';
     const programDocuments = {
         available: true,
-        openProgram: (name: string) => Promise.resolve({automationName: name, source: persisted, savedSource: persisted, revision: 'rev-saved', compileState: 'valid' as const, diagnostics: []}),
-        createDraft: () => ({automationName: 'invoice', source: persisted, savedSource: persisted, revision: 'rev-saved', compileState: 'valid' as const, diagnostics: []}),
-        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        validateProgram: () => Promise.resolve([]),
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: persisted, savedSource: persisted, revision: 'rev-saved', analysis: null}),
+        createDraft: () => ({automationName: 'invoice', source: persisted, savedSource: persisted, revision: 'rev-saved', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: (document: ProgramDocumentState) => {saves.push(document.source); return Promise.resolve(document);},
     };
     const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
@@ -2821,12 +2821,12 @@ test('an unnamed Script draft can Run from the Composer without acquiring a pers
     const saves: string[] = [];
     const programDocuments = {
         available: true,
-        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
-        createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        validateProgram: () => Promise.resolve([]),
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: (document: ProgramDocumentState) => {saves.push(document.source); return Promise.resolve(document);},
     };
     const fixture = mount(idleView(), {workbenchDocuments: wb.service, programDocuments});
@@ -2857,12 +2857,12 @@ test('Build authors an unnamed local Script draft without saving or falling back
     const saves: string[] = [];
     const programDocuments = {
         available: true,
-        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
-        createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        validateProgram: () => Promise.resolve([]),
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: (document: ProgramDocumentState) => {
             saves.push(document.source);
             return Promise.resolve(document);
@@ -2916,12 +2916,12 @@ test('Build source CAS preserves a newer user edit and discards the stale propos
     };
     const programDocuments = {
         available: true,
-        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', compileState: 'valid' as const, diagnostics: []}),
-        createDraft: () => ({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        validateProgram: () => Promise.resolve([]),
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
     };
     const fixture = mount(idleView(), {workbenchDocuments: service, programDocuments});
@@ -2998,12 +2998,12 @@ test('Run source locations navigate to the persistent Script editor and Script r
     const source = 'let vendors = input.vendors\nfor vendor in vendors\n  output invoice = vendor\n';
     const programDocuments = {
         available: true,
-        openProgram: (name: string) => Promise.resolve({automationName: name, source, savedSource: source, revision: 'rev-source', compileState: 'valid' as const, diagnostics: []}),
-        createDraft: () => ({automationName: 'invoice', source, savedSource: source, revision: 'rev-source', compileState: 'valid' as const, diagnostics: []}),
-        loadDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        discardDraft: () => Promise.resolve({source: '', savedSource: '', compileState: 'idle' as const, diagnostics: []}),
-        validateProgram: () => Promise.resolve([]),
+        openProgram: (name: string) => Promise.resolve({automationName: name, source, savedSource: source, revision: 'rev-source', analysis: null}),
+        createDraft: () => ({automationName: 'invoice', source, savedSource: source, revision: 'rev-source', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
         saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
     };
     const completed = {
