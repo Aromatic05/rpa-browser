@@ -1463,20 +1463,22 @@ const ideWorkbenchStyles = `
 .rpa-context-menu-item:focus-visible { background: #04395e; color: #ffffff; outline: none; }
 .rpa-context-menu-item:disabled { color: #6a6a6a; cursor: default; }
 
-/* Collapsed launcher is a tool glyph, not a pill. */
+/* Collapsed launcher is a right-edge Workbench handle, not a text pill. */
 .rpa-launcher {
-    right: 12px;
-    width: 36px;
-    min-width: 36px;
-    height: 36px;
+    right: 0;
+    width: 42px;
+    min-width: 42px;
+    height: 48px;
     padding: 0;
     border: 1px solid #3c3c3c;
-    border-radius: 4px;
+    border-right: 0;
+    border-radius: 6px 0 0 6px;
     background: #252526;
-    color: #cccccc;
-    box-shadow: 0 4px 16px rgba(0,0,0,.35);
+    color: #e0e0e0;
+    box-shadow: inset 2px 0 0 #007acc, -4px 4px 16px rgba(0,0,0,.35);
 }
 .rpa-launcher:hover { background: #2a2d2e; color: white; }
+.rpa-launcher-open-icon { transform: translateX(-1px); }
 
 /* Editor */
 .rpa-body > .rpa-document-view { min-width: 0; min-height: 0; }

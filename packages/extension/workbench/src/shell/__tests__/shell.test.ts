@@ -30,6 +30,7 @@ test('the right-docked workbench starts open and collapse returns to the launche
         collapse.click();
         assert.equal(fixture.panel.hidden, true, 'collapse hides the panel');
         assert.equal(fixture.launcher.hidden, false, 'collapse restores the launcher');
+        assert.ok(fixture.launcher.querySelector('.rpa-launcher-open-icon'), 'collapsed launcher uses a directional Workbench-open glyph, not a Script file glyph');
         fixture.launcher.click();
         assert.equal(fixture.panel.hidden, false, 'launcher restores the same Workbench context');
     } finally {

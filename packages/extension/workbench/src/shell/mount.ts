@@ -2135,7 +2135,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const renderLauncher = (): void => {
         launcher.innerHTML = '';
-        launcher.append(productIcon('script'));
+        const openIcon = productIcon('collapse');
+        openIcon.classList.add('rpa-launcher-open-icon');
+        launcher.append(openIcon);
         const dot = el('span', 'rpa-launcher-dot');
         const waiting = interactionWaitingKind(state.view);
         const teaching = state.view.authoring?.teach?.phase === 'recording';
