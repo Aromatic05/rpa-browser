@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type {Workflow} from '@rpa/workflow/storage';
 import type {WorkflowCheckpoint, WorkflowEntityRules} from '@rpa/workflow/artifact';
-import {workflowArtifactRevision} from '@rpa/workflow/artifact';
+import {uniqueCheckpointArtifactId, workflowArtifactRevision} from '@rpa/workflow/artifact';
 import type {StepResolve} from '@rpa/script/steps';
 import {projectEntityRuleEntities} from '@rpa/executor/rules';
 import type {
@@ -428,16 +428,37 @@ export const createWorkbenchResourceService = (
             document = state.document;
             return {ok: true, document: structuredClone(document)};
         },
-        rename: (documentId, newName) => {
+        rename: (documentId, newTitle) => {
             const state = requireOpen(open, documentId);
             const document = state.document;
-            if (newName === document.name) {
+            const title = newTitle.trim();
+            const currentTitle = document.kind === 'page_knowledge' ? document.name : document.title;
+            if (title === currentTitle) {
                 return {ok: true, document: structuredClone(document), referencesChanged: 0, artifactsChanged: 0, changes: []};
+            }
+            if (!title || title.length > 80) {
+                return {ok: false, code: 'ERR_RESOURCE_INVALID', document: structuredClone(document)};
             }
             const sameResource = [...open.entries()].filter(([, candidate]) =>
                 candidate.document.kind === document.kind && candidate.document.name === document.name);
             if (sameResource.some(([, candidate]) => candidate.document.dirty)) {
                 return {ok: false, code: 'ERR_RESOURCE_DIRTY', document: structuredClone(document)};
+            }
+            let newName = title;
+            if (document.kind !== 'page_knowledge') {
+                const checkpoints = options.workflow.list({kind: 'checkpoint'}).flatMap((item) => {
+                    const artifact = options.workflow.get(item.name, {kind: 'checkpoint'});
+                    return artifact?.kind === 'checkpoint' ? [artifact] : [];
+                });
+                if (checkpoints.some((artifact) => artifact.name !== document.name
+                    && (artifact.checkpoint.name ?? '').trim() === title)) {
+                    return {ok: false, code: 'ERR_RESOURCE_CONFLICT', document: structuredClone(document)};
+                }
+                newName = uniqueCheckpointArtifactId(
+                    title,
+                    document.kind,
+                    checkpoints.map((artifact) => artifact.name).filter((name) => name !== document.name),
+                );
             }
             let result;
             try {
@@ -446,6 +467,7 @@ export const createWorkbenchResourceService = (
                     from: document.name,
                     to: newName,
                     expectedRevision: document.persistedRevision,
+                    ...(document.kind === 'page_knowledge' ? {} : {displayTitle: title}),
                 });
             } catch (error) {
                 const code = typeof error === 'object' && error !== null && 'code' in error

@@ -117,14 +117,15 @@ const appendRenameControl = (
         input.type = 'text';
         input.className = 'rpa-resource-rename-input';
         input.dataset.rpaProductField = 'resource-rename';
-        input.value = resource.name;
+        const displayTitle = resource.title ?? resource.name;
+        input.value = displayTitle;
         input.autocomplete = 'off';
         input.spellcheck = false;
-        input.setAttribute('aria-label', 'New resource name');
+        input.setAttribute('aria-label', 'New resource title');
         const close = (): void => {box.remove();};
         const commit = (): void => {
             const next = input.value.trim();
-            if (!next || next === resource.name) {close(); return;}
+            if (!next || next === displayTitle) {close(); return;}
             ctx.actions.renameResource(resourceDocumentId(resource.kind, resource.name), next);
             close();
         };

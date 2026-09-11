@@ -54,21 +54,23 @@ test('real FS resource rename preserves catalog identity and rewrites persisted 
         assert.equal(renamed.ok, true);
         if (!renamed.ok) {return;}
         assert.equal(renamed.document.documentId, opened.documentId, 'open backend document identity survives rename');
-        assert.equal(renamed.document.name, 'sign-in');
+        assert.equal(renamed.document.name, 'procedure-sign-in');
+        assert.equal(renamed.document.kind === 'procedure' ? renamed.document.title : undefined, 'sign-in');
         assert.equal(renamed.referencesChanged, 1);
         assert.equal(renamed.artifactsChanged, 2);
 
         const reloaded = loadWorkflowFromFs(workflowName);
         assert.equal(reloaded.get('login', {kind: 'checkpoint'}), null);
-        const target = reloaded.get('sign-in', {kind: 'checkpoint'});
-        assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.id : undefined, 'sign-in');
+        const target = reloaded.get('procedure-sign-in', {kind: 'checkpoint'});
+        assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.id : undefined, 'procedure-sign-in');
+        assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.name : undefined, 'sign-in');
         const main = reloaded.get('main', {kind: 'dsl'});
-        assert.equal(main?.kind === 'dsl' ? main.content : undefined, 'use checkpoint "sign-in"\noutput done = input.done');
+        assert.equal(main?.kind === 'dsl' ? main.content : undefined, 'use checkpoint "procedure-sign-in"\noutput done = input.done');
 
         const nextManifest = YAML.parse(fs.readFileSync(manifestPath, 'utf8')) as {
             catalog: Array<{kind: string; name: string; title: string; createdAt: number}>;
         };
-        const targetCatalog = nextManifest.catalog.find((item) => item.kind === 'checkpoint' && item.name === 'sign-in');
+        const targetCatalog = nextManifest.catalog.find((item) => item.kind === 'checkpoint' && item.name === 'procedure-sign-in');
         assert.ok(targetCatalog);
         assert.equal(targetCatalog.title, 'Authentication procedure');
         assert.equal(targetCatalog.createdAt, 123456789);

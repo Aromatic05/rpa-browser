@@ -444,6 +444,35 @@ test('resource rename preserves the persistent editor while migrating tab identi
     }
 });
 
+test('Procedure Rename edits the visible title and never exposes the canonical resource id', async () => {
+    const calls: string[] = [];
+    const service = resourceService(procedureDocument({
+        documentId: 'resource-doc-display-title',
+        name: 'procedure-order-form-procedure',
+        title: 'order-form-procedure',
+    }), calls);
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+
+        clickAction(fixture, 'rename-resource');
+        const rename = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="resource-rename"]');
+        assert.ok(rename);
+        assert.equal(rename.value, 'order-form-procedure');
+        assert.equal(rename.getAttribute('aria-label'), 'New resource title');
+        assert.notEqual(rename.value, 'procedure-order-form-procedure', 'canonical id is never editable product copy');
+
+        rename.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+        assert.deepEqual(calls, [], 'inspecting/cancelling Rename never mutates the resource');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('Page Knowledge exposes the same local refactor rename control without becoming a text editor', async () => {
     const calls: string[] = [];
     const service = resourceService({

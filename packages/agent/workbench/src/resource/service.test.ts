@@ -268,7 +268,8 @@ test('Procedure rename atomically rewrites DSL, nested checkpoint bodies and rec
     const dependentRevision = dependent.persistedRevision;
     const renamed = service.rename(opened.documentId, 'sign-in');
     assert.equal(renamed.ok, true);
-    assert.equal(renamed.document.name, 'sign-in');
+    assert.equal(renamed.document.name, 'procedure-sign-in');
+    assert.equal(renamed.document.kind === 'procedure' ? renamed.document.title : undefined, 'sign-in');
     assert.equal(renamed.referencesChanged, 3);
     assert.equal(renamed.artifactsChanged, 4);
     assert.deepEqual(
@@ -276,24 +277,25 @@ test('Procedure rename atomically rewrites DSL, nested checkpoint bodies and rec
             ? {change: change.change, documentId: change.document.documentId, name: change.document.name}
             : {change: change.change, documentId: change.documentId, name: change.name}),
         [
-            {change: 'updated', documentId: opened.documentId, name: 'sign-in'},
+            {change: 'updated', documentId: opened.documentId, name: 'procedure-sign-in'},
             {change: 'updated', documentId: dependent.documentId, name: 'relogin'},
         ],
         'refactor publishes every changed open clean document using its stable documentId',
     );
     const refreshedDependent = service.read(dependent.documentId);
     assert.notEqual(refreshedDependent.persistedRevision, dependentRevision);
-    assert.equal(refreshedDependent.kind === 'recovery' ? refreshedDependent.draftSource : undefined, 'use checkpoint "sign-in"');
+    assert.equal(refreshedDependent.kind === 'recovery' ? refreshedDependent.draftSource : undefined, 'use checkpoint "procedure-sign-in"');
     assert.equal(fake.workflow.get('login', {kind: 'checkpoint'}), null);
-    const target = fake.workflow.get('sign-in', {kind: 'checkpoint'});
-    assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.id : undefined, 'sign-in');
+    const target = fake.workflow.get('procedure-sign-in', {kind: 'checkpoint'});
+    assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.id : undefined, 'procedure-sign-in');
+    assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.name : undefined, 'sign-in');
     const main = fake.workflow.get('main', {kind: 'dsl'});
-    assert.match(main?.kind === 'dsl' ? main.content : '', /use checkpoint "sign-in"/u);
+    assert.match(main?.kind === 'dsl' ? main.content : '', /use checkpoint "procedure-sign-in"/u);
     const updatedNested = fake.workflow.get('relogin', {kind: 'checkpoint'});
-    assert.equal(updatedNested?.kind === 'checkpoint' ? updatedNested.bodyDsl : undefined, 'use checkpoint "sign-in"');
+    assert.equal(updatedNested?.kind === 'checkpoint' ? updatedNested.bodyDsl : undefined, 'use checkpoint "procedure-sign-in"');
     const recording = fake.workflow.get('demo', {kind: 'recording'});
     const recordedStep = recording?.kind === 'recording' ? recording.steps[0] : undefined;
-    assert.equal(recordedStep?.name === 'browser.checkpoint' ? recordedStep.args.checkpointId : undefined, 'sign-in');
+    assert.equal(recordedStep?.name === 'browser.checkpoint' ? recordedStep.args.checkpointId : undefined, 'procedure-sign-in');
 });
 
 test('resource refactor reports a dirty open dependent as an explicit external revision change', () => {
@@ -374,14 +376,39 @@ test('resource rename refuses dirty source and existing target without partial m
 
     service.reload(opened.documentId);
     const existing = procedure();
-    existing.name = 'sign-in';
-    existing.checkpoint.id = 'sign-in';
+    existing.name = 'procedure-sign-in';
+    existing.checkpoint.id = 'procedure-sign-in';
+    existing.checkpoint.name = 'sign-in';
     fake.mutate(existing);
     const conflict = service.rename(opened.documentId, 'sign-in');
     assert.equal(conflict.ok, false);
     assert.equal(conflict.code, 'ERR_RESOURCE_CONFLICT');
     assert.ok(fake.workflow.get('login', {kind: 'checkpoint'}));
-    assert.ok(fake.workflow.get('sign-in', {kind: 'checkpoint'}));
+    assert.ok(fake.workflow.get('procedure-sign-in', {kind: 'checkpoint'}));
+});
+
+test('Procedure display-title rename can keep the canonical id when normalization is unchanged', () => {
+    const fake = fakeWorkflow();
+    const source = procedure();
+    source.name = 'procedure-login-portal';
+    source.checkpoint.id = source.name;
+    fake.mutate(source);
+    fake.workflow.delete('login', {kind: 'checkpoint'});
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const opened = service.open('procedure', source.name);
+
+    const renamed = service.rename(opened.documentId, 'LOGIN PORTAL');
+
+    assert.equal(renamed.ok, true);
+    if (!renamed.ok || renamed.document.kind !== 'procedure') {throw new Error('expected Procedure rename');}
+    assert.equal(renamed.document.name, 'procedure-login-portal');
+    assert.equal(renamed.document.title, 'LOGIN PORTAL');
+    assert.equal(renamed.referencesChanged, 0);
+    const persisted = fake.workflow.get('procedure-login-portal', {kind: 'checkpoint'});
+    assert.equal(persisted?.kind === 'checkpoint' ? persisted.checkpoint.name : undefined, 'LOGIN PORTAL');
 });
 
 test('durable Procedure draft survives service restart and retains the original CAS base after an external edit', async () => {

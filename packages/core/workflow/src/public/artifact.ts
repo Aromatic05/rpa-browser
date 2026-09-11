@@ -1,5 +1,9 @@
-export {createWorkflowCheckpointProvider} from '../artifact/checkpoint';
-export type {WorkflowCheckpoint} from '../artifact/checkpoint';
+export {
+    checkpointArtifactIdBase,
+    createWorkflowCheckpointProvider,
+    uniqueCheckpointArtifactId,
+} from '../artifact/checkpoint';
+export type {WorkflowCheckpoint, WorkflowCheckpointKind} from '../artifact/checkpoint';
 export type {WorkflowDsl} from '../artifact/dsl';
 export {
     importWorkflowEntityRules,

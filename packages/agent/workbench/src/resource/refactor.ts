@@ -16,6 +16,7 @@ type ResourceRename = Readonly<{
     kind: ResourceKind;
     from: string;
     to: string;
+    displayTitle?: string;
 }>;
 
 export type ResourceRefactorResult = Readonly<{
@@ -207,10 +208,15 @@ const rewriteArtifactReferences = (
  * whole-workflow inventory guards against references added after the scan. */
 export const refactorResourceName = (
     workflow: Workflow,
-    input: Readonly<{kind: ResourceKind; from: string; to: string; expectedRevision: string}>,
+    input: Readonly<{kind: ResourceKind; from: string; to: string; expectedRevision: string; displayTitle?: string}>,
 ): ResourceRefactorResult => {
     if (!workflow.mutateBatch) {throw new Error('workflow atomic batch mutation is unavailable');}
-    const rename: ResourceRename = {kind: input.kind, from: input.from, to: input.to};
+    const rename: ResourceRename = {
+        kind: input.kind,
+        from: input.from,
+        to: input.to,
+        ...(input.displayTitle === undefined ? {} : {displayTitle: input.displayTitle}),
+    };
     const targetKind = workflowKind(input.kind);
     const snapshot = collectWorkflow(workflow);
     const source = snapshot.artifacts.find((artifact) => artifact.kind === targetKind && artifact.name === input.from);
@@ -220,17 +226,22 @@ export const refactorResourceName = (
     }
 
     const mutations: WorkflowBatchMutation[] = [];
+    const identityChanged = input.from !== input.to;
     let referencesChanged = 0;
     let artifactsChanged = 1;
     let renamed: WorkflowArtifact;
 
     if (source.kind === 'checkpoint') {
-        const rewritten = rewriteCheckpoint(source, rename);
+        const rewritten = identityChanged ? rewriteCheckpoint(source, rename) : {artifact: source, replacements: 0};
         referencesChanged += rewritten.replacements;
         renamed = {
             ...rewritten.artifact,
             name: input.to,
-            checkpoint: {...rewritten.artifact.checkpoint, id: input.to},
+            checkpoint: {
+                ...rewritten.artifact.checkpoint,
+                id: input.to,
+                ...(input.displayTitle === undefined ? {} : {name: input.displayTitle}),
+            },
         };
     } else if (source.kind === 'entity_rules') {
         renamed = {...source, name: input.to};
@@ -240,11 +251,11 @@ export const refactorResourceName = (
     mutations.push({
         op: 'save',
         value: renamed,
-        options: {expectedRevision: null},
-        catalogFrom: {kind: targetKind, name: input.from},
+        options: {expectedRevision: identityChanged ? null : input.expectedRevision},
+        ...(identityChanged ? {catalogFrom: {kind: targetKind, name: input.from}} : {}),
     });
 
-    for (const artifact of snapshot.artifacts) {
+    for (const artifact of identityChanged ? snapshot.artifacts : []) {
         if (artifact.kind === source.kind && artifact.name === source.name) {continue;}
         const rewritten = rewriteArtifactReferences(artifact, rename);
         if (rewritten.replacements === 0) {continue;}
@@ -256,12 +267,14 @@ export const refactorResourceName = (
             options: {expectedRevision: workflowArtifactRevision(artifact)},
         });
     }
-    mutations.push({
-        op: 'delete',
-        name: input.from,
-        dummy: {kind: targetKind},
-        options: {expectedRevision: input.expectedRevision},
-    });
+    if (identityChanged) {
+        mutations.push({
+            op: 'delete',
+            name: input.from,
+            dummy: {kind: targetKind},
+            options: {expectedRevision: input.expectedRevision},
+        });
+    }
     workflow.mutateBatch(mutations, {expectedInventory: snapshot.inventory});
     return {artifact: renamed, referencesChanged, artifactsChanged};
 };

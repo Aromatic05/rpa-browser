@@ -4,6 +4,7 @@ import type {StepEntityRulesControl} from '@rpa/script/entity';
 import {isValidStepResolve, normalizeStepResolve} from '@rpa/script/steps';
 import type {EntityKind, StepName, StepResolve, StepUnion} from '@rpa/script/steps';
 import type {WorkflowDummy} from '@rpa/workflow/storage';
+import {uniqueCheckpointArtifactId} from '@rpa/workflow/artifact';
 import type {RecordingEnhancementMap} from '../types';
 import type {CheckpointEntityRuleOption, CheckpointRecordKind, CheckpointRecordSavePayload} from './types';
 
@@ -20,27 +21,16 @@ const CHECKPOINT_RESOLVE_STEPS: ReadonlySet<StepName> = new Set([
     'browser.press_key',
 ]);
 
-const checkpointIdBase = (name: string, kind: CheckpointRecordKind): string => {
-    const ascii = name
-        .normalize('NFKD')
-        .replace(/[^a-z0-9]+/gi, '-')
-        .replace(/^-|-$/g, '')
-        .toLowerCase();
-    const prefix = kind === 'procedure' ? 'procedure' : 'recovery';
-    return ascii ? `${prefix}-${ascii}` : `${prefix}-${Date.now()}`;
-};
-
 export const uniqueCheckpointId = (
     workspace: ExecutorActionInput['workspace'],
     name: string,
     kind: CheckpointRecordKind,
 ): string => {
-    const base = checkpointIdBase(name, kind);
-    const existing = new Set(workspace.workflow.list(CHECKPOINT_DUMMY).map((item) => item.name));
-    if (!existing.has(base)) {return base;}
-    let suffix = 2;
-    while (existing.has(`${base}-${suffix}`)) {suffix += 1;}
-    return `${base}-${suffix}`;
+    return uniqueCheckpointArtifactId(
+        name,
+        kind,
+        workspace.workflow.list(CHECKPOINT_DUMMY).map((item) => item.name),
+    );
 };
 
 export const validateCheckpointName = (
