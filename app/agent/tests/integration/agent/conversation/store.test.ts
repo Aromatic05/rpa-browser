@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
+import {SessionManager} from '@earendil-works/pi-coding-agent';
 import {createAgentConversationBranchId, createAgentConversationStore} from '@rpa/harness/conversation';
 
 test('structured Chat conversation survives store reconstruction without transcript replay', async () => {
@@ -114,6 +115,70 @@ test('conversation fork starts at an exact product turn boundary and preserves s
         const link = secondLink.data as {beforeEntryId: string | null; afterEntryId: string | null};
         assert.ok(link.beforeEntryId !== null && restored.sessionManager.getEntry(link.beforeEntryId));
         assert.equal(restored.sessionManager.getEntry(link.afterEntryId ?? '')?.type, 'message', 'afterEntryId is a real Pi message entry');
+    } finally {
+        fs.rmSync(dataDir, {recursive: true, force: true});
+    }
+});
+
+test('conversation fork recovers an old turn boundary when cwd drift split one session id across files', async () => {
+    fs.mkdirSync(path.join(process.cwd(), '.artifacts'), {recursive: true});
+    const dataDir = fs.mkdtempSync(path.join(process.cwd(), '.artifacts', 'agent-conversation-cwd-split-'));
+    const workspace = 'ws-conversation-cwd-split';
+    const chatId = 'chat-split';
+    try {
+        const firstStore = createAgentConversationStore({workspace, dataDir});
+        const first = await firstStore.open(chatId);
+        first.beginTurn('turn-old');
+        first.sessionManager.appendMessage({
+            role: 'user',
+            content: [{type: 'text', text: 'Remember the old durable turn.'}],
+            timestamp: 1,
+        });
+        first.sessionManager.appendMessage(fauxAssistantMessage('Old turn retained.', {timestamp: 2}));
+        first.completeTurn('turn-old');
+
+        // Older builds filtered a workspace-scoped session directory by the
+        // process cwd as well. After the agent entrypoint moved, that produced
+        // a second physical file with the same deterministic Pi session id.
+        const sessionDir = path.join(dataDir, 'workspaces', encodeURIComponent(workspace), 'pi-sessions');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        const newer = SessionManager.create(path.join(process.cwd(), 'moved-agent-entrypoint'), sessionDir, {
+            id: first.modelSessionId,
+        });
+        const root = newer.appendCustomEntry('rpa-browser.conversation-pointer', {conversationId: chatId});
+        newer.appendMessage({
+            role: 'user',
+            content: [{type: 'text', text: 'This is the newer split fragment.'}],
+            timestamp: 3,
+        });
+        newer.appendMessage(fauxAssistantMessage('New fragment retained.', {timestamp: 4}));
+        const after = newer.getLeafId();
+        newer.appendCustomEntry('rpa-browser.turn-link', {
+            conversationId: chatId,
+            turnId: 'turn-new',
+            beforeEntryId: root,
+            afterEntryId: after,
+        });
+
+        const restoredStore = createAgentConversationStore({workspace, dataDir});
+        const current = await restoredStore.open(chatId);
+        assert.match(JSON.stringify(current.sessionManager.buildSessionContext().messages), /newer split fragment/u,
+            'normal continuation uses the newest fragment for the main conversation');
+
+        const branchId = createAgentConversationBranchId(chatId, 'from-old');
+        const branch = await restoredStore.fork({
+            sourceConversationId: chatId,
+            targetConversationId: branchId,
+            throughTurnId: 'turn-old',
+        });
+        const branchText = JSON.stringify(branch.sessionManager.buildSessionContext().messages);
+        assert.match(branchText, /old durable turn/u);
+        assert.doesNotMatch(branchText, /newer split fragment/u);
+
+        const reopened = await restoredStore.open(branchId);
+        assert.match(JSON.stringify(reopened.sessionManager.buildSessionContext().messages), /old durable turn/u,
+            'new branch remains addressable from its recovered physical tree');
+        assert.equal(reopened.modelSessionId, first.modelSessionId);
     } finally {
         fs.rmSync(dataDir, {recursive: true, force: true});
     }

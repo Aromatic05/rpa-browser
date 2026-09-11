@@ -54,6 +54,18 @@ type ChatTree = {
     pendingTurns: Map<string, string | null>;
 };
 
+type ChatForest = {
+    /**
+     * Normally a Chat owns one native Pi tree. Older builds selected persisted
+     * sessions by process cwd, so a moved entrypoint could accidentally create
+     * several physical files with the same deterministic session id. Keep
+     * those fragments addressable until their product branches are naturally
+     * superseded instead of hiding older turn boundaries behind the newest
+     * file.
+     */
+    trees: ChatTree[];
+};
+
 const sessionIdFor = (workspace: string, chatId: string): string =>
     `rpa-${crypto.createHash('sha256').update(workspace).update('\0').update(chatId).digest('hex').slice(0, 32)}`;
 
@@ -136,41 +148,63 @@ const ensureMainPointer = (tree: ChatTree, conversationId: string): void => {
     tree.conversationLeaves.set(conversationId, id);
 };
 
+const treeFromManager = (manager: SessionManager): ChatTree => {
+    const metadata = reconstructMetadata(manager);
+    return {...metadata, manager, pendingTurns: new Map()};
+};
+
+const conversationTree = (forest: ChatForest, conversationId: string): ChatTree | undefined =>
+    forest.trees.find((tree) => tree.conversationLeaves.has(conversationId));
+
+const boundaryTree = (
+    forest: ChatForest,
+    conversationId: string,
+    turnId: string,
+): ChatTree | undefined => forest.trees.find((tree) => {
+    if (!tree.conversationLeaves.has(conversationId)) {return false;}
+    return tree.turnLinks.get(turnId)?.conversationId === conversationId;
+});
+
 const createStore = (options: AgentConversationStoreOptions): AgentConversationStore => {
     const cwd = process.cwd();
     const sessionDir = options.dataDir
         ? path.join(path.resolve(options.dataDir), 'workspaces', encodeURIComponent(options.workspace), 'pi-sessions')
         : undefined;
-    const trees = new Map<string, Promise<ChatTree>>();
+    const forests = new Map<string, Promise<ChatForest>>();
 
-    const loadTree = (chatId: string): Promise<ChatTree> => {
-        const existing = trees.get(chatId);
+    const loadForest = (chatId: string): Promise<ChatForest> => {
+        const existing = forests.get(chatId);
         if (existing) {return existing;}
-        const created = (async (): Promise<ChatTree> => {
+        const created = (async (): Promise<ChatForest> => {
             const id = sessionIdFor(options.workspace, chatId);
-            let manager: SessionManager;
+            let trees: ChatTree[];
             if (!sessionDir) {
-                manager = SessionManager.inMemory(cwd, {id});
+                trees = [treeFromManager(SessionManager.inMemory(cwd, {id}))];
             } else {
-                const found = (await SessionManager.list(cwd, sessionDir)).find((candidate) => candidate.id === id);
-                manager = found
-                    ? SessionManager.open(found.path, sessionDir, cwd)
-                    : SessionManager.create(cwd, sessionDir, {id});
+                // sessionDir is already scoped by workspace. Do not filter it
+                // again by process cwd: the agent entrypoint may move while the
+                // Chat identity and its Pi session must remain durable.
+                const found = (await SessionManager.listAll(sessionDir)).filter((candidate) => candidate.id === id);
+                trees = found.length > 0
+                    ? found.map((candidate) => treeFromManager(SessionManager.open(candidate.path, sessionDir, cwd)))
+                    : [treeFromManager(SessionManager.create(cwd, sessionDir, {id}))];
             }
-            const metadata = reconstructMetadata(manager);
-            const tree: ChatTree = {...metadata, manager, pendingTurns: new Map()};
-            ensureMainPointer(tree, chatId);
-            return tree;
+            if (!trees.some((tree) => tree.conversationLeaves.has(chatId))) {
+                ensureMainPointer(trees[0]!, chatId);
+            }
+            return {trees};
         })();
-        trees.set(chatId, created);
-        created.catch(() => {trees.delete(chatId);});
+        forests.set(chatId, created);
+        created.catch(() => {forests.delete(chatId);});
         return created;
     };
 
     const open = async (conversationId: string): Promise<AgentConversation> => {
-        const tree = await loadTree(agentConversationRootId(conversationId));
-        const leaf = tree.conversationLeaves.get(conversationId);
+        const forest = await loadForest(agentConversationRootId(conversationId));
+        const tree = conversationTree(forest, conversationId);
+        const leaf = tree?.conversationLeaves.get(conversationId);
         if (!leaf) {throw new Error(`conversation branch not found: ${conversationId}`);}
+        if (!tree) {throw new Error(`conversation tree not found: ${conversationId}`);}
         tree.manager.branch(leaf);
         return createConversation(tree, conversationId);
     };
@@ -181,15 +215,19 @@ const createStore = (options: AgentConversationStoreOptions): AgentConversationS
         if (agentConversationRootId(input.targetConversationId) !== sourceChatId) {
             throw new Error('conversation fork must stay inside one Chat session tree');
         }
-        const tree = await loadTree(sourceChatId);
-        if (tree.conversationLeaves.has(input.targetConversationId)) {
+        const forest = await loadForest(sourceChatId);
+        if (forest.trees.some((tree) => tree.conversationLeaves.has(input.targetConversationId))) {
             throw new Error(`conversation already exists: ${input.targetConversationId}`);
         }
-        const sourceLeaf = tree.conversationLeaves.get(input.sourceConversationId);
+        const boundaryTurnId = input.beforeTurnId ?? input.throughTurnId;
+        const tree = boundaryTurnId
+            ? boundaryTree(forest, input.sourceConversationId, boundaryTurnId)
+            : conversationTree(forest, input.sourceConversationId);
+        const sourceLeaf = tree?.conversationLeaves.get(input.sourceConversationId);
         if (!sourceLeaf) {throw new Error(`conversation not found: ${input.sourceConversationId}`);}
+        if (!tree) {throw new Error(`conversation tree not found: ${input.sourceConversationId}`);}
 
         let forkLeaf: string | null = sourceLeaf;
-        const boundaryTurnId = input.beforeTurnId ?? input.throughTurnId;
         if (boundaryTurnId) {
             const link = tree.turnLinks.get(boundaryTurnId);
             if (!link) {throw new Error(`conversation turn link not found: ${boundaryTurnId}`);}
