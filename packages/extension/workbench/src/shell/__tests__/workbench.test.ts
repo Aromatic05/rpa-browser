@@ -2099,7 +2099,11 @@ test('service Run control pending/error is owned by the run and blocks duplicate
         const pendingButton = fixture.shadow.querySelector('[data-rpa-product-action="pause-run"]') as HTMLButtonElement;
         assert.ok(pendingButton);
         assert.equal(pendingButton.disabled, true);
-        assert.match(fixture.shadow.querySelector('.rpa-run-mutation-state')?.textContent ?? '', /Pausing/u);
+        const pendingText = fixture.shadow.querySelector('.rpa-run-mutation-state')?.textContent ?? '';
+        assert.match(pendingText, /Pause requested/u);
+        assert.match(pendingText, /Fill · Delivery address/u, 'pending feedback names the authoritative current operation');
+        assert.match(pendingText, /next safe point/u);
+        assert.match(bodyText(fixture), /Running/u, 'the Run stays truthfully Running until the safe point is reached');
 
         pendingPause.reject(new Error('Pause failed locally'));
         await flush();
@@ -2111,6 +2115,44 @@ test('service Run control pending/error is owned by the run and blocks duplicate
         );
     } finally {
         pendingPause.reject(new Error('cleanup'));
+        fixture.cleanup();
+    }
+});
+
+test('service Run Stop reports a safe-point request while the current operation is still running', async () => {
+    const wb = memoryWorkbench();
+    const pendingStop = deferred<Awaited<ReturnType<WorkbenchDocumentService['stopRun']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        stopRun: (runId) => {
+            wb.calls.push({name: 'stopRun', args: [runId]});
+            return pendingStop.promise;
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+
+        clickAction(fixture, 'stop-run');
+        await flush();
+
+        assert.equal(chatCalls(wb, 'stopRun').length, 1);
+        const pendingText = fixture.shadow.querySelector('.rpa-run-mutation-state')?.textContent ?? '';
+        assert.match(pendingText, /Stop requested/u);
+        assert.match(pendingText, /Fill · Delivery address/u);
+        assert.match(pendingText, /next safe point/u);
+        assert.match(bodyText(fixture), /Running/u, 'pending Stop does not falsely claim the Run has already stopped');
+
+        const run = [...wb.runs.values()][0];
+        assert.ok(run);
+        pendingStop.resolve({ok: true, run: {...run, status: 'stopped'}});
+        await flush();
+        assert.match(bodyText(fixture), /Stopped/u);
+    } finally {
+        const run = [...wb.runs.values()][0];
+        if (run) {pendingStop.resolve({ok: true, run: {...run, status: 'stopped'}});}
         fixture.cleanup();
     }
 });

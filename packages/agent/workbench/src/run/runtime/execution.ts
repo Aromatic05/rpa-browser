@@ -295,12 +295,14 @@ export const createSavedAutomationExecutionRuntime = (options: Readonly<{
             execution.pauseRequested = false;
             execution.session.requestPause();
         }
+        append(execution, {kind: 'run_pause_requested'});
     };
 
     const stopExecution: NonNullable<RunExecutionPort['stop']> = async (run) => {
         const execution = requireExecution(run.runId);
         execution.stopRequested = true;
         execution.pauseRequested = false;
+        append(execution, {kind: 'run_stop_requested'});
         if ((execution.phase === 'debug_paused' || execution.phase === 'waiting_for_interaction') && execution.paused) {
             const retained = execution.paused;
             execution.interactionId = undefined;

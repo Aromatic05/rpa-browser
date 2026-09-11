@@ -149,6 +149,11 @@ export type AutomationRunControls = Readonly<{
     stop: RunControlCapability;
 }>;
 
+export type RunControlRequest = Readonly<{
+    kind: 'pause' | 'stop';
+    requestedAt: number;
+}>;
+
 export type AutomationRun = Readonly<{
     runId: string;
     automation: RunAutomationIdentity;
@@ -169,6 +174,9 @@ export type AutomationRun = Readonly<{
     recovery: RunRecoveryState;
     failure?: RunFailure;
     pause?: RunPause;
+    /** A cooperative control request accepted by the runtime but not yet
+     * settled at a concrete safe point. This is product state, not progress. */
+    controlRequest?: RunControlRequest;
     provenance: FrozenRunProvenance;
     controls: AutomationRunControls;
     eventSequence: number;
@@ -193,6 +201,7 @@ export type RunEvent =
     | (RunEventBase & Readonly<{kind: 'interaction_resolved'; interactionId: string; decision: RunInteractionDecision}>)
     | (RunEventBase & Readonly<{kind: 'recovery_started'; checkpointId: string; name?: string}>)
     | (RunEventBase & Readonly<{kind: 'recovery_finished'; outcome: 'recovered' | 'failed' | 'blocked' | 'none'}>)
+    | (RunEventBase & Readonly<{kind: 'run_pause_requested'}>)
     | (RunEventBase & Readonly<{kind: 'run_paused'; pause: RunPause}>)
     | (RunEventBase & Readonly<{kind: 'run_resumed'}>)
     | (RunEventBase & Readonly<{kind: 'run_stop_requested'}>)

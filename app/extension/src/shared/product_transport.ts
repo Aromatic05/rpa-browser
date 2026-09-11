@@ -331,6 +331,7 @@ export type BackendAutomationRun = Readonly<{
         lastOutcome?: 'recovered' | 'failed' | 'blocked' | 'none';
     }>;
     failure?: Readonly<{code: string; message: string; kind: string; location?: BackendRunLocation}>;
+    controlRequest?: Readonly<{kind: 'pause' | 'stop'; requestedAt: number}>;
     provenance: Readonly<{
         closureId?: string;
         dependencies: readonly Readonly<{kind: 'procedure' | 'recovery' | 'page_knowledge' | 'resolve'; id: string; revision?: string}>[];

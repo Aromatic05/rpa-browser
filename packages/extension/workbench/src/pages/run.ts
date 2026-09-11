@@ -256,6 +256,23 @@ const SERVICE_STATUS_META: Record<WorkbenchRunStatus, { glyph: string; label: st
     stopped: { glyph: '⊘', label: 'Stopped', tone: 'muted', pulse: false },
 };
 
+const currentSafePointBoundary = (run: WorkbenchAutomationRun): string | undefined => {
+    if (run.currentNode?.lifecycle === 'running') {return run.currentNode.label;}
+    if (run.action?.state !== 'started') {return undefined;}
+    return run.action.entity ? `${run.action.verb} · ${run.action.entity}` : run.action.verb;
+};
+
+const safePointControlPendingLabel = (
+    operation: 'pause' | 'stop',
+    run: WorkbenchAutomationRun,
+): string => {
+    const verb = operation === 'pause' ? 'Pause' : 'Stop';
+    const boundary = currentSafePointBoundary(run);
+    return boundary
+        ? `${verb} requested; waiting for “${boundary}” to reach the next safe point…`
+        : `${verb} requested; waiting for the next safe point…`;
+};
+
 const renderServiceRunInteraction = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
     const interaction = run.interaction;
     if (run.status !== 'waiting_for_user' || !interaction) {return null;}
@@ -316,7 +333,7 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         pause.type = 'button';
         pause.className = 'rpa-symbol-button';
         pause.append(productIcon('pause'));
-        pause.disabled = disconnected || mutationPending;
+        pause.disabled = disconnected || mutationPending || run.controlRequest?.kind === 'pause';
         pause.dataset.rpaProductAction = 'pause-run';
         pause.setAttribute('aria-label', 'Pause');
         pause.setAttribute('title', 'Pause');
@@ -708,7 +725,7 @@ const renderServiceRunContent = (
 
     const mutation = ctx.runMutations.get(run.runId);
     if (mutation?.pending) {
-        const label = mutation.operation === 'pause' ? 'Pausing…'
+        const label = mutation.operation === 'pause' ? safePointControlPendingLabel('pause', run)
             : mutation.operation === 'resume' ? 'Continuing…'
             : mutation.operation === 'stepInto' ? 'Stepping into…'
             : mutation.operation === 'stepOver' ? 'Stepping over…'
@@ -716,9 +733,13 @@ const renderServiceRunContent = (
             : mutation.operation === 'approve' ? 'Approving…'
             : mutation.operation === 'deny' ? 'Denying…'
             : mutation.operation === 'restart' ? 'Restarting…'
-            : mutation.operation === 'stop' ? 'Stopping…'
+            : mutation.operation === 'stop' ? safePointControlPendingLabel('stop', run)
             : 'Retrying…';
         root.append(el('div', 'rpa-run-mutation-state', [uiText(label)]));
+    } else if (run.controlRequest) {
+        root.append(el('div', 'rpa-run-mutation-state', [
+            safePointControlPendingLabel(run.controlRequest.kind, run),
+        ]));
     } else if (mutation?.error) {
         root.append(el('div', 'rpa-run-mutation-error', [uiText(mutation.error)]));
     }

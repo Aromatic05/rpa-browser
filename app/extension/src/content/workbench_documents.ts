@@ -234,6 +234,7 @@ const runFrom = (run: BackendAutomationRun): WorkbenchAutomationRun => {
         }),
         ...(output === undefined ? {} : {output}),
         ...(run.failure === undefined ? {} : {failure: {code: run.failure.code, message: run.failure.message}}),
+        ...(run.controlRequest === undefined ? {} : {controlRequest: {...run.controlRequest}}),
         ...(run.hitl.pending === undefined ? {} : {interaction: {...run.hitl.pending}}),
         controls: run.controls,
     };

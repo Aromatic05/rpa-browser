@@ -239,7 +239,7 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
         case 'interaction_requested':
             requireStatus(run, ['running', 'paused'], event.kind);
             if (run.hitl.pending) {throw new Error(`run ${run.runId} already has a pending interaction`);}
-            return freeze({...base, status: 'waiting_for_user', pause: undefined, controls: controlsForStatus(run.controls, 'waiting_for_user'), hitl: {...base.hitl, pending: clone(event.interaction)}});
+            return freeze({...base, status: 'waiting_for_user', pause: undefined, controlRequest: undefined, controls: controlsForStatus(run.controls, 'waiting_for_user'), hitl: {...base.hitl, pending: clone(event.interaction)}});
         case 'interaction_resolved': {
             requireStatus(run, ['waiting_for_user'], event.kind);
             if (!run.hitl.pending || run.hitl.pending.interactionId !== event.interactionId) {
@@ -255,28 +255,31 @@ export const applyRunEvent = (run: AutomationRun, event: RunEvent): AutomationRu
             return freeze({...base, recovery: {...base.recovery, active: Object.freeze({checkpointId: event.checkpointId, ...(event.name ? {name: event.name} : {})}), attempts: base.recovery.attempts + 1}});
         case 'recovery_finished':
             return freeze({...base, recovery: {...base.recovery, active: undefined, lastOutcome: event.outcome}});
+        case 'run_pause_requested':
+            requireStatus(run, ['running'], event.kind);
+            return freeze({...base, controlRequest: {kind: 'pause', requestedAt: event.occurredAt}});
         case 'run_paused': {
-            return freeze({...base, status: 'paused', pause: clone(event.pause), controls: controlsForStatus(run.controls, 'paused', event.pause), location: locationOf(event.pause.location), callStack: [...event.pause.location.callStack], ...(event.pause.failure ? {failure: clone(event.pause.failure)} : {})});
+            return freeze({...base, status: 'paused', pause: clone(event.pause), controlRequest: undefined, controls: controlsForStatus(run.controls, 'paused', event.pause), location: locationOf(event.pause.location), callStack: [...event.pause.location.callStack], ...(event.pause.failure ? {failure: clone(event.pause.failure)} : {})});
         }
         case 'run_resumed':
             requireStatus(run, ['paused'], event.kind);
-            return freeze({...base, status: 'running', pause: undefined, controls: controlsForStatus(run.controls, 'running')});
+            return freeze({...base, status: 'running', pause: undefined, controlRequest: undefined, controls: controlsForStatus(run.controls, 'running')});
         case 'run_stop_requested':
             requireStatus(run, ['running', 'paused', 'waiting_for_user'], event.kind);
-            return freeze({...base, status: 'stopping', controls: controlsForStatus(run.controls, 'stopping')});
+            return freeze({...base, status: 'stopping', controlRequest: {kind: 'stop', requestedAt: event.occurredAt}, controls: controlsForStatus(run.controls, 'stopping')});
         case 'run_completed':
-            requireStatus(run, ['running', 'paused'], event.kind);
-            return freeze({...base, status: 'completed', controls: controlsForStatus(run.controls, 'completed'), output: clone(event.output), endedAt: event.occurredAt, program: settleSuccessfulProgram(run.program)});
+            requireStatus(run, ['running', 'paused', 'stopping'], event.kind);
+            return freeze({...base, status: 'completed', controlRequest: undefined, controls: controlsForStatus(run.controls, 'completed'), output: clone(event.output), endedAt: event.occurredAt, program: settleSuccessfulProgram(run.program)});
         case 'run_failed':
             requireStatus(run, ['running', 'paused', 'waiting_for_user', 'stopping'], event.kind);
             {
                 const program = event.failure.location ? updateNode(run.program, event.failure.location, 'failed') : run.program;
-                return freeze({...base, status: 'failed', controls: controlsForStatus(run.controls, 'failed'), failure: clone(event.failure), endedAt: event.occurredAt,
+                return freeze({...base, status: 'failed', controlRequest: undefined, controls: controlsForStatus(run.controls, 'failed'), failure: clone(event.failure), endedAt: event.occurredAt,
                     program, currentNode: event.failure.location ? currentNodeOf(program, event.failure.location) : run.currentNode});
             }
         case 'run_stopped':
             requireStatus(run, ['running', 'paused', 'waiting_for_user', 'stopping'], event.kind);
-            return freeze({...base, status: 'stopped', controls: controlsForStatus(run.controls, 'stopped'), endedAt: event.occurredAt, ...(event.reason ? {failure: {kind: 'control' as const, code: 'RUN_STOPPED', message: event.reason}} : {})});
+            return freeze({...base, status: 'stopped', controlRequest: undefined, controls: controlsForStatus(run.controls, 'stopped'), endedAt: event.occurredAt, ...(event.reason ? {failure: {kind: 'control' as const, code: 'RUN_STOPPED', message: event.reason}} : {})});
         case 'run_started':
             throw new Error('run_started can only create a run');
     }

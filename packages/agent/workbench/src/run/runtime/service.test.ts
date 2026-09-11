@@ -411,12 +411,14 @@ test('live observed runs expose cooperative Pause and retain the concrete debugg
     const requested = await service.pause('run-live-pause');
     assert.equal(requested.ok, true);
     assert.equal(requested.run.status, 'running', 'Pause is not claimed until a concrete retained boundary exists');
+    assert.equal(requested.run.controlRequest?.kind, 'pause', 'accepted cooperative Pause remains visible until the safe point');
     await afterCallbacks();
 
     assert.equal(pauseRequests, 1);
     const paused = service.get('run-live-pause');
     assert.ok(paused);
     assert.equal(paused.status, 'paused');
+    assert.equal(paused.controlRequest, undefined, 'concrete pause clears the pending control request');
     assert.equal(paused.location?.path, pause.location.path);
     assert.equal(paused.controls.resume.supported, true);
     assert.equal(paused.controls.stop.supported, true);
@@ -429,15 +431,6 @@ test('live observed Stop aborts the retained execution and settles only after it
         requestPause: () => undefined,
         requestAbort: () => {
             abortRequests += 1;
-            pending.resolve({
-                summary: {
-                    source: loadedProgram().source,
-                    input: {},
-                    status: 'aborted',
-                    text: 'program execution was aborted',
-                    effects: [],
-                },
-            });
         },
     });
     const executor = Object.assign(
@@ -460,13 +453,30 @@ test('live observed Stop aborts the retained execution and settles only after it
     });
 
     await service.start({automationName: 'invoice', input: {}});
-    const stopped = await service.stop('run-live-stop', 'user stopped');
+    const stopRequest = service.stop('run-live-stop', 'user stopped');
+    await afterCallbacks();
+    const stopping = service.get('run-live-stop');
+    assert.ok(stopping);
+    assert.equal(stopping.status, 'stopping');
+    assert.equal(stopping.controlRequest?.kind, 'stop', 'Stop remains projected while the execution quiesces at a safe point');
+    pending.resolve({
+        summary: {
+            source: loadedProgram().source,
+            input: {},
+            status: 'aborted',
+            text: 'program execution was aborted',
+            effects: [],
+        },
+    });
+    const stopped = await stopRequest;
     assert.equal(stopped.ok, true);
     assert.equal(abortRequests, 1);
     assert.equal(stopped.run.status, 'stopped');
     const terminal = service.get('run-live-stop');
     assert.ok(terminal);
     assert.equal(terminal.status, 'stopped');
+    assert.equal(terminal.controlRequest, undefined);
+    assert.equal(service.events('run-live-stop').filter((event) => event.kind === 'run_stop_requested').length, 1);
     assert.equal(service.events('run-live-stop').filter((event) => event.kind === 'run_stopped').length, 1);
 });
 

@@ -305,6 +305,9 @@ export type WorkbenchAutomationRun = Readonly<{
     /** Terminal output as display text. */
     output?: string;
     failure?: Readonly<{ code: string; message: string }>;
+    /** Cooperative Pause/Stop accepted by the runtime but not yet settled at
+     * a concrete safe point. */
+    controlRequest?: Readonly<{kind: 'pause' | 'stop'; requestedAt: number}>;
     /** Pending product interaction. Final high-risk semantics and controls are
      * rendered only on an extension-owned trusted interaction surface. */
     interaction?: Readonly<{
