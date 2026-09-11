@@ -98,6 +98,36 @@ test('Workbench snapshot excludes 100+ terminal Run history while bounded Run hi
         'historical detail remains authoritative through runGet(runId)');
 });
 
+test('Workbench facade converts raw Run-domain rejection reasons into canonical ProductFault', async () => {
+    const manager = {subscribeActivity: () => () => undefined} as never;
+    const active = testAutomationRun('run-rejected', 'running', 2_000);
+    const base = fakeRunService([active]);
+    const raw = 'RAW_SENTINEL ERR_BAD_STATE entity_rules.annotator.check';
+    const facade = createWorkbenchFacade({
+        workspace: 'ws-run-fault',
+        manager,
+        runService: {
+            ...base,
+            pause: async () => ({ok: false, run: active, reason: raw}),
+            restart: async () => ({ok: false, run: active, reason: raw}),
+        },
+    });
+
+    const paused = await facade.runPause(active.runId);
+    assert.equal(paused.ok, false);
+    if (paused.ok) {throw new Error('expected rejected pause');}
+    assert.equal(paused.fault.category, 'precondition');
+    assert.equal(paused.fault.message, 'This Run control is not available in the current state.');
+    assert.equal(JSON.stringify(paused).includes(raw), false);
+    assert.equal(JSON.stringify(paused).includes('reason'), false);
+
+    const restarted = await facade.runRestart(active.runId);
+    assert.equal(restarted.ok, false);
+    if (restarted.ok) {throw new Error('expected rejected restart');}
+    assert.equal(restarted.fault.message, 'Restart is not available for this Run in the current state.');
+    assert.equal(JSON.stringify(restarted).includes(raw), false);
+});
+
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';

@@ -42,11 +42,30 @@ const TEACH_KIND_OPTIONS: Array<{ value: TeachKind; label: string; hint: string;
     },
 ];
 
+const renderAuthoringOperation = (
+    root: HTMLElement,
+    operation: NonNullable<NonNullable<DocumentContext['view']['authoring']>['teach']>['operation']
+        | NonNullable<NonNullable<DocumentContext['view']['authoring']>['annotate']>['operation']
+        | undefined,
+    pendingLabel: string,
+): void => {
+    if (!operation || operation.status === 'succeeded') {return;}
+    if (operation.status === 'pending') {
+        root.append(card([statusLine('…', pendingLabel, 'info', true)]));
+        return;
+    }
+    root.append(card([
+        statusLine('⚠', 'Action could not be completed', 'waiting'),
+        muted(uiText(operation.fault.message)),
+    ]));
+};
+
 const renderTeachStatus = (root: HTMLElement, ctx: DocumentContext): void => {
     const teach = ctx.view.authoring?.teach;
     if (!teach) {
         return;
     }
+    renderAuthoringOperation(root, teach.operation, 'Updating teaching activity…');
     if (teach.phase === 'recording') {
         const copy = teach.interrupted
             ? 'Teaching interrupted — recording did not resume on this page'
@@ -234,6 +253,7 @@ export const renderTeachOverlay = (root: HTMLElement, ctx: DocumentContext): voi
 export const renderAnnotateOverlay = (root: HTMLElement, ctx: DocumentContext): void => {
     const annotate = ctx.view.authoring?.annotate;
     const fault = ctx.view.startFault?.owner === 'authoring' ? ctx.view.startFault : undefined;
+    renderAuthoringOperation(root, annotate?.operation, 'Updating annotation…');
     if (ctx.view.activity.kind === 'annotate' || annotate?.active) {
         const cardBody: Array<Node | string> = [];
         if (!annotate) {

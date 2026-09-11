@@ -2870,9 +2870,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 if (result.ok) {
                     updateServiceRun(result.previousRun);
                     bindServiceRun(result.run);
-                } else if (result.run) {
-                    updateServiceRun(result.run);
+                    return;
                 }
+                if (result.run) {updateServiceRun(result.run);}
+                throw new Error(result.fault.message);
             }, 'Restart failed.');
         },
         stopRun: (runId) => {
@@ -3133,6 +3134,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (result.run) {
             updateServiceRun(result.run);
         }
+        if (!result.ok) {throw new Error(result.fault.message);}
     };
 
     const executeRunMutation = <T>(

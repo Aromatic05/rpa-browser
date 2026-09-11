@@ -17,6 +17,7 @@ import type {
     GuidanceMode,
     LibraryActionState,
     LibrarySummary,
+    ProductOperationState,
     TaskControlTransition,
     TeachKind,
     TeachView,
@@ -82,7 +83,7 @@ export type StructuredTeachSnapshot = {
 /** Authoring action outcomes observed from the real recorder/annotator bridges. */
 export type AuthoringActionNotice = {
     type: string;
-    ok: boolean;
+    operation: ProductOperationState<null>;
     payload?: Record<string, unknown>;
     reply?: Record<string, unknown>;
 };
@@ -179,6 +180,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
         annotateStage?: AnnotateStage;
         annotateDirty: boolean;
         annotateSavedSummary?: { profileName: string; entityCount?: number };
+        operation?: ProductOperationState<null>;
     };
     type LinkedAuthoring = {
         taskId: string;
@@ -401,6 +403,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
                 businessAreas: snapshot?.businessAreas ?? [],
                 ...(snapshot?.selectedSelector ? {selectedBusinessArea: snapshot.selectedSelector} : {}),
                 unsavedAsset: phase === 'recording' || phase === 'review',
+                ...(authoring.operation ? {operation: authoring.operation} : {}),
                 ...(phase === 'recording' && !authoring.recordingConfirmed ? {interrupted: true} : {}),
                 ...(phase === 'review'
                     ? {
@@ -425,6 +428,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             stepCount,
             businessAreas: [],
             unsavedAsset: phase === 'recording' || phase === 'review',
+            ...(authoring.operation ? {operation: authoring.operation} : {}),
             ...(phase === 'review'
                 ? {
                     review: {
@@ -447,8 +451,21 @@ export const createProductController = (options: ProductControllerOptions): Prod
             canvasOpen: authoring.annotateCanvasOpen,
             ...(authoring.annotateStage ? {stage: authoring.annotateStage} : {}),
             dirty: authoring.annotateDirty,
+            ...(authoring.operation ? {operation: authoring.operation} : {}),
             ...(authoring.annotateSavedSummary ? {savedSummary: authoring.annotateSavedSummary} : {}),
         };
+    };
+
+    const publishAuthoringProjection = (): void => {
+        const teach = buildTeachView();
+        const annotate = buildAnnotateView();
+        state.view = {
+            ...state.view,
+            authoring: teach || annotate
+                ? {...(teach ? {teach} : {}), ...(annotate ? {annotate} : {})}
+                : undefined,
+        };
+        emit();
     };
 
     const fetchLibrary = async (): Promise<void> => {
@@ -546,22 +563,34 @@ export const createProductController = (options: ProductControllerOptions): Prod
     };
 
     const handleAuthoringNotice = (notice: AuthoringActionNotice): void => {
-        const { type, ok, payload, reply } = notice;
+        const { type, operation, payload, reply } = notice;
         const authoring = state.authoring;
         const linked = state.linked;
-        if (!ok) {
-            if ((type === 'record.start' || type === 'checkpoint.record.start')
-                && authoring?.activity === 'teach') {
-                setStartFault(localProductFault(
-                    'ERR_AUTHORING_START',
-                    'internal',
-                    'The recording service could not start this activity.',
-                    'authoring',
-                ));
-                void endAuthoringActivity('discarded');
+        if (operation.status === 'pending') {
+            if (authoring) {
+                authoring.operation = operation;
+                publishAuthoringProjection();
             }
             return;
         }
+        if (operation.status === 'rejected' || operation.status === 'failed') {
+            if ((type === 'record.start' || type === 'checkpoint.record.start')
+                && authoring?.activity === 'teach') {
+                setStartFault(operation.fault);
+                void endAuthoringActivity('discarded');
+            } else if (authoring) {
+                authoring.operation = operation;
+                publishAuthoringProjection();
+            } else if (linked) {
+                setStartFault(operation.fault);
+            }
+            return;
+        }
+        if (authoring) {
+            authoring.operation = operation;
+            publishAuthoringProjection();
+        }
+        if (state.startFault?.owner === 'authoring') {state.startFault = undefined;}
         if (type === 'checkpoint.record.start' || type === 'record.start') {
             if (authoring?.activity === 'teach') {
                 authoring.recordingConfirmed = true;

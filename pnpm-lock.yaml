@@ -466,6 +466,9 @@ importers:
       '@rpa/script':
         specifier: workspace:*
         version: link:../../core/script
+      '@rpa/shared':
+        specifier: workspace:*
+        version: link:../../core/shared
       '@rpa/workflow':
         specifier: workspace:*
         version: link:../../core/workflow

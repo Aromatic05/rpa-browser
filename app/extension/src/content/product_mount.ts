@@ -22,7 +22,7 @@ import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_
 import type {RpaLanguageService} from "@rpa/ex-workbench/contracts";
 import type { BusinessArea } from "@rpa/ex-workbench/contracts";
 import { createProductMessageClient, productReplyFromAction, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
-import {ProductFaultError} from '@rpa/shared/product';
+import {ProductFaultError, productFailed, productFault, productSucceeded} from '@rpa/shared/product';
 import {
     browserContentCommandAuthority,
     guardContentProductClient,
@@ -77,6 +77,9 @@ export type ProductMountHandle = {
     /** Forwards one observed authoring action outcome (recorder/annotator) to
      *  the product controller projection. */
     noteAuthoringAction: (notice: AuthoringActionNotice) => void;
+    /** Raw Action adapter used by the non-module content entry. ProductFault
+     *  normalization stays in this module rather than being duplicated there. */
+    noteAuthoringActionReply: (type: string, payload: Record<string, unknown> | undefined, reply?: unknown) => void;
     /** Truthful annotator canvas open/close signal. */
     noteAnnotateCanvas: (open: boolean) => void;
     /** Compatibility seam for the Workbench UI; no UI is implemented here. */
@@ -89,6 +92,7 @@ const passiveHandle = (): ProductMountHandle => ({
     setWorkspace: () => undefined,
     unmount: () => undefined,
     noteAuthoringAction: () => undefined,
+    noteAuthoringActionReply: () => undefined,
     noteAnnotateCanvas: () => undefined,
 });
 
@@ -103,6 +107,44 @@ const actionSucceeded = (action: Action | null): action is Action =>
 
 const actionPayload = (action: Action | null): Record<string, unknown> | undefined =>
     action && isRecord(action.payload) ? action.payload : undefined;
+
+const authoringFailureFromError = (error: unknown) => productFailed<null>(
+    error instanceof ProductFaultError
+        ? error.fault
+        : productFault({
+            code: 'ERR_INTERNAL',
+            category: 'internal',
+            message: 'The authoring action could not be completed.',
+            retryable: false,
+            suggestedActions: [],
+            owner: 'authoring',
+        }),
+);
+
+const authoringNoticeFromAction = (
+    type: string,
+    payload: Record<string, unknown> | undefined,
+    rawReply: unknown,
+): AuthoringActionNotice => {
+    const action = asAction(rawReply);
+    if (actionSucceeded(action)) {
+        const reply = actionPayload(action);
+        return {
+            type,
+            operation: productSucceeded(null),
+            ...(payload ? {payload} : {}),
+            ...(reply ? {reply} : {}),
+        };
+    }
+    const projected = productReplyFromAction(action ?? {v: 1, type: `${type}.failed`});
+    return {
+        type,
+        operation: projected.ok
+            ? productSucceeded(null)
+            : productFailed(projected.error),
+        ...(payload ? {payload} : {}),
+    };
+};
 
 /** Projects the recorder's entity-rule options into the bounded business-area
  *  list (user-visible labels + coarse counts only; the selector stays opaque). */
@@ -175,14 +217,16 @@ export const buildAuthoringBridge = (
             launchers,
             surface,
             sendAction: async (type, payload) => {
-                const reply = asAction(await options.dispatchAction(type, payload));
-                notify({
-                    type,
-                    ok: actionSucceeded(reply),
-                    ...(payload ? {payload} : {}),
-                    ...(actionPayload(reply) ? {reply: actionPayload(reply)} : {}),
-                });
-                return reply ?? {v: 1, id: '', type: `${type}.failed`};
+                notify({type, operation: {status: 'pending'}, ...(payload ? {payload} : {})});
+                try {
+                    const rawReply = await options.dispatchAction(type, payload);
+                    const reply = asAction(rawReply);
+                    notify(authoringNoticeFromAction(type, payload, rawReply));
+                    return reply ?? {v: 1, id: '', type: `${type}.failed`};
+                } catch (error) {
+                    notify({type, operation: authoringFailureFromError(error), ...(payload ? {payload} : {})});
+                    throw error;
+                }
             },
             ...(options.previewCheckpointEntityRule
                 ? {
@@ -201,15 +245,18 @@ export const buildAuthoringBridge = (
         type: string,
         payload?: Record<string, unknown>,
     ): Promise<{ok: boolean; payload?: Record<string, unknown>}> => {
-        const reply = asAction(await options.dispatchAction(type, payload ?? {}));
-        const ok = actionSucceeded(reply);
-        notify({
-            type,
-            ok,
-            ...(payload ? {payload} : {}),
-            ...(actionPayload(reply) ? {reply: actionPayload(reply)} : {}),
-        });
-        return {ok, ...(actionPayload(reply) ? {payload: actionPayload(reply)} : {})};
+        notify({type, operation: {status: 'pending'}, ...(payload ? {payload} : {})});
+        try {
+            const rawReply = await options.dispatchAction(type, payload ?? {});
+            const reply = asAction(rawReply);
+            const notice = authoringNoticeFromAction(type, payload, rawReply);
+            notify(notice);
+            const ok = notice.operation.status === 'succeeded';
+            return {ok, ...(ok && actionPayload(reply) ? {payload: actionPayload(reply)} : {})};
+        } catch (error) {
+            notify({type, operation: authoringFailureFromError(error), ...(payload ? {payload} : {})});
+            throw error;
+        }
     };
 
     const dispatchAssetAction = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
@@ -581,6 +628,14 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         },
         noteAuthoringAction: (notice) => {
             if (!unmounted) {current?.controller.noteAuthoringAction(notice);}
+        },
+        noteAuthoringActionReply: (type, payload, reply) => {
+            if (unmounted) {return;}
+            current?.controller.noteAuthoringAction(
+                reply === undefined
+                    ? {type, operation: {status: 'pending'}, ...(payload ? {payload} : {})}
+                    : authoringNoticeFromAction(type, payload, reply),
+            );
         },
         noteAnnotateCanvas: (open) => {
             if (!unmounted) {current?.controller.noteAnnotateCanvas(open);}

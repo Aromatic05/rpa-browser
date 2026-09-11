@@ -13,7 +13,7 @@ import {
     type BackendWorkspaceView,
     type ProductBackendClient,
 } from '../../shared/product_transport.js';
-import {ProductFaultError, productFault, type ProductFaultCategory} from '@rpa/shared/product';
+import {ProductFaultError, productFailed, productFault, productSucceeded, type ProductFaultCategory} from '@rpa/shared/product';
 
 const fixtureFault = (
     code: string,
@@ -311,7 +311,7 @@ test('demonstration uses the generic record bridge, never the checkpoint recorde
         revision: 3,
         phase: 'recording',
     };
-    controller.noteAuthoringAction({ type: 'record.start', ok: true });
+    controller.noteAuthoringAction({ type: 'record.start', operation: productSucceeded(null) });
     await settle();
     assert.equal(controller.getView().authoring?.teach?.phase, 'recording',
         'recording state follows the real record.start success notice');
@@ -329,8 +329,14 @@ test('a failed record.start releases the Activity instead of faking a recording'
 
     controller.noteAuthoringAction({
         type: 'record.start',
-        ok: false,
-        reply: { message: 'record.start requires at least one bound page' },
+        operation: productFailed(productFault({
+            code: 'ERR_BAD_STATE',
+            category: 'precondition',
+            message: 'This product action is not valid in the current state.',
+            owner: 'authoring',
+            retryable: false,
+            suggestedActions: [],
+        })),
     });
     await settle();
     assert.deepEqual(
@@ -354,7 +360,7 @@ test('structured save releases the Activity and re-observes the Library', async 
 
     controller.noteAuthoringAction({
         type: 'checkpoint.record.save',
-        ok: true,
+        operation: productSucceeded(null),
         payload: { kind: 'procedure', name: '查询订单', mappings: [] },
         reply: { saved: true, checkpointId: 'order-query-1', name: '查询订单', stepCount: 3 },
     });
@@ -379,7 +385,7 @@ test('recorder discard releases the Activity without a Library refresh', async (
 
     controller.commands.startTeach('recovery');
     await settle();
-    controller.noteAuthoringAction({ type: 'checkpoint.record.cancel', ok: true });
+    controller.noteAuthoringAction({ type: 'checkpoint.record.cancel', operation: productSucceeded(null) });
     await settle();
 
     assert.deepEqual(
@@ -425,10 +431,10 @@ test('Annotate acquires the Activity and opens the existing canvas; observed tra
     assert.deepEqual(bridge.log.find((entry) => entry.name === 'openAnnotator')?.args, [undefined],
         'the existing Annotator Canvas session is reused');
 
-    controller.noteAuthoringAction({ type: 'entity_rules.annotator.open', ok: true });
+    controller.noteAuthoringAction({ type: 'entity_rules.annotator.open', operation: productSucceeded(null) });
     controller.noteAuthoringAction({
         type: 'entity_rules.annotator.apply',
-        ok: true,
+        operation: productSucceeded(null),
         payload: { canvasDraft: { profileName: 'orders', entities: [{ id: 'e1' }] } },
     });
     await settle();
@@ -440,7 +446,7 @@ test('Annotate acquires the Activity and opens the existing canvas; observed tra
 
     controller.noteAuthoringAction({
         type: 'entity_rules.annotator.save',
-        ok: true,
+        operation: productSucceeded(null),
         // Real canvas-v1 save request carries canvasDraft (no `draft`); the
         // authoritative identity is the reply's profileName.
         payload: {
@@ -526,6 +532,43 @@ test('a failed Annotator reopen surfaces the same fault without releasing the ex
     assert.equal(client.live.some((entry) => entry.name === 'endAuthoring'), false, 'failed Reopen must not discard an existing annotation session');
 });
 
+test('a failed Annotator mutation remains a canonical visible ProductOperation without raw Action leakage', async () => {
+    const client = makeClient();
+    const bridge = makeBridge();
+    const controller = create(client, bridge);
+    await controller.refresh();
+    controller.commands.openAnnotate();
+    await settle();
+
+    controller.noteAuthoringAction({
+        type: 'entity_rules.annotator.check',
+        operation: {status: 'pending'},
+    });
+    assert.equal(controller.getView().authoring?.annotate?.operation?.status, 'pending');
+
+    controller.noteAuthoringAction({
+        type: 'entity_rules.annotator.check',
+        operation: productFailed(productFault({
+            code: 'ERR_BAD_STATE',
+            category: 'precondition',
+            message: 'This product action is not valid in the current state.',
+            owner: 'authoring',
+            retryable: false,
+            suggestedActions: [],
+        })),
+        reply: {message: 'RAW_SENTINEL entity_rules.annotator.check blocked by execution owner'},
+    });
+    await settle();
+
+    const operation = controller.getView().authoring?.annotate?.operation;
+    assert.equal(operation?.status, 'failed');
+    if (operation?.status !== 'failed') {throw new Error('expected failed authoring operation');}
+    assert.equal(operation.fault.category, 'precondition');
+    assert.equal(operation.fault.message, 'This product action is not valid in the current state.');
+    assert.equal(JSON.stringify(controller.getView()).includes('RAW_SENTINEL'), false);
+    assert.equal(JSON.stringify(controller.getView()).includes('entity_rules.annotator.check'), false);
+});
+
 test('task-linked takeover Teach reuses the Agent Activity, launches the tool and returns the saved reference to the same task', async () => {
     const client = makeClient();
     const bridge = makeBridge();
@@ -547,7 +590,7 @@ test('task-linked takeover Teach reuses the Agent Activity, launches the tool an
 
     controller.noteAuthoringAction({
         type: 'checkpoint.record.save',
-        ok: true,
+        operation: productSucceeded(null),
         payload: { kind: 'procedure', name: '登录表单', mappings: [] },
         reply: { saved: true, checkpointId: 'login-form-1', name: '登录表单', stepCount: 2 },
     });

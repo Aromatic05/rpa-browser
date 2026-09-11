@@ -21,7 +21,8 @@ import type {WorkbenchEntityService} from '../entity';
 import {createWorkbenchSessionRelay, type WorkbenchSessionPort} from './session';
 import type {WorkbenchResourceService} from '../resource';
 import {createBuildAuthoringService, type BuildAuthoringService} from '../authoring';
-import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState, WorkbenchRunHistoryPage, WorkbenchRunHistoryQuery, WorkbenchRunSummary} from './contracts';
+import {productFault} from '@rpa/shared/product';
+import type {BuildProposeInput, BuildProposeResult, WorkbenchFacade, WorkbenchSnapshot, ChatAppendInput, ChatAppendResult, ChatBranchInput, ChatEditInput, ChatRegenerateInput, ChatTurnControlState, WorkbenchRunControlResult, WorkbenchRunHistoryPage, WorkbenchRunHistoryQuery, WorkbenchRunRestartResult, WorkbenchRunSummary} from './contracts';
 
 export type WorkbenchFacadeOptions = Readonly<{
     workspace: string;
@@ -56,6 +57,70 @@ function failDomain(code: string, message: string): never {
 
 export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): WorkbenchFacade => {
     const now = options.now ?? Date.now;
+    const unavailableRunControl = (
+        run: ReturnType<WorkbenchFacade['runGet']>,
+    ): Extract<WorkbenchRunControlResult, {ok: false}> => ({
+        ok: false,
+        run,
+        fault: productFault({
+            code: 'ERR_RUN_CONTROL_UNAVAILABLE',
+            category: 'internal',
+            message: 'Run controls are currently unavailable.',
+            owner: 'run',
+            retryable: true,
+            suggestedActions: ['retry'],
+        }),
+    });
+    const rejectedRunControl = (
+        result: Awaited<ReturnType<SavedAutomationRunService['pause']>>,
+    ): WorkbenchRunControlResult => result.ok
+        ? result
+        : {
+            ok: false,
+            run: result.run,
+            fault: result.run === null
+                ? productFault({
+                    code: 'ERR_RUN_STALE',
+                    category: 'stale',
+                    message: 'This Run is no longer available. Refresh and try again.',
+                    owner: 'run',
+                    retryable: true,
+                    suggestedActions: ['refresh'],
+                })
+                : productFault({
+                    code: 'ERR_RUN_CONTROL_REJECTED',
+                    category: 'precondition',
+                    message: 'This Run control is not available in the current state.',
+                    owner: 'run',
+                    retryable: false,
+                    suggestedActions: [],
+                }),
+        };
+    const rejectedRunRestart = (
+        result: Awaited<ReturnType<SavedAutomationRunService['restart']>>,
+    ): WorkbenchRunRestartResult => result.ok
+        ? result
+        : {
+            ok: false,
+            run: result.run,
+            fault: result.run === null
+                ? productFault({
+                    code: 'ERR_RUN_STALE',
+                    category: 'stale',
+                    message: 'This Run is no longer available. Refresh and try again.',
+                    owner: 'run',
+                    retryable: true,
+                    suggestedActions: ['refresh'],
+                })
+                : productFault({
+                    code: 'ERR_RUN_CONTROL_REJECTED',
+                    category: 'precondition',
+                    message: 'Restart is not available for this Run in the current state.',
+                    owner: 'run',
+                    retryable: false,
+                    suggestedActions: [],
+                }),
+        };
     const chat: ChatService = createChatService({
         ...(options.dataDir ? {storage: createFileSystemChatStorage({dataDir: path.join(options.dataDir, 'workspaces', encodeURIComponent(options.workspace), 'chat')})} : {}),
         now,
@@ -475,41 +540,43 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         runHistory,
         runEvents,
         runPause: async (runId) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.pause(runId);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.pause(runId));
         },
         runResume: async (runId) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.resume(runId);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.resume(runId));
         },
         runStepInto: async (runId) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.stepInto(runId);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.stepInto(runId));
         },
         runStepOver: async (runId) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.stepOver(runId);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.stepOver(runId));
         },
         runStepOut: async (runId) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.stepOut(runId);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.stepOut(runId));
         },
         runApprove: async (runId, interactionId, decidedBy) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.approve(runId, interactionId, decidedBy);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.approve(runId, interactionId, decidedBy));
         },
         runDeny: async (runId, interactionId, decidedBy, reason) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.deny(runId, interactionId, decidedBy, reason);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.deny(runId, interactionId, decidedBy, reason));
         },
         runRestart: async (runId) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            const result = await options.runService.restart(runId);
-            return result;
+            if (!options.runService) {
+                const unavailable = unavailableRunControl(runGet(runId));
+                return {ok: false, run: unavailable.run, fault: unavailable.fault};
+            }
+            return rejectedRunRestart(await options.runService.restart(runId));
         },
         runStop: async (runId, reason) => {
-            if (!options.runService) {return {ok: false, run: runGet(runId), reason: 'run service unavailable'};}
-            return await options.runService.stop(runId, reason);
+            if (!options.runService) {return unavailableRunControl(runGet(runId));}
+            return rejectedRunControl(await options.runService.stop(runId, reason));
         },
         programDraftGet: () => untitledProgramDraft.read(),
         programDraftUpdate: (source) => untitledProgramDraft.update(source),

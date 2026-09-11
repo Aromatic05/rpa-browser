@@ -1,8 +1,9 @@
 import type {BranchId, ChatAttachmentPayload, ChatDeltaView, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
 import type {ProgramAnalysis, ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramValidationResult, UntitledProgramDraft} from '../program';
 import type {SessionState} from '@rpa/harness/session';
-import type {AutomationRun, RunEvent, RunControlResult} from '../run';
-import type {RestartAutomationRunResult, StartFrozenAutomationRunInput, StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
+import type {ProductFault} from '@rpa/shared/product';
+import type {AutomationRun, RunEvent} from '../run';
+import type {StartFrozenAutomationRunInput, StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
 import type {EntityRevealMode, EntityRevealResult} from '../entity';
 import type {ResourceCloseResult, ResourceDocument, ResourceKind, ResourceRenameResult, ResourceSaveResult} from '../resource';
 
@@ -26,6 +27,14 @@ export type WorkbenchRunSummary = Readonly<{
     startedAt: AutomationRun['startedAt'];
     endedAt?: AutomationRun['endedAt'];
 }>;
+
+export type WorkbenchRunControlResult =
+    | Readonly<{ok: true; run: AutomationRun}>
+    | Readonly<{ok: false; run: AutomationRun | null; fault: ProductFault}>;
+
+export type WorkbenchRunRestartResult =
+    | Readonly<{ok: true; previousRun: AutomationRun; run: AutomationRun}>
+    | Readonly<{ok: false; run: AutomationRun | null; fault: ProductFault}>;
 
 export type WorkbenchRunHistoryPage = Readonly<{
     items: readonly WorkbenchRunSummary[];
@@ -100,15 +109,15 @@ export type WorkbenchFacade = Readonly<{
     runGet: (runId: string) => AutomationRun | null;
     runHistory: (query?: WorkbenchRunHistoryQuery) => WorkbenchRunHistoryPage;
     runEvents: (runId: string) => readonly RunEvent[];
-    runPause: (runId: string) => Promise<RunControlResult>;
-    runResume: (runId: string) => Promise<RunControlResult>;
-    runStepInto: (runId: string) => Promise<RunControlResult>;
-    runStepOver: (runId: string) => Promise<RunControlResult>;
-    runStepOut: (runId: string) => Promise<RunControlResult>;
-    runApprove: (runId: string, interactionId: string, decidedBy: string) => Promise<RunControlResult>;
-    runDeny: (runId: string, interactionId: string, decidedBy: string, reason?: string) => Promise<RunControlResult>;
-    runRestart: (runId: string) => Promise<RestartAutomationRunResult>;
-    runStop: (runId: string, reason?: string) => Promise<RunControlResult>;
+    runPause: (runId: string) => Promise<WorkbenchRunControlResult>;
+    runResume: (runId: string) => Promise<WorkbenchRunControlResult>;
+    runStepInto: (runId: string) => Promise<WorkbenchRunControlResult>;
+    runStepOver: (runId: string) => Promise<WorkbenchRunControlResult>;
+    runStepOut: (runId: string) => Promise<WorkbenchRunControlResult>;
+    runApprove: (runId: string, interactionId: string, decidedBy: string) => Promise<WorkbenchRunControlResult>;
+    runDeny: (runId: string, interactionId: string, decidedBy: string, reason?: string) => Promise<WorkbenchRunControlResult>;
+    runRestart: (runId: string) => Promise<WorkbenchRunRestartResult>;
+    runStop: (runId: string, reason?: string) => Promise<WorkbenchRunControlResult>;
     programDraftGet: () => UntitledProgramDraft;
     programDraftUpdate: (source: string) => UntitledProgramDraft;
     programDraftDiscard: () => UntitledProgramDraft;

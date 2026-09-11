@@ -16,6 +16,7 @@
     "@rpa/executor": "workspace:*",
     "@rpa/harness": "workspace:*",
     "@rpa/script": "workspace:*",
+    "@rpa/shared": "workspace:*",
     "@rpa/workflow": "workspace:*"
   },
   "devDependencies": {

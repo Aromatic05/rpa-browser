@@ -11,6 +11,7 @@ import type {
     LibraryHealth,
     LibrarySummary,
     PageKnowledgeSummary,
+    ProductOperationState,
     ProcedureSummary,
     RecoverySummary,
     TaskHistoryEntry,
@@ -117,6 +118,7 @@ const sanitizeTeachView = (raw: unknown): TeachView | undefined => {
         businessAreas: sanitizeBusinessAreas(raw.businessAreas),
         selectedBusinessArea: asNonEmptyString(raw.selectedBusinessArea),
         unsavedAsset: asBoolean(raw.unsavedAsset) ?? false,
+        operation: sanitizeNullOperation(raw.operation),
         interrupted: asBoolean(raw.interrupted),
         review: sanitizeTeachReview(raw.review),
     };
@@ -143,6 +145,7 @@ const sanitizeAnnotateView = (raw: unknown): AnnotateView | undefined => {
         canvasOpen: asBoolean(raw.canvasOpen) ?? false,
         stage: isAnnotateStage(raw.stage) ? raw.stage : undefined,
         dirty: asBoolean(raw.dirty) ?? false,
+        operation: sanitizeNullOperation(raw.operation),
         savedSummary: sanitizeSavedSummary(raw.savedSummary),
     };
 };
@@ -273,6 +276,17 @@ const sanitizeHistory = (raw: unknown): TaskHistoryEntry[] => {
 
 const sanitizeProductFault = (raw: unknown): ProductFault | undefined =>
     isProductFault(raw) ? structuredClone(raw) : undefined;
+
+const sanitizeNullOperation = (raw: unknown): ProductOperationState<null> | undefined => {
+    if (!isRecord(raw)) {return undefined;}
+    if (raw.status === 'pending') {return {status: 'pending'};}
+    if (raw.status === 'succeeded' && raw.value === null) {return {status: 'succeeded', value: null};}
+    if (raw.status === 'rejected' || raw.status === 'failed') {
+        const fault = sanitizeProductFault(raw.fault);
+        return fault ? {status: raw.status, fault} : undefined;
+    }
+    return undefined;
+};
 
 /**
  * Normalize a raw backend workspace projection into the typed product view.

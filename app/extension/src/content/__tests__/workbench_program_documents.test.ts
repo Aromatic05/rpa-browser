@@ -5,6 +5,16 @@ import type {
     WorkbenchBackendClient,
 } from '../../shared/product_transport.js';
 import {createWorkbenchProgramDocuments} from '../workbench_program_documents.js';
+import {productFault} from '@rpa/shared/product';
+
+const unusedRunFault = () => productFault({
+    code: 'ERR_RUN_CONTROL_REJECTED',
+    category: 'precondition',
+    message: 'This Run control is not available in the current state.',
+    owner: 'run',
+    retryable: false,
+    suggestedActions: [],
+});
 
 const backendDocument = (overrides: Partial<BackendProgramDocument> = {}): BackendProgramDocument => ({
     documentId: 'doc:invoice',
@@ -45,9 +55,9 @@ const fakeWorkbench = (overrides: Partial<WorkbenchBackendClient> = {}): Workben
     runGet: async () => null,
     runHistory: async () => ({items: []}),
     runEvents: async () => [],
-    runPause: async () => ({ok: false, run: null, reason: 'unused'}),
-    runResume: async () => ({ok: false, run: null, reason: 'unused'}),
-    runStop: async () => ({ok: false, run: null, reason: 'unused'}),
+    runPause: async () => ({ok: false, run: null, fault: unusedRunFault()}),
+    runResume: async () => ({ok: false, run: null, fault: unusedRunFault()}),
+    runStop: async () => ({ok: false, run: null, fault: unusedRunFault()}),
     ...overrides,
 });
 

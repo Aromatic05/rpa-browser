@@ -208,6 +208,7 @@ export type TeachView = {
     businessAreas: BusinessArea[];
     selectedBusinessArea?: string;
     unsavedAsset: boolean;
+    operation?: ProductOperationState<null>;
     /** Truthful reload semantics: the recording service still reports an
      *  active recording the page cannot re-arm — offer Stop & Review/Discard,
      *  never a fake continuing recording. */
@@ -226,6 +227,7 @@ export type AnnotateView = {
     canvasOpen: boolean;
     stage?: AnnotateStage;
     dirty: boolean;
+    operation?: ProductOperationState<null>;
     savedSummary?: { profileName: string; entityCount?: number };
 };
 

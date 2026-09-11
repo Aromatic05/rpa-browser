@@ -357,10 +357,10 @@ export type BackendRunStartResult =
     | Readonly<{status: 'duplicate'; runId: string}>;
 export type BackendRunControlResult =
     | Readonly<{ok: true; run: BackendAutomationRun}>
-    | Readonly<{ok: false; run: BackendAutomationRun | null; reason: string}>;
+    | Readonly<{ok: false; run: BackendAutomationRun | null; fault: ProductFault}>;
 export type BackendRunRestartResult =
     | Readonly<{ok: true; previousRun: BackendAutomationRun; run: BackendAutomationRun}>
-    | Readonly<{ok: false; run: BackendAutomationRun | null; reason: string}>;
+    | Readonly<{ok: false; run: BackendAutomationRun | null; fault: ProductFault}>;
 export type BackendRunSummary = Readonly<{
     runId: string;
     automation: BackendAutomationRun['automation'];

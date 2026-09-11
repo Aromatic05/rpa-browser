@@ -7,6 +7,16 @@ import type {
     WorkbenchBackendClient,
 } from '../../shared/product_transport.js';
 import {createWorkbenchDocuments} from '../workbench_documents.js';
+import {productFault} from '@rpa/shared/product';
+
+const runControlFault = () => productFault({
+    code: 'ERR_RUN_CONTROL_REJECTED',
+    category: 'precondition',
+    message: 'This Run control is not available in the current state.',
+    owner: 'run',
+    retryable: false,
+    suggestedActions: [],
+});
 
 const run = (overrides: Partial<BackendAutomationRun> = {}): BackendAutomationRun => ({
     runId: 'run-1',
@@ -115,15 +125,15 @@ const backend = (overrides: Partial<WorkbenchBackendClient> = {}): WorkbenchBack
         }],
     }),
     runEvents: async () => [{runId: 'run-1', sequence: 1, occurredAt: 10, kind: 'run_started'}],
-    runPause: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runPause: async () => ({ok: false, run: run(), fault: runControlFault()}),
     runResume: async () => ({ok: true, run: run({status: 'running'})}),
-    runStepInto: async () => ({ok: false, run: run(), reason: 'unsupported'}),
-    runStepOver: async () => ({ok: false, run: run(), reason: 'unsupported'}),
-    runStepOut: async () => ({ok: false, run: run(), reason: 'unsupported'}),
-    runApprove: async () => ({ok: false, run: run(), reason: 'unsupported'}),
-    runDeny: async () => ({ok: false, run: run(), reason: 'unsupported'}),
-    runRestart: async () => ({ok: false, run: run(), reason: 'unsupported'}),
-    runStop: async () => ({ok: false, run: run(), reason: 'unsupported'}),
+    runStepInto: async () => ({ok: false, run: run(), fault: runControlFault()}),
+    runStepOver: async () => ({ok: false, run: run(), fault: runControlFault()}),
+    runStepOut: async () => ({ok: false, run: run(), fault: runControlFault()}),
+    runApprove: async () => ({ok: false, run: run(), fault: runControlFault()}),
+    runDeny: async () => ({ok: false, run: run(), fault: runControlFault()}),
+    runRestart: async () => ({ok: false, run: run(), fault: runControlFault()}),
+    runStop: async () => ({ok: false, run: run(), fault: runControlFault()}),
     ...overrides,
 });
 

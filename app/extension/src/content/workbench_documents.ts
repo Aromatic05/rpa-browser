@@ -365,7 +365,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     resumeRun: async (runId) => {
@@ -373,7 +373,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     stepIntoRun: async (runId) => {
@@ -381,7 +381,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     stepOverRun: async (runId) => {
@@ -389,7 +389,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     stepOutRun: async (runId) => {
@@ -397,7 +397,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     approveRun: async (runId, interactionId) => {
@@ -405,7 +405,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     denyRun: async (runId, interactionId, reason) => {
@@ -413,7 +413,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     restartRun: async (runId) => {
@@ -425,7 +425,7 @@ export const createWorkbenchDocuments = (
         } : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
     stopRun: async (runId, reason) => {
@@ -433,7 +433,7 @@ export const createWorkbenchDocuments = (
         return result.ok ? {ok: true, run: runFrom(result.run)} : {
             ok: false,
             run: result.run ? runFrom(result.run) : null,
-            reason: result.reason,
+            fault: structuredClone(result.fault),
         };
     },
 });

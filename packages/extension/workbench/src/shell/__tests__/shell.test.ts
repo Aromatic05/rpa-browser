@@ -16,7 +16,7 @@ import {
     waitingView,
 } from './harness.js';
 import {EMPTY_WORKBENCH_PRESENTATION} from '../presentation.js';
-import {productFault} from '@rpa/shared/product';
+import {productFailed, productFault} from '@rpa/shared/product';
 
 test('the right-docked workbench starts open and collapse returns to the launcher', () => {
     const fixture = mount(idleView());
@@ -122,6 +122,39 @@ test('Annotate overlay renders an unsupported-page ProductFault instead of leavi
         const panelText = fixture.panel.textContent ?? '';
         assert.match(panelText, /Annotator unavailable/u);
         assert.match(panelText, /Authoring tools are not available on this page\./u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Annotate overlay renders a failed mutation ProductOperation without internal Action metadata', () => {
+    const base = libraryView();
+    const fixture = mount({
+        ...base,
+        activity: {...base.activity, kind: 'annotate', phase: 'active'},
+        authoring: {
+            annotate: {
+                active: true,
+                canvasOpen: true,
+                dirty: false,
+                operation: productFailed(productFault({
+                    code: 'ERR_BAD_STATE',
+                    category: 'precondition',
+                    message: 'This product action is not valid in the current state.',
+                    owner: 'authoring',
+                    retryable: false,
+                    suggestedActions: [],
+                })),
+            },
+        },
+    });
+    try {
+        openPanel(fixture);
+        const text = fixture.panel.textContent ?? '';
+        assert.match(text, /Action could not be completed/u);
+        assert.match(text, /This product action is not valid in the current state\./u);
+        assert.equal(text.includes('ERR_BAD_STATE'), false);
+        assert.equal(text.includes('entity_rules.annotator'), false);
     } finally {
         fixture.cleanup();
     }

@@ -26,6 +26,7 @@ import type {
 } from '../workbenchDocuments.js';
 import type {ProgramDocumentState} from '../programDocument.js';
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
+import {productFault} from '@rpa/shared/product';
 
 type ServiceCall = { name: string; args: unknown[] };
 
@@ -55,6 +56,15 @@ const unsupportedStepControls = {
     stepOut: {supported: false},
     restart: {supported: false},
 } as const;
+
+const staleRunFault = () => productFault({
+    code: 'ERR_RUN_STALE',
+    category: 'stale',
+    message: 'This Run is no longer available. Refresh and try again.',
+    owner: 'run',
+    retryable: true,
+    suggestedActions: ['refresh'],
+});
 
 const pendingApprovalRun = (runId = 'run-approval'): WorkbenchAutomationRun => ({
     runId,
@@ -96,7 +106,7 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
     const control = (runId: string, status: WorkbenchAutomationRun['status']) => {
         const run = runs.get(runId);
         if (!run) {
-            return Promise.resolve({ ok: false as const, run: null, reason: 'unknown run' });
+            return Promise.resolve({ ok: false as const, run: null, fault: staleRunFault() });
         }
         const updated: WorkbenchAutomationRun = { ...run, status };
         runs.set(runId, updated);
@@ -326,7 +336,7 @@ const memoryWorkbench = (chatBlocks: WorkbenchChatBlock[] = []): MemoryWorkbench
         restartRun: (runId) => {
             record('restartRun')(runId);
             const previous = runs.get(runId);
-            if (!previous) {return Promise.resolve({ok: false as const, run: null, reason: 'not found'});}
+            if (!previous) {return Promise.resolve({ok: false as const, run: null, fault: staleRunFault()});}
             const stopped = {...previous, status: 'stopped' as const, endedAt: 2000};
             runs.set(runId, stopped);
             const restarted = {...previous, runId: `${runId}-restart`, status: 'running' as const, startedAt: 2001, endedAt: undefined};
@@ -2101,6 +2111,40 @@ test('service Run control pending/error is owned by the run and blocks duplicate
         );
     } finally {
         pendingPause.reject(new Error('cleanup'));
+        fixture.cleanup();
+    }
+});
+
+test('resolved Run control rejection renders its ProductFault instead of clearing pending as success', async () => {
+    const wb = memoryWorkbench();
+    const safeFault = productFault({
+        code: 'ERR_RUN_CONTROL_REJECTED',
+        category: 'precondition',
+        message: 'This Run control is not available in the current state.',
+        owner: 'run',
+        retryable: false,
+        suggestedActions: [],
+    });
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        pauseRun: async (runId) => {
+            wb.calls.push({name: 'pauseRun', args: [runId]});
+            return {ok: false, run: wb.runs.get(runId) ?? null, fault: safeFault};
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+        clickAction(fixture, 'pause-run');
+        await flush();
+
+        const error = fixture.shadow.querySelector('.rpa-run-mutation-error')?.textContent ?? '';
+        assert.match(error, /This Run control is not available in the current state\./u);
+        assert.equal(error.includes('ERR_RUN_CONTROL_REJECTED'), false);
+        assert.equal((fixture.shadow.querySelector('[data-rpa-composer-hint]')?.textContent ?? '').includes(safeFault.message), false);
+    } finally {
         fixture.cleanup();
     }
 });

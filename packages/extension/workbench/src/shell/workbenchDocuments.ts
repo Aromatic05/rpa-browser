@@ -13,6 +13,7 @@
  */
 
 import type {ProgramSourceHash} from './programDocument.js';
+import type {ProductFault} from '@rpa/shared/product';
 
 export type WorkbenchEntityKind = 'form' | 'table' | 'dialog' | 'list' | 'panel' | 'toolbar' | 'kv' | 'unknown';
 
@@ -334,11 +335,11 @@ export type WorkbenchRunStartResult =
 
 export type WorkbenchRunControlResult =
     | Readonly<{ ok: true; run: WorkbenchAutomationRun }>
-    | Readonly<{ ok: false; run: WorkbenchAutomationRun | null; reason: string }>;
+    | Readonly<{ ok: false; run: WorkbenchAutomationRun | null; fault: ProductFault }>;
 
 export type WorkbenchRunRestartResult =
     | Readonly<{ok: true; previousRun: WorkbenchAutomationRun; run: WorkbenchAutomationRun}>
-    | Readonly<{ok: false; run: WorkbenchAutomationRun | null; reason: string}>;
+    | Readonly<{ok: false; run: WorkbenchAutomationRun | null; fault: ProductFault}>;
 
 export type WorkbenchActiveTurn = Readonly<{
     chatId: string;

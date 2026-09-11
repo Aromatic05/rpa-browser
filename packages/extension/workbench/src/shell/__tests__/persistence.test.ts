@@ -18,6 +18,7 @@ import type { ProgramDocumentService } from '../programDocument.js';
 import type { RpaLanguageService } from "../../contracts/language";
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
 import {createMemoryWorkbenchAttachmentStagingStore} from '../attachmentStaging.js';
+import {productFault} from '@rpa/shared/product';
 import type {
     WorkbenchChatBlock,
     WorkbenchChatDocument,
@@ -28,6 +29,19 @@ import type {
 
 const chatSummary = (chatId: string, title = 'Chat', updatedAt = 1, lastSeq = 0) => ({
     chatId, title, updatedAt, lastSeq,
+});
+
+const unsupportedRunResult = () => ({
+    ok: false as const,
+    run: null,
+    fault: productFault({
+        code: 'ERR_RUN_CONTROL_REJECTED',
+        category: 'precondition',
+        message: 'This Run control is not available in the current state.',
+        owner: 'run',
+        retryable: false,
+        suggestedActions: [],
+    }),
 });
 
 /**
@@ -646,15 +660,15 @@ const minimalWorkbench = (chatBlocks: WorkbenchChatBlock[]): WorkbenchDocumentSe
         getRun: () => Promise.resolve(null),
         runHistory: () => Promise.resolve({items: []}),
         runEvents: () => Promise.resolve([]),
-        pauseRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        resumeRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stepIntoRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stepOverRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stepOutRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        approveRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        denyRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        restartRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stopRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
+        pauseRun: () => Promise.resolve(unsupportedRunResult()),
+        resumeRun: () => Promise.resolve(unsupportedRunResult()),
+        stepIntoRun: () => Promise.resolve(unsupportedRunResult()),
+        stepOverRun: () => Promise.resolve(unsupportedRunResult()),
+        stepOutRun: () => Promise.resolve(unsupportedRunResult()),
+        approveRun: () => Promise.resolve(unsupportedRunResult()),
+        denyRun: () => Promise.resolve(unsupportedRunResult()),
+        restartRun: () => Promise.resolve(unsupportedRunResult()),
+        stopRun: () => Promise.resolve(unsupportedRunResult()),
     };
 };
 
@@ -972,15 +986,15 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
         getRun: () => Promise.resolve(null),
         runHistory: () => Promise.resolve({items: []}),
         runEvents: () => Promise.resolve([]),
-        pauseRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        resumeRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stepIntoRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stepOverRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stepOutRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        approveRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        denyRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        restartRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
-        stopRun: () => Promise.resolve({ok: false, run: null, reason: 'unsupported'}),
+        pauseRun: () => Promise.resolve(unsupportedRunResult()),
+        resumeRun: () => Promise.resolve(unsupportedRunResult()),
+        stepIntoRun: () => Promise.resolve(unsupportedRunResult()),
+        stepOverRun: () => Promise.resolve(unsupportedRunResult()),
+        stepOutRun: () => Promise.resolve(unsupportedRunResult()),
+        approveRun: () => Promise.resolve(unsupportedRunResult()),
+        denyRun: () => Promise.resolve(unsupportedRunResult()),
+        restartRun: () => Promise.resolve(unsupportedRunResult()),
+        stopRun: () => Promise.resolve(unsupportedRunResult()),
     };
 };
 

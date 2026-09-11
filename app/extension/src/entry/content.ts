@@ -191,19 +191,12 @@ const loadAnnotatorSessionController = (() => {
     };
 })();
 
-type ProductAuthoringNoticeShape = {
-    type: string;
-    ok: boolean;
-    payload?: Record<string, unknown>;
-    reply?: Record<string, unknown>;
-};
-
 type ProductMountHandleShape = {
     refresh: () => Promise<void>;
     onPageChanged: () => void;
     setWorkspace: (workspaceName: string) => void;
     unmount: () => void;
-    noteAuthoringAction: (notice: ProductAuthoringNoticeShape) => void;
+    noteAuthoringActionReply: (type: string, payload: Record<string, unknown> | undefined, reply?: unknown) => void;
     noteAnnotateCanvas: (open: boolean) => void;
 };
 
@@ -434,22 +427,30 @@ const isProductDevMode = async (): Promise<boolean> => {
             reply: unknown,
         ): void => {
             if (!type.startsWith('entity_rules.annotator.')) {return;}
-            const action = isRecord(reply) ? reply : null;
-            const failed = Boolean(action && typeof action.type === 'string' && action.type.endsWith('.failed'));
-            productHandleRef?.noteAuthoringAction({
-                type,
-                ok: !failed,
-                ...(payload ? {payload} : {}),
-                ...(action && isRecord(action.payload) ? {reply: action.payload} : {}),
-            });
+            productHandleRef?.noteAuthoringActionReply(type, payload, reply);
         };
         const dispatchAnnotatorObserved = async (
             type: string,
             payload?: Record<string, unknown>,
         ): Promise<unknown> => {
-            const reply = await dispatchAnnotator(type, payload);
-            notifyAnnotatorAction(type, payload, reply);
-            return reply;
+            if (type.startsWith('entity_rules.annotator.')) {
+                productHandleRef?.noteAuthoringActionReply(type, payload);
+            }
+            try {
+                const reply = await dispatchAnnotator(type, payload);
+                notifyAnnotatorAction(type, payload, reply);
+                return reply;
+            } catch (error) {
+                if (type.startsWith('entity_rules.annotator.')) {
+                    const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'ERR_INTERNAL';
+                    productHandleRef?.noteAuthoringActionReply(type, payload, {
+                        v: 1,
+                        type: `${type}.failed`,
+                        payload: {code},
+                    });
+                }
+                throw error;
+            }
         };
 
         const ensureAnnotatorHandle = async (): Promise<AnnotatorHandle | null> => {

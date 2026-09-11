@@ -24,6 +24,19 @@ const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tr
 
 const chatSummary = (chatId: string, title = 'Chat') => ({chatId, title, updatedAt: 1, lastSeq: 0});
 
+const unsupportedRunResult = () => ({
+    ok: false as const,
+    run: null,
+    fault: productFault({
+        code: 'ERR_RUN_CONTROL_REJECTED',
+        category: 'precondition',
+        message: 'This Run control is not available in the current state.',
+        owner: 'run',
+        retryable: false,
+        suggestedActions: [],
+    }),
+});
+
 const deferred = <T>() => {
     let resolve!: (value: T) => void;
     let reject!: (reason?: unknown) => void;
@@ -91,15 +104,15 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         getRun: async () => null,
         runHistory: async () => ({items: []}),
         runEvents: async () => [],
-        pauseRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        resumeRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        stepIntoRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        stepOverRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        stepOutRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        approveRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        denyRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        restartRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
-        stopRun: async () => ({ok: false, run: null, reason: 'unsupported'}),
+        pauseRun: async () => unsupportedRunResult(),
+        resumeRun: async () => unsupportedRunResult(),
+        stepIntoRun: async () => unsupportedRunResult(),
+        stepOverRun: async () => unsupportedRunResult(),
+        stepOutRun: async () => unsupportedRunResult(),
+        approveRun: async () => unsupportedRunResult(),
+        denyRun: async () => unsupportedRunResult(),
+        restartRun: async () => unsupportedRunResult(),
+        stopRun: async () => unsupportedRunResult(),
     };
 };
 
