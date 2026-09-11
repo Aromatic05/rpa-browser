@@ -946,7 +946,7 @@ const resourceService = (initial: {draftSource: string}): WorkbenchDocumentServi
         },
         validateResource: () => Promise.resolve(document),
         saveResource: () => Promise.resolve({ok: true, document}),
-        renameResource: (_documentId, newName) => {document = {...document, name: newName}; return Promise.resolve({ok: true, document, referencesChanged: 0, artifactsChanged: 1});},
+        renameResource: (_documentId, newName) => {document = {...document, name: newName}; return Promise.resolve({ok: true, document, referencesChanged: 0, artifactsChanged: 1, changes: []});},
         reloadResource: () => Promise.resolve(document),
         closeResource: () => Promise.resolve({ok: true}),
         revealEntity: () => Promise.resolve({status: 'unresolved', entity: {label: 'unused', resolvable: false}}),

@@ -1,5 +1,5 @@
 import type {BranchId, ChatAttachmentPayload, ChatDeltaView, ChatDocumentView, ChatId, ChatTurn, MessageId, TurnId} from '../chat';
-import type {ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramSourceValidation, ProgramValidationResult, UntitledProgramDraft} from '../program';
+import type {ProgramAnalysis, ProgramCloseResult, ProgramCreateInput, ProgramDocument, ProgramListItem, ProgramSaveResult, ProgramValidationResult, UntitledProgramDraft} from '../program';
 import type {SessionState} from '@rpa/harness/session';
 import type {AutomationRun, RunEvent, RunControlResult} from '../run';
 import type {RestartAutomationRunResult, StartFrozenAutomationRunInput, StartSavedAutomationRunInput, StartSavedAutomationRunResult} from '../run/runtime';
@@ -117,7 +117,7 @@ export type WorkbenchFacade = Readonly<{
     programCreate: (input: ProgramCreateInput) => ProgramDocument;
     programUpdateDraft: (documentId: string, source: string) => ProgramDocument;
     programValidate: (documentId: string) => ProgramValidationResult;
-    programValidateSource: (source: string, programName?: string) => ProgramSourceValidation;
+    programValidateSource: (source: string, programName?: string) => ProgramAnalysis;
     programSave: (documentId: string, expectedRevision?: string | null) => ProgramSaveResult;
     programReload: (documentId: string) => ProgramDocument;
     programClose: (documentId: string, discardChanges?: boolean) => ProgramCloseResult;

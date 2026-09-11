@@ -5,6 +5,7 @@ export {
     type ProgramDocumentServiceOptions,
 } from './service';
 export type {
+    ProgramAnalysis,
     ProgramCloseResult,
     ProgramCreateInput,
     ProgramDocument,
@@ -12,7 +13,7 @@ export type {
     ProgramListItem,
     ProgramSaveConflict,
     ProgramSaveResult,
-    ProgramSourceValidation,
+    ProgramSourceHash,
     ProgramValidationResult,
 } from './contracts';
 

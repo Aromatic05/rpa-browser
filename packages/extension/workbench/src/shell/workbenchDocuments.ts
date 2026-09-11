@@ -226,8 +226,11 @@ export type WorkbenchResourceDocument = Readonly<{
 export type WorkbenchResourceSaveResult =
     | Readonly<{ok: true; document: WorkbenchResourceDocument}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: WorkbenchResourceDocument}>;
+export type WorkbenchResourceRefactorChange =
+    | Readonly<{change: 'updated'; document: WorkbenchResourceDocument}>
+    | Readonly<{change: 'external_change'; documentId: string; resourceKind: WorkbenchResourceKind; name: string; previousRevision: string; currentRevision: string}>;
 export type WorkbenchResourceRenameResult =
-    | Readonly<{ok: true; document: WorkbenchResourceDocument; referencesChanged: number; artifactsChanged: number}>
+    | Readonly<{ok: true; document: WorkbenchResourceDocument; referencesChanged: number; artifactsChanged: number; changes: readonly WorkbenchResourceRefactorChange[]}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY' | 'ERR_RESOURCE_CONFLICT' | 'ERR_RESOURCE_INVALID'; document: WorkbenchResourceDocument}>;
 export type WorkbenchResourceCloseResult =
     | Readonly<{ok: true}>

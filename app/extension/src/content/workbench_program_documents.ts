@@ -18,14 +18,14 @@ const stateFrom = (document: Readonly<{
     persistedRevision: string;
     draftSource: string;
     dirty: boolean;
-    diagnostics: readonly Readonly<{code: string; message: string; path?: string}>[];
+    analysis: Readonly<{sourceHash: string; executable: boolean; diagnostics: readonly Readonly<{code: string; message: string; path?: string}>[]}> | null;
 }>): ProgramDocumentState => ({
     automationName: document.programName,
     source: document.draftSource,
     savedSource: document.dirty ? '' : document.draftSource,
     revision: document.persistedRevision,
-    compileState: document.diagnostics.length > 0 ? 'invalid' : 'idle',
-    diagnostics: diagnosticsFrom(document.diagnostics),
+    compileState: document.analysis ? (document.analysis.executable ? 'valid' : 'invalid') : 'idle',
+    diagnostics: diagnosticsFrom(document.analysis?.diagnostics ?? []),
 });
 
 /**
@@ -102,7 +102,7 @@ export const createWorkbenchProgramDocuments = (
             const saved = await workbench.programSave(documentId, document.revision);
             if (!saved.ok) {
                 if (saved.reason === 'validation') {
-                    const messages = diagnosticsFrom(saved.diagnostics).map((diagnostic) => diagnostic.message);
+                    const messages = diagnosticsFrom(saved.analysis.diagnostics).map((diagnostic) => diagnostic.message);
                     throw new Error(messages[0] ?? 'Automation validation failed.');
                 }
                 throw new Error('Automation changed outside this editor. Reload it before saving again.');

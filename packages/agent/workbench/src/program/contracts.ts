@@ -15,7 +15,7 @@ export type ProgramDocument = Readonly<{
     persistedRevision: string;
     draftSource: string;
     dirty: boolean;
-    diagnostics: readonly DslDiagnostic[];
+    analysis: ProgramAnalysis | null;
     saveConflict: ProgramSaveConflict | null;
     lifecycle: ProgramDocumentLifecycle;
 }>;
@@ -34,11 +34,16 @@ export type ProgramCreateInput = Readonly<{
     stepResolves?: Record<string, StepResolve>;
 }>;
 
-export type ProgramSourceValidation = Readonly<{valid: boolean; diagnostics: readonly DslDiagnostic[]}>;
+export type ProgramSourceHash = `sha256:${string}`;
+
+export type ProgramAnalysis = Readonly<{
+    sourceHash: ProgramSourceHash;
+    executable: boolean;
+    diagnostics: readonly DslDiagnostic[];
+}>;
 
 export type ProgramValidationResult = Readonly<{
-    valid: boolean;
-    diagnostics: readonly DslDiagnostic[];
+    analysis: ProgramAnalysis;
     document: ProgramDocument;
 }>;
 
@@ -54,7 +59,7 @@ export type ProgramSaveResult =
         ok: false;
         reason: 'validation';
         document: ProgramDocument;
-        diagnostics: readonly DslDiagnostic[];
+        analysis: ProgramAnalysis;
     }>;
 
 export type ProgramCloseResult =

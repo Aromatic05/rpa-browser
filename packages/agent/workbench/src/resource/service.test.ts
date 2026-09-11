@@ -264,11 +264,26 @@ test('Procedure rename atomically rewrites DSL, nested checkpoint bodies and rec
         validateCheckpointSource: () => ({valid: true, diagnostics: []}),
     });
     const opened = service.open('procedure', 'login');
+    const dependent = service.open('recovery', 'relogin');
+    const dependentRevision = dependent.persistedRevision;
     const renamed = service.rename(opened.documentId, 'sign-in');
     assert.equal(renamed.ok, true);
     assert.equal(renamed.document.name, 'sign-in');
     assert.equal(renamed.referencesChanged, 3);
     assert.equal(renamed.artifactsChanged, 4);
+    assert.deepEqual(
+        renamed.changes.map((change) => change.change === 'updated'
+            ? {change: change.change, documentId: change.document.documentId, name: change.document.name}
+            : {change: change.change, documentId: change.documentId, name: change.name}),
+        [
+            {change: 'updated', documentId: opened.documentId, name: 'sign-in'},
+            {change: 'updated', documentId: dependent.documentId, name: 'relogin'},
+        ],
+        'refactor publishes every changed open clean document using its stable documentId',
+    );
+    const refreshedDependent = service.read(dependent.documentId);
+    assert.notEqual(refreshedDependent.persistedRevision, dependentRevision);
+    assert.equal(refreshedDependent.kind === 'recovery' ? refreshedDependent.draftSource : undefined, 'use checkpoint "sign-in"');
     assert.equal(fake.workflow.get('login', {kind: 'checkpoint'}), null);
     const target = fake.workflow.get('sign-in', {kind: 'checkpoint'});
     assert.equal(target?.kind === 'checkpoint' ? target.checkpoint.id : undefined, 'sign-in');
@@ -279,6 +294,34 @@ test('Procedure rename atomically rewrites DSL, nested checkpoint bodies and rec
     const recording = fake.workflow.get('demo', {kind: 'recording'});
     const recordedStep = recording?.kind === 'recording' ? recording.steps[0] : undefined;
     assert.equal(recordedStep?.name === 'browser.checkpoint' ? recordedStep.args.checkpointId : undefined, 'sign-in');
+});
+
+test('resource refactor reports a dirty open dependent as an explicit external revision change', () => {
+    const fake = fakeWorkflow();
+    const nested = recovery();
+    nested.bodyDsl = 'use checkpoint "login"';
+    fake.mutate(nested);
+    const service = createWorkbenchResourceService({
+        workflow: fake.workflow,
+        validateCheckpointSource: () => ({valid: true, diagnostics: []}),
+    });
+    const opened = service.open('procedure', 'login');
+    const dependent = service.open('recovery', 'relogin');
+    service.updateDraft(dependent.documentId, 'use checkpoint "login"\noutput local = true');
+
+    const renamed = service.rename(opened.documentId, 'sign-in');
+    assert.equal(renamed.ok, true);
+    if (!renamed.ok) {throw new Error('expected successful refactor');}
+    const external = renamed.changes.find((change) => change.change === 'external_change');
+    assert.ok(external && external.change === 'external_change');
+    assert.equal(external.documentId, dependent.documentId);
+    assert.equal(external.resourceKind, 'recovery');
+    assert.equal(external.name, 'relogin');
+    assert.equal(external.previousRevision, dependent.persistedRevision);
+    assert.notEqual(external.currentRevision, dependent.persistedRevision);
+    const stillLocal = service.read(dependent.documentId);
+    assert.equal(stillLocal.dirty, true);
+    assert.equal(stillLocal.kind === 'recovery' ? stillLocal.draftSource : undefined, 'use checkpoint "login"\noutput local = true');
 });
 
 test('Page Knowledge rename rewrites DSL imports and explicit entity_rules controls', () => {

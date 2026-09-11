@@ -70,6 +70,12 @@ export type BackendModelSetupStatus = Readonly<{
 
 export type BackendDslDiagnostic = Readonly<{code: string; message: string; path?: string}>;
 export type BackendProgramDraft = Readonly<{source: string; updatedAt: number}>;
+export type BackendProgramSourceHash = `sha256:${string}`;
+export type BackendProgramAnalysis = Readonly<{
+    sourceHash: BackendProgramSourceHash;
+    executable: boolean;
+    diagnostics: readonly BackendDslDiagnostic[];
+}>;
 export type BackendProgramDocument = Readonly<{
     documentId: string;
     workflowName: string;
@@ -77,7 +83,7 @@ export type BackendProgramDocument = Readonly<{
     persistedRevision: string;
     draftSource: string;
     dirty: boolean;
-    diagnostics: readonly BackendDslDiagnostic[];
+    analysis: BackendProgramAnalysis | null;
     saveConflict: Readonly<{expectedRevision: string | null | undefined; actualRevision: string | null}> | null;
     lifecycle: 'open' | 'closed';
 }>;
@@ -88,16 +94,14 @@ export type BackendProgramListItem = Readonly<{
     artifactRevision: string;
     updatedAt?: number;
 }>;
-export type BackendProgramSourceValidation = Readonly<{valid: boolean; diagnostics: readonly BackendDslDiagnostic[]}>;
 export type BackendProgramValidationResult = Readonly<{
-    valid: boolean;
-    diagnostics: readonly BackendDslDiagnostic[];
+    analysis: BackendProgramAnalysis;
     document: BackendProgramDocument;
 }>;
 export type BackendProgramSaveResult =
     | Readonly<{ok: true; document: BackendProgramDocument}>
     | Readonly<{ok: false; reason: 'conflict'; document: BackendProgramDocument; conflict: NonNullable<BackendProgramDocument['saveConflict']>}>
-    | Readonly<{ok: false; reason: 'validation'; document: BackendProgramDocument; diagnostics: readonly BackendDslDiagnostic[]}>;
+    | Readonly<{ok: false; reason: 'validation'; document: BackendProgramDocument; analysis: BackendProgramAnalysis}>;
 export type BackendProgramCloseResult =
     | Readonly<{ok: true; document: BackendProgramDocument}>
     | Readonly<{ok: false; reason: 'dirty'; document: BackendProgramDocument}>;
@@ -138,8 +142,11 @@ export type BackendResourceDocument = Readonly<{
 export type BackendResourceSaveResult =
     | Readonly<{ok: true; document: BackendResourceDocument}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: BackendResourceDocument}>;
+export type BackendResourceRefactorChange =
+    | Readonly<{change: 'updated'; document: BackendResourceDocument}>
+    | Readonly<{change: 'external_change'; documentId: string; resourceKind: BackendResourceKind; name: string; previousRevision: string; currentRevision: string}>;
 export type BackendResourceRenameResult =
-    | Readonly<{ok: true; document: BackendResourceDocument; referencesChanged: number; artifactsChanged: number}>
+    | Readonly<{ok: true; document: BackendResourceDocument; referencesChanged: number; artifactsChanged: number; changes: readonly BackendResourceRefactorChange[]}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_DIRTY' | 'ERR_RESOURCE_CONFLICT' | 'ERR_RESOURCE_INVALID'; document: BackendResourceDocument}>;
 export type BackendResourceCloseResult =
     | Readonly<{ok: true}>
@@ -388,7 +395,7 @@ export type WorkbenchBackendClient = Readonly<{
     programCreate(name: string, source?: string): Promise<BackendProgramDocument>;
     programUpdateDraft(documentId: string, source: string): Promise<BackendProgramDocument>;
     programValidate(documentId: string): Promise<BackendProgramValidationResult>;
-    programValidateSource(source: string, programName?: string): Promise<BackendProgramSourceValidation>;
+    programValidateSource(source: string, programName?: string): Promise<BackendProgramAnalysis>;
     programSave(documentId: string, expectedRevision?: string | null): Promise<BackendProgramSaveResult>;
     programReload(documentId: string): Promise<BackendProgramDocument>;
     programClose(documentId: string, discardChanges?: boolean): Promise<BackendProgramCloseResult>;
@@ -896,7 +903,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
         programCreate: (name, source) => call({verb: 'programCreate', name, ...(source === undefined ? {} : {source})}) as Promise<BackendProgramDocument>,
         programUpdateDraft: (documentId, source) => call({verb: 'programUpdateDraft', documentId, source}) as Promise<BackendProgramDocument>,
         programValidate: (documentId) => call({verb: 'programValidate', documentId}) as Promise<BackendProgramValidationResult>,
-        programValidateSource: (source, programName) => call({verb: 'programValidateSource', source, ...(programName === undefined ? {} : {programName})}) as Promise<BackendProgramSourceValidation>,
+        programValidateSource: (source, programName) => call({verb: 'programValidateSource', source, ...(programName === undefined ? {} : {programName})}) as Promise<BackendProgramAnalysis>,
         programSave: (documentId, expectedRevision) => call({verb: 'programSave', documentId, ...(expectedRevision === undefined ? {} : {expectedRevision})}) as Promise<BackendProgramSaveResult>,
         programReload: (documentId) => call({verb: 'programReload', documentId}) as Promise<BackendProgramDocument>,
         programClose: (documentId, discardChanges) => call({verb: 'programClose', documentId, ...(discardChanges === undefined ? {} : {discardChanges})}) as Promise<BackendProgramCloseResult>,

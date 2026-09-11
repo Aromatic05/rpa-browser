@@ -315,7 +315,14 @@ export const createWorkbenchDocuments = (
     },
     renameResource: async (documentId, newName) => {
         const result = await workbench.resourceRename(documentId, newName);
-        return {...result, document: resourceFrom(result.document)};
+        if (!result.ok) {return {...result, document: resourceFrom(result.document)};}
+        return {
+            ...result,
+            document: resourceFrom(result.document),
+            changes: result.changes.map((change) => change.change === 'updated'
+                ? {change: 'updated' as const, document: resourceFrom(change.document)}
+                : {...change}),
+        };
     },
     reloadResource: async (documentId) => resourceFrom(await workbench.resourceReload(documentId)),
     closeResource: async (documentId, discardChanges) => await workbench.resourceClose(documentId, discardChanges),

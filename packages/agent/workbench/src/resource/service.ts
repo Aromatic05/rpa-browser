@@ -13,6 +13,7 @@ import type {
     ResourceDiagnostic,
     ResourceDocument,
     ResourceKind,
+    ResourceRefactorChange,
     ResourceRenameResult,
     ResourceSaveResult,
 } from './contracts';
@@ -431,7 +432,7 @@ export const createWorkbenchResourceService = (
             const state = requireOpen(open, documentId);
             const document = state.document;
             if (newName === document.name) {
-                return {ok: true, document: structuredClone(document), referencesChanged: 0, artifactsChanged: 0};
+                return {ok: true, document: structuredClone(document), referencesChanged: 0, artifactsChanged: 0, changes: []};
             }
             const sameResource = [...open.entries()].filter(([, candidate]) =>
                 candidate.document.kind === document.kind && candidate.document.name === document.name);
@@ -458,6 +459,7 @@ export const createWorkbenchResourceService = (
                     document: structuredClone(document),
                 };
             }
+            const changes: ResourceRefactorChange[] = [];
             for (const [id] of sameResource) {
                 const renamedDocument = result.artifact.kind === 'checkpoint'
                     ? checkpointDocument(options.workflow, id, document.kind as 'procedure' | 'recovery', result.artifact)
@@ -473,10 +475,34 @@ export const createWorkbenchResourceService = (
                         }
                         : {}),
                 });
+                changes.push({change: 'updated', document: structuredClone(renamedDocument)});
             }
             for (const [id, candidate] of open) {
-                if (sameResource.some(([sourceId]) => sourceId === id) || candidate.document.dirty) {continue;}
-                try {reload(id);} catch { /* vanished unrelated resource remains stale until explicit refresh */ }
+                if (sameResource.some(([sourceId]) => sourceId === id)) {continue;}
+                const before = candidate.document;
+                if (before.dirty) {
+                    try {
+                        const current = readArtifact(options.workflow, before.kind, before.name);
+                        const currentRevision = workflowArtifactRevision(current);
+                        if (currentRevision !== before.persistedRevision) {
+                            changes.push({
+                                change: 'external_change',
+                                documentId: id,
+                                resourceKind: before.kind,
+                                name: before.name,
+                                previousRevision: before.persistedRevision,
+                                currentRevision,
+                            });
+                        }
+                    } catch { /* vanished dirty resource remains locally owned until explicit reconciliation */ }
+                    continue;
+                }
+                try {
+                    const reloaded = reload(id);
+                    if (reloaded.persistedRevision !== before.persistedRevision || reloaded.name !== before.name) {
+                        changes.push({change: 'updated', document: structuredClone(reloaded)});
+                    }
+                } catch { /* vanished unrelated resource remains stale until explicit refresh */ }
             }
             if (document.kind === 'procedure' || document.kind === 'recovery') {
                 draftStorage.delete(draftKeyFor(document.kind, document.name));
@@ -487,6 +513,7 @@ export const createWorkbenchResourceService = (
                 document: structuredClone(requireOpen(open, documentId).document),
                 referencesChanged: result.referencesChanged,
                 artifactsChanged: result.artifactsChanged,
+                changes: Object.freeze(changes.map((change) => structuredClone(change))),
             };
         },
         reload,

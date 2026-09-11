@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {DslError, DslValidationError} from '@rpa/script/syntax';
 import type {DslDiagnostic} from '@rpa/script/syntax';
 import {workflowArtifactRevision, type WorkflowDsl} from '@rpa/workflow/artifact';
@@ -11,12 +12,12 @@ import type {StepResolve} from '@rpa/script/steps';
 import {WorkflowError} from '@rpa/workflow/storage';
 import {createWorkbenchDraftStorage, type WorkbenchDraftStorage} from '../draft';
 import type {
+    ProgramAnalysis,
     ProgramCloseResult,
     ProgramCreateInput,
     ProgramDocument,
     ProgramListItem,
     ProgramSaveResult,
-    ProgramSourceValidation,
     ProgramValidationResult,
 } from './contracts';
 
@@ -35,7 +36,7 @@ export type ProgramDocumentService = Readonly<{
     read: (documentId: string) => ProgramDocument;
     updateDraft: (documentId: string, source: string) => ProgramDocument;
     validate: (documentId: string) => ProgramValidationResult;
-    validateSource: (source: string, programName?: string) => ProgramSourceValidation;
+    validateSource: (source: string, programName?: string) => ProgramAnalysis;
     save: (documentId: string, options?: {expectedRevision?: string | null}) => ProgramSaveResult;
     close: (documentId: string, options?: {discardChanges?: boolean}) => ProgramCloseResult;
     reload: (documentId: string) => ProgramDocument;
@@ -149,7 +150,7 @@ export const createProgramDocumentService = (
         persistedRevision: workflowArtifactRevision(dsl),
         draftSource: dsl.content,
         dirty: false,
-        diagnostics: [],
+        analysis: null,
         saveConflict: null,
         lifecycle: 'open',
     });
@@ -218,7 +219,7 @@ export const createProgramDocumentService = (
             ...record.document,
             draftSource: source,
             dirty: source !== record.persistedSource,
-            diagnostics: [],
+            analysis: null,
             saveConflict: null,
         };
         persistDraft(record);
@@ -227,22 +228,21 @@ export const createProgramDocumentService = (
 
     const validate = (documentId: string): ProgramValidationResult => {
         const record = requireOpen(documentId);
-        const diagnostics = validateSource(
+        const analysis = analyzeSource(
             record.document.draftSource,
             record.document.programName,
             record.stepResolves,
             options,
         );
-        record.document = {...record.document, diagnostics};
-        return {valid: diagnostics.length === 0, diagnostics: structuredClone(diagnostics), document: snapshot(record)};
+        record.document = {...record.document, analysis};
+        return {analysis: structuredClone(analysis), document: snapshot(record)};
     };
 
-    const validateDraftSource = (source: string, programName = 'draft'): ProgramSourceValidation => {
+    const validateDraftSource = (source: string, programName = 'draft'): ProgramAnalysis => {
         if (typeof source !== 'string') {
             throw new ProgramDocumentError('draft source must be a string', 'ERR_BAD_ARGS');
         }
-        const diagnostics = validateSource(source, programName, {}, options);
-        return {valid: diagnostics.length === 0, diagnostics: structuredClone(diagnostics)};
+        return analyzeSource(source, programName, {}, options);
     };
 
     const save = (documentId: string, saveOptions: {expectedRevision?: string | null} = {}): ProgramSaveResult => {
@@ -273,8 +273,9 @@ export const createProgramDocumentService = (
                 const diagnostics = error instanceof DslValidationError
                     ? structuredClone(error.diagnostics) as DslDiagnostic[]
                     : [{code: error.code, message: error.message}];
-                record.document = {...record.document, diagnostics};
-                return {ok: false, reason: 'validation', diagnostics, document: snapshot(record)};
+                const analysis = programAnalysis(record.document.draftSource, diagnostics);
+                record.document = {...record.document, analysis};
+                return {ok: false, reason: 'validation', analysis, document: snapshot(record)};
             }
             if (error instanceof WorkflowError && error.code === 'ERR_CONFLICT') {
                 const current = workflow.get(record.document.programName, DSL_DUMMY);
@@ -325,24 +326,30 @@ export const createProgramDocumentService = (
     };
 };
 
-const validateSource = (
+const programAnalysis = (source: string, diagnostics: readonly DslDiagnostic[]): ProgramAnalysis => Object.freeze({
+    sourceHash: `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`,
+    executable: diagnostics.length === 0,
+    diagnostics: Object.freeze(structuredClone([...diagnostics])),
+});
+
+const analyzeSource = (
     source: string,
     name: string,
     stepResolves: Record<string, StepResolve>,
     options: ProgramDocumentServiceOptions,
-): DslDiagnostic[] => {
+): ProgramAnalysis => {
     const resolveResolver = createDslResolveResolver(options.workflow, new Map([[name, stepResolves]]));
     let validation: {diagnostics: DslDiagnostic[]};
     try {
         validation = validateDslSource(source, options.entityRulesResolver, resolveResolver);
     } catch (error) {
         if (error instanceof DslError) {
-            return [{code: error.code, message: error.message}];
+            return programAnalysis(source, [{code: error.code, message: error.message}]);
         }
         throw error;
     }
-    if (validation.diagnostics.length > 0) {return [...validation.diagnostics];}
-    return [
+    if (validation.diagnostics.length > 0) {return programAnalysis(source, validation.diagnostics);}
+    const diagnostics = [
         ...validation.diagnostics,
         ...validateDslCheckpointGraph(source, options.checkpointProvider, {
             validateBody: ({checkpoint, source: bodySource, stepResolves: bodyResolves}) => validateDslSource(
@@ -352,4 +359,5 @@ const validateSource = (
             ).diagnostics,
         }),
     ];
+    return programAnalysis(source, diagnostics);
 };

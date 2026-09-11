@@ -78,7 +78,7 @@ const resourceService = (initial: WorkbenchResourceDocument, calls: string[]): W
         },
         validateResource: async () => {calls.push('validate'); return document;},
         saveResource: async () => {calls.push('save'); document = {...document, persistedRevision: 'rev-2', dirty: false}; return {ok: true, document};},
-        renameResource: async (_documentId, newName) => {calls.push(`rename:${newName}`); document = {...document, name: newName}; return {ok: true, document, referencesChanged: 0, artifactsChanged: 1};},
+        renameResource: async (_documentId, newName) => {calls.push(`rename:${newName}`); document = {...document, name: newName}; return {ok: true, document, referencesChanged: 0, artifactsChanged: 1, changes: []};},
         reloadResource: async () => {calls.push('reload'); document = {...document, dirty: false}; return document;},
         closeResource: async (_documentId, discardChanges) => {
             calls.push(discardChanges ? 'close:discard' : 'close');
@@ -834,6 +834,7 @@ test('a Resource rename completion preserves source edited after rename was requ
             }),
             referencesChanged: 1,
             artifactsChanged: 1,
+            changes: [],
         });
         await flush();
 

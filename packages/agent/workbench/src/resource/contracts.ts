@@ -59,12 +59,27 @@ export type ResourceSaveResult =
     | Readonly<{ok: true; document: ResourceDocument}>
     | Readonly<{ok: false; code: 'ERR_RESOURCE_NOT_EDITABLE' | 'ERR_RESOURCE_INVALID' | 'ERR_RESOURCE_CONFLICT'; document: ResourceDocument}>;
 
+export type ResourceRefactorChange =
+    | Readonly<{
+        change: 'updated';
+        document: ResourceDocument;
+    }>
+    | Readonly<{
+        change: 'external_change';
+        documentId: string;
+        resourceKind: ResourceKind;
+        name: string;
+        previousRevision: string;
+        currentRevision: string;
+    }>;
+
 export type ResourceRenameResult =
     | Readonly<{
           ok: true;
           document: ResourceDocument;
           referencesChanged: number;
           artifactsChanged: number;
+          changes: readonly ResourceRefactorChange[];
       }>
     | Readonly<{
           ok: false;

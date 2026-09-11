@@ -21,8 +21,10 @@ test('keeps draft edits out of Workflow persistence and validates canonical DSL 
         assert.equal(workflow.get('main', {kind: 'dsl'})?.kind, 'dsl');
         assert.equal((workflow.get('main', {kind: 'dsl'}) as {content: string}).content, '');
         const validation = service.validate(created.documentId);
-        assert.equal(validation.valid, true);
-        assert.deepEqual(validation.diagnostics, []);
+        assert.equal(validation.analysis.executable, true);
+        assert.deepEqual(validation.analysis.diagnostics, []);
+        assert.match(validation.analysis.sourceHash, /^sha256:[0-9a-f]{64}$/u);
+        assert.equal(validation.document.analysis?.sourceHash, validation.analysis.sourceHash);
     } finally {
         deleteWorkflowFromFs('editor');
         fs.rmSync(root, {recursive: true, force: true});
@@ -87,12 +89,14 @@ test('preserves compiler diagnostics on validation and save', () => {
         const document = service.create({name: 'main', source: ''});
         service.updateDraft(document.documentId, 'let broken = 1');
         const validation = service.validate(document.documentId);
-        assert.equal(validation.valid, false);
-        assert.equal(validation.diagnostics[0]?.code, 'ERR_DSL_PARSE');
+        assert.equal(validation.analysis.executable, false);
+        assert.equal(validation.analysis.diagnostics[0]?.code, 'ERR_DSL_PARSE');
         const saved = service.save(document.documentId);
         assert.ok(!saved.ok);
         if (saved.reason !== 'validation') {throw new Error('expected validation result');}
-        assert.equal(saved.diagnostics[0]?.code, 'ERR_DSL_PARSE');
+        assert.equal(saved.analysis.diagnostics[0]?.code, 'ERR_DSL_PARSE');
+        assert.equal(saved.analysis.sourceHash, validation.analysis.sourceHash);
+        assert.equal(saved.document.analysis?.sourceHash, saved.analysis.sourceHash);
         assert.equal(saved.document.dirty, true);
     } finally {
         deleteWorkflowFromFs('diagnostics');
@@ -111,8 +115,15 @@ test('validates an unsaved source buffer without creating a workflow artifact', 
     try {
         const service = createProgramDocumentService({workflow, checkpointProvider: provider});
         const before = workflow.list({kind: 'dsl'}).length;
-        const validation = service.validateSource('output ok = input.ok');
-        assert.equal(validation.valid, true);
+        const source = 'output ok = input.ok';
+        const analysis = service.validateSource(source);
+        const repeated = service.validateSource(source);
+        const changed = service.validateSource('output changed = input.ok');
+        assert.equal(analysis.executable, true);
+        assert.deepEqual(analysis.diagnostics, []);
+        assert.match(analysis.sourceHash, /^sha256:[0-9a-f]{64}$/u);
+        assert.equal(repeated.sourceHash, analysis.sourceHash, 'the same source has one stable analysis identity');
+        assert.notEqual(changed.sourceHash, analysis.sourceHash, 'changing source changes the analysis identity');
         assert.equal(workflow.list({kind: 'dsl'}).length, before);
     } finally {
         deleteWorkflowFromFs('source-validation');

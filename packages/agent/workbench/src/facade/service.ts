@@ -98,7 +98,7 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
             validateSource: (source, programName) => {
                 const validation = programService().validateSource(source, programName);
                 return {
-                    valid: validation.valid,
+                    valid: validation.executable,
                     diagnostics: validation.diagnostics.map((diagnostic) => ({
                         code: diagnostic.code,
                         message: diagnostic.message,
@@ -454,8 +454,8 @@ export const createWorkbenchFacade = (options: WorkbenchFacadeOptions): Workbenc
         runStartSource: async (input) => {
             if (!options.runService) {failDomain('ERR_BAD_STATE', 'Automation Run service is unavailable');}
             const validation = programService().validateSource(input.source, input.automationName);
-            if (!validation.valid) {
-                failDomain('ERR_BAD_ARGS', validation.diagnostics[0].message);
+            if (!validation.executable) {
+                failDomain('ERR_BAD_ARGS', validation.diagnostics[0]?.message ?? 'DSL validation failed');
             }
             const result = await options.runService.startFrozen(input);
             return result;
