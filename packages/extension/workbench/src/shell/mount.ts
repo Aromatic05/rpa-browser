@@ -95,6 +95,7 @@ import {
     type WorkbenchRunSummary,
     type WorkbenchSnapshot,
 } from './workbenchDocuments.js';
+import {runExecutionTitle} from './runIdentity.js';
 import { productStyles } from "../ui/styles";
 import {handleActiveContextMenuKeyDown} from '../ui/contextMenu.js';
 import type { RpaLanguageService } from "../contracts/language";
@@ -581,7 +582,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             kind: 'run',
             id: runDocumentId(run.runId),
             pinned: false,
-            title: `Run: ${run.automation.name ?? run.automation.id}`,
+            title: `Run: ${runExecutionTitle(run)}`,
             status: run.status,
             source: 'service',
             runId: run.runId,

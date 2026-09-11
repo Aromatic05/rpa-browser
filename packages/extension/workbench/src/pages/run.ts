@@ -38,6 +38,7 @@ import {
     type WorkbenchRunProgramNode,
 } from "../shell/workbenchDocuments";
 import type { DocumentContext, DocumentView } from "../shell/context";
+import {runExecutionDiscriminator, runExecutionTitle} from '../shell/runIdentity.js';
 
 const isValidAutomationName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
 
@@ -505,7 +506,7 @@ const shortRevision = (revision: string): string => {
 };
 
 const runCompareLabel = (run: WorkbenchAutomationRun): string =>
-    `${run.automation.name ?? 'Automation'} · ${SERVICE_STATUS_META[run.status].label} · rev ${shortRevision(run.automation.revision)}`;
+    `${runExecutionTitle(run)} · ${SERVICE_STATUS_META[run.status].label} · rev ${shortRevision(run.automation.revision)}`;
 
 const runFailureText = (run: WorkbenchAutomationRun): string => run.failure
     ? `${run.failure.code}: ${run.failure.message}`
@@ -598,6 +599,11 @@ const renderRunComparison = (left: WorkbenchAutomationRun, right: WorkbenchAutom
     );
     section.append(columns);
     const fields: RunCompareField[] = [
+        {
+            label: 'Execution',
+            left: runExecutionDiscriminator(left),
+            right: runExecutionDiscriminator(right),
+        },
         {
             label: 'Revision',
             left: `rev ${shortRevision(left.automation.revision)}`,

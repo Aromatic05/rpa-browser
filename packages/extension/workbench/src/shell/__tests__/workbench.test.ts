@@ -1928,7 +1928,7 @@ test('starting a saved automation through the service opens a Run tab bound to t
         assert.equal(fixture.calls.some((call) => call.name === 'runAutomation'), false, 'no legacy runAutomation');
         assert.deepEqual(
             tabLabels(fixture),
-            ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
+            ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report · #run-1'],
         );
         assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
         const text = bodyText(fixture);
@@ -2483,7 +2483,7 @@ test('an unchanged Chat summary issues no Chat transport while bound Runs still 
         assert.match(bodyText(fixture), /Paused/, 'bound run reflects the pushed snapshot');
         assert.deepEqual(
             tabLabels(fixture),
-            ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report'],
+            ['Script · Untitled', 'Chat', 'Automation: Submit weekly report', 'Submit weekly report · #run-1'],
             'no remount: tabs survive the refresh',
         );
     } finally {
@@ -3294,7 +3294,7 @@ test('multiple Run compare stays inside the Run document and compares only autho
     };
     const second: WorkbenchAutomationRun = {
         runId: 'opaque-run-b',
-        automation: {id: 'weekly', name: 'Submit weekly report', revision: 'sha256:bbbb222222'},
+        automation: {id: 'weekly', name: 'Submit weekly report', revision: 'sha256:aaaa111111'},
         status: 'failed', startedAt: 300, endedAt: 400,
         output: 'result = two', failure: {code: 'E_OUTPUT', message: 'Output validation failed'}, controls,
         program: {nodes: [
@@ -3310,20 +3310,27 @@ test('multiple Run compare stays inside the Run document and compares only autho
         await startAutomationRun(fixture);
         await startAutomationRun(fixture);
         assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
+        assert.deepEqual(
+            tabLabels(fixture).slice(-2),
+            ['Submit weekly report · #opaq…un-a', 'Submit weekly report · #opaq…un-b'],
+            'same Automation revision remains distinguishable by stable execution identity',
+        );
 
         clickAction(fixture, 'compare-run');
         const menu = fixture.shadow.querySelector('.rpa-context-menu') as HTMLElement;
         assert.ok(menu, 'Run comparison uses a transient candidate menu');
         const candidate = Array.from(menu.querySelectorAll('button')).find((button) =>
-            button.textContent.includes('rev aaaa11111'));
-        assert.ok(candidate, 'candidate is presented by automation/status/revision, not raw run id');
+            button.textContent.includes('#opaq…un-a'));
+        assert.ok(candidate, 'candidate includes a stable execution discriminator even for the same Automation revision');
+        assert.match(candidate.textContent, /rev aaaa11111/u);
         candidate.click();
 
         const compare = fixture.shadow.querySelector('[data-rpa-product-run-compare="true"]') as HTMLElement;
         assert.ok(compare);
         const compareText = compare.textContent;
-        assert.match(compareText, /rev bbbb22222/);
         assert.match(compareText, /rev aaaa11111/);
+        assert.match(compareText, /#opaq…un-a/u);
+        assert.match(compareText, /#opaq…un-b/u);
         assert.match(compareText, /Failed/);
         assert.match(compareText, /Completed/);
         assert.match(compareText, /result = two/);
@@ -3343,7 +3350,7 @@ test('multiple Run compare stays inside the Run document and compares only autho
         assert.ok(stopComparing);
         stopComparing.click();
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-run-compare="true"]'), null);
-        assert.equal(tabLabels(fixture).filter((label) => label === 'Submit weekly report').length, 2, 'compare never merges or closes Run tabs');
+        assert.equal(tabLabels(fixture).filter((label) => label.startsWith('Submit weekly report · #opaq…un-')).length, 2, 'compare never merges or closes Run tabs');
 
         const closeFirst = fixture.shadow.querySelector('[data-rpa-product-tab-close="run:opaque-run-a"]') as HTMLButtonElement;
         assert.ok(closeFirst);
