@@ -17,6 +17,7 @@ import type { WorkspaceProductView } from "../../contracts/product";
 import type {WorkbenchDocumentService, WorkbenchResourceDocument} from "../../shell/workbenchDocuments";
 import {createRpaLanguageService} from '../../editor/rpaLanguageService';
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../../shell/presentation';
+import {productFailed, productFault} from '@rpa/shared/product';
 
 const runtimeWasm = fileURLToPath(new URL('../../../node_modules/web-tree-sitter/web-tree-sitter.wasm', import.meta.url));
 const languageWasm = new URL('../../../../../../app/agent/tree-sitter-rpa-dsl/tree-sitter-rpa-dsl.wasm', import.meta.url);
@@ -243,6 +244,52 @@ test('resource documents expose real actions: Replay, Annotate/Edit and Teach ag
 
     } finally {
         fixture.cleanup();
+    }
+});
+
+test('Demonstration Resource renders Replay pending and canonical failure feedback', () => {
+    const pending = mount({
+        ...libraryView(),
+        libraryAction: {
+            kind: 'demonstration',
+            name: 'New vendor onboarding',
+            operation: {status: 'pending'},
+        },
+    });
+    try {
+        openPanel(pending);
+        openPalette(pending);
+        (pending.shadow.querySelector('[data-rpa-product-palette-item="demonstration:New vendor onboarding"]') as HTMLButtonElement).click();
+        const replay = pending.shadow.querySelector('[data-rpa-product-action="replay-demonstration"]') as HTMLButtonElement;
+        assert.equal(replay.disabled, true, 'Replay stays visibly pending instead of accepting duplicate starts');
+        assert.match(bodyText(pending), /Starting replay…/u);
+    } finally {
+        pending.cleanup();
+    }
+
+    const fault = productFault({
+        code: 'ERR_BAD_ARGS',
+        category: 'precondition',
+        message: 'This demonstration does not apply to the current page.',
+        owner: 'authoring',
+        retryable: false,
+        suggestedActions: [],
+    });
+    const failed = mount({
+        ...libraryView(),
+        libraryAction: {
+            kind: 'demonstration',
+            name: 'New vendor onboarding',
+            operation: productFailed(fault),
+        },
+    });
+    try {
+        openPanel(failed);
+        openPalette(failed);
+        (failed.shadow.querySelector('[data-rpa-product-palette-item="demonstration:New vendor onboarding"]') as HTMLButtonElement).click();
+        assert.match(bodyText(failed), /This demonstration does not apply to the current page\./u);
+    } finally {
+        failed.cleanup();
     }
 });
 

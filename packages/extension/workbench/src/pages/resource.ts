@@ -257,12 +257,23 @@ const renderReference = (
             el('h2', 'rpa-resource-inspector-title', [reference.title]),
         ]),
     );
-    const disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view) || reference.health === 'broken';
+    const libraryAction = ctx.view.libraryAction?.kind === kind && ctx.view.libraryAction.name === name
+        ? ctx.view.libraryAction.operation
+        : null;
+    const disabled = isMutationDisabled(ctx)
+        || isActiveActivity(ctx.view)
+        || reference.health === 'broken'
+        || libraryAction?.status === 'pending';
     heading.append(symbolButton('run', kind === 'automation' ? 'Run automation' : 'Replay demonstration', kind === 'automation' ? 'run-automation' : 'replay-demonstration', () => {
         if (kind === 'automation') {ctx.actions.runAutomation(name);}
         else {ctx.actions.replayDemonstration(name);}
     }, disabled));
     root.append(heading);
+    if (libraryAction?.status === 'pending') {
+        root.append(muted(kind === 'demonstration' ? 'Starting replay…' : 'Starting run…'));
+    } else if (libraryAction?.status === 'rejected' || libraryAction?.status === 'failed') {
+        root.append(muted(libraryAction.fault.message));
+    }
     const grid = el('div', 'rpa-resource-inspector-grid');
     grid.append(inspectorItem('Health', healthLabel(reference.health)));
     for (const detail of reference.details) {grid.append(inspectorItem(detail.label, detail.value, true));}

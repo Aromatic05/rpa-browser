@@ -601,6 +601,32 @@ test('Library Run and Replay dispatch through the existing execution bridges and
     });
 });
 
+test('Library Replay preserves a canonical bridge fault in the product operation state', async () => {
+    const client = makeClient();
+    const bridge = makeBridge();
+    Object.assign(bridge, {
+        replayDemonstration: (name: string) => {
+            bridge.log.push({name: 'replayDemonstration', args: [name]});
+            return Promise.reject(fixtureFault('ERR_BAD_ARGS', 'precondition', 'authoring'));
+        },
+    });
+    const controller = create(client, bridge);
+    await controller.refresh();
+
+    controller.commands.replayDemonstration('vendor-onboarding');
+    await settle();
+
+    const action = controller.getView().libraryAction;
+    assert.equal(action?.kind, 'demonstration');
+    assert.equal(action?.name, 'vendor-onboarding');
+    assert.equal(action?.operation.status, 'failed');
+    if (action?.operation.status !== 'failed') {throw new Error('expected failed Replay operation');}
+    assert.equal(action.operation.fault.code, 'ERR_BAD_ARGS');
+    assert.equal(action.operation.fault.category, 'precondition');
+    assert.equal(action.operation.fault.owner, 'authoring');
+    assert.equal(action.operation.fault.message, 'fixture product fault');
+});
+
 test('the authoring projection never leaks internal ids or recorder selectors into visible summaries', async () => {
     const client = makeClient();
     const bridge = makeBridge();

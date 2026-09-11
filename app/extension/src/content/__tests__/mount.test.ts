@@ -75,6 +75,38 @@ test('Library asset bridge reuses the existing dsl.run and play.start execution 
     }
 });
 
+test('Library Replay bridge preserves the canonical Action fault instead of collapsing it to false', async () => {
+    const fault = productFault({
+        code: 'ERR_BAD_ARGS',
+        category: 'precondition',
+        message: 'This demonstration does not apply to the current page.',
+        owner: 'authoring',
+        retryable: false,
+        suggestedActions: [],
+    });
+    const bridge = buildAuthoringBridge({
+        workspaceName: 'ws-1',
+        dispatchAction: (type) => Promise.resolve({
+            v: 1,
+            id: 'reply',
+            type: `${type}.failed`,
+            payload: {code: 'ERR_BAD_ARGS', details: {productFault: fault}},
+        }),
+    }, () => undefined);
+    try {
+        await assert.rejects(
+            () => bridge.replayDemonstration('vendor-onboarding'),
+            (error: unknown) => {
+                assert.ok(error instanceof ProductFaultError);
+                assert.deepEqual(error.fault, fault);
+                return true;
+            },
+        );
+    } finally {
+        bridge.dispose();
+    }
+});
+
 test('a new content bridge reads a live demonstration recording from backend state', async () => {
     const backend = {status: 'recording' as const, stepCount: 2};
     const dispatchAction = (type: string): Promise<unknown> => {

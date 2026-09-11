@@ -21,7 +21,8 @@ import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
 import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_attachment_staging.js';
 import type {RpaLanguageService} from "@rpa/ex-workbench/contracts";
 import type { BusinessArea } from "@rpa/ex-workbench/contracts";
-import { createProductMessageClient, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
+import { createProductMessageClient, productReplyFromAction, type BackendTaskDiagnostics, type ProductBackendClient, type WorkbenchBackendClient } from '../shared/product_transport.js';
+import {ProductFaultError} from '@rpa/shared/product';
 import {
     browserContentCommandAuthority,
     guardContentProductClient,
@@ -213,7 +214,10 @@ export const buildAuthoringBridge = (
 
     const dispatchAssetAction = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
         const reply = asAction(await options.dispatchAction(type, payload));
-        return actionSucceeded(reply);
+        if (actionSucceeded(reply)) {return true;}
+        const projected = productReplyFromAction(reply ?? {v: 1, type: `${type}.failed`});
+        if (!projected.ok) {throw new ProductFaultError(projected.error);}
+        return false;
     };
 
     const readDemonstrationState = async (): Promise<{status: 'idle' | 'recording' | 'review'; stepCount: number} | null> => {
