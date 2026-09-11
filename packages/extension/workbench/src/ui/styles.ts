@@ -1413,6 +1413,29 @@ const ideWorkbenchStyles = `
 .rpa-editor-action--active { background: #37373d; color: #ffffff; }
 .rpa-symbol-button:disabled,
 .rpa-editor-action:disabled { opacity: .35; cursor: default; }
+.rpa-script-save-as {
+    position: absolute;
+    z-index: 10;
+    top: 34px;
+    right: 12px;
+    width: min(300px, calc(100% - 72px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 7px;
+    align-items: center;
+    padding: 7px 8px;
+    border: 1px solid #555;
+    border-radius: 3px;
+    background: #252526;
+    box-shadow: 0 6px 20px rgba(0,0,0,.4);
+}
+.rpa-script-save-as[hidden] { display: none; }
+.rpa-script-save-as-label { grid-column: 1 / -1; color: #cccccc; font-size: 12px; }
+.rpa-script-save-as-input { min-width: 0; height: 26px; box-sizing: border-box; padding: 2px 6px; border: 1px solid #3c3c3c; border-radius: 2px; outline: none; background: #1e1e1e; color: #d4d4d4; font: inherit; }
+.rpa-script-save-as-input:focus { border-color: #007acc; }
+.rpa-script-save-as-actions { display: flex; gap: 2px; }
+.rpa-script-save-as-validation { grid-column: 1 / -1; color: #cca700; font-size: 11px; }
+.rpa-script-save-as-validation[hidden] { display: none; }
 .rpa-tabs-chrome { height: 36px; gap: 0; padding: 4px 4px 4px 2px; background: #181818; }
 .rpa-chrome-action { width: 28px; height: 28px; }
 .rpa-tab-end { width: 18px; height: 22px; display: inline-grid; place-items: center; margin-left: 1px; }

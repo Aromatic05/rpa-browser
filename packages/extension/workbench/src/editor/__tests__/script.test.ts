@@ -151,7 +151,9 @@ test('with a program document service Script is a continuous-validation editor w
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
         assert.ok(editor);
         assert.equal(editor.value, 'prepare\nreport\n');
-        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="save-script"]'), null);
+        const save = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-script"]');
+        assert.equal(save?.getAttribute('aria-label'), 'Save Script');
+        assert.equal(save?.disabled, true, 'a clean named Script has no pending save');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="validate-script"]'), null);
 
         editor.value = 'prepare\nfor page in pages\nreport\n';
@@ -186,12 +188,65 @@ test('a new Script starts as an immediately editable draft without a second-leve
         assert.ok(editor);
         assert.equal(editor.value, '');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="new-draft"]'), null);
-        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="save-script"]'), null);
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-action="save-script"]')?.getAttribute('aria-label'),
+            'Save Script As',
+        );
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="validate-script"]'), null);
 
         editor.value = 'prepare\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', { bubbles: true }));
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Untitled Script Ctrl/Cmd+S names and persists the current buffer through Save As', async () => {
+    const service = memoryProgramService();
+    const fixture = mount(idleView(), {programDocuments: service});
+    try {
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        const source = 'output draft = input.value\n';
+        editor.value = source;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+
+        const save = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-script"]');
+        assert.equal(save?.getAttribute('aria-label'), 'Save Script As');
+        pressSave(fixture, editor);
+        await flush();
+
+        const name = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="script-save-name"]');
+        const confirm = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="confirm-save-script-as"]');
+        assert.ok(name);
+        assert.ok(confirm);
+        assert.equal(name.closest('.rpa-script-save-as')?.hasAttribute('hidden'), false, 'Ctrl/Cmd+S opens the Save As surface');
+        assert.equal(fixture.shadow.activeElement, name);
+
+        name.value = 'bad name';
+        name.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.equal(confirm.disabled, true);
+        assert.equal(
+            fixture.shadow.querySelector('.rpa-script-save-as-validation')?.hasAttribute('hidden'),
+            false,
+            'invalid Automation names are explained before persistence',
+        );
+
+        name.value = 'invoice-draft';
+        name.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.equal(confirm.disabled, false);
+        confirm.click();
+        await flush();
+
+        assert.deepEqual(service.saved, [{name: 'invoice-draft', source}]);
+        assert.deepEqual(tabLabels(fixture).slice(0, 2), ['Script · invoice-draft', 'Chat']);
+        assert.equal(
+            fixture.shadow.querySelector('[data-rpa-product-action="save-script"]')?.getAttribute('aria-label'),
+            'Save Script',
+        );
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), null);
     } finally {
         fixture.cleanup();
     }

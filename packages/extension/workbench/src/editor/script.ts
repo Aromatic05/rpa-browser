@@ -3,7 +3,7 @@
  * document is a persistent view: the editor instance (and therefore the
  * textarea) is created once per Script document and only updated in place, so
  * cursor, selection, scroll and undo survive streaming/rerender/tab/collapse. */
-import {el, productIcon} from "../ui/common";
+import {el, isValidAutomationName, productIcon} from "../ui/common";
 import {createSourceEditor, type SourceEditorCommand, type SourceEditorDiagnostic, type SourceEditorHandle} from "../shell/sourceEditor";
 import {type ProgramDiagnostic, type ProgramDocumentState} from "../shell/programDocument";
 import type {DocumentContext, DocumentView} from "../shell/context";
@@ -106,6 +106,68 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
     });
     buildUndoAction.addEventListener('click', () => {latestContext.actions.undoBuildChange();});
 
+    const saveAs = el('div', 'rpa-script-save-as');
+    saveAs.hidden = true;
+    const saveAsLabel = el('span', 'rpa-script-save-as-label', ['Save as Automation']);
+    const saveAsInput = window.document.createElement('input');
+    saveAsInput.type = 'text';
+    saveAsInput.className = 'rpa-script-save-as-input';
+    saveAsInput.maxLength = 80;
+    saveAsInput.placeholder = 'Automation name';
+    saveAsInput.setAttribute('aria-label', 'Automation name');
+    saveAsInput.dataset.rpaProductField = 'script-save-name';
+    const saveAsValidation = el('span', 'rpa-script-save-as-validation', [
+        'Use letters, numbers, dots, underscores, or hyphens; spaces are not allowed.',
+    ]);
+    saveAsValidation.hidden = true;
+    const saveAsActions = el('div', 'rpa-script-save-as-actions');
+    const saveAsConfirm = window.document.createElement('button');
+    saveAsConfirm.type = 'button';
+    saveAsConfirm.className = 'rpa-editor-action';
+    saveAsConfirm.dataset.rpaProductAction = 'confirm-save-script-as';
+    saveAsConfirm.setAttribute('aria-label', 'Save Script As');
+    saveAsConfirm.append(productIcon('check'));
+    const saveAsCancel = window.document.createElement('button');
+    saveAsCancel.type = 'button';
+    saveAsCancel.className = 'rpa-editor-action';
+    saveAsCancel.dataset.rpaProductAction = 'cancel-save-script-as';
+    saveAsCancel.setAttribute('aria-label', 'Cancel Save As');
+    saveAsCancel.append(productIcon('close'));
+    saveAsActions.append(saveAsConfirm, saveAsCancel);
+    saveAs.append(saveAsLabel, saveAsInput, saveAsValidation, saveAsActions);
+
+    const closeSaveAs = (): void => {
+        saveAs.hidden = true;
+        saveAsValidation.hidden = true;
+    };
+    const syncSaveAsValidation = (): boolean => {
+        const valid = isValidAutomationName(saveAsInput.value);
+        saveAsValidation.hidden = valid || saveAsInput.value.length === 0;
+        saveAsConfirm.disabled = !valid || latestContext.scriptBusy !== null;
+        return valid;
+    };
+    const commitSaveAs = (): void => {
+        if (!syncSaveAsValidation()) {return;}
+        const name = saveAsInput.value.trim();
+        closeSaveAs();
+        editor?.setNotice('Saving…', 'info');
+        latestContext.actions.saveScript(name);
+    };
+    const openSaveAs = (): void => {
+        if (latestContext.script === null || latestContext.scriptBusy !== null) {return;}
+        saveAsInput.value = '';
+        saveAs.hidden = false;
+        syncSaveAsValidation();
+        queueMicrotask(() => {saveAsInput.focus();});
+    };
+    saveAsInput.addEventListener('input', syncSaveAsValidation);
+    saveAsInput.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key === 'Enter') {event.preventDefault(); commitSaveAs();}
+        if (event.key === 'Escape') {event.preventDefault(); closeSaveAs(); editor?.input.focus();}
+    });
+    saveAsConfirm.addEventListener('click', commitSaveAs);
+    saveAsCancel.addEventListener('click', () => {closeSaveAs(); editor?.input.focus();});
+
     const syncBuildReview = (context: DocumentContext): void => {
         const review = context.scriptBuild;
         buildReview.hidden = review === null;
@@ -130,6 +192,9 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
 
     const runAction = (): HTMLButtonElement | null =>
         root.querySelector<HTMLButtonElement>('[data-rpa-product-action="test-run"]');
+
+    const saveAction = (): HTMLButtonElement | null =>
+        root.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-script"]');
 
     const openRunAction = (): HTMLButtonElement | null =>
         root.querySelector<HTMLButtonElement>('[data-rpa-product-action="open-latest-run"]');
@@ -165,6 +230,40 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
         const invalid = script.analysis?.executable === false;
         run.disabled = invalid;
         run.setAttribute('title', invalid ? 'Fix Script errors before running' : 'Run current buffer');
+    };
+
+    const syncSaveAction = (context: DocumentContext): void => {
+        const codelens = root.querySelector<HTMLElement>('.rpa-editor-codelens');
+        const script = context.script;
+        const existing = saveAction();
+        if (script === null) {
+            existing?.remove();
+            closeSaveAs();
+            return;
+        }
+        if (!codelens) {return;}
+        let save = existing;
+        if (!save) {
+            save = window.document.createElement('button');
+            save.type = 'button';
+            save.className = 'rpa-editor-action';
+            save.dataset.rpaProductAction = 'save-script';
+            save.append(productIcon('save'));
+            save.addEventListener('click', () => {
+                if (latestContext.script?.automationName === undefined) {
+                    openSaveAs();
+                    return;
+                }
+                editor?.setNotice('Saving…', 'info');
+                latestContext.actions.saveScript();
+            });
+            codelens.prepend(save);
+        }
+        const unnamed = script.automationName === undefined;
+        save.setAttribute('aria-label', unnamed ? 'Save Script As' : 'Save Script');
+        save.title = unnamed ? 'Save Script As…' : 'Save Script';
+        save.disabled = context.scriptBusy !== null || (!unnamed && script.source === script.savedSource);
+        if (!unnamed) {closeSaveAs();}
     };
 
     const syncOpenRunAction = (context: DocumentContext): void => {
@@ -239,12 +338,16 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
                 },
                 ...(next.programDocuments.available ? {
                     onSave: () => {
-                        if (latestContext.script?.automationName === undefined) {return;}
+                        if (latestContext.script?.automationName === undefined) {
+                            openSaveAs();
+                            return;
+                        }
                         editor?.setNotice('Saving…', 'info');
                         latestContext.actions.saveScript();
                     },
                 } : {}),
             });
+            editor.root.append(saveAs);
             root.append(editor.root);
         }
         if (editor.input.value !== source) {
@@ -261,6 +364,7 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
         if (next.scriptError) {
             editor.setNotice(next.scriptError, 'error');
         }
+        syncSaveAction(next);
         syncRunAction(script);
         syncOpenRunAction(next);
         syncBuildReview(next);

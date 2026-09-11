@@ -2745,16 +2745,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderAll();
             void request.then(() => {renderAll();});
         },
-        saveScript: () => {
+        saveScript: (requestedName) => {
             const current = state.script;
             if (!current) {return;}
-            const name = current.automationName ?? state.ui.automationName.trim();
+            const name = current.automationName ?? requestedName?.trim();
             const request = scriptController.save(name || undefined);
             if (request === null) {return;}
             renderAll();
             void request.then((outcome) => {
                 if (outcome.status === 'applied') {
-                    state.ui.automationName = '';
                     syncScriptTab();
                 }
                 renderAll();

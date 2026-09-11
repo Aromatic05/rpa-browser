@@ -18,6 +18,7 @@ import {
     card,
     cardTitle,
     el,
+    isValidAutomationName,
     muted,
     productIcon,
     type ProductIconName,
@@ -39,8 +40,6 @@ import {
 } from "../shell/workbenchDocuments";
 import type { DocumentContext, DocumentView } from "../shell/context";
 import {runExecutionDiscriminator, runExecutionTitle} from '../shell/runIdentity.js';
-
-const isValidAutomationName = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
 
 const legacyStatusMeta = (task: AgentTaskView): Readonly<{icon: ProductIconName; label: string; tone: string}> => {
     if (task.status === 'completed') {return {icon: 'check', label: 'Completed', tone: 'success'};}

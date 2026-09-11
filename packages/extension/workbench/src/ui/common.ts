@@ -139,6 +139,7 @@ export type ProductIconName =
     | 'script'
     | 'chat'
     | 'run'
+    | 'save'
     | 'search'
     | 'settings'
     | 'collapse'
@@ -167,6 +168,7 @@ const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
     script: 'M4 3.5h6l2 2V12.5H4z M9.5 3.5v2.5H12 M6.2 8l-1.2 1 1.2 1 M9.8 8L11 9l-1.2 1',
     chat: 'M2.5 3.5h11v7H8l-3 2v-2H2.5z',
     run: 'M5 3.2l7 4.8-7 4.8z',
+    save: 'M3 2.5h9.5v11H3z M5 2.5v4h5v-4 M5.2 10.2h5.6v3.3H5.2z',
     search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z M10.4 10.4l3.1 3.1',
     settings: 'M8 5.1A2.9 2.9 0 1 0 8 10.9 2.9 2.9 0 0 0 8 5.1z M8 1.8v1.4 M8 12.8v1.4 M1.8 8h1.4 M12.8 8h1.4 M3.6 3.6l1 1 M11.4 11.4l1 1 M12.4 3.6l-1 1 M4.6 11.4l-1 1',
     collapse: 'M10.5 3.5L6 8l4.5 4.5 M3.5 3v10',
@@ -191,6 +193,9 @@ const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
     warning: 'M8 2.4L14 13H2z M8 5.5v3.8 M8 11.4v.2',
     error: 'M4 4l8 8 M12 4l-8 8',
 });
+
+export const isValidAutomationName = (value: string): boolean =>
+    /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.trim());
 
 /** Small inline SVG icon with stable metrics inside the shadow-root UI. */
 export const productIcon = (name: ProductIconName): HTMLElement => {

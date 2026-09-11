@@ -68,7 +68,7 @@ export type WorkbenchActions = {
     setScriptBreakpointCondition(line: number, condition: string | null): void;
     undoBuildChange(): void;
     validateScript(): void;
-    saveScript(): void;
+    saveScript(name?: string): void;
     /** Reload the persisted source for a saved automation, discarding edits. */
     reloadScript(): void;
     discardScriptDraft(): void;
