@@ -284,7 +284,8 @@ test('play.stop waits for an active replay step before releasing the workspace',
         const started = await workspace.router.handle({
             v: 1, id: 'play-owner-start', type: 'play.start', workspaceName: name, payload: {},
         } as any, workspace as any);
-        assert.equal(started.reply.type, 'play.started');
+        assert.equal(started.reply.type, 'play.start.result');
+        assert.deepEqual(started.events.map((event) => event.type), ['play.started']);
         await stepStarted;
         assert.equal(workspace.state, 'playing');
 
@@ -385,7 +386,8 @@ test('play.start owns the workspace before browser preflight begins', async () =
 
         releasePreflight();
         const started = await startPromise;
-        assert.equal(started.reply.type, 'play.started');
+        assert.equal(started.reply.type, 'play.start.result');
+        assert.deepEqual(started.events.map((event) => event.type), ['play.started']);
         for (let attempt = 0; attempt < 100 && workspace.state !== 'idle'; attempt += 1) {
             await new Promise((resolve) => setTimeout(resolve, 2));
         }

@@ -267,7 +267,7 @@ test('saves and loads workflows across multiple workspaces without recording lea
   expect(loadA.type).toBe('workflow.open.result');
   expectStepOk(await runStep(endpoint, workspaceA, st('a-switch-replay', 'browser.switch_tab', { tabName: tabA })), 'alpha switch before replay');
   const playA = await dispatch(endpoint, actWorkspace('play.start', workspaceA, { recordingName, stopOnError: true }));
-  expect(playA.type).toBe('play.started');
+  expect(playA.type).toBe('play.start.result');
   await expect.poll(async () => readWorkspaceState(endpoint, workspaceA), { timeout: 120_000 }).toBe('idle');
 
   const alphaReplayed = await readPageState(endpoint, workspaceA);
@@ -290,7 +290,7 @@ test('saves and loads workflows across multiple workspaces without recording lea
   expect(loadB.type).toBe('workflow.open.result');
   expectStepOk(await runStep(endpoint, workspaceB, st('b-switch-replay', 'browser.switch_tab', { tabName: tabB })), 'beta switch before replay');
   const playB = await dispatch(endpoint, actWorkspace('play.start', workspaceB, { recordingName, stopOnError: true }));
-  expect(playB.type).toBe('play.started');
+  expect(playB.type).toBe('play.start.result');
   await expect.poll(async () => readWorkspaceState(endpoint, workspaceB), { timeout: 120_000 }).toBe('idle');
 
   const betaReplayed = await readPageState(endpoint, workspaceB);

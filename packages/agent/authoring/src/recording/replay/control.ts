@@ -321,16 +321,25 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
             activeReplay = {tabName: initialTabName, completion: replayTask, owner: replayOwner};
             void replayTask;
 
+            const startedPayload = {
+                started: true,
+                workspaceName: replayWorkspaceName,
+                tabName: initialTabName,
+                stepCount: bundle.steps.length,
+                stopOnError,
+                source: sourceRecordingName || 'unsaved',
+            };
             return {
-                reply: replyAction(action, {
-                    started: true,
+                reply: replyAction(action, startedPayload),
+                events: [{
+                    v: 1,
+                    id: crypto.randomUUID(),
+                    type: ACTION_TYPES.PLAY_STARTED,
                     workspaceName: replayWorkspaceName,
-                    tabName: initialTabName,
-                    stepCount: bundle.steps.length,
-                    stopOnError,
-                    source: sourceRecordingName || 'unsaved',
-                }, ACTION_TYPES.PLAY_STARTED),
-                events: [],
+                    payload: startedPayload,
+                    at: Date.now(),
+                    traceId: action.traceId,
+                }],
             };
         },
     });

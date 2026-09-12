@@ -252,7 +252,7 @@ test('records and replays active and passive multi-tab workflow', async () => {
   expect(resetState.auditOpened).toBe('false');
 
   const playStart = await d('play.start', act('play.start', ws, { recordingName: recName, stopOnError: true }));
-  expect(playStart.type).toBe('play.started');
+  expect(playStart.type).toBe('play.start.result');
 
   await expect.poll(async () => {
     const stateEval = await sendControlEval(
