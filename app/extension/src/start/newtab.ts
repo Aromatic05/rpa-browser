@@ -14,6 +14,7 @@ import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
 import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_attachment_staging.js';
+import {renderWorkbenchDeveloperSurface} from '../content/workbench_developer_surface.js';
 
 type SessionConfig = {workspaceName: string; wsPort: number};
 type WorkbenchMountOptions = Readonly<{
@@ -268,6 +269,9 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         keybindings: createChromeWorkbenchKeybindingStore(),
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),
+        renderDeveloperSurface: (root, selection) => {
+            renderWorkbenchDeveloperSurface(root, controller, selection);
+        },
         initialModelSettingsOpen: options.initialModelSettingsOpen === true,
         trustedInteractionSurface: options.trustedInteractionSurface === true,
         ...(modelStatus && configureModel ? {
