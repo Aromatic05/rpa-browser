@@ -26,7 +26,7 @@ import type {
 } from '../workbenchDocuments.js';
 import type {ProgramDocumentState} from '../programDocument.js';
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
-import {productFault} from '@rpa/shared/product';
+import {ProductFaultError, productFault} from '@rpa/shared/product';
 
 type ServiceCall = { name: string; args: unknown[] };
 
@@ -2463,6 +2463,65 @@ test('Quick Open uses bounded Workbench Run history and historical getRun, never
             fixture.shadow.querySelector('[data-rpa-product-tab="run:run-historical-restart"]'),
             'historical service Run restart opens a distinct typed Run document',
         );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Quick Open reports stale and failed historical Run opens instead of closing silently', async () => {
+    const wb = memoryWorkbench();
+    const summary = {
+        runId: 'run-stale-history',
+        automation: {id: 'weekly', name: 'Weekly report', revision: 'rev-history'},
+        status: 'failed' as const,
+        startedAt: 100,
+        endedAt: 200,
+    };
+    let attempt = 0;
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({...(await wb.service.snapshot()), runs: []}),
+        runHistory: async () => ({items: [summary]}),
+        getRun: async () => {
+            attempt += 1;
+            if (attempt === 1) {return null;}
+            if (attempt === 2) {
+                throw new ProductFaultError(productFault({
+                    code: 'ERR_RUN_HISTORY_UNAVAILABLE',
+                    category: 'transport',
+                    message: 'Run history is temporarily unavailable. Try again.',
+                    owner: 'run',
+                    retryable: true,
+                    suggestedActions: ['retry'],
+                }));
+            }
+            throw new Error('RAW_HISTORY_OPEN_SENTINEL');
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    const openHistory = async (): Promise<void> => {
+        clickAction(fixture, 'open-palette');
+        await flush();
+        const entry = fixture.shadow.querySelector('[data-rpa-product-palette-item="run:run-stale-history"]') as HTMLButtonElement;
+        assert.ok(entry);
+        entry.click();
+        await flush();
+    };
+    try {
+        await flush();
+        openPanel(fixture);
+
+        await openHistory();
+        assert.match(composerText(fixture), /This Run is no longer available\. Refresh and try again\./u);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="run:run-stale-history"]'), null);
+
+        await openHistory();
+        assert.match(composerText(fixture), /Run history is temporarily unavailable\. Try again\./u);
+
+        await openHistory();
+        const text = composerText(fixture);
+        assert.match(text, /This Run could not be opened\. Try again\./u);
+        assert.doesNotMatch(text, /RAW_HISTORY_OPEN_SENTINEL/u);
     } finally {
         fixture.cleanup();
     }

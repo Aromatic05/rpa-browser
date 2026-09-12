@@ -95,6 +95,7 @@ import {
     type WorkbenchRunSummary,
     type WorkbenchSnapshot,
 } from './workbenchDocuments.js';
+import {ProductFaultError} from '@rpa/shared/product';
 import {runExecutionTitle} from './runIdentity.js';
 import { productStyles } from "../ui/styles";
 import {handleActiveContextMenuKeyDown} from '../ui/contextMenu.js';
@@ -292,6 +293,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         runMutations: Map<string, WorkbenchRunMutationState>;
         recentRuns: WorkbenchRunSummary[];
         runCompareTargets: Map<string, string>;
+        runOpenError: string | null;
         runStartError: string | null;
         buildBusy: boolean;
         buildError: string | null;
@@ -354,6 +356,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         runMutations: new Map(),
         recentRuns: [],
         runCompareTargets: new Map(),
+        runOpenError: null,
         runStartError: null,
         buildBusy: false,
         buildError: null,
@@ -676,11 +679,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         const generation = ++recentRunOpenGeneration;
+        state.runOpenError = null;
+        renderAll();
         void workbenchDocuments.getRun(runId).then((run) => {
-            if (recentRunOpenGeneration !== generation || run === null) {return;}
+            if (recentRunOpenGeneration !== generation) {return;}
+            if (run === null) {
+                state.runOpenError = 'This Run is no longer available. Refresh and try again.';
+                renderAll();
+                return;
+            }
+            state.runOpenError = null;
             bindServiceRun(run);
             renderAll();
-        }).catch(() => undefined);
+        }).catch((error: unknown) => {
+            if (recentRunOpenGeneration !== generation) {return;}
+            state.runOpenError = error instanceof ProductFaultError
+                ? error.fault.message
+                : 'This Run could not be opened. Try again.';
+            renderAll();
+        });
     };
 
     // Snapshot freshness: every internal fetch and every external push bumps
@@ -2120,6 +2137,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         composerHost.querySelectorAll('[data-rpa-composer-hint]').forEach((node) => {
             node.remove();
         });
+        if (state.runOpenError !== null) {
+            const error = hint(uiText(state.runOpenError));
+            error.dataset.rpaComposerHint = 'true';
+            composerHost.append(error);
+        }
         if (state.runStartError !== null) {
             const error = hint(uiText(state.runStartError));
             error.dataset.rpaComposerHint = 'true';
