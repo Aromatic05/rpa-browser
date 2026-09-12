@@ -526,9 +526,29 @@ const shortRevision = (revision: string): string => {
 const runCompareLabel = (run: WorkbenchAutomationRun): string =>
     `${runExecutionTitle(run)} · ${SERVICE_STATUS_META[run.status].label} · rev ${shortRevision(run.automation.revision)}`;
 
-const runFailureText = (run: WorkbenchAutomationRun): string => run.failure
-    ? `${run.failure.code}: ${run.failure.message}`
-    : 'None';
+const runFailureTarget = (run: WorkbenchAutomationRun): string | undefined => {
+    const failedNode = run.currentNode?.lifecycle === 'failed'
+        ? run.currentNode
+        : run.program?.nodes.find((node) => node.lifecycle === 'failed');
+    if (failedNode) {return failedNode.label;}
+    if (run.action) {
+        return run.action.entity
+            ? `${run.action.verb} · ${run.action.entity}`
+            : run.action.verb;
+    }
+    return undefined;
+};
+
+/** Ordinary product surfaces expose semantic failure context only. The exact
+ * backend code/message remain available in Developer mode for the selected
+ * Formal Run and must not leak through Run or Compare documents. */
+const runFailureText = (run: WorkbenchAutomationRun): string => {
+    if (!run.failure) {return 'None';}
+    const target = runFailureTarget(run);
+    return target
+        ? `The run could not complete “${target}”. Open Developer mode for technical details.`
+        : 'The run could not complete. Open Developer mode for technical details.';
+};
 
 const runProgramSummary = (run: WorkbenchAutomationRun): string => {
     const nodes = run.program?.nodes ?? [];
@@ -631,7 +651,7 @@ const renderRunComparison = (left: WorkbenchAutomationRun, right: WorkbenchAutom
         },
         {label: 'Status', left: SERVICE_STATUS_META[left.status].label, right: SERVICE_STATUS_META[right.status].label},
         {label: 'Output', left: left.output ?? 'Not reported', right: right.output ?? 'Not reported', code: true},
-        {label: 'Failure', left: runFailureText(left), right: runFailureText(right), code: true},
+        {label: 'Failure', left: runFailureText(left), right: runFailureText(right)},
         {label: 'Program', left: runProgramSummary(left), right: runProgramSummary(right)},
     ];
     for (const field of fields) {section.append(renderRunCompareField(field));}
@@ -675,7 +695,7 @@ const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomation
                 : muted(uiText('The run finished successfully.')),
         );
     } else if (run.status === 'failed') {
-        section.append(muted(uiText(run.failure?.message ?? 'The run failed.')));
+        section.append(muted(uiText(runFailureText(run))));
     } else {
         section.append(muted(uiText('This run was stopped.')));
     }

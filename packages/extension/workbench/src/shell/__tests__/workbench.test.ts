@@ -2527,7 +2527,9 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
         });
         await flush();
         assert.match(bodyText(fixture), /Failed/);
-        assert.match(bodyText(fixture), /"Confirm order" could not be verified\./);
+        assert.match(bodyText(fixture), /The run could not complete “Fill · Delivery address”/u);
+        assert.match(bodyText(fixture), /Developer mode/u);
+        assert.doesNotMatch(bodyText(fixture), /"Confirm order" could not be verified\./u);
 
         clickAction(fixture, 'retry-run');
         await flush();
@@ -2542,6 +2544,43 @@ test('a failed saved run retries as a NEW run with the pinned revision, never re
         );
         assert.equal(fixture.body.dataset.rpaProductDocument, 'run');
         assert.match(bodyText(fixture), /Running/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Formal Run ordinary view never renders raw technical failure metadata', async () => {
+    const wb = memoryWorkbench();
+    const fixture = mount(libraryView(), {workbenchDocuments: wb.service});
+    try {
+        await flush();
+        openPanel(fixture);
+        await startAutomationRun(fixture);
+
+        const failed: WorkbenchAutomationRun = {
+            ...wb.runs.get('run-1') as WorkbenchAutomationRun,
+            status: 'failed',
+            failure: {
+                code: 'ERR_BAD_STATE',
+                message: 'entity_rules.annotator.visualize/check RAW_INTERNAL_SENTINEL',
+            },
+        };
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1')],
+            activeTurns: [],
+            runs: [failed],
+        });
+        await flush();
+
+        const text = bodyText(fixture);
+        assert.match(text, /Failed/u);
+        assert.match(text, /Developer mode/u);
+        assert.doesNotMatch(text, /ERR_BAD_STATE/u);
+        assert.doesNotMatch(text, /entity_rules\.annotator\.visualize\/check/u);
+        assert.doesNotMatch(text, /RAW_INTERNAL_SENTINEL/u);
     } finally {
         fixture.cleanup();
     }
@@ -3478,7 +3517,9 @@ test('multiple Run compare stays inside the Run document and compares only autho
         assert.match(compareText, /Completed/);
         assert.match(compareText, /result = two/);
         assert.match(compareText, /result = one/);
-        assert.match(compareText, /E_OUTPUT: Output validation failed/);
+        assert.match(compareText, /The run could not complete “Prepare report”/u);
+        assert.match(compareText, /Developer mode/u);
+        assert.doesNotMatch(compareText, /E_OUTPUT|Output validation failed/u);
         assert.match(compareText, /body\.0/);
         assert.match(compareText, /body\.1/);
         assert.match(compareText, /body\.2/);
