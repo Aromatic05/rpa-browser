@@ -111,7 +111,6 @@ export const sanitizeActivityEvent = (raw: unknown): ActivityEvent | null => {
         const callIndex = asNumber(raw.callIndex);
         const toolName = asNonEmptyString(raw.toolName);
         const classification = raw.classification;
-        const argsSummary = asString(raw.argsSummary);
         if (
             callIndex === undefined || !Number.isInteger(callIndex) || callIndex <= 0 || !toolName
             || (classification !== 'read' && classification !== 'control' && classification !== 'effect')
@@ -121,7 +120,6 @@ export const sanitizeActivityEvent = (raw: unknown): ActivityEvent | null => {
             callIndex,
             toolName,
             classification,
-            ...(argsSummary ? {argsSummary} : {}),
             at,
         };
     }

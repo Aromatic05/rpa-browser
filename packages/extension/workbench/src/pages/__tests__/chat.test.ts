@@ -46,7 +46,7 @@ test('raw tool rows, durations and phases never enter the Chat transcript', () =
         timeline: [
             { kind: 'task_created', summary: 'Fill the order form', at: 1000 },
             { kind: 'phase_changed', phase: 'executing', at: 1500 },
-            { kind: 'tool_started', callIndex: 1, toolName: 'browser.fill', classification: 'effect', argsSummary: '{"a":1}', at: 2000 },
+            { kind: 'tool_started', callIndex: 1, toolName: 'browser.fill', classification: 'effect', at: 2000 },
             { kind: 'tool_finished', callIndex: 1, toolName: 'browser.fill', status: 'succeeded', durationMs: 812, at: 2500 },
             { kind: 'effect_applied', summary: 'Filled field "Delivery address"', status: 'ok', at: 3000 },
             { kind: 'world_conflict', summary: 'Expected order id differs from actual', at: 3500 },

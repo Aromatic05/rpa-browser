@@ -201,7 +201,6 @@ export type ProductEvent =
         callIndex: number;
         toolName: string;
         classification: 'read' | 'control' | 'effect';
-        argsSummary?: string;
     }>
     | Readonly<{
         seq: number;

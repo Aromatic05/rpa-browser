@@ -68,7 +68,6 @@ export type ActivityEvent =
           callIndex: number;
           toolName: string;
           classification: 'read' | 'control' | 'effect';
-          argsSummary?: string;
           at: number;
       }
     | {

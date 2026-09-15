@@ -95,13 +95,6 @@ export const createProductEventProjection = (input: Readonly<{
         return created;
     };
 
-    const boundedArgsSummary = (value: unknown): string | undefined => {
-        let text: string;
-        try {text = JSON.stringify(value);} catch {text = String(value);}
-        if (!text || text === '{}' || text === 'undefined') {return undefined;}
-        return text.length <= 600 ? text : `${text.slice(0, 599)}…`;
-    };
-
     const ensureTaskCreated = (taskId: string): void => {
         const tracker = trackerOf(taskId);
         if (tracker.seen) {return;}
@@ -131,13 +124,11 @@ export const createProductEventProjection = (input: Readonly<{
         if (activity.kind === 'tool_started') {
             const callIndex = tracker.nextToolCallIndex++;
             tracker.toolCalls.set(activity.toolCallId, callIndex);
-            const argsSummary = boundedArgsSummary(activity.args);
             events.append(taskId, {
                 kind: 'tool_started',
                 callIndex,
                 toolName: activity.toolName,
                 classification: activity.classification,
-                ...(argsSummary === undefined ? {} : {argsSummary}),
             });
             return;
         }
