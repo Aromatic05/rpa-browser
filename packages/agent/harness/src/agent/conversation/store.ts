@@ -156,13 +156,35 @@ const treeFromManager = (manager: SessionManager): ChatTree => {
 const conversationTree = (forest: ChatForest, conversationId: string): ChatTree | undefined =>
     forest.trees.find((tree) => tree.conversationLeaves.has(conversationId));
 
+const branchContainsEntry = (manager: SessionManager, leafId: string, entryId: string): boolean => {
+    const entries = new Map(manager.getEntries().map((entry) => [entry.id, entry]));
+    let cursor: string | null = leafId;
+    const visited = new Set<string>();
+    while (cursor !== null && !visited.has(cursor)) {
+        if (cursor === entryId) {return true;}
+        visited.add(cursor);
+        cursor = entries.get(cursor)?.parentId ?? null;
+    }
+    return false;
+};
+
 const boundaryTree = (
     forest: ChatForest,
     conversationId: string,
     turnId: string,
 ): ChatTree | undefined => forest.trees.find((tree) => {
-    if (!tree.conversationLeaves.has(conversationId)) {return false;}
-    return tree.turnLinks.get(turnId)?.conversationId === conversationId;
+    const sourceLeaf = tree.conversationLeaves.get(conversationId);
+    if (!sourceLeaf) {return false;}
+    const link = tree.turnLinks.get(turnId);
+    if (!link) {return false;}
+    if (link.conversationId === conversationId) {return true;}
+    // A Product branch copies visible prefix turns without rewriting their
+    // durable Pi turn-link ownership. Such an inherited turn is a valid fork
+    // boundary only when its completed message range is actually an ancestor
+    // of the selected conversation leaf. This admits branch-of-branch edits
+    // while rejecting turns that exist only on a sibling branch in the same
+    // native Pi session tree.
+    return link.afterEntryId !== null && branchContainsEntry(tree.manager, sourceLeaf, link.afterEntryId);
 });
 
 const createStore = (options: AgentConversationStoreOptions): AgentConversationStore => {

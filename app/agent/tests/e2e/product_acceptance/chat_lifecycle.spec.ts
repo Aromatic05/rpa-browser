@@ -28,6 +28,11 @@ const FIRST_PROMPT = 'read the customer profile once';
 const SECOND_PROMPT = 'read the customer profile again';
 const FIRST_REPLY = 'first chat turn finished';
 const SECOND_REPLY = 'second chat turn finished';
+const BRANCH_PROMPT = 'branch and edit this message';
+const BRANCH_REPLY = 'original branch reply';
+const EDITED_BRANCH_PROMPT = 'edited branch message';
+const EDITED_BRANCH_REPLY = 'edited branch reply';
+const REGENERATED_BRANCH_REPLY = 'regenerated branch reply';
 
 const openWorkbench = async (session: Awaited<ReturnType<typeof startClosedBetaSession>>): Promise<void> => {
     await waitForUi(session, PANEL, 'visible', 30_000);
@@ -106,6 +111,63 @@ test.describe('Product Acceptance Chat lifecycle', () => {
             expect(await uiValue(session, COMPOSER)).toBe(secondDraft);
             expect(await uiText(session, BODY)).not.toContain(FIRST_REPLY);
             expect(await uiText(session, BODY)).not.toContain(SECOND_REPLY);
+        } finally {
+            await session.close();
+            await faux.close();
+            await fixture.close();
+        }
+    });
+
+    test('message Branch, Edit, Regenerate and branch navigation stay on real Chat history', async () => {
+        let editedRequests = 0;
+        const script: ClosedBetaScript = (ctx) => {
+            if (ctx.lastUser === BRANCH_PROMPT) {return wireText(BRANCH_REPLY);}
+            if (ctx.lastUser === EDITED_BRANCH_PROMPT) {
+                editedRequests += 1;
+                return wireText(editedRequests === 1 ? EDITED_BRANCH_REPLY : REGENERATED_BRANCH_REPLY);
+            }
+            return wireText('unexpected branch test state');
+        };
+        const fixture = await startFixtureServer();
+        const faux = await startClosedBetaFauxModel({script});
+        const session = await startClosedBetaSession({modelServer: faux});
+        try {
+            await session.openTab(`${fixture.baseURL}${CUSTOMER_PROFILE}`);
+            await openWorkbench(session);
+
+            await fillUi(session, COMPOSER, BRANCH_PROMPT);
+            await pressUi(session, COMPOSER, 'Enter');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain(BRANCH_REPLY);
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action^="branch-assistant:"]', 'visible', 30_000);
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action^="branch-assistant:"]');
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-chat-branch-indicator'), {timeout: 30_000}).toBe('2 / 2');
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="previous-chat-branch"]');
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-chat-branch-indicator'), {timeout: 30_000}).toBe('1 / 2');
+            expect(await uiText(session, BODY)).toContain(BRANCH_REPLY);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="next-chat-branch"]');
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-chat-branch-indicator'), {timeout: 30_000}).toBe('2 / 2');
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action^="edit-user:"]');
+            await waitForUi(session, '#rpa-product-panel .rpa-chat-message-editor', 'visible', 30_000);
+            await fillUi(session, '#rpa-product-panel .rpa-chat-message-editor', EDITED_BRANCH_PROMPT);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action^="save-edit-user:"]');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain(EDITED_BRANCH_REPLY);
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-chat-branch-indicator'), {timeout: 30_000}).toBe('3 / 3');
+            expect(await uiText(session, BODY)).toContain(EDITED_BRANCH_PROMPT);
+
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action^="regenerate-assistant:"]', 'visible', 30_000);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action^="regenerate-assistant:"]');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain(REGENERATED_BRANCH_REPLY);
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-chat-branch-indicator'), {timeout: 30_000}).toBe('4 / 4');
+            expect(await uiText(session, BODY)).not.toContain(EDITED_BRANCH_REPLY);
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="previous-chat-branch"]');
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-chat-branch-indicator'), {timeout: 30_000}).toBe('3 / 4');
+            expect(await uiText(session, BODY)).toContain(EDITED_BRANCH_REPLY);
+            expect(await uiText(session, BODY)).not.toContain(REGENERATED_BRANCH_REPLY);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="next-chat-branch"]');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain(REGENERATED_BRANCH_REPLY);
         } finally {
             await session.close();
             await faux.close();

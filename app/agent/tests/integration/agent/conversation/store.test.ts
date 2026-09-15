@@ -120,6 +120,60 @@ test('conversation fork starts at an exact product turn boundary and preserves s
     }
 });
 
+test('conversation fork can edit an inherited turn from a selected child branch without crossing into a sibling', async () => {
+    const store = createAgentConversationStore({workspace: 'ws-conversation-inherited-turn'});
+    const main = await store.open('chat-inherited');
+    main.beginTurn('turn-1');
+    main.sessionManager.appendMessage({
+        role: 'user',
+        content: [{type: 'text', text: 'Original prompt.'}],
+        timestamp: 1,
+    });
+    main.sessionManager.appendMessage(fauxAssistantMessage('Original answer.', {timestamp: 2}));
+    main.completeTurn('turn-1');
+
+    const selectedBranchId = createAgentConversationBranchId('chat-inherited', 'selected');
+    const selected = await store.fork({
+        sourceConversationId: 'chat-inherited',
+        targetConversationId: selectedBranchId,
+        throughTurnId: 'turn-1',
+    });
+    assert.match(JSON.stringify(selected.sessionManager.buildSessionContext().messages), /Original answer/u);
+
+    // The selected child inherited turn-1 from main. Editing that visible turn
+    // must fork BEFORE the inherited turn even though its durable turn-link was
+    // originally written by the parent conversation.
+    const editedBranchId = createAgentConversationBranchId('chat-inherited', 'edited-child');
+    const edited = await store.fork({
+        sourceConversationId: selectedBranchId,
+        targetConversationId: editedBranchId,
+        beforeTurnId: 'turn-1',
+    });
+    assert.deepEqual(edited.sessionManager.buildSessionContext().messages, []);
+
+    // A later main-only turn is not part of the selected child's ancestry and
+    // must never become a legal boundary merely because it lives in the same
+    // native Pi session tree.
+    const reopenedMain = await store.open('chat-inherited');
+    reopenedMain.beginTurn('turn-main-only');
+    reopenedMain.sessionManager.appendMessage({
+        role: 'user',
+        content: [{type: 'text', text: 'Main-only prompt.'}],
+        timestamp: 3,
+    });
+    reopenedMain.sessionManager.appendMessage(fauxAssistantMessage('Main-only answer.', {timestamp: 4}));
+    reopenedMain.completeTurn('turn-main-only');
+
+    await assert.rejects(
+        () => store.fork({
+            sourceConversationId: selectedBranchId,
+            targetConversationId: createAgentConversationBranchId('chat-inherited', 'illegal-sibling'),
+            throughTurnId: 'turn-main-only',
+        }),
+        /conversation not found: .*selected/u,
+    );
+});
+
 test('conversation fork recovers an old turn boundary when cwd drift split one session id across files', async () => {
     fs.mkdirSync(path.join(process.cwd(), '.artifacts'), {recursive: true});
     const dataDir = fs.mkdtempSync(path.join(process.cwd(), '.artifacts', 'agent-conversation-cwd-split-'));
