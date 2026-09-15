@@ -23,7 +23,12 @@ export const executeBrowserPressKey = async (
         { timeoutMs: deps.config.waitPolicy.visibleTimeoutMs },
     );
     if (!result.ok) {
-        return { stepId: step.id, ok: false, error: { code: result.code, message: result.message, details: result.details } };
+        return { stepId: step.id, ok: false, error: {
+            code: result.code,
+            message: result.message,
+            details: result.details,
+            ...(result.effectExecution === undefined ? {} : {effectExecution: result.effectExecution}),
+        } };
     }
     if (deps.config.humanPolicy.enabled) {
         const delayMs = pickDelayMs(

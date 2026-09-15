@@ -11,6 +11,7 @@ export type {
     SnapshotProjectionViewMode,
     Step,
     StepArgsMap,
+    StepEffectExecution,
     StepMeta,
     StepName,
     StepResolve,

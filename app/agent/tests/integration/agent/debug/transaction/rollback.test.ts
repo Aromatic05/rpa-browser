@@ -107,6 +107,53 @@ test('rollback blocks instead of pretending to restore an executed World effect'
     await execution.advance(next.pause.continuationId, 'abort');
 });
 
+test('rollback treats a definitely-not-started failed effect as a semantic no-op across capture refresh', async () => {
+    const [first, second] = await createViews();
+    let current = first;
+    const execution = createDslDebugExecutionSession({
+        source: `
+            click input.target
+            output done = input.done
+        `,
+        context: {
+            workspaceName: 'ws-rollback',
+            deps: {} as RunStepsDeps,
+            input: {target: {nodeId: 'not-clickable'}, done: true},
+            stepExecutionPort: {
+                execute: async (step) => {
+                    current = second;
+                    return {
+                        stepId: step.id,
+                        ok: false,
+                        error: {
+                            code: 'ERR_UNRESOLVED',
+                            message: 'canonical node does not expose the required capability',
+                            effectExecution: 'not_started',
+                        },
+                    } as Awaited<ReturnType<StepExecutionPort['execute']>>;
+                },
+            },
+        },
+        worldViewSource: {pin: async () => current},
+        debug: {breakBeforeEffects: true, breakOnFailure: true},
+    });
+
+    const beforeEffect = await execution.waitForPause();
+    const savepoint = execution.savepoint(beforeEffect.continuationId, 'before-unresolved-click');
+    const failed = await execution.advance(beforeEffect.continuationId, 'continue');
+    assert.equal(failed.status, 'paused');
+    if (failed.status !== 'paused') {throw new Error('expected failure pause');}
+    assert.equal(failed.pause.reason, 'failure');
+
+    const rollback = await execution.rollback(failed.pause.continuationId, savepoint.id, {strategy: 'physical'});
+    assert.equal(rollback.status, 'restored');
+    if (rollback.status !== 'restored') {throw new Error('expected semantic no-op rollback');}
+    assert.equal(rollback.mode, 'noop');
+    assert.deepEqual(rollback.world.revision, second.revision);
+
+    await execution.advance(failed.pause.continuationId, 'abort');
+});
+
 test('rollback returns not-found without changing the retained continuation', async () => {
     const [view] = await createViews();
     const execution = createDslDebugExecutionSession({

@@ -154,6 +154,9 @@ export const notifyAfterEffect = async (
             ? Object.freeze({status: 'succeeded' as const})
             : Object.freeze({
                 status: 'failed' as const,
+                ...(result.error?.effectExecution === undefined
+                    ? {}
+                    : {effectExecution: result.error.effectExecution}),
                 error: Object.freeze({
                     code: result.error?.code || 'ERR_DSL_STEP_FAILED',
                     message: result.error?.message || `DSL step failed: ${effect.stepName}`,

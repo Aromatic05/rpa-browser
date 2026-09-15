@@ -188,6 +188,32 @@ test('unknown effect: physical rollback eligible but rewind stays blocked from P
     assert.equal(assessment.terminalReason?.code, 'TERMINAL_VERIFIED_RESTORE_IMPOSSIBLE');
 });
 
+test('failed World effect that is known not to have started is not treated as executed', () => {
+    const a = anchor('a1', 0);
+    const failedBeforeDispatch = effectRecord(1, 'unknown', {
+        outcome: Object.freeze({
+            status: 'failed',
+            effectExecution: 'not_started',
+            error: Object.freeze({
+                code: 'ERR_UNRESOLVED',
+                message: 'canonical node does not expose the required capability',
+            }),
+        }) as DebugEffectRecord['outcome'],
+    });
+    const assessment = assessFailureRecovery(
+        failurePause(clickFailure('ERR_UNRESOLVED'), {anchor: a}),
+        {effects: [failedBeforeDispatch]},
+    );
+
+    assert.equal(assessment.failureClass, 'world_effect');
+    assert.equal(assessment.executedEffects.length, 0);
+    assert.equal(assessment.effectRisk, 'none');
+    assert.equal(assessment.terminalReason, undefined);
+    assert.equal(optionOf(assessment.options, 'repair')?.eligible, true);
+    assert.equal(optionOf(assessment.options, 'rollback')?.eligible, true);
+    assert.equal(optionOf(assessment.options, 'rewind')?.eligible, true);
+});
+
 test('compensatable effect: rewind remains blocked even though rollback can compensate', () => {
     const a = anchor('a1', 1);
     const journal = [effectRecord(2, 'compensatable')];

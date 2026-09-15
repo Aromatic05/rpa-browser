@@ -167,6 +167,9 @@ export type AtomicActionFailure = {
     code: AtomicActionErrorCode;
     message: string;
     details?: Record<string, unknown>;
+    /** `not_started` means target/preflight resolution failed before any
+     * physical browser action was dispatched. Absence remains conservative. */
+    effectExecution?: 'not_started' | 'unknown';
 };
 
 export type AtomicActionSuccess = {

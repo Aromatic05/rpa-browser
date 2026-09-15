@@ -162,5 +162,5 @@ const failed = (
     details?: Record<string, unknown>,
 ): { ok: false; error: AtomicActionFailure } => ({
     ok: false,
-    error: { ok: false, code, message, details },
+    error: { ok: false, code, message, details, effectExecution: 'not_started' },
 });

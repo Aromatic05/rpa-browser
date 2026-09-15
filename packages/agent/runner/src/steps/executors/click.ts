@@ -13,7 +13,7 @@ export const executeBrowserClick = async (
     const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
     const target = targetFromStep(step);
     if (!target.nodeId && !target.selector) {
-        return failed(step.id, 'ERR_BAD_ARGS', 'browser.click requires an exact nodeId or selector');
+        return failed(step.id, 'ERR_BAD_ARGS', 'browser.click requires an exact nodeId or selector', undefined, 'not_started');
     }
 
     try {
@@ -23,7 +23,7 @@ export const executeBrowserClick = async (
     } catch (error) {
         return failed(step.id, 'ERR_PAGE_NOT_READY', 'page readiness wait failed: domcontentloaded', {
             reason: error instanceof Error ? error.message : String(error),
-        });
+        }, 'not_started');
     }
 
     const result = await executeAtomicClick(binding.page, target, {
@@ -31,7 +31,7 @@ export const executeBrowserClick = async (
         button: step.args.options?.button,
         double: step.args.options?.double,
     });
-    if (!result.ok) {return failed(step.id, result.code, result.message, result.details);}
+    if (!result.ok) {return failed(step.id, result.code, result.message, result.details, result.effectExecution);}
 
     if (deps.config.humanPolicy.enabled) {
         const delayMs = pickDelayMs(
@@ -59,8 +59,14 @@ const success = (stepId: string, result: { nodeId: string; controlRef?: string; 
     },
 });
 
-const failed = (stepId: string, code: string, message: string, details?: unknown): StepResult => ({
+const failed = (
+    stepId: string,
+    code: string,
+    message: string,
+    details?: unknown,
+    effectExecution?: 'not_started' | 'unknown',
+): StepResult => ({
     stepId,
     ok: false,
-    error: { code, message, details },
+    error: {code, message, details, ...(effectExecution === undefined ? {} : {effectExecution})},
 });

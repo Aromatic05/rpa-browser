@@ -351,11 +351,15 @@ export type StepUnion = {
     [Name in StepName]: Step<Name>;
 }[StepName];
 
+/** Certainty about whether a failed effect reached its physical dispatch point.
+ * Absence is treated conservatively as unknown for backward compatibility. */
+export type StepEffectExecution = 'not_started' | 'unknown';
+
 export type StepResult = {
     stepId: string;
     ok: boolean;
     data?: unknown;
-    error?: { code: string; message: string; details?: unknown };
+    error?: { code: string; message: string; details?: unknown; effectExecution?: StepEffectExecution };
 };
 
 

@@ -1,5 +1,5 @@
 import type {DslComputeExpr, DslExpr, DslProgram, DslStmt, PageQueryExpr, QueryExpr} from '@rpa/script/syntax';
-import type {StepName} from '@rpa/script/steps';
+import type {StepEffectExecution, StepName} from '@rpa/script/steps';
 import type {BrowserOperationClassification} from '@rpa/script/effects';
 import type {EffectSemantics} from '@rpa/script/effects';
 import type {QueryIR} from '@rpa/script/query';
@@ -170,6 +170,7 @@ export type DslEffectOutcome =
     | Readonly<{status: 'succeeded'}>
     | Readonly<{
         status: 'failed';
+        effectExecution?: StepEffectExecution;
         error: Readonly<{
             code: string;
             message: string;

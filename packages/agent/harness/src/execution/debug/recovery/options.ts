@@ -228,6 +228,7 @@ export const assessFailureRecovery = (
                 ? 'verify debug.effects before any retry'
                 : 'undo the executed effects before any retry',
         }));
+        if (executedSinceAnchor.length === 0) {appendRepair();}
     }
 
     appendRollback();

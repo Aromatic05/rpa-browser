@@ -29,7 +29,12 @@ export const executeBrowserType = async (
             : undefined,
     });
     if (!result.ok) {
-        return { stepId: step.id, ok: false, error: { code: result.code, message: result.message, details: result.details } };
+        return { stepId: step.id, ok: false, error: {
+            code: result.code,
+            message: result.message,
+            details: result.details,
+            ...(result.effectExecution === undefined ? {} : {effectExecution: result.effectExecution}),
+        } };
     }
     return {
         stepId: step.id,

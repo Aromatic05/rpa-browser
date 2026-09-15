@@ -47,7 +47,9 @@ const recommendationFromOptions = (
         ? retry?.eligible ? retry : repair
         : assessment.failureClass === 'invariant'
             ? repair?.eligible ? repair : rollback ?? rewind
-            : rollback?.eligible ? rollback : rewind ?? retry;
+            : assessment.effectRisk === 'none' && repair?.eligible
+                ? repair
+                : rollback?.eligible ? rollback : rewind ?? retry;
     if (preferred) {
         return {recommendation: `Preferred: ${preferred.note}`, steps};
     }

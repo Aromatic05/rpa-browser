@@ -4,6 +4,7 @@ import type {WorldView, WorldViewDescriptor, WorldViewSource} from '../../../wor
 import {diffWorldViews, isEmptyWorldViewDiff} from '../../../world/diff';
 import {isSameWorldView} from '../../../world/revision';
 import type {DebugEffectJournal} from '../effects/contracts';
+import {effectMayHaveExecuted} from '../effects/outcome';
 import type {DebugCompensationPort} from './compensation/contracts';
 import {executePhysicalCompensations} from './compensation/executor';
 import type {
@@ -42,7 +43,8 @@ export const executeDebugRollback = async (options: Readonly<{
         });
     }
 
-    const actual = describeWorldView(await options.worldViewSource.pin());
+    const actualView = await options.worldViewSource.pin();
+    const actual = describeWorldView(actualView);
     if (!isSameWorldView(options.expectedWorld, actual)) {
         return Object.freeze({
             result: Object.freeze({
@@ -61,7 +63,9 @@ export const executeDebugRollback = async (options: Readonly<{
                 : []),
     );
     const effects = sinceSavepoint.filter((record) =>
-        !record.compensates && !compensatedSequences.has(record.sequence));
+        !record.compensates
+        && !compensatedSequences.has(record.sequence)
+        && effectMayHaveExecuted(record));
 
     if (effects.length > 0) {
         if (options.rollback.strategy !== 'physical') {
@@ -160,6 +164,18 @@ export const executeDebugRollback = async (options: Readonly<{
     }
 
     if (!isSameWorldView(entry.savepoint.world, options.expectedWorld)) {
+        const semanticDrift = diffWorldViews(entry.world, actualView);
+        if (isEmptyWorldViewDiff(semanticDrift)) {
+            return Object.freeze({
+                result: Object.freeze({
+                    status: 'restored' as const,
+                    mode: 'noop' as const,
+                    savepoint: entry.savepoint,
+                    world: actual,
+                }),
+                refreshedView: actualView,
+            });
+        }
         return Object.freeze({
             result: Object.freeze({
                 status: 'blocked' as const,
@@ -167,7 +183,7 @@ export const executeDebugRollback = async (options: Readonly<{
                 savepoint: entry.savepoint,
                 world: options.expectedWorld,
                 effects: Object.freeze([]),
-                diff: diffWorldViews(entry.world, options.currentView),
+                diff: semanticDrift,
             }),
         });
     }

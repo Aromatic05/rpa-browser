@@ -1,6 +1,7 @@
 import type {DslFailureDescriptor} from '@rpa/executor/debug';
 import type {EffectReversibility} from '@rpa/script/effects';
 import type {DebugEffectRecord} from '../effects/contracts';
+import {effectMayHaveExecuted} from '../effects/outcome';
 import type {ExecutedEffectRisk, FailureClass} from './contracts';
 
 export const classifyFailure = (failure: DslFailureDescriptor): FailureClass => {
@@ -23,7 +24,7 @@ export const executedEffectsSince = (
     records: readonly DebugEffectRecord[],
     effectSequence: number,
 ): readonly DebugEffectRecord[] => records.filter((record) =>
-    record.sequence > effectSequence && !record.compensates);
+    record.sequence > effectSequence && !record.compensates && effectMayHaveExecuted(record));
 
 export const effectsToUndoSince = (
     records: readonly DebugEffectRecord[],
