@@ -36,6 +36,7 @@ const stateFrom = (document: BackendProgramDocument): ProgramDocumentState => ({
  */
 export const createWorkbenchProgramDocuments = (
     workbench: WorkbenchBackendClient,
+    options: Readonly<{onProgramSaved?: () => void | Promise<void>}> = {},
 ): ProgramDocumentService => {
     const documentIds = new Map<string, string>();
     let draftQueue: Promise<void> = Promise.resolve();
@@ -49,6 +50,14 @@ export const createWorkbenchProgramDocuments = (
         savedSource: '',
         analysis: null,
     });
+    const notifyProgramSaved = async (): Promise<void> => {
+        try {
+            await options.onProgramSaved?.();
+        } catch {
+            // The Program commit is authoritative. A failed Library refresh must
+            // not turn an already-committed Save into a false editor failure.
+        }
+    };
 
     return {
         available: true,
@@ -88,6 +97,7 @@ export const createWorkbenchProgramDocuments = (
                     // A stale Untitled draft is safer than reporting Save failure
                     // after the named artifact has already been committed.
                 }
+                await notifyProgramSaved();
                 return stateFrom(created);
             }
 
@@ -107,6 +117,7 @@ export const createWorkbenchProgramDocuments = (
                 throw new Error('Automation changed outside this editor. Reload it before saving again.');
             }
             documentIds.set(saved.document.programName, saved.document.documentId);
+            await notifyProgramSaved();
             return stateFrom(saved.document);
         },
     };

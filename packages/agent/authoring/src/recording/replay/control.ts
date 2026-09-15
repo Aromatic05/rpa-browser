@@ -251,6 +251,7 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                         emitPlayEvent(ACTION_TYPES.PLAY_CANCELED, {
                             workspaceName: replayWorkspaceName,
                             tabName: initialTabName,
+                            source: sourceRecordingName || 'unsaved',
                             results: replayed.results,
                         });
                         return;
@@ -284,6 +285,7 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                         emitPlayEvent(ACTION_TYPES.PLAY_FAILED, {
                             workspaceName: replayWorkspaceName,
                             tabName: initialTabName,
+                            source: sourceRecordingName || 'unsaved',
                             code: ERROR_CODES.ERR_ASSERTION_FAILED,
                             message: firstFailed?.error?.message || replayed.error?.message || 'replay failed',
                             details: {results: replayed.results, failed: firstFailed?.error || replayed.error},
@@ -293,6 +295,7 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                     emitPlayEvent(ACTION_TYPES.PLAY_COMPLETED, {
                         workspaceName: replayWorkspaceName,
                         tabName: initialTabName,
+                        source: sourceRecordingName || 'unsaved',
                         results: replayed.results,
                     });
                 } catch (error) {
@@ -305,6 +308,7 @@ export const createReplayControl = (services: ReplayControlServices): ReplayCont
                     emitPlayEvent(ACTION_TYPES.PLAY_FAILED, {
                         workspaceName: replayWorkspaceName,
                         tabName: initialTabName,
+                        source: sourceRecordingName || 'unsaved',
                         code: ERROR_CODES.ERR_BAD_ARGS,
                         message,
                     });

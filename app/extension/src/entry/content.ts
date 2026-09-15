@@ -197,6 +197,7 @@ type ProductMountHandleShape = {
     setWorkspace: (workspaceName: string) => void;
     unmount: () => void;
     noteAuthoringActionReply: (type: string, payload: Record<string, unknown> | undefined, reply?: unknown) => void;
+    noteActionEvent: (action: ActionShape) => void;
     noteAnnotateCanvas: (open: boolean) => void;
 };
 
@@ -552,6 +553,7 @@ const isProductDevMode = async (): Promise<boolean> => {
                 },
             });
             productHandleRef = productHandle;
+            consumeActionEvent = (action) => {productHandle.noteActionEvent(action);};
             uiHandle = {
                 scheduleRefresh: () => {
                     void productHandle.refresh();

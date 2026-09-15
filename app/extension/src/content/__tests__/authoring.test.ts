@@ -641,7 +641,7 @@ test('library unavailability is projected truthfully instead of an empty success
     assert.equal(controller.getView().libraryUnavailable, true);
 });
 
-test('Library Run and Replay dispatch through the existing execution bridges and report started truthfully', async () => {
+test('Library Run reports start while Replay remains pending until its terminal action event', async () => {
     const client = makeClient();
     const bridge = makeBridge();
     const controller = create(client, bridge);
@@ -662,8 +662,46 @@ test('Library Run and Replay dispatch through the existing execution bridges and
     assert.deepEqual(controller.getView().libraryAction, {
         kind: 'demonstration',
         name: 'vendor-onboarding',
+        operation: {status: 'pending'},
+    });
+
+    controller.noteActionEvent({
+        type: 'play.completed',
+        workspaceName: 'ws-1',
+        payload: {source: 'vendor-onboarding'},
+    });
+    assert.deepEqual(controller.getView().libraryAction, {
+        kind: 'demonstration',
+        name: 'vendor-onboarding',
         operation: {status: 'succeeded', value: null},
     });
+});
+
+test('Library Replay projects an asynchronous play.failed event instead of leaving a false success', async () => {
+    const client = makeClient();
+    const bridge = makeBridge();
+    const controller = create(client, bridge);
+    await controller.refresh();
+
+    controller.commands.replayDemonstration('vendor-onboarding');
+    await settle();
+    assert.equal(controller.getView().libraryAction?.operation.status, 'pending');
+
+    controller.noteActionEvent({
+        type: 'play.failed',
+        workspaceName: 'ws-1',
+        payload: {
+            source: 'vendor-onboarding',
+            code: 'ERR_ASSERTION_FAILED',
+            message: 'recorded target no longer exists',
+        },
+    });
+    const action = controller.getView().libraryAction;
+    assert.equal(action?.operation.status, 'failed');
+    if (action?.operation.status !== 'failed') {throw new Error('expected failed Replay operation');}
+    assert.equal(action.operation.fault.code, 'ERR_ASSERTION_FAILED');
+    assert.equal(action.operation.fault.owner, 'authoring');
+    assert.equal(action.operation.fault.message, 'recorded target no longer exists');
 });
 
 test('Library Replay preserves a canonical bridge fault in the product operation state', async () => {

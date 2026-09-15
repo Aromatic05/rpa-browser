@@ -106,12 +106,13 @@ test('saves an opened Script through draft update and revision CAS', async () =>
 
 test('persists a new Script only when Save supplies a name', async () => {
     let createCall: readonly [string, string | undefined] | undefined;
+    let savedNotifications = 0;
     const service = createWorkbenchProgramDocuments(fakeWorkbench({
         programCreate: async (name, source) => {
             createCall = [name, source];
             return backendDocument({documentId: `doc:${name}`, programName: name, draftSource: source ?? '', persistedRevision: 'rev-new'});
         },
-    }));
+    }), {onProgramSaved: async () => {savedNotifications += 1;}});
 
     const draft = service.createDraft();
     await assert.rejects(service.saveProgram({...draft, source: 'output ok = input.ok'}), /name is required/i);
@@ -119,6 +120,7 @@ test('persists a new Script only when Save supplies a name', async () => {
     assert.deepEqual(createCall, ['new-automation', 'output ok = input.ok']);
     assert.equal(saved.automationName, 'new-automation');
     assert.equal(saved.revision, 'rev-new');
+    assert.equal(savedNotifications, 1, 'a committed Automation invalidates the outer Library exactly once');
 });
 
 

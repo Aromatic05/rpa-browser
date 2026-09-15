@@ -83,6 +83,9 @@ export type ProductMountHandle = {
     /** Raw Action adapter used by the non-module content entry. ProductFault
      *  normalization stays in this module rather than being duplicated there. */
     noteAuthoringActionReply: (type: string, payload: Record<string, unknown> | undefined, reply?: unknown) => void;
+    /** Forwards asynchronous workspace Action events (for example Replay
+     *  terminal events) into the product projection. */
+    noteActionEvent: (action: Action) => void;
     /** Truthful annotator canvas open/close signal. */
     noteAnnotateCanvas: (open: boolean) => void;
     /** Compatibility seam for the Workbench UI; no UI is implemented here. */
@@ -96,6 +99,7 @@ const passiveHandle = (): ProductMountHandle => ({
     unmount: () => undefined,
     noteAuthoringAction: () => undefined,
     noteAuthoringActionReply: () => undefined,
+    noteActionEvent: () => undefined,
     noteAnnotateCanvas: () => undefined,
 });
 
@@ -417,7 +421,9 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             view: controller.getView(),
             commands: controller.commands,
             pages: workbenchPages,
-            ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench)} : {}),
+            ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench, {
+                onProgramSaved: () => controller.refreshLibrary(),
+            })} : {}),
             ...(workbenchDocuments ? {workbenchDocuments} : {}),
             presentation: createChromeWorkbenchPresentationStore(workspaceName),
             attachmentStaging: createRuntimeWorkbenchAttachmentStagingStore(workspaceName),
@@ -506,6 +512,9 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
                     ? {type, operation: {status: 'pending'}, ...(payload ? {payload} : {})}
                     : authoringNoticeFromAction(type, payload, reply),
             );
+        },
+        noteActionEvent: (action) => {
+            if (!unmounted) {current?.controller.noteActionEvent(action);}
         },
         noteAnnotateCanvas: (open) => {
             if (!unmounted) {current?.controller.noteAnnotateCanvas(open);}

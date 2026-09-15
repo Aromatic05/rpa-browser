@@ -88,6 +88,12 @@ export type AuthoringActionNotice = {
     reply?: Record<string, unknown>;
 };
 
+export type ProductActionEvent = Readonly<{
+    type: string;
+    workspaceName?: string;
+    payload?: unknown;
+}>;
+
 export type ProductAuthoringBridge = {
     beginStructuredTeach: (kind: 'procedure' | 'recovery', selector?: string) => void;
     stopStructuredTeach: () => void;
@@ -135,6 +141,9 @@ export type ProductControllerHandle = {
     stop(): void;
     /** One authoritative sync + event cursor pass. Exposed for tests/integration. */
     refresh(): Promise<void>;
+    /** Re-observes durable Library artifacts after an out-of-band Workbench
+     *  document commit, then publishes one authoritative workspace view. */
+    refreshLibrary(): Promise<void>;
     /** Feeds one real recorder/annotator action outcome observed by the narrow
      *  content bridge into the authoring projection (never invented locally). */
     noteAuthoringAction(notice: AuthoringActionNotice): void;
@@ -144,6 +153,9 @@ export type ProductControllerHandle = {
     /** Workbench Chat/Run lifecycles share this controller's single refresh
      *  scheduler even though they are not represented as legacy activeTask. */
     noteWorkbenchActivity(active: boolean): void;
+    /** Asynchronous workspace Action events that complete operations whose
+     *  start reply is not their terminal outcome (currently Replay). */
+    noteActionEvent(action: ProductActionEvent): void;
 };
 
 const emptyLibrary = (): WorkspaceProductView['librarySummary'] => ({
@@ -281,6 +293,35 @@ export const createProductController = (options: ProductControllerOptions): Prod
         state.libraryAction = action;
         state.view = {...state.view, libraryAction: action};
         emit();
+    };
+
+    const noteReplayTerminalEvent = (action: ProductActionEvent): void => {
+        if (action.workspaceName && action.workspaceName !== options.workspace) {return;}
+        if (action.type !== 'play.completed' && action.type !== 'play.failed' && action.type !== 'play.canceled') {return;}
+        const current = state.libraryAction;
+        if (current?.kind !== 'demonstration' || current.operation.status !== 'pending') {return;}
+        const payload = action.payload && typeof action.payload === 'object' && !Array.isArray(action.payload)
+            ? action.payload as Record<string, unknown>
+            : {};
+        const source = typeof payload.source === 'string' ? payload.source : '';
+        if (source !== current.name) {return;}
+        if (action.type === 'play.completed') {
+            setLibraryAction({...current, operation: productSucceeded(null)});
+            return;
+        }
+        const message = typeof payload.message === 'string' && payload.message.trim()
+            ? payload.message
+            : action.type === 'play.canceled'
+                ? 'Replay was canceled.'
+                : 'Replay failed.';
+        const code = typeof payload.code === 'string' && payload.code.trim()
+            ? payload.code
+            : action.type === 'play.canceled' ? 'ERR_CANCELED' : 'ERR_REPLAY_FAILED';
+        const fault = localProductFault(code, 'precondition', message, 'authoring', true);
+        setLibraryAction({
+            ...current,
+            operation: action.type === 'play.canceled' ? productRejected(fault) : productFailed(fault),
+        });
     };
 
     const reconcileTaskControl = (task: AgentTaskView | undefined): TaskControlTransition | undefined => {
@@ -1062,7 +1103,9 @@ export const createProductController = (options: ProductControllerOptions): Prod
             try {
                 const started = await operation(cleanName);
                 setLibraryAction(started
-                    ? {kind, name: cleanName, operation: productSucceeded(null)}
+                    ? kind === 'demonstration'
+                        ? {kind, name: cleanName, operation: {status: 'pending'}}
+                        : {kind, name: cleanName, operation: productSucceeded(null)}
                     : {kind, name: cleanName, operation: productFailed(localProductFault(
                         'ERR_OPERATION_NOT_STARTED',
                         'internal',
@@ -1509,6 +1552,10 @@ export const createProductController = (options: ProductControllerOptions): Prod
         start,
         stop,
         refresh: syncOnce,
+        refreshLibrary: async () => {
+            await fetchLibrary();
+            await syncOnce();
+        },
         noteAuthoringAction: (notice) => {
             handleAuthoringNotice(notice);
             void syncOnce();
@@ -1528,6 +1575,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             state.workbenchActive = active;
             scheduleNext();
         },
+        noteActionEvent: noteReplayTerminalEvent,
     };
 };
 
