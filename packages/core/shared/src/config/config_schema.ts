@@ -170,8 +170,6 @@ export type AgentServiceBinding = {
 };
 
 export type GovernanceBudget = {
-    /** 最大决策轮数 */
-    maxTurns: number;
     /** 最大工具调用数 */
     maxToolCalls: number;
     /** 最大外部世界副作用数 */

@@ -82,25 +82,25 @@ test('program-first runner stops deterministically on the tool-call budget', asy
     assert.equal(result.governance?.stopReason, 'max-tool-calls');
 });
 
-test('program-first runner stops deterministically on the turn budget', async () => {
+test('program-first runner has no turn budget when other governance budgets remain below limits', async () => {
     const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
     let probeCalls = 0;
     faux.setResponses([
-        fauxAssistantMessage(fauxToolCall('browser.list_tabs', {})),
-        fauxAssistantMessage(fauxToolCall('browser.list_tabs', {})),
-        fauxAssistantMessage('unreachable final answer'),
+        ...Array.from({length: 96}, () => fauxAssistantMessage(fauxToolCall('browser.list_tabs', {}))),
+        fauxAssistantMessage('done after 96 tool turns'),
     ]);
     const runner = createProgramFirstAgentRunner({
         readTools: [probeTool(() => {probeCalls += 1;})],
         executeProgram: async (program) => ({summary: {...program, status: 'completed', text: 'ok'}}),
         modelRuntime: runtime(faux),
-        governancePolicy: createGovernancePolicy({maxTurns: 1}),
+        governancePolicy: createGovernancePolicy(),
     });
 
     const result = await runner.run({prompt: 'probe across turns', provider: 'faux', model: 'planner'});
 
-    assert.equal(probeCalls, 1);
-    assert.equal(result.governance?.stopReason, 'max-turns');
+    assert.equal(probeCalls, 96);
+    assert.equal(result.text, 'done after 96 tool turns');
+    assert.equal(result.governance, undefined);
 });
 
 test('irreversible effect is denied before the barrier is crossed', async () => {

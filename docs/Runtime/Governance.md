@@ -17,7 +17,6 @@ await-approval(effect)
 `GovernancePolicy`：
 
 ```text
-maxTurns
 maxToolCalls
 maxWorldEffects
 maxPostErrorEffects
@@ -37,7 +36,6 @@ allow
 当前 `SAFE_UNATTENDED_POLICY` 默认：
 
 ```text
-maxTurns             50
 maxToolCalls          200
 maxWorldEffects       50
 maxPostErrorEffects   5
@@ -46,7 +44,7 @@ wallClockDeadlineMs   5 min
 irreversibleApproval  deny
 ```
 
-所有数值在 policy construction 时验证；非法 0/负数/unknown mode 不会静默改成默认。
+所有预算数值在 policy construction 时验证；非法 0/负数/unknown mode 不会静默改成默认。`turns` 仍保留在 trace metrics 中用于观测和报告，但不参与停止判定：正常长程推理不应仅因为 model turn 数达到某个阈值而被终止。
 
 ## Trace-based accounting
 
@@ -157,7 +155,6 @@ Governance 本身不渲染 UI，也不收自由文本答案。
 当前明确 stop reason：
 
 ```text
-max-turns
 max-tool-calls
 max-world-effects
 max-post-error-effects

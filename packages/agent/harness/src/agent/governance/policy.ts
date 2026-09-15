@@ -1,7 +1,6 @@
 import type {GovernancePolicy, IrreversibleApprovalMode} from './contracts';
 
 export const SAFE_UNATTENDED_POLICY: GovernancePolicy = Object.freeze({
-    maxTurns: 50,
     maxToolCalls: 200,
     maxWorldEffects: 50,
     maxPostErrorEffects: 5,
@@ -29,7 +28,6 @@ export const createGovernancePolicy = (overrides: Partial<GovernancePolicy> = {}
         ...SAFE_UNATTENDED_POLICY,
         ...overrides,
     };
-    assertPositiveInteger(policy.maxTurns, 'maxTurns');
     assertPositiveInteger(policy.maxToolCalls, 'maxToolCalls');
     assertPositiveInteger(policy.maxWorldEffects, 'maxWorldEffects');
     assertNonNegativeInteger(policy.maxPostErrorEffects, 'maxPostErrorEffects');

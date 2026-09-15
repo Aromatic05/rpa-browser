@@ -40,7 +40,6 @@ test('agent defaults preserve current delivery behavior', () => {
         host: '127.0.0.1', port: 0, agentPath: '/agent', healthPath: '/health',
     });
     assert.deepEqual(agent.governance, {
-        maxTurns: 50,
         maxToolCalls: 200,
         maxWorldEffects: 50,
         maxPostErrorEffects: 5,
@@ -60,21 +59,21 @@ test('agent defaults preserve current delivery behavior', () => {
 test('agent partial file overrides keep default siblings and drop unknown keys', () => {
     withRunnerFile({
         agent: {
-            governance: {maxTurns: 12, bogus: 1},
+            governance: {maxTurns: 12, maxToolCalls: 12, bogus: 1},
             sessions: {retention: {maxAgeMs: 3_600_000}},
             reports: {retention: {maxAgeMs: 3_600_000}},
             service: {bogon: true},
         },
     }, (configPath) => {
         const agent = loadRunnerConfig({configPath}).agent;
-        assert.equal(agent.governance.maxTurns, 12);
-        assert.equal(agent.governance.maxToolCalls, 200);
+        assert.equal(agent.governance.maxToolCalls, 12);
         assert.equal(agent.governance.irreversibleApproval, 'deny');
         assert.equal(agent.sessions.retention.maxAgeMs, 3_600_000);
         assert.equal(agent.sessions.retention.maxCount, 100);
         assert.equal(agent.reports.retention.maxAgeMs, 3_600_000);
         assert.equal(agent.service.host, '127.0.0.1');
         assert.equal('bogus' in agent.governance, false);
+        assert.equal('maxTurns' in agent.governance, false);
         assert.equal('bogon' in agent.service, false);
     });
 });
@@ -100,7 +99,6 @@ test('agent fully configured model defaults load', () => {
 
 test('agent rejects invalid governance budgets', () => {
     for (const governance of [
-        {maxTurns: 0},
         {maxToolCalls: 2.5},
         {maxPostErrorEffects: -1},
     ]) {
@@ -173,12 +171,12 @@ test('agent rejects a report retention that diverges from the co-stored session 
 
 test('agent environment overrides take precedence over file and defaults', () => {
     withRunnerFile({agent: {
-        governance: {maxTurns: 10, maxToolCalls: 400},
+        governance: {maxToolCalls: 400},
         interaction: 'interactive',
         auth: {enabled: false},
     }}, (configPath) => {
         withEnv({
-            RUNNER_AGENT_GOVERNANCE_MAX_TURNS: '99',
+            RUNNER_AGENT_GOVERNANCE_MAX_TOOL_CALLS: '99',
             RUNNER_AGENT_INTERACTION: 'headless',
             RUNNER_AGENT_AUTH_ENABLED: 'true',
             RUNNER_AGENT_AUTH_TOKEN_REF: 'env:TEST_AGENT_TOKEN',
@@ -190,8 +188,7 @@ test('agent environment overrides take precedence over file and defaults', () =>
             RUNNER_AGENT_API_KEY_REF: 'file:.secrets/model.token',
         }, () => {
             const agent = loadRunnerConfig({configPath}).agent;
-            assert.equal(agent.governance.maxTurns, 99);
-            assert.equal(agent.governance.maxToolCalls, 400);
+            assert.equal(agent.governance.maxToolCalls, 99);
             assert.equal(agent.interaction, 'headless');
             assert.equal(agent.auth.enabled, true);
             assert.equal(agent.auth.tokenRef, 'env:TEST_AGENT_TOKEN');
@@ -206,8 +203,8 @@ test('agent environment overrides take precedence over file and defaults', () =>
 });
 
 test('agent rejects non-numeric and invalid environment overrides', () => {
-    withEnv({RUNNER_AGENT_GOVERNANCE_MAX_TURNS: 'abc'}, () => {
-        assert.throws(() => loadRunnerConfig(), /agent\.governance\.maxTurns/);
+    withEnv({RUNNER_AGENT_GOVERNANCE_MAX_TOOL_CALLS: 'abc'}, () => {
+        assert.throws(() => loadRunnerConfig(), /agent\.governance\.maxToolCalls/);
     });
     withEnv({RUNNER_AGENT_SERVICE_PORT: '70000'}, () => {
         assert.throws(() => loadRunnerConfig(), /agent\.service\.port/);

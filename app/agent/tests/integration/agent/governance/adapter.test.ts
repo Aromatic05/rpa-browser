@@ -10,10 +10,10 @@ test('controller evaluates continue before any trace is recorded', () => {
 });
 
 test('recordTrace adopts the delivered trace and reflects its metrics', () => {
-    const controller = createGovernanceController(createGovernancePolicy({maxTurns: 1}), 0);
-    const decision = controller.recordTrace(traceWith({metrics: {turns: 1}}), 100);
+    const controller = createGovernanceController(createGovernancePolicy({maxToolCalls: 1}), 0);
+    const decision = controller.recordTrace(traceWith({metrics: {turns: 1, toolCalls: 1}}), 100);
     assert.equal(decision.kind, 'stop');
-    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-turns');}
+    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-tool-calls');}
     assert.equal(controller.readState().trace.metrics.turns, 1);
 });
 
@@ -65,13 +65,13 @@ test('allow mode records but never blocks a declared irreversible effect', () =>
 });
 
 test('grantApproval clears the pending effect before limits are re-evaluated', () => {
-    const controller = createGovernanceController(createGovernancePolicy({maxTurns: 1, irreversibleApproval: 'require-human'}), 0);
+    const controller = createGovernanceController(createGovernancePolicy({maxToolCalls: 1, irreversibleApproval: 'require-human'}), 0);
     controller.recordTrace(traceWith(), 100);
     controller.checkIrreversible({sequence: 1, toolName: 'x', declaredIrreversible: true}, 100);
     controller.grantApproval(100);
-    const decision = controller.recordTrace(traceWith({metrics: {turns: 2}}), 100);
+    const decision = controller.recordTrace(traceWith({metrics: {turns: 2, toolCalls: 2}}), 100);
     assert.equal(decision.kind, 'stop');
-    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-turns');}
+    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-tool-calls');}
 });
 
 test('controller state transitions are linear and deterministic', () => {

@@ -81,7 +81,6 @@ const assertServiceBinding = (agent: AgentConfig): void => {
 
 const assertGovernanceBudget = (agent: AgentConfig): void => {
     const g = agent.governance;
-    assertPositiveInteger(g.maxTurns, 'governance.maxTurns', 1);
     assertPositiveInteger(g.maxToolCalls, 'governance.maxToolCalls', 1);
     assertPositiveInteger(g.maxWorldEffects, 'governance.maxWorldEffects', 1);
     assertPositiveInteger(g.maxPostErrorEffects, 'governance.maxPostErrorEffects', 0);

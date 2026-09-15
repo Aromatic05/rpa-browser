@@ -20,9 +20,6 @@ export const evaluateGovernance = (policy: GovernancePolicy, state: GovernanceSt
         }
     }
     const {metrics} = state.trace;
-    if (metrics.turns >= policy.maxTurns) {
-        return {kind: 'stop', reason: 'max-turns'};
-    }
     if (metrics.toolCalls >= policy.maxToolCalls) {
         return {kind: 'stop', reason: 'max-tool-calls'};
     }

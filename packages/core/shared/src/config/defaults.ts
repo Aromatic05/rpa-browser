@@ -19,7 +19,6 @@ export const defaultAgentConfig: AgentConfig = {
         healthPath: '/health',
     },
     governance: {
-        maxTurns: 50,
         maxToolCalls: 200,
         maxWorldEffects: 50,
         maxPostErrorEffects: 5,

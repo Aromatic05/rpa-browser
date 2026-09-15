@@ -138,7 +138,6 @@ const applyEnvOverrides = (config: RunnerConfig): RunnerConfig => {
     set(['agent', 'service', 'port'], envNumber('RUNNER_AGENT_SERVICE_PORT'));
     set(['agent', 'service', 'agentPath'], process.env.RUNNER_AGENT_SERVICE_PATH);
     set(['agent', 'service', 'healthPath'], process.env.RUNNER_AGENT_SERVICE_HEALTH_PATH);
-    set(['agent', 'governance', 'maxTurns'], envNumber('RUNNER_AGENT_GOVERNANCE_MAX_TURNS'));
     set(['agent', 'governance', 'maxToolCalls'], envNumber('RUNNER_AGENT_GOVERNANCE_MAX_TOOL_CALLS'));
     set(['agent', 'governance', 'maxWorldEffects'], envNumber('RUNNER_AGENT_GOVERNANCE_MAX_WORLD_EFFECTS'));
     set(['agent', 'governance', 'maxPostErrorEffects'], envNumber('RUNNER_AGENT_GOVERNANCE_MAX_POST_ERROR_EFFECTS'));

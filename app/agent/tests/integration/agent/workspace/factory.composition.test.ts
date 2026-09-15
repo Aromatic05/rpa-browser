@@ -6,8 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {createWorkspaceAgentFactory} from '@rpa/service/binding';
 import type {WorkspaceAgentService} from '@rpa/service/runtime';
-import type {GovernedAgentRunResult} from '@rpa/harness/execution';
-import {createGovernancePolicy, type GovernanceController} from '@rpa/harness/governance';
+import type {GovernanceController} from '@rpa/harness/governance';
 import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@rpa/shared/security';
 import {createCredentialRef, serializeCredentialRef, type CredentialResolver} from '@rpa/shared/security';
 import {createPortAllocator} from '@rpa/executor/runtime';
@@ -85,17 +84,8 @@ test('factory modelRuntime governs which model the baseline runner resolves', as
     );
 });
 
-test('factory governance policy is applied to the react baseline runner', async () => {
-    const faux = createFauxAgentModelRuntime();
+test('factory governance controller is applied to the react baseline runner', async () => {
     const config = makeConfig();
-    const policy = createGovernancePolicy({maxTurns: 1});
-    const factory = createWorkspaceAgentFactory({modelRuntime: faux.runtime, governancePolicy: policy});
-    const binding = factory(buildAgentFactoryDeps({
-        workspaceName: unique('factory-governance-policy'),
-        runStepsDeps: createFactoryRunStepsDeps(config),
-        runnerConfig: config,
-    }));
-
     const calls: string[] = [];
     const controller = recordingController(calls);
     const observedFaux = createFauxAgentModelRuntime();
@@ -107,15 +97,6 @@ test('factory governance policy is applied to the react baseline runner', async 
         runStepsDeps: createFactoryRunStepsDeps(config),
         runnerConfig: config,
     }));
-
-    const governed = await agentService(binding).run({
-        prompt: 'hello',
-        provider: faux.provider,
-        model: faux.model,
-        executionMode: 'react-baseline',
-    }) as GovernedAgentRunResult;
-    assert.ok(governed.governance, 'expected a governance outcome');
-    assert.equal(governed.governance?.stopReason, 'max-turns');
 
     const observedResult = await agentService(observed).run({
         prompt: 'hello',

@@ -31,7 +31,7 @@ test('config and env values reach the composed factory and service options', asy
                 baseUrl: 'https://api.example.test/v1',
                 apiKeyRef: 'env:TEST_API_KEY',
             },
-            governance: {maxTurns: 7, maxRecoveryAttempts: 9},
+            governance: {maxToolCalls: 7, maxRecoveryAttempts: 9},
             sessions: {storageRoot: path.join('.artifacts', 'custom-sessions')},
             reports: {root: path.join('.artifacts', 'custom-sessions', 'reports')},
             service: {host: '0.0.0.0'},
@@ -53,7 +53,7 @@ test('config and env values reach the composed factory and service options', asy
         assert.equal(await binding.getApiKey?.('openai'), 'api-key-value');
         assert.equal(modelRuntime.resolve('openai', 'other'), null);
 
-        assert.equal(composed.governance.maxTurns, 7);
+        assert.equal(composed.governance.maxToolCalls, 7);
         assert.equal(composed.governance.maxRecoveryAttempts, 9);
 
         assert.ok(composed.dataDir.endsWith(path.join('.artifacts', 'custom-sessions')));
@@ -181,7 +181,6 @@ test('model and governance defaults from the committed config are actually appli
         const config = loadRunnerConfig({configPath});
         const composed = await composeWorkspaceAgentDependencies(config, {env: {}});
 
-        assert.equal(composed.governance.maxTurns, defaultAgentConfig.governance.maxTurns);
         assert.equal(composed.governance.maxToolCalls, defaultAgentConfig.governance.maxToolCalls);
         assert.equal(composed.governance.maxWorldEffects, defaultAgentConfig.governance.maxWorldEffects);
         assert.equal(composed.governance.maxPostErrorEffects, defaultAgentConfig.governance.maxPostErrorEffects);

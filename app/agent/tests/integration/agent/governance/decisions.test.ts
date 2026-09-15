@@ -17,36 +17,10 @@ const traceWith = (metrics: Partial<AgentTraceSnapshot['metrics']>): AgentTraceS
 
 const NOW = 1000;
 
-test('maxTurns: below limit continues', () => {
-    const policy = createGovernancePolicy({maxTurns: 3});
-    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 2})});
+test('turn count is observational and never stops governance', () => {
+    const policy = createGovernancePolicy();
+    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 1_000_000})});
     assert.equal(evaluateGovernance(policy, state, NOW).kind, 'continue');
-});
-
-test('maxTurns: at limit stops', () => {
-    const policy = createGovernancePolicy({maxTurns: 3});
-    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 3})});
-    const decision = evaluateGovernance(policy, state, NOW);
-    assert.equal(decision.kind, 'stop');
-    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-turns');}
-});
-
-test('maxTurns: above limit stops', () => {
-    const policy = createGovernancePolicy({maxTurns: 3});
-    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 4})});
-    const decision = evaluateGovernance(policy, state, NOW);
-    assert.equal(decision.kind, 'stop');
-    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-turns');}
-});
-
-test('maxTurns: boundary at 1', () => {
-    const policy = createGovernancePolicy({maxTurns: 1});
-    const stateAt0 = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 0})});
-    assert.equal(evaluateGovernance(policy, stateAt0, NOW).kind, 'continue');
-    const stateAt1 = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 1})});
-    const decision = evaluateGovernance(policy, stateAt1, NOW);
-    assert.equal(decision.kind, 'stop');
-    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-turns');}
 });
 
 test('maxToolCalls: below limit continues', () => {
@@ -136,17 +110,17 @@ test('empty trace with default policy continues', () => {
 });
 
 test('stop reason priority: deadline beats counts', () => {
-    const policy = createGovernancePolicy({maxTurns: 1, wallClockDeadlineMs: 100});
-    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 5})});
+    const policy = createGovernancePolicy({maxToolCalls: 1, wallClockDeadlineMs: 100});
+    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({toolCalls: 5})});
     const decision = evaluateGovernance(policy, state, 200);
     assert.equal(decision.kind, 'stop');
     if (decision.kind === 'stop') {assert.equal(decision.reason, 'wall-clock-deadline');}
 });
 
 test('stop reason priority: irreversible beats counts', () => {
-    const policy = createGovernancePolicy({maxTurns: 1, irreversibleApproval: 'deny'});
+    const policy = createGovernancePolicy({maxToolCalls: 1, irreversibleApproval: 'deny'});
     const state = {
-        ...createGovernanceState({startedAt: 0, initialTrace: traceWith({turns: 5})}),
+        ...createGovernanceState({startedAt: 0, initialTrace: traceWith({toolCalls: 5})}),
         pendingIrreversible: {sequence: 1, toolName: 'x', declaredIrreversible: true},
     };
     const decision = evaluateGovernance(policy, state, NOW);

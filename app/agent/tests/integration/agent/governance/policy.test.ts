@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGovernancePolicy, SAFE_UNATTENDED_POLICY} from '@rpa/harness/governance';
 
-test('safe unattended policy carries typed non-zero defaults', () => {
-    assert.equal(SAFE_UNATTENDED_POLICY.maxTurns, 50);
+test('safe unattended policy carries typed non-zero defaults without a turn budget', () => {
+    assert.equal('maxTurns' in SAFE_UNATTENDED_POLICY, false);
     assert.equal(SAFE_UNATTENDED_POLICY.maxToolCalls, 200);
     assert.equal(SAFE_UNATTENDED_POLICY.maxWorldEffects, 50);
     assert.equal(SAFE_UNATTENDED_POLICY.maxPostErrorEffects, 5);
@@ -18,22 +18,15 @@ test('createGovernancePolicy defaults equal the frozen safe policy', () => {
 });
 
 test('createGovernancePolicy applies overrides', () => {
-    const policy = createGovernancePolicy({maxTurns: 10, irreversibleApproval: 'allow'});
-    assert.equal(policy.maxTurns, 10);
+    const policy = createGovernancePolicy({maxToolCalls: 10, irreversibleApproval: 'allow'});
+    assert.equal(policy.maxToolCalls, 10);
     assert.equal(policy.irreversibleApproval, 'allow');
-    assert.equal(policy.maxToolCalls, SAFE_UNATTENDED_POLICY.maxToolCalls);
+    assert.equal(policy.maxWorldEffects, SAFE_UNATTENDED_POLICY.maxWorldEffects);
 });
 
 test('createGovernancePolicy returns a frozen object', () => {
     assert.ok(Object.isFrozen(createGovernancePolicy()));
     assert.ok(Object.isFrozen(SAFE_UNATTENDED_POLICY));
-});
-
-test('maxTurns must be a positive integer', () => {
-    assert.throws(() => createGovernancePolicy({maxTurns: 0}), /maxTurns/);
-    assert.throws(() => createGovernancePolicy({maxTurns: -1}), /maxTurns/);
-    assert.throws(() => createGovernancePolicy({maxTurns: 1.5}), /maxTurns/);
-    assert.throws(() => createGovernancePolicy({maxTurns: NaN}), /maxTurns/);
 });
 
 test('maxToolCalls must be a positive integer', () => {

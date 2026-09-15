@@ -3,7 +3,6 @@ import type {AgentTraceSnapshot} from '../trace/contracts';
 export type IrreversibleApprovalMode = 'deny' | 'require-human' | 'allow';
 
 export type GovernancePolicy = Readonly<{
-    maxTurns: number;
     maxToolCalls: number;
     maxWorldEffects: number;
     maxPostErrorEffects: number;
@@ -13,7 +12,6 @@ export type GovernancePolicy = Readonly<{
 }>;
 
 export type GovernanceStopReason =
-    | 'max-turns'
     | 'max-tool-calls'
     | 'max-world-effects'
     | 'max-post-error-effects'

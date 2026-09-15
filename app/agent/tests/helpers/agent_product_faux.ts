@@ -131,7 +131,7 @@ export type ModelScript = (context: ProductFauxContext) => AssistantMessage | Pr
 
 export const createScriptedModelRuntime = (
     script: ModelScript,
-    maxTurns = 32,
+    responseCount = 32,
 ): ScriptedModelHandle => {
     const faux = createFauxCore({provider: PRODUCT_SMOKE_PROVIDER, models: [{id: PRODUCT_SMOKE_MODEL}]});
     let requestCount = 0;
@@ -152,7 +152,7 @@ export const createScriptedModelRuntime = (
         }
         return response;
     };
-    faux.setResponses(Array.from({length: maxTurns}, () => countingScript));
+    faux.setResponses(Array.from({length: responseCount}, () => countingScript));
     const runtime: AgentModelRuntime = {
         resolve: (provider, model) =>
             provider === PRODUCT_SMOKE_PROVIDER && model === PRODUCT_SMOKE_MODEL

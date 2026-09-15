@@ -27,7 +27,6 @@ const baselineTrace = (): AgentTraceSnapshot => ({
 type Scenario = {policy: Parameters<typeof createGovernancePolicy>[0]; metric: keyof AgentTraceSnapshot['metrics']; value: number; reason: string};
 
 const SCENARIOS: Scenario[] = [
-    {policy: {maxTurns: 2}, metric: 'turns', value: 2, reason: 'max-turns'},
     {policy: {maxToolCalls: 2}, metric: 'toolCalls', value: 2, reason: 'max-tool-calls'},
     {policy: {maxWorldEffects: 2}, metric: 'effectCalls', value: 2, reason: 'max-world-effects'},
     {policy: {maxPostErrorEffects: 1}, metric: 'postErrorEffectCalls', value: 1, reason: 'max-post-error-effects'},
@@ -70,7 +69,7 @@ test('decisions never key on tool identity: renamed tools keep identical verdict
 });
 
 test('below-budget program and baseline runs both continue', () => {
-    const generous = {maxTurns: 10, maxToolCalls: 10, maxWorldEffects: 10, maxPostErrorEffects: 5, maxRecoveryAttempts: 3};
+    const generous = {maxToolCalls: 10, maxWorldEffects: 10, maxPostErrorEffects: 5, maxRecoveryAttempts: 3};
     assert.equal(evaluate(programTrace(), generous).kind, 'continue');
     assert.equal(evaluate(baselineTrace(), generous).kind, 'continue');
 });

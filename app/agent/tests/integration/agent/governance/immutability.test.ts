@@ -78,8 +78,8 @@ test('snapshotState clones the pending irreversible effect', () => {
 });
 
 test('evaluateGovernance is pure: repeated evaluation yields identical decisions and no state mutation', () => {
-    const policy = createGovernancePolicy({maxTurns: 1});
-    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({metrics: {turns: 1}})});
+    const policy = createGovernancePolicy({maxToolCalls: 1});
+    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({metrics: {turns: 1, toolCalls: 1}})});
     const before = snapshotState(state);
     const first = evaluateGovernance(policy, state, 100);
     const second = evaluateGovernance(policy, state, 100);

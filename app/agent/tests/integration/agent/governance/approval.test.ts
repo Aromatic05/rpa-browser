@@ -70,9 +70,9 @@ test('approval request carries correct sequence and tool name', () => {
 });
 
 test('irreversible denial takes priority over count limits', () => {
-    const policy = createGovernancePolicy({maxTurns: 1, irreversibleApproval: 'deny'});
+    const policy = createGovernancePolicy({maxToolCalls: 1, irreversibleApproval: 'deny'});
     const base = createGovernanceState({startedAt: 0, initialTrace: {
-        metrics: {turns: 5, toolCalls: 0, readCalls: 0, controlCalls: 0, effectCalls: 0, failedToolCalls: 0, postErrorEffectCalls: 0},
+        metrics: {turns: 5, toolCalls: 5, readCalls: 0, controlCalls: 0, effectCalls: 0, failedToolCalls: 0, postErrorEffectCalls: 0},
         tools: [],
     }});
     const state = withPendingIrreversible(base, {sequence: 1, toolName: 'x', declaredIrreversible: true});
