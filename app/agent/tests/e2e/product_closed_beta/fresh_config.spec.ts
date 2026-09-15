@@ -130,7 +130,9 @@ test.describe('closed-beta: fresh configuration / WS product transport', () => {
         try {
             const view = await session.product({verb: 'workspaceView'}) as {
                 workspace?: string;
-                reservation?: {owner?: string};
+                modelConfigured?: boolean;
+                activity?: {kind?: string; humanControl?: string};
+                activeTask?: unknown;
             };
             const list = await session.product({verb: 'listTasks'}) as {
                 active?: unknown[];
@@ -138,7 +140,10 @@ test.describe('closed-beta: fresh configuration / WS product transport', () => {
             };
 
             const passed = view.workspace === 'default'
-                && view.reservation?.owner === 'none'
+                && view.modelConfigured === false
+                && view.activity?.kind === 'idle'
+                && view.activity?.humanControl === 'none'
+                && view.activeTask === undefined
                 && Array.isArray(list.active)
                 && list.active.length === 0;
             if (passed) {
@@ -147,7 +152,7 @@ test.describe('closed-beta: fresh configuration / WS product transport', () => {
                     'item 1: agent.product workspaceView/listTasks answer over the trusted WS before any config is injected',
                     [
                         `workspaceView.workspace=${JSON.stringify(view.workspace)}`,
-                        `workspaceView.reservation.owner=${JSON.stringify(view.reservation?.owner)}`,
+                        `workspaceView.activity=${JSON.stringify(view.activity)}`,
                         `listTasks.active.length=0`,
                     ],
                 ));

@@ -188,7 +188,7 @@ test.describe('closed-beta: irreversible effect approval card', () => {
                 result: document.querySelector('#query-result')?.textContent ?? ''
             };`);
             const workspace = await session.product({verb: 'workspaceView'}) as {
-                reservation?: {owner?: string; ownerTaskId?: string};
+                activity?: {kind?: string; ownerTaskId?: string; humanControl?: string};
             };
 
             const recovered = await session.product({
@@ -207,13 +207,14 @@ test.describe('closed-beta: irreversible effect approval card', () => {
                 `deny did NOT cancel: task stayed ${JSON.stringify(second.status)} with a fresh approval card`,
                 `model replanned after deny (deny control message delivered): ${JSON.stringify(capture.sawDeny())}`,
                 `irreversible effect NOT executed while denied: queryCount=${JSON.stringify(notMutated.count)} result=${JSON.stringify(notMutated.result)}`,
-                `the denied task keeps the workspace reservation (owner=${JSON.stringify(workspace.reservation?.owner)}) until resolved`,
+                `the denied task keeps Agent activity ownership (kind=${JSON.stringify(workspace.activity?.kind)} ownerTaskId=${JSON.stringify(workspace.activity?.ownerTaskId)}) until resolved`,
                 `a follow-up approval on the fresh card completed and executed exactly once (queryCount=${JSON.stringify(afterApprove.count)})`,
             ];
             const passed = capturedDeny
                 && freshCard
                 && notMutated.count === '' && notMutated.result === ''
-                && (workspace.reservation?.owner === 'task')
+                && workspace.activity?.kind === 'agent'
+                && workspace.activity?.ownerTaskId === taskId
                 && afterApprove.count === '1';
             matrix.rows.push(passed
                 ? passRow('cb.approval.deny-replan', 'item 3: deny does not cancel and replans within the retained loop; approval still executes exactly once', evidence)

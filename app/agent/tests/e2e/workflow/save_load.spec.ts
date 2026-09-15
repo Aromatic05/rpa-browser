@@ -41,6 +41,12 @@ const readWorkspaceState = async (endpoint: string, workspaceName: string) => {
   return String(response.result);
 };
 
+const readRecordingStatus = async (endpoint: string, workspaceName: string): Promise<string> => {
+  const reply = await dispatch(endpoint, actWorkspace('record.get', workspaceName));
+  expect(reply.type).toBe('record.get.result');
+  return String(((reply.payload ?? {}) as {status?: string}).status ?? '');
+};
+
 const readPageState = async (endpoint: string, workspaceName: string) => {
   const result = await runStep(endpoint, workspaceName, st(`read-${workspaceName}-${Date.now()}`, 'browser.evaluate', {
     expression: `
@@ -150,7 +156,7 @@ test('saves and loads workflows across multiple workspaces without recording lea
 
   const recStartA = await dispatch(endpoint, actWorkspace('record.start', workspaceA));
   expect(recStartA.type).toBe('record.start.result');
-  await expect.poll(async () => readWorkspaceState(endpoint, workspaceA), { timeout: 10_000 }).toBe('recording');
+  await expect.poll(async () => readRecordingStatus(endpoint, workspaceA), { timeout: 10_000 }).toBe('recording');
 
   expectStepOk(await runStep(endpoint, workspaceA, st('a-fill-name', 'browser.fill', { selector: '#customerName', value: '上海智算科技' })), 'alpha fill name');
   expectStepOk(await runStep(endpoint, workspaceA, st('a-select-source', 'browser.select_option', { selector: '#source', kind: 'native_select', values: ['web'] })), 'alpha select source');
@@ -169,7 +175,7 @@ test('saves and loads workflows across multiple workspaces without recording lea
 
   const recStopA = await dispatch(endpoint, actWorkspace('record.stop', workspaceA));
   expect(recStopA.type).toBe('record.stop.result');
-  await expect.poll(async () => readWorkspaceState(endpoint, workspaceA), { timeout: 10_000 }).toBe('idle');
+  await expect.poll(async () => readRecordingStatus(endpoint, workspaceA), { timeout: 10_000 }).toBe('review');
 
   const recGetA = await dispatch(endpoint, actWorkspace('record.get', workspaceA));
   expect(recGetA.type).toBe('record.get.result');
@@ -184,7 +190,7 @@ test('saves and loads workflows across multiple workspaces without recording lea
 
   const recStartB = await dispatch(endpoint, actWorkspace('record.start', workspaceB));
   expect(recStartB.type).toBe('record.start.result');
-  await expect.poll(async () => readWorkspaceState(endpoint, workspaceB), { timeout: 10_000 }).toBe('recording');
+  await expect.poll(async () => readRecordingStatus(endpoint, workspaceB), { timeout: 10_000 }).toBe('recording');
 
   expectStepOk(await runStep(endpoint, workspaceB, st('b-fill-name', 'browser.fill', { selector: '#customerName', value: '南京云原生公司' })), 'beta fill name');
   expectStepOk(await runStep(endpoint, workspaceB, st('b-select-source', 'browser.select_option', { selector: '#source', kind: 'native_select', values: ['referral'] })), 'beta select source');
@@ -203,7 +209,7 @@ test('saves and loads workflows across multiple workspaces without recording lea
 
   const recStopB = await dispatch(endpoint, actWorkspace('record.stop', workspaceB));
   expect(recStopB.type).toBe('record.stop.result');
-  await expect.poll(async () => readWorkspaceState(endpoint, workspaceB), { timeout: 10_000 }).toBe('idle');
+  await expect.poll(async () => readRecordingStatus(endpoint, workspaceB), { timeout: 10_000 }).toBe('review');
 
   const recGetB = await dispatch(endpoint, actWorkspace('record.get', workspaceB));
   expect(recGetB.type).toBe('record.get.result');

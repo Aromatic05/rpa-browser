@@ -2,6 +2,7 @@ import {test, expect} from '@playwright/test';
 import {startFixtureServer} from '../../helpers/server';
 import {startClosedBetaSession, pollProduct} from '../../helpers/product_closed_beta/session';
 import {startClosedBetaFauxModel, planFillProgramScript} from '../../helpers/product_closed_beta/faux_model_server';
+import {uiText, waitForUi} from '../../helpers/product_closed_beta/product_ui';
 import {
     flushClosedBetaMatrix,
     newClosedBetaMatrix,
@@ -69,40 +70,17 @@ test.describe('closed-beta: ordinary product surfaces stay free of internals', (
                 JSON.stringify(library),
             ].join('\n');
 
-            const panelInfo = await session.evaluate<{mounted: boolean; text: string}>(`(() => {
-                const panel = document.getElementById('rpa-product-panel');
-                const text = panel && 'shadowRoot' in panel && panel.shadowRoot
-                    ? panel.shadowRoot.textContent || ''
-                    : panel ? panel.textContent || '' : '';
-                return {mounted: Boolean(panel), text};
-            })()`);
-
-            let panelText = panelInfo.text;
-            if (panelInfo.mounted) {
-                await session.evaluate(`(() => {
-                    const panel = document.getElementById('rpa-product-panel');
-                    const launcher = panel && 'shadowRoot' in panel && panel.shadowRoot
-                        ? panel.shadowRoot.querySelector('[data-rpa-product-launcher]')
-                        : null;
-                    if (launcher instanceof HTMLElement) launcher.click();
-                })()`);
-                const deadline = Date.now() + 30_000;
-                while (Date.now() < deadline && !/task completed/i.test(panelText)) {
-                    panelText = await session.evaluate<string>(`(() => {
-                        const panel = document.getElementById('rpa-product-panel');
-                        const body = panel && 'shadowRoot' in panel && panel.shadowRoot
-                            ? panel.shadowRoot.querySelector('.rpa-body')
-                            : null;
-                        return body ? body.textContent || '' : '';
-                    })()`);
-                    await new Promise((resolve) => setTimeout(resolve, 500));
-                }
-            }
+            // Ordinary pages intentionally expose a closed ShadowRoot. Observe
+            // the real rendered product DOM through the same DevTools DOM path
+            // used by the rest of the closed-beta browser gates.
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-panel]', 'visible', 30_000);
+            await waitForUi(session, '#rpa-product-panel .rpa-body', 'visible', 30_000);
+            const panelText = await uiText(session, '#rpa-product-panel .rpa-body');
 
             const projectionLeaks = findLeaks(projectionText);
             const panelLeaks = findLeaks(panelText);
-            const domPanel = panelInfo.mounted;
-            const domRendered = !domPanel || panelText.replace(/\s+/gu, ' ').trim().length > 0;
+            const domPanel = true;
+            const domRendered = panelText.replace(/\s+/gu, ' ').trim().length > 0;
 
             const evidence: string[] = [
                 `product panel mounted=${JSON.stringify(domPanel)}; user-facing text rendered=${JSON.stringify(domRendered)}`,

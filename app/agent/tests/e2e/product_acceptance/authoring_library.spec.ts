@@ -1,10 +1,11 @@
 import {expect, test} from '@playwright/test';
 import {startFixtureServer} from '../../helpers/server';
-import {startClosedBetaFauxModel, wireText} from '../../helpers/product_closed_beta/faux_model_server';
+import {startClosedBetaFauxModel, wireText, wireTool} from '../../helpers/product_closed_beta/faux_model_server';
 import {startClosedBetaSession, type ClosedBetaSession} from '../../helpers/product_closed_beta/session';
 import {
     clickUi,
     fillUi,
+    pressUi,
     uiCount,
     uiText,
     uiValue,
@@ -65,6 +66,58 @@ test.describe('product acceptance: authoring and Library', () => {
             await openPaletteItem(session, `automation:${automationName}`);
             await expect.poll(async () => await uiValue(session, SCRIPT_SOURCE), {timeout: 30_000}).toBe(source);
             expect(await uiCount(session, `${SCRIPT_TAB} .rpa-tab-dirty`)).toBe(0);
+        } finally {
+            await session.close();
+            await faux.close();
+            await fixture.close();
+        }
+    });
+
+    test('Build → apply to Script → Save As → Library Run → Run history is one real user journey', async () => {
+        const fixture = await startFixtureServer();
+        const source = 'output built = compute eq("built", "built")\n';
+        const summary = 'Adds a deterministic built output.';
+        const automationName = 'acceptance-build-automation';
+        const faux = await startClosedBetaFauxModel({
+            script: (ctx) => ctx.lastTool
+                ? wireText('Done.')
+                : wireTool('workbench.build.update_source', {
+                    source,
+                    semanticChangeSummary: summary,
+                }),
+        });
+        const session = await startClosedBetaSession({modelServer: faux});
+        try {
+            await session.openTab(`${fixture.baseURL}${CUSTOMER_PROFILE}`);
+            await openWorkbench(session);
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-mode="build"]');
+            await fillUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'Create a deterministic built output.');
+            await pressUi(session, '#rpa-product-panel [data-rpa-product-composer]', 'Enter');
+
+            await expect.poll(async () => await uiValue(session, SCRIPT_SOURCE), {timeout: 30_000}).toBe(source);
+            expect(await uiCount(session, `${SCRIPT_TAB} .rpa-tab-dirty`)).toBe(1);
+            await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-build-review-summary'), {timeout: 30_000}).toContain(summary);
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="save-script"]');
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-field="script-save-name"]', 'visible', 30_000);
+            await fillUi(session, '#rpa-product-panel [data-rpa-product-field="script-save-name"]', automationName);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="confirm-save-script-as"]');
+            await expect.poll(async () => await uiCount(session, `${SCRIPT_TAB} .rpa-tab-dirty`), {timeout: 30_000}).toBe(0);
+
+            await clickUi(session, CHAT_TAB);
+            await openPaletteItem(session, `automation:${automationName}`);
+            await expect.poll(async () => await uiValue(session, SCRIPT_SOURCE), {timeout: 30_000}).toBe(source);
+            expect(await uiCount(session, `${SCRIPT_TAB} .rpa-tab-dirty`)).toBe(0);
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="test-run"]', 'visible', 30_000);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="test-run"]');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 60_000}).toContain('Completed');
+
+            await clickUi(session, CHAT_TAB);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="open-palette"]');
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]', 'visible', 30_000);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain('Completed');
         } finally {
             await session.close();
             await faux.close();

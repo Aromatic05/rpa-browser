@@ -713,25 +713,30 @@ test('Workbench facade restores a durable Program draft through the real dataDir
 
 test('Workbench facade reopens durable Run history from the backend service after reconstruction', async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-facade-run-history-'));
-    const createRunService = (runId: string) => createSavedAutomationRunService({
-        workspaceName: 'ws-run-history',
-        dataDir,
-        loader: {load: async () => ({status: 'loaded' as const, program: {
-            name: 'invoice',
-            source: 'output result = input.value',
-            artifactRevision: 'sha256:v1',
-            resolveSymbols: [],
-        }})},
-        executor: async (program) => ({summary: {
+    const createRunService = (runId: string) => {
+        const executor = Object.assign(async (program: {source: string; input: Readonly<Record<string, unknown>>}) => ({summary: {
             source: program.source,
             input: program.input,
             status: 'completed' as const,
             text: JSON.stringify({result: program.input.value}),
             effects: [],
-        }}),
-        createRunId: () => runId,
-        now: () => 100,
-    });
+        }}), {
+            preflight: async () => ({executable: true, diagnostics: []}),
+        });
+        return createSavedAutomationRunService({
+            workspaceName: 'ws-run-history',
+            dataDir,
+            loader: {load: async () => ({status: 'loaded' as const, program: {
+                name: 'invoice',
+                source: 'output result = input.value',
+                artifactRevision: 'sha256:v1',
+                resolveSymbols: [],
+            }})},
+            executor,
+            createRunId: () => runId,
+            now: () => 100,
+        });
+    };
     try {
         const first = createWorkbenchFacade({
             workspace: 'ws-run-history',

@@ -10,8 +10,8 @@ import {
 } from '../../helpers/product_closed_beta/matrix';
 
 /**
- * Closed-beta acceptance item 7: the workspace reservation prevents Task /
- * Teach / Annotate overlap, and takeover guidance reuses the Task reservation.
+ * Closed-beta acceptance item 7: workspace Activity ownership prevents Task /
+ * Teach / Annotate overlap, and takeover guidance remains on the Agent Activity.
  */
 
 const matrix: ClosedBetaMatrix = newClosedBetaMatrix();
@@ -30,22 +30,25 @@ const parkScript = (): ClosedBetaScript => (ctx) => {
 
 type WorkspaceView = {
     workspace?: string;
-    reservation?: {owner?: string; ownerTaskId?: string; humanControl?: string; teachKind?: string};
+    activity?: {kind?: string; phase?: string; ownerTaskId?: string; humanControl?: string; teachKind?: string};
     activeTask?: {taskId?: string};
 };
 
-test.describe('closed-beta: workspace activity reservation', () => {
+test.describe('closed-beta: workspace Activity ownership', () => {
     test.describe.configure({mode: 'serial', timeout: 300_000});
 
-    test('Task / Teach / Annotate overlap is rejected; takeover guidance reuses the Task reservation', async () => {
+    test('Task / Teach / Annotate overlap is rejected; takeover guidance keeps the same Agent Activity', async () => {
         const faux = await startClosedBetaFauxModel({script: parkScript()});
         const session = await startClosedBetaSession({modelServer: faux});
         try {
             const none0 = await session.product({verb: 'workspaceView'}) as WorkspaceView;
-            expect(none0.reservation?.owner).toBe('none');
+            expect(none0.activity?.kind).toBe('idle');
+            expect(none0.activity?.humanControl).toBe('none');
 
             const teach = await session.product({verb: 'beginAuthoring', activity: 'teach', teachKind: 'procedure'}) as WorkspaceView;
-            expect(teach.reservation?.owner, JSON.stringify(teach)).toBe('standalone_teach');
+            expect(teach.activity?.kind, JSON.stringify(teach)).toBe('teach');
+            expect(teach.activity?.phase).toBe('setup');
+            expect(teach.activity?.teachKind).toBe('procedure');
 
             let teachConflictCode = '';
             try {
@@ -56,17 +59,18 @@ test.describe('closed-beta: workspace activity reservation', () => {
             expect(teachConflictCode).toBe('ERR_ACTIVITY_CONFLICT');
 
             const endedSave = await session.product({verb: 'endAuthoring', outcome: 'saved'}) as WorkspaceView;
-            expect(endedSave.reservation?.owner).toBe('none');
+            expect(endedSave.activity?.kind).toBe('idle');
 
             const annotate = await session.product({verb: 'beginAuthoring', activity: 'annotate'}) as WorkspaceView;
-            expect(annotate.reservation?.owner).toBe('standalone_annotate');
+            expect(annotate.activity?.kind).toBe('annotate');
+            expect(annotate.activity?.phase).toBe('active');
             const annotateConflict = await session.product({verb: 'beginAuthoring', activity: 'teach', teachKind: 'recovery'}).catch(() => null);
             if (annotateConflict !== null) {
-                matrix.rows.push(failRow('cb.reservation.overlap', 'item 7: reservation blocks Task/Teach/Annotate overlap', 'beginAuthoring(teach) did not conflict while annotating'));
+                matrix.rows.push(failRow('cb.reservation.overlap', 'item 7: Workspace Activity blocks Task/Teach/Annotate overlap', 'beginAuthoring(teach) did not conflict while annotating'));
                 throw new Error('beginAuthoring(teach) must conflict while annotating');
             }
             const endedDiscard = await session.product({verb: 'endAuthoring', outcome: 'discarded'}) as WorkspaceView;
-            expect(endedDiscard.reservation?.owner).toBe('none');
+            expect(endedDiscard.activity?.kind).toBe('idle');
 
             const started = await session.product({verb: 'startTask', prompt: 'take a captive task'}) as {taskId?: string; status?: string};
             expect(started.taskId, JSON.stringify(started)).toBeTruthy();
@@ -87,25 +91,25 @@ test.describe('closed-beta: workspace activity reservation', () => {
             expect(waiting.token).toBeTruthy();
 
             const withTask = await session.product({verb: 'workspaceView'}) as WorkspaceView;
-            expect(withTask.reservation?.owner).toBe('task');
+            expect(withTask.activity?.kind).toBe('agent');
+            expect(withTask.activity?.ownerTaskId).toBe(taskId);
 
             const conflictDuringTask = await session.product({verb: 'beginAuthoring', activity: 'annotate'}).catch(() => null);
             if (conflictDuringTask !== null) {
-                matrix.rows.push(failRow('cb.reservation.overlap', 'item 7: reservation blocks Task/Teach/Annotate overlap', 'beginAuthoring did not conflict while a task owns the reservation'));
-                throw new Error('beginAuthoring must conflict while a task owns the reservation');
+                matrix.rows.push(failRow('cb.reservation.overlap', 'item 7: Workspace Activity blocks Task/Teach/Annotate overlap', 'beginAuthoring did not conflict while an Agent Activity owns the workspace'));
+                throw new Error('beginAuthoring must conflict while an Agent Activity owns the workspace');
             }
 
-            const guidance = await session.product({
+            await session.product({
                 verb: 'takeover',
                 taskId,
                 interactionToken: await latestToken(),
                 mode: 'teach',
-            }) as WorkspaceView;
-            const reservationDuringGuidance = guidance.reservation
-                || (await session.product({verb: 'workspaceView'}) as WorkspaceView).reservation;
-            const sameTaskReservation = reservationDuringGuidance?.owner === 'task'
-                && reservationDuringGuidance?.ownerTaskId === taskId
-                && reservationDuringGuidance?.humanControl === 'teach';
+            });
+            const activityDuringGuidance = (await session.product({verb: 'workspaceView'}) as WorkspaceView).activity;
+            const sameTaskActivity = activityDuringGuidance?.kind === 'agent'
+                && activityDuringGuidance?.ownerTaskId === taskId
+                && activityDuringGuidance?.humanControl === 'teach';
 
             const returned = await session.product({
                 verb: 'returnControl',
@@ -114,19 +118,19 @@ test.describe('closed-beta: workspace activity reservation', () => {
                 mode: 'teach',
             }) as {status?: string};
             const afterReturn = await session.product({verb: 'workspaceView'}) as WorkspaceView;
-            const controlReturned = afterReturn.reservation?.humanControl === 'none';
+            const controlReturned = afterReturn.activity?.humanControl === 'none';
 
             const evidence: string[] = [
                 `standalone teach/annotate acquire+release (saved/discarded)`,
-                `task takeover guidance kept owner=task ownerTaskId=${JSON.stringify(taskId)} humanControl=teach (${JSON.stringify(sameTaskReservation)})`,
+                `task takeover guidance kept Agent activity ownerTaskId=${JSON.stringify(taskId)} humanControl=teach (${JSON.stringify(sameTaskActivity)})`,
                 `return control cleared humanControl (${JSON.stringify(controlReturned)}); task terminal=${JSON.stringify(returned?.status)}`,
                 `conflicts raised product code ERR_ACTIVITY_CONFLICT in teach/annotate/task overlap`,
             ];
-            const passed = sameTaskReservation && controlReturned && teachConflictCode === 'ERR_ACTIVITY_CONFLICT';
+            const passed = sameTaskActivity && controlReturned && teachConflictCode === 'ERR_ACTIVITY_CONFLICT';
             matrix.rows.push(passed
-                ? passRow('cb.reservation.overlap', 'item 7: reservation prevents Task/Teach/Annotate overlap; takeover reuses the Task reservation', evidence)
-                : failRow('cb.reservation.overlap', 'item 7: reservation prevents Task/Teach/Annotate overlap; takeover reuses the Task reservation', 'reservation contract mis-behaved', evidence));
-            expect(passed, JSON.stringify({sameTaskReservation, controlReturned, teachConflictCode}, null, 2)).toBe(true);
+                ? passRow('cb.reservation.overlap', 'item 7: Workspace Activity prevents Task/Teach/Annotate overlap; takeover keeps Agent ownership', evidence)
+                : failRow('cb.reservation.overlap', 'item 7: Workspace Activity prevents Task/Teach/Annotate overlap; takeover keeps Agent ownership', 'Activity ownership contract mis-behaved', evidence));
+            expect(passed, JSON.stringify({sameTaskActivity, controlReturned, teachConflictCode}, null, 2)).toBe(true);
         } finally {
             await session.close();
             await faux.close();

@@ -26,8 +26,8 @@ const matrix: ClosedBetaMatrix = newClosedBetaMatrix();
 const CHECKPOINT_PAGE = '/checkpoint_recorder.html';
 
 type LibrarySummary = {
-    procedures?: Array<{name?: string; meaning?: string; health?: string}>;
-    recoveries?: Array<{name?: string; meaning?: string; health?: string}>;
+    procedures?: Array<{name?: string; label?: string; health?: string}>;
+    recoveries?: Array<{name?: string; label?: string; health?: string}>;
     demonstrations?: Array<{name?: string; stepCount?: number; health?: string}>;
     pageKnowledge?: Array<{profileName?: string; entityCount?: number; health?: string}>;
     automations?: unknown[];
@@ -218,7 +218,8 @@ test.describe('closed-beta: teach / annotate / demonstration flows', () => {
             ));
 
             const summary = await session.product({verb: 'librarySummary'}) as LibrarySummary;
-            const listed = (summary.procedures ?? []).some((entry) => entry.name === 'cb-procedure');
+            const listed = (summary.procedures ?? []).some((entry) =>
+                entry.name === procedure?.checkpointId && entry.label === 'cb-procedure');
 
             await runCatalogTask(session, session.product);
             const catalogText = teachCatalog.readCatalog();
