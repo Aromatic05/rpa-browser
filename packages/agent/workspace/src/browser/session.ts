@@ -100,8 +100,8 @@ export const resolveInteractiveStartUrl = (workspaceName: string, wsPort: number
 
 const RUNTIME_READY_KEY = 'rpa.runtime.ready';
 
-const readExtensionRuntimeState = async (worker: Worker): Promise<ExtensionRuntimeState> =>
-    await worker.evaluate(async (readyKey: string) => {
+const readExtensionRuntimeState = async (page: Page, workerUrl: string): Promise<ExtensionRuntimeState> => {
+    const state = await page.evaluate(async (readyKey: string) => {
         const runtimeGlobal = globalThis as typeof globalThis & {
             chrome: {
                 runtime: {getManifest: () => {name: string; version: string; version_name?: string}};
@@ -112,35 +112,39 @@ const readExtensionRuntimeState = async (worker: Worker): Promise<ExtensionRunti
         const manifest = runtimeGlobal.chrome.runtime.getManifest();
         const stored = await runtimeGlobal.chrome.storage.local.get(readyKey);
         return {
-            workerUrl: runtimeGlobal.location.href,
             manifestName: manifest.name,
             buildId: manifest.version_name ?? manifest.version,
             manifestVersion: manifest.version,
             ready: (stored[readyKey] ?? null) as ExtensionRuntimeReady | null,
         };
     }, RUNTIME_READY_KEY);
+    return {...state, workerUrl};
+};
 
 const resolveExtensionServiceWorker = async (context: BrowserContext): Promise<Worker> => {
-    const observed: Array<{url: string; name?: string; error?: string}> = [];
+    const observed: string[] = [];
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
         for (const worker of context.serviceWorkers()) {
-            try {
-                const state = await readExtensionRuntimeState(worker);
-                if (state.manifestName === 'RPA Browser' && state.workerUrl.includes('/entry/sw.js')) {return worker;}
-                if (!observed.some((item) => item.url === state.workerUrl && item.name === state.manifestName)) {
-                    observed.push({url: state.workerUrl, name: state.manifestName});
-                }
-            } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                if (!observed.some((item) => item.url === worker.url() && item.error === message)) {
-                    observed.push({url: worker.url(), error: message});
-                }
-            }
+            const url = worker.url();
+            if (url.startsWith('chrome-extension://') && url.includes('/entry/sw.js')) {return worker;}
+            if (!observed.includes(url)) {observed.push(url);}
         }
         await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw new Error(`main extension service worker not found: ${JSON.stringify(observed)}`);
+};
+
+const resolveExtensionPage = (context: BrowserContext, worker: Worker): Page => {
+    const prefix = /^(chrome-extension:\/\/[^/]+)/u.exec(worker.url())?.[1];
+    if (!prefix) {
+        throw new Error(`invalid main extension worker URL: ${worker.url()}`);
+    }
+    const page = context.pages().find((candidate) => candidate.url().startsWith(`${prefix}/`));
+    if (!page) {
+        throw new Error(`main extension page not found for ${prefix}`);
+    }
+    return page;
 };
 
 const configureExtensionSession = async (
@@ -154,19 +158,25 @@ const configureExtensionSession = async (
         timeout: 10_000,
     });
     let worker = await resolveExtensionServiceWorker(context);
-    const state = await readExtensionRuntimeState(worker);
+    let extensionPage = resolveExtensionPage(context, worker);
+    const state = await readExtensionRuntimeState(extensionPage, worker.url());
 
-    await worker.evaluate(async (input: {workspaceName: string; wsPort: number}) => {
+    // Configure through an extension page rather than DevTools-evaluating the
+    // MV3 service worker. Chrome can recycle a persisted profile's worker while
+    // its startup reconnect is in flight, leaving Worker.evaluate pending even
+    // though the browser and extension page are healthy. Storage is the real
+    // session-config authority; changing it wakes/reconfigures the worker, and
+    // the readiness record below remains the success handshake.
+    await extensionPage.evaluate(async (input: {workspaceName: string; wsPort: number}) => {
         const runtimeGlobal = globalThis as typeof globalThis & {
-            __rpaSessionRuntime?: {
-                configure: (config: {workspaceName: string; wsPort: number}) => Promise<void>;
+            chrome: {
+                storage: {local: {set: (values: Record<string, unknown>) => Promise<void>}};
             };
         };
-        const sessionRuntime = runtimeGlobal.__rpaSessionRuntime;
-        if (!sessionRuntime) {
-            throw new Error('main extension session runtime bridge is unavailable');
-        }
-        await sessionRuntime.configure({workspaceName: input.workspaceName, wsPort: input.wsPort});
+        await runtimeGlobal.chrome.storage.local.set({
+            rpaWorkspaceName: input.workspaceName,
+            rpaWsPort: input.wsPort,
+        });
     }, {workspaceName, wsPort});
 
     const deadline = Date.now() + 12_000;
@@ -174,7 +184,8 @@ const configureExtensionSession = async (
     while (Date.now() < deadline) {
         try {
             worker = await resolveExtensionServiceWorker(context);
-            lastState = await readExtensionRuntimeState(worker);
+            extensionPage = resolveExtensionPage(context, worker);
+            lastState = await readExtensionRuntimeState(extensionPage, worker.url());
             const ready = lastState.ready;
             if (ready?.buildId === lastState.buildId
                 && ready.manifestVersion === lastState.manifestVersion
