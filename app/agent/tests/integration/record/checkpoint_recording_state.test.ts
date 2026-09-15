@@ -17,6 +17,12 @@ const clickStep = (id: string): StepUnion => ({
     args: {selector: '#close'},
 }) as StepUnion;
 
+const scrollStep = (id: string): StepUnion => ({
+    id,
+    name: 'browser.scroll',
+    args: {deltaY: 240},
+}) as StepUnion;
+
 test('checkpoint recording uses an isolated buffer and restores the ordinary unsaved recording', () => {
     const state = createRecordingState({snapshotPort});
     const ordinaryToken = resetWorkspaceUnsavedRecording(state, 'ws-1');
@@ -72,7 +78,7 @@ test('checkpoint recording save creates a recovery artifact and leaves the ordin
         entityKind: 'panel' as const,
     };
     const session = startCheckpointRecording(state, 'ws-1', entitySelection);
-    state.recordings.set(session.token, [clickStep('recovery')]);
+    state.recordings.set(session.token, [scrollStep('incidental-scroll'), clickStep('recovery')]);
     state.recordingEnhancements.set(session.token, {
         recovery: {
             version: 1,

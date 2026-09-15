@@ -20,7 +20,16 @@ export const buildRecordedRecoveryCheckpoint = (
     const checkpointId = uniqueCheckpointId(workspace, name, 'recovery');
     const input: Record<string, unknown> = {};
     const stepResolves: Record<string, StepResolve> = {};
-    const operations = steps.map((step, index) => {
+    // Passive recording can include viewport scroll while the user reaches the
+    // actual recovery control. Once there is a concrete recovery action, that
+    // scroll is presentation noise rather than durable business semantics; the
+    // target action will resolve/bring itself into view at execution time.
+    // Keep a scroll-only recording invalid instead of silently saving an empty
+    // Recovery.
+    const recoverySteps = steps.some((step) => step.name !== 'browser.scroll')
+        ? steps.filter((step) => step.name !== 'browser.scroll')
+        : steps;
+    const operations = recoverySteps.map((step, index) => {
         const semantic = semanticHintsForStep(step.id, enrichments);
         if (semantic && semanticBelongsToOption(semantic, option)) {
             const operation = semanticOperation(step, option, semantic, input);
