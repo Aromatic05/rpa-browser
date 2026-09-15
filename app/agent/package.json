@@ -28,6 +28,7 @@
         "test:integration:headed": "RPA_INTEGRATION_HEADED=true pnpm test:integration:run",
         "test:e2e": "RPA_E2E_HEADED=0 pnpm test:e2e:run",
         "test:product:gui": "pnpm test:runner:bundle && pnpm -C ../.. build:extension && playwright test tests/e2e/product_gui --workers=1",
+        "test:product:acceptance": "pnpm test:runner:bundle && pnpm -C ../.. build:extension && playwright test tests/e2e/product_acceptance --workers=1",
         "test:runner": "node scripts/run_tests_isolated.mjs --import tsx --test \"tests/integration/runner/**/*.test.ts\"",
         "test:trace": "node scripts/run_tests_isolated.mjs --import tsx --test \"tests/integration/trace/**/*.test.ts\"",
         "test:smoke:mcp": "tsx scripts/mcp_smoke_client.ts",

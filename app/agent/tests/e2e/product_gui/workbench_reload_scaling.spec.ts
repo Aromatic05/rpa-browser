@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {createHash} from 'node:crypto';
 import {startFixtureServer} from '../../helpers/server';
 import {startClosedBetaFauxModel, wireText} from '../../helpers/product_closed_beta/faux_model_server';
 import {startClosedBetaSession} from '../../helpers/product_closed_beta/session';
@@ -72,9 +73,11 @@ test.describe('Phase 5 Workbench reload and scaling browser gate', () => {
             // Each source has a distinct frozen revision, so these are real Runs
             // rather than duplicate-start responses.
             for (let index = 0; index < 29; index += 1) {
+                const seededSource = `output result = compute eq("phase5-${String(index)}", "phase5-${String(index)}")\n`;
                 const seeded = await session.product({
                     verb: 'runStartSource',
-                    source: `output result = compute eq("phase5-${String(index)}", "phase5-${String(index)}")\n`,
+                    source: seededSource,
+                    sourceHash: `sha256:${createHash('sha256').update(seededSource, 'utf8').digest('hex')}`,
                 }) as RunStartReply;
                 expect(seeded.status).toBe('started');
                 const seededRunId = seeded.run?.runId;

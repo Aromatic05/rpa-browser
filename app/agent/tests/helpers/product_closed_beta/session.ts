@@ -23,11 +23,51 @@ import type {ClosedBetaModelHandle} from './faux_model_server';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const chromiumProfileDir = (userDataDir: string): string =>
+    path.join(userDataDir, 'workspaces', WORKSPACE_NAME);
+
+const waitForChromiumProfileRelease = async (userDataDir: string, timeoutMs = 5000): Promise<boolean> => {
+    const lockPath = path.join(chromiumProfileDir(userDataDir), 'SingletonLock');
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await fs.lstat(lockPath).catch(() => null) === null) {return true;}
+        await sleep(50);
+    }
+    return await fs.lstat(lockPath).catch(() => null) === null;
+};
+
+const processGroupAlive = (pid: number | undefined): boolean => {
+    if (process.platform === 'win32' || pid === undefined) {return false;}
+    try {
+        process.kill(-pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const waitForProcessGroupExit = async (pid: number | undefined, timeoutMs = 3000): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (!processGroupAlive(pid)) {return true;}
+        await sleep(50);
+    }
+    return !processGroupAlive(pid);
+};
+
+const removeStaleChromiumSingletons = async (userDataDir: string): Promise<void> => {
+    const profileDir = chromiumProfileDir(userDataDir);
+    await Promise.all(['SingletonLock', 'SingletonCookie', 'SingletonSocket'].map((name) =>
+        fs.rm(path.join(profileDir, name), {force: true, recursive: true}).catch(() => undefined)));
+};
+
 export const WORKSPACE_NAME = 'default';
 
 export type ClosedBetaSessionOptions = {
     modelServer?: ClosedBetaModelHandle;
     workflowRoot?: string;
+    /** Optional durable Chromium profile for process-restart product journeys. */
+    userDataDir?: string;
     interaction?: 'interactive' | 'headless';
     irreversibleApproval?: 'deny' | 'require-human' | 'allow';
     /** Enables the HTTP bearer-authenticated agent service. */
@@ -70,11 +110,11 @@ export const startClosedBetaSession = async (
     await assertExtensionBuildReady(cwd);
 
     const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-closed-beta-'));
-    const userDataDir = path.join(tempRoot, 'user-data');
+    const userDataDir = options.userDataDir ?? path.join(tempRoot, 'user-data');
     const endpoint = path.join(tempRoot, 'agent.sock');
     const workflowRoot = options.workflowRoot ?? path.join(tempRoot, 'workflow');
     const sessionStorageRoot = options.sessionStorageRoot ?? path.join(tempRoot, 'session-storage');
-    const reportRoot = path.join(tempRoot, 'session-storage', 'reports');
+    const reportRoot = path.join(sessionStorageRoot, 'reports');
     const runnerConfigPath = path.join(tempRoot, 'runner_config.json');
     await fs.mkdir(userDataDir, {recursive: true});
     await fs.mkdir(workflowRoot, {recursive: true});
@@ -91,11 +131,24 @@ export const startClosedBetaSession = async (
           }
         : {};
 
-    const proc = spawn('pnpm', ['dev:headless'], {
+    // Run the same Agent entrypoint as `pnpm dev:headless` directly under Node.
+    // Keeping the Agent itself as the process-group leader lets SIGTERM reach
+    // its registered graceful shutdown handler instead of terminating pnpm and
+    // Chromium concurrently.
+    const proc = spawn(process.execPath, ['--import', 'tsx', 'src/entrypoints/agent.ts'], {
         cwd,
+        // Keep the full Agent -> Chromium tree in an isolated process
+        // group so test teardown can release persistent Chromium profiles
+        // deterministically if graceful shutdown ever needs a fallback.
+        detached: process.platform !== 'win32',
         env: {
             ...process.env,
             ...e2eRuntimePortEnv(),
+            // Product acceptance exercises the persistent extension path used
+            // by `dev:headless`. Do not let an ambient developer setting switch
+            // this harness into CDP mode with different profile semantics.
+            RPA_BROWSER_MODE: 'extension',
+            RPA_HEADLESS: 'true',
             RPA_CONTROL_EVAL: '1',
             RPA_CONTROL_ENDPOINT: endpoint,
             RPA_USER_DATA_DIR: userDataDir,
@@ -115,26 +168,46 @@ export const startClosedBetaSession = async (
         },
         stdio: 'pipe',
     });
+    const signalProcessTree = (signal: NodeJS.Signals): void => {
+        try {
+            if (process.platform !== 'win32' && proc.pid !== undefined) {
+                process.kill(-proc.pid, signal);
+                return;
+            }
+            proc.kill(signal);
+        } catch {
+            // The process group already exited.
+        }
+    };
 
     let stderr = '';
+    let stdout = '';
     proc.stderr.on('data', (chunk) => {
         stderr += String(chunk);
         if (stderr.length > 16_000) {
             stderr = stderr.slice(-16_000);
         }
     });
+    proc.stdout.on('data', (chunk) => {
+        stdout += String(chunk);
+        if (stdout.length > 16_000) {
+            stdout = stdout.slice(-16_000);
+        }
+    });
 
     const deadline = Date.now() + 45_000;
     let ready = false;
+    let lastProbe: unknown = null;
     while (Date.now() < deadline) {
         if (proc.exitCode !== null) {
-            throw new Error(`closed-beta agent exited during startup (${String(proc.exitCode)})\n${stderr}`);
+            throw new Error(`closed-beta agent exited during startup (${String(proc.exitCode)})\n${stderr}\n${stdout}`);
         }
         try {
             const probe = await sendControlEval(
-                {source: 'const w = ctx?.resolveWorkspace?.("default"); return { ready: !!ctx?.dispatch && !!ctx?.runStep && w?.browserSession?.status === "running" && w?.tabs?.listTabs?.().length > 0 };', timeoutMs: 2000},
+                {source: 'const w = ctx?.resolveWorkspace?.("default"); const tabs = w?.tabs?.listTabs?.() ?? []; return { ready: !!ctx?.dispatch && !!ctx?.runStep && w?.browserSession?.status === "running" && tabs.length > 0, browserStatus: w?.browserSession?.status ?? null, wsPort: w?.browserSession?.wsPort ?? null, cdpPort: w?.browserSession?.cdpPort ?? null, tabCount: tabs.length };', timeoutMs: 2000},
                 {endpoint, timeoutMs: 2000},
             );
+            lastProbe = probe.result;
             if (probe.ok && (probe.result as {ready?: boolean})?.ready) {
                 ready = true;
                 break;
@@ -145,8 +218,8 @@ export const startClosedBetaSession = async (
         await sleep(100);
     }
     if (!ready) {
-        proc.kill('SIGKILL');
-        throw new Error(`closed-beta agent startup timeout\n${stderr}`);
+        signalProcessTree('SIGKILL');
+        throw new Error(`closed-beta agent startup timeout; lastProbe=${JSON.stringify(lastProbe)}\n${stderr}\n${stdout}`);
     }
 
     const endpointValue = endpoint;
@@ -159,18 +232,39 @@ export const startClosedBetaSession = async (
             ? {provider, model, baseUrl: options.modelServer.baseUrl}
             : null,
         close: async () => {
-            if (!proc.killed) {
+            if (proc.exitCode === null) {
+                // Signal only the Agent first. Its registered shutdown path
+                // closes the workspace browser/context and waits for the
+                // persistent profile to be released before exiting.
                 proc.kill('SIGTERM');
                 await new Promise<void>((resolve) => {
-                    const timer = setTimeout(resolve, 3000);
+                    const timer = setTimeout(resolve, 10_000);
                     proc.once('exit', () => {
                         clearTimeout(timer);
                         resolve();
                     });
                 });
             }
-            if (proc.exitCode === null) {
-                proc.kill('SIGKILL');
+            // Give structured shutdown a grace window before escalating to the
+            // isolated process group. This avoids killing Chromium while the
+            // Agent is still closing its persistent context.
+            let released = await waitForChromiumProfileRelease(userDataDir, 5000);
+            if (!released) {
+                signalProcessTree('SIGTERM');
+                await waitForProcessGroupExit(proc.pid, 2000);
+                released = await waitForChromiumProfileRelease(userDataDir, 2000);
+            }
+            if (!released) {
+                signalProcessTree('SIGKILL');
+                await waitForProcessGroupExit(proc.pid, 3000);
+                released = await waitForChromiumProfileRelease(userDataDir, 1000);
+            }
+            if (!released && !processGroupAlive(proc.pid)) {
+                // SIGKILL cannot run Chromium's singleton cleanup. This profile
+                // belongs exclusively to the test session, and the owning
+                // process group is gone, so removing only stale singleton
+                // artifacts is safe before a deliberate process restart.
+                await removeStaleChromiumSingletons(userDataDir);
             }
             await fs.rm(tempRoot, {recursive: true, force: true}).catch(() => undefined);
         },
