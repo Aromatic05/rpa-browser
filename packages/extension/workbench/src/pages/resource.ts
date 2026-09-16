@@ -369,12 +369,16 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
         const reteach = symbolButton('procedure', 'Teach again', 'teach', () => {
             ctx.commands.openTeach();
         }, disabled);
+        const reload = symbolButton('restart', 'Reload from disk', 'reload-resource', () => {
+            ctx.actions.reloadResource(boundId);
+        }, disabled);
+        reload.hidden = resource.saveConflict === null;
         editor = createSourceEditor({
             source: resource.draftSource ?? '',
             diagnostics: editorDiagnostics(resource),
             field: 'resource-source',
             ariaLabel: `${KIND_LABELS[resource.kind]} source`,
-            actions: [reteach],
+            actions: [reteach, reload],
             keybindings: ctx.keybindings,
             ...(ctx.languageService ? {languageService: ctx.languageService} : {}),
             onInput: (source: string) => {ctx.actions.editResourceSource(boundId, source);},
@@ -391,9 +395,11 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
                 }
                 editor?.setDiagnostics(editorDiagnostics(document));
                 if (document.saveConflict) {
+                    reload.hidden = false;
                     editor?.setNotice('This resource changed on disk. Reload before saving.', 'error');
                     return;
                 }
+                reload.hidden = true;
                 if (document.diagnostics.length > 0 || document.dirty) {
                     editor?.setNotice('Fix validation errors before saving.', 'error');
                     return;
@@ -438,6 +444,11 @@ export const createResourceDocumentView = (kind: ResourceKind, name: string): Do
         const reteach = root.querySelector<HTMLButtonElement>('[data-rpa-product-action="teach"]');
         if (reteach) {
             reteach.disabled = isMutationDisabled(ctx) || isActiveActivity(ctx.view);
+        }
+        const reload = root.querySelector<HTMLButtonElement>('[data-rpa-product-action="reload-resource"]');
+        if (reload) {
+            reload.hidden = resource.saveConflict === null;
+            reload.disabled = resourceMutationDisabled(ctx, resource);
         }
         if (state?.status === 'ready' && state.error) {
             editor.setNotice(state.error, 'error');

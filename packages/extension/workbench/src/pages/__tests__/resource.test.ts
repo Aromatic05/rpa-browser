@@ -432,6 +432,71 @@ test('DSL-backed Procedure continuously validates and saves through the editor s
     }
 });
 
+test('a Resource save conflict exposes a reachable Reload from disk recovery and reconciles the editor', async () => {
+    const calls: string[] = [];
+    const initial = procedureDocument();
+    const conflictSource = 'output ready = input.local';
+    const remoteSource = 'output ready = input.remote';
+    const base = resourceService(initial, calls);
+    const service: WorkbenchDocumentService = {
+        ...base,
+        saveResource: async () => {
+            calls.push('save');
+            return {
+                ok: false,
+                code: 'ERR_RESOURCE_CONFLICT',
+                document: procedureDocument({
+                    draftSource: conflictSource,
+                    dirty: true,
+                    saveConflict: {expectedRevision: 'rev-1', actualRevision: 'rev-2'},
+                }),
+            };
+        },
+        reloadResource: async () => {
+            calls.push('reload');
+            return procedureDocument({
+                persistedRevision: 'rev-2',
+                draftSource: remoteSource,
+                dirty: false,
+                saveConflict: null,
+            });
+        },
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        openPalette(fixture);
+        (fixture.shadow.querySelector('[data-rpa-product-palette-item="procedure:Ensure login"]') as HTMLButtonElement).click();
+        await flush();
+
+        typeInto(fixture, 'resource-source', conflictSource);
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="resource-source"]') as HTMLTextAreaElement;
+        editor.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 's', ctrlKey: true, bubbles: true, cancelable: true,
+        }));
+        await flush();
+
+        assert.match(bodyText(fixture), /changed on disk.*Reload before saving/u);
+        const reload = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="reload-resource"]');
+        assert.ok(reload, 'a save conflict must expose the recovery action named by its error message');
+        assert.equal(reload.getAttribute('aria-label'), 'Reload from disk');
+        reload.click();
+        await flush();
+
+        assert.equal(editor.value, remoteSource, 'Reload reconciles the persistent editor to the external revision');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="resource:procedure:Ensure login"] .rpa-tab-dirty'), null);
+        assert.equal(
+            (fixture.shadow.querySelector('[data-rpa-product-action="reload-resource"]') as HTMLButtonElement | null)?.hidden,
+            true,
+            'the conflict-only recovery action is hidden once reconciliation succeeds',
+        );
+        assert.ok(calls.includes('reload'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('resource rename preserves the persistent editor while migrating tab identity and later editor actions', async () => {
     const calls: string[] = [];
     let persisted: WorkbenchPresentationPreferences = {
