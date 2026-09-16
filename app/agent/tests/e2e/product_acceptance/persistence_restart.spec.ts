@@ -61,6 +61,7 @@ test.describe('product acceptance: process restart persistence', () => {
         const options = {modelServer: faux, userDataDir, workflowRoot, sessionStorageRoot};
         const url = `${fixture.baseURL}${CUSTOMER_PROFILE}`;
         const source = 'output result = compute eq("restart", "restart")\n';
+        const changedSource = 'output result = compute eq("restart", "changed")\n';
         const automationName = 'restart-automation';
         let first: ClosedBetaSession | null = null;
         let second: ClosedBetaSession | null = null;
@@ -87,6 +88,19 @@ test.describe('product acceptance: process restart persistence', () => {
             await clickUi(first, '#rpa-product-panel [data-rpa-product-action="confirm-save-script-as"]');
             await expect.poll(async () => await uiCount(first as ClosedBetaSession, `${SCRIPT_TAB} .rpa-tab-dirty`), {timeout: 30_000}).toBe(0);
 
+            // Deliberately advance the saved Automation after the original Run.
+            // Historical Restart must still execute the original frozen launch
+            // spec, not reload this newer source revision.
+            await fillUi(first, SCRIPT_SOURCE, changedSource);
+            await expect.poll(async () => await uiCount(first as ClosedBetaSession, `${SCRIPT_TAB} .rpa-tab-dirty`), {timeout: 30_000}).toBe(1);
+            await clickUi(first, '#rpa-product-panel [data-rpa-product-action="save-script"]');
+            await expect.poll(async () => {
+                const dirty = await uiCount(first as ClosedBetaSession, `${SCRIPT_TAB} .rpa-tab-dirty`);
+                if (dirty === 0) {return 'saved';}
+                const notice = await uiText(first as ClosedBetaSession, '#rpa-product-panel .rpa-editor-global-diagnostics');
+                return `dirty:${String(dirty)} notice:${notice}`;
+            }, {timeout: 30_000}).toBe('saved');
+
             await first.close();
             first = null;
 
@@ -103,10 +117,23 @@ test.describe('product acceptance: process restart persistence', () => {
             expect(await uiCount(second, '#rpa-product-panel [data-rpa-product-action="resume-chat-turn"]')).toBe(0);
 
             await openPaletteItem(second, `automation:${automationName}`);
-            await expect.poll(async () => await uiValue(second as ClosedBetaSession, SCRIPT_SOURCE), {timeout: 30_000}).toBe(source);
+            await expect.poll(async () => await uiValue(second as ClosedBetaSession, SCRIPT_SOURCE), {timeout: 30_000}).toBe(changedSource);
 
             await openPaletteItem(second, `run:${String(runId)}`);
             await expect.poll(async () => await uiText(second as ClosedBetaSession, BODY), {timeout: 30_000}).toContain('Completed');
+            expect(await uiText(second, BODY)).toContain('result: true');
+            expect(await uiCount(second, `#rpa-product-panel [data-rpa-product-tab="run:${String(runId)}"]`)).toBe(1);
+
+            await waitForUi(second, '#rpa-product-panel [data-rpa-product-action="restart-run"]', 'visible', 30_000);
+            await clickUi(second, '#rpa-product-panel [data-rpa-product-action="restart-run"]');
+            await expect.poll(
+                async () => await uiCount(second as ClosedBetaSession, '#rpa-product-panel [data-rpa-product-tab^="run:"]'),
+                {timeout: 30_000},
+            ).toBe(2);
+            await expect.poll(async () => await uiText(second as ClosedBetaSession, BODY), {timeout: 60_000}).toContain('Completed');
+            expect(await uiText(second, BODY)).toContain('result: true');
+            expect(await uiText(second, BODY)).not.toContain('result: false');
+            expect(await uiCount(second, `#rpa-product-panel [data-rpa-product-tab="run:${String(runId)}"]`)).toBe(1);
         } finally {
             if (first) {await first.close();}
             if (second) {await second.close();}

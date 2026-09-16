@@ -113,9 +113,22 @@ test.describe('product acceptance: authoring and Library', () => {
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="test-run"]');
             await expect.poll(async () => await uiText(session, BODY), {timeout: 60_000}).toContain('Completed');
 
+            expect(await uiCount(session, '#rpa-product-panel [data-rpa-product-tab^="run:"]')).toBe(1);
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="restart-run"]', 'visible', 30_000);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="restart-run"]');
+            await expect.poll(
+                async () => await uiCount(session, '#rpa-product-panel [data-rpa-product-tab^="run:"]'),
+                {timeout: 30_000},
+            ).toBe(2);
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 60_000}).toContain('Completed');
+
             await clickUi(session, CHAT_TAB);
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="open-palette"]');
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]', 'visible', 30_000);
+            await expect.poll(
+                async () => await uiCount(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]'),
+                {timeout: 30_000},
+            ).toBeGreaterThanOrEqual(2);
             await clickUi(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]');
             await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain('Completed');
         } finally {

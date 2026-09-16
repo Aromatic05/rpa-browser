@@ -146,4 +146,74 @@ test.describe('product acceptance: structured Teach', () => {
             await fixture.close();
         }
     });
+
+    test('Procedure Resource: dirty local edit → external revision → visible CAS conflict → Reload from disk', async () => {
+        const fixture = await startFixtureServer();
+        const session = await startClosedBetaSession();
+        const procedureLabel = 'acceptance-resource-conflict';
+        try {
+            await saveEntityRule(session, buildCheckpointFormRule({
+                profileName: 'acceptance-resource-conflict-area',
+                fieldEffect: 'reversible',
+                actionEffect: 'reversible',
+            }));
+            await openWorkbench(session, `${fixture.baseURL}${CHECKPOINT_PAGE}`);
+            await prepareStructuredTeach(session, 'procedure');
+            await fillUi(session, '#order-no', 'SO-CONFLICT-UI');
+            await clickUi(session, '#query-orders');
+            await finishStructuredTeach(session, procedureLabel, 2);
+
+            const summary = await session.product({verb: 'librarySummary'}) as LibrarySummary;
+            const procedure = summary.procedures?.find((entry) => entry.label === procedureLabel);
+            expect(procedure, JSON.stringify(summary)).toBeTruthy();
+            const procedureName = String(procedure?.name);
+
+            await openPaletteItem(session, `procedure:${procedureName}`);
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-field="resource-source"]', 'visible', 30_000);
+
+            const external = await session.product({
+                verb: 'resourceOpen', kind: 'procedure', name: procedureName,
+            }) as {documentId: string; draftSource?: string};
+            const baseSource = external.draftSource ?? '';
+            expect(baseSource.length).toBeGreaterThan(0);
+            const localSource = `${baseSource.trimEnd()}\n\n`;
+            const remoteSource = `${baseSource.trimEnd()}\n\n\n`;
+
+            await fillUi(session, '#rpa-product-panel [data-rpa-product-field="resource-source"]', localSource);
+            await expect.poll(
+                async () => await uiCount(session, `#rpa-product-panel [data-rpa-product-tab="resource:procedure:${procedureName}"] .rpa-tab-dirty`),
+                {timeout: 30_000},
+            ).toBe(1);
+
+            await session.product({verb: 'resourceUpdateDraft', documentId: external.documentId, source: remoteSource});
+            const externalSave = await session.product({verb: 'resourceSave', documentId: external.documentId}) as {ok?: boolean};
+            expect(externalSave.ok).toBe(true);
+            const externalClose = await session.product({
+                verb: 'resourceClose', documentId: external.documentId,
+            }) as {ok?: boolean};
+            expect(externalClose.ok).toBe(true);
+
+            await pressUi(session, '#rpa-product-panel [data-rpa-product-field="resource-source"]', 'Control+S');
+            await expect.poll(
+                async () => await uiText(session, '#rpa-product-panel .rpa-editor-global-diagnostics'),
+                {timeout: 30_000},
+            ).toContain('This resource changed on disk. Reload before saving.');
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="reload-resource"]', 'visible', 30_000);
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="reload-resource"]');
+            await expect.poll(
+                async () => await uiValue(session, '#rpa-product-panel [data-rpa-product-field="resource-source"]'),
+                {timeout: 30_000},
+            ).toBe(remoteSource);
+            await expect.poll(
+                async () => await uiCount(session, `#rpa-product-panel [data-rpa-product-tab="resource:procedure:${procedureName}"] .rpa-tab-dirty`),
+                {timeout: 30_000},
+            ).toBe(0);
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="reload-resource"]', 'hidden', 30_000);
+            expect(await uiText(session, '#rpa-product-panel .rpa-editor-global-diagnostics')).not.toContain('changed on disk');
+        } finally {
+            await session.close();
+            await fixture.close();
+        }
+    });
 });
