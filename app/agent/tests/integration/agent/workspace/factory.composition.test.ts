@@ -496,6 +496,6 @@ test('a factory without productDefaults leaves the product start surface truthfu
             },
             workspace: {} as never,
         }),
-        /defaults are not configured/,
+        /Model settings are required before starting a task/,
     );
 });

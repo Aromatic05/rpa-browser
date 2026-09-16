@@ -359,7 +359,7 @@ test('an all-empty model config composes a factory whose product start truthfull
                 },
                 workspace: {} as never,
             }),
-            /defaults are not configured/,
+            /Model settings are required before starting a task/,
         );
     });
 });
