@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import path from 'node:path';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import {createAgentModelSettings, type AgentModelSettings} from '@rpa/harness/model';
@@ -24,6 +25,16 @@ const AGENT_PRINCIPAL: Principal = Object.freeze({
     kind: 'service',
     scopes: ['agent.run'],
 });
+
+const stabilizeModelDnsOrder = (): void => {
+    // Node's default `verbatim` order can select a dual-stack provider's AAAA
+    // address even when that path accepts TCP but stalls during TLS. Prefer A
+    // records for the Agent process unless the operator already chose another
+    // explicit DNS result order. IPv6-only hosts remain resolvable.
+    if (dns.getDefaultResultOrder() === 'verbatim') {
+        dns.setDefaultResultOrder('ipv4first');
+    }
+};
 
 export type WorkspaceAgentCompositionOptions = Readonly<{
     env?: Record<string, string | undefined>;
@@ -65,6 +76,7 @@ export const composeWorkspaceAgentDependencies = async (
     config: RunnerConfig,
     options: WorkspaceAgentCompositionOptions = {},
 ): Promise<WorkspaceAgentComposition> => {
+    stabilizeModelDnsOrder();
     const baseDir = path.resolve(options.baseDir ?? process.cwd());
     const env = options.env ?? process.env;
 

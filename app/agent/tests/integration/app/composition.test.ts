@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import {mkdtempSync, rmSync, writeFileSync, readFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,6 +22,34 @@ const withRunnerFile = async (json: unknown, run: (configPath: string) => Promis
         rmSync(directory, {recursive: true, force: true});
     }
 };
+
+test('agent composition prefers IPv4 when Node keeps the default verbatim DNS order', async () => {
+    const previous = dns.getDefaultResultOrder();
+    dns.setDefaultResultOrder('verbatim');
+    try {
+        await withRunnerFile({}, async (configPath) => {
+            const config = loadRunnerConfig({configPath});
+            await composeWorkspaceAgentDependencies(config, {env: {}});
+            assert.equal(dns.getDefaultResultOrder(), 'ipv4first');
+        });
+    } finally {
+        dns.setDefaultResultOrder(previous);
+    }
+});
+
+test('agent composition preserves an explicit non-default DNS result order', async () => {
+    const previous = dns.getDefaultResultOrder();
+    dns.setDefaultResultOrder('ipv6first');
+    try {
+        await withRunnerFile({}, async (configPath) => {
+            const config = loadRunnerConfig({configPath});
+            await composeWorkspaceAgentDependencies(config, {env: {}});
+            assert.equal(dns.getDefaultResultOrder(), 'ipv6first');
+        });
+    } finally {
+        dns.setDefaultResultOrder(previous);
+    }
+});
 
 test('config and env values reach the composed factory and service options', async () => {
     await withRunnerFile({
