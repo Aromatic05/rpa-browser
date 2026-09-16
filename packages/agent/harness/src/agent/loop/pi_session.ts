@@ -89,19 +89,23 @@ const providerModel = (model: Model<Api>) => ({
 
 const createModelRuntime = async (binding: AgentModelBinding): Promise<{runtime: ModelRuntime; model: Model<Api>}> => {
     const runtime = await ModelRuntime.create({modelsPath: null, allowModelNetwork: false});
+    // Resolve the credential before provider registration and keep it in the
+    // in-memory provider config. ModelRuntime.setRuntimeApiKey() performs a
+    // full availability refresh; in Pi 0.83 that refresh probes every
+    // provider and can add ~25s to every Agent session even though this host
+    // runtime is explicitly offline. The registered provider is private to
+    // this session, so using its supported apiKey field preserves Pi's normal
+    // request-auth path without a global/runtime refresh.
+    const apiKey = binding.getApiKey
+        ? await binding.getApiKey(binding.model.provider)
+        : '__rpa_host_managed_stream__';
     runtime.registerProvider(binding.model.provider, {
         api: binding.model.api,
         baseUrl: binding.model.baseUrl,
         streamSimple: binding.streamFn as never,
+        ...(apiKey ? {apiKey} : {}),
         models: [providerModel(binding.model)],
     });
-    // Deterministic/faux streams own their transport and intentionally do not
-    // expose credentials. Real configured runtimes provide getApiKey and must
-    // resolve it successfully; Pi then performs its normal auth gate.
-    const apiKey = binding.getApiKey
-        ? await binding.getApiKey(binding.model.provider)
-        : '__rpa_host_managed_stream__';
-    if (apiKey) {await runtime.setRuntimeApiKey(binding.model.provider, apiKey);}
     const model = runtime.getModel(binding.model.provider, binding.model.id);
     if (!model) {throw new Error(`pi model registration failed: ${binding.model.provider}/${binding.model.id}`);}
     return {runtime, model};
