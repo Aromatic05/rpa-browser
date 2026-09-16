@@ -335,6 +335,19 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
                         run.disabled = false;
                         run.setAttribute('title', 'Run current buffer');
                     }
+                    // Source edits intentionally avoid a full document render so
+                    // CodeMirror focus/selection/undo stay untouched. Keep the
+                    // persistent Save control in sync here as well. `latestContext`
+                    // is required because this same editor survives Untitled →
+                    // Save As and the creation-time `next` still describes the
+                    // old unnamed document state.
+                    const save = saveAction();
+                    const latestScript = latestContext.script;
+                    if (save && latestScript) {
+                        const unnamed = latestScript.automationName === undefined;
+                        save.disabled = latestContext.scriptBusy !== null
+                            || (!unnamed && value === latestScript.savedSource);
+                    }
                 },
                 ...(next.programDocuments.available ? {
                     onSave: () => {

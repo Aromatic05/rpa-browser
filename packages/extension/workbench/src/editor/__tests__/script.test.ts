@@ -247,6 +247,24 @@ test('Untitled Script Ctrl/Cmd+S names and persists the current buffer through S
             'Save Script',
         );
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), null);
+
+        const changedSource = 'output draft = "changed"\n';
+        editor.value = changedSource;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        await flush();
+        const namedSave = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-script"]');
+        assert.equal(namedSave?.disabled, false, 'editing the newly named Script immediately enables ordinary Save');
+        namedSave?.click();
+        await flush();
+        assert.deepEqual(service.saved.at(-1), {name: 'invoice-draft', source: changedSource});
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), null);
+
+        editor.value = 'output draft = "temporary"\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.equal(namedSave?.disabled, false);
+        editor.value = changedSource;
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.equal(namedSave?.disabled, true, 'reverting exactly to the saved source disables the no-op Save again');
     } finally {
         fixture.cleanup();
     }
