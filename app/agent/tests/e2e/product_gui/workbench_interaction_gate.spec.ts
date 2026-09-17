@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {createHash} from 'node:crypto';
 import {startFixtureServer} from '../../helpers/server';
 import {
     startClosedBetaFauxModel,
@@ -35,6 +36,13 @@ const CHAT_TAB_ROOT = '#rpa-product-panel [data-rpa-product-tab="chat"]';
 const RESIZE = '#rpa-product-panel [data-rpa-product-resize="true"]';
 const CONTEXT_MENU = '#rpa-product-panel .rpa-context-menu';
 const QUICK_OPEN_KEY = process.platform === 'darwin' ? 'Meta+P' : 'Control+P';
+
+type RunStartReply = Readonly<{
+    status?: string;
+    run?: Readonly<{runId?: string}>;
+}>;
+
+type RunGetReply = Readonly<{status?: string}> | null;
 
 const openWorkbench = async (session: ClosedBetaSession): Promise<void> => {
     await waitForUi(session, PANEL, 'visible', 30_000);
@@ -142,6 +150,61 @@ test.describe('Phase 5 real Chromium Workbench interaction gate', () => {
             const restored = await uiMetric(session, PANEL);
             expect(Math.abs(restored.width - dragged.width)).toBeLessThan(2);
         } finally {
+            await session.close();
+            await fixture.close();
+        }
+    });
+
+    test('a focused Formal Run Program node survives a real backend streaming update', async () => {
+        const fixture = await startFixtureServer();
+        const session = await startClosedBetaSession();
+        let runId: string | undefined;
+        try {
+            const source = 'output first = input.value\noutput second = input.value\n';
+            const started = await session.product({
+                verb: 'runStartSource',
+                source,
+                sourceHash: `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`,
+                input: {value: 3},
+                breakpoints: [{line: 2}],
+            }) as RunStartReply;
+            expect(started.status).toBe('started');
+            runId = started.run?.runId;
+            expect(runId).toBeTruthy();
+
+            await expect.poll(async () => {
+                const run = await session.product({verb: 'runGet', runId: String(runId)}) as RunGetReply;
+                return run?.status ?? 'missing';
+            }, {timeout: 30_000}).toBe('paused');
+
+            await session.openTab(`${fixture.baseURL}${CUSTOMER_PROFILE}`);
+            await openWorkbench(session);
+            const runTab = `#rpa-product-panel [data-rpa-product-tab="run:${String(runId)}"] .rpa-tab-activate`;
+            await waitForUi(session, runTab, 'visible', 30_000);
+            await clickUi(session, runTab);
+
+            const selectedProgramNode = '#rpa-product-panel .rpa-run-program-node[aria-selected="true"]';
+            await waitForUi(session, selectedProgramNode, 'visible', 30_000);
+            await pressUi(session, selectedProgramNode, 'Enter');
+            await expect.poll(async () => await uiFocused(session, selectedProgramNode)).toBe(true);
+            const selectedProgramLabel = await uiText(session, selectedProgramNode);
+
+            await session.product({verb: 'runStop', runId: String(runId), reason: 'interaction focus regression gate'});
+            await expect.poll(async () => {
+                const run = await session.product({verb: 'runGet', runId: String(runId)}) as RunGetReply;
+                return run?.status ?? 'missing';
+            }, {timeout: 30_000}).toBe('stopped');
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain('Stopped');
+            await expect.poll(async () => await uiCount(session, selectedProgramNode), {timeout: 30_000}).toBe(1);
+            await expect.poll(async () => await uiText(session, selectedProgramNode), {timeout: 30_000}).toBe(selectedProgramLabel);
+            await expect.poll(async () => await uiFocused(session, selectedProgramNode), {timeout: 30_000}).toBe(true);
+        } finally {
+            if (runId) {
+                const run = await session.product({verb: 'runGet', runId}).catch(() => null) as RunGetReply;
+                if (run?.status === 'paused' || run?.status === 'running') {
+                    await session.product({verb: 'runStop', runId}).catch(() => undefined);
+                }
+            }
             await session.close();
             await fixture.close();
         }

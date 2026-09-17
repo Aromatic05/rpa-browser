@@ -2813,11 +2813,42 @@ test('a bound Formal Run that disappears from active snapshot converges through 
         assert.match(bodyText(fixture), /Running/);
 
         const running = wb.runs.get('run-1') as WorkbenchAutomationRun;
-        wb.runs.set('run-1', {
+        const programRoot = {
+            id: 'main:', path: '', kind: 'sequence' as const, label: 'Program',
+            children: ['main:body.0'], lifecycle: 'running' as const,
+        };
+        const programStep = {
+            id: 'main:body.0', path: 'body.0', kind: 'statement' as const, label: 'Focused step',
+            parentId: 'main:', children: [] as string[], lifecycle: 'running' as const,
+            source: {line: 1, column: 1, endLine: 1, endColumn: 20},
+        };
+        const runningWithProgram: WorkbenchAutomationRun = {
             ...running,
+            program: {nodes: [programRoot, programStep]},
+            currentNode: programStep,
+        };
+        wb.runs.set('run-1', runningWithProgram);
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1')], activeTurns: [], runs: [runningWithProgram],
+        });
+        await flush();
+        const focusedProgramNode = fixture.shadow.querySelector('[data-rpa-product-block="run-program"] [aria-selected="true"]') as HTMLElement;
+        focusedProgramNode.focus();
+        assert.equal(fixture.shadow.activeElement, focusedProgramNode);
+
+        wb.runs.set('run-1', {
+            ...runningWithProgram,
             status: 'completed',
             endedAt: 2_000,
             output: 'terminal output from authoritative getRun',
+            program: {
+                nodes: [
+                    {...programRoot, lifecycle: 'completed'},
+                    {...programStep, lifecycle: 'completed'},
+                ],
+            },
+            currentNode: {...programStep, lifecycle: 'completed'},
         });
         const getRunBefore = chatCalls(wb, 'getRun').length;
         fixture.handle.setWorkbenchSnapshot({
@@ -2830,6 +2861,9 @@ test('a bound Formal Run that disappears from active snapshot converges through 
         assert.equal(chatCalls(wb, 'getRun').length, getRunBefore + 1, 'missing active Run triggers one authoritative detail read');
         assert.match(bodyText(fixture), /Completed/);
         assert.match(bodyText(fixture), /terminal output from authoritative getRun/);
+        const focusedAfterTerminalFetch = fixture.shadow.querySelector('[data-rpa-product-block="run-program"] [aria-selected="true"]');
+        assert.equal(fixture.shadow.activeElement, focusedAfterTerminalFetch,
+            'the active-snapshot gap does not discard Program keyboard focus before getRun restores terminal detail');
     } finally {
         fixture.cleanup();
     }
@@ -3588,11 +3622,26 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
         assert.match(program.textContent, /Line 2/);
         assert.ok(program.querySelector('[aria-current="step"]'));
         assert.ok(program.querySelector('[data-rpa-product-lifecycle="skipped"]'));
+        const unselectedChild = program.querySelector('[data-rpa-product-program-node="main:body.0.body.0"]') as HTMLElement;
+        assert.equal(unselectedChild.getAttribute('aria-selected'), 'false');
+        unselectedChild.focus();
+        fixture.handle.setWorkbenchSnapshot({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1')], activeTurns: [],
+            runs: [wb.runs.get('run-tree') as WorkbenchAutomationRun],
+        });
+        await flush();
+        const unselectedAfterRefresh = fixture.shadow.querySelector('[data-rpa-product-program-node="main:body.0.body.0"]');
+        assert.equal(fixture.shadow.activeElement, unselectedAfterRefresh,
+            'streaming preserves keyboard focus on a Program row even before the user selects it');
         const toggles = program.querySelectorAll<HTMLButtonElement>('.rpa-run-program-toggle:not(:disabled)');
         assert.equal(toggles.length, 2, 'the sequence and loop expose real disclosure controls');
         toggles[1].click();
         const collapsedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
         assert.equal(collapsedProgram.textContent.includes('Download invoice'), false, 'the user can collapse a Program branch');
+        const focusedNode = collapsedProgram.querySelector('[aria-selected="true"]') as HTMLElement;
+        focusedNode.focus();
+        assert.equal(fixture.shadow.activeElement, focusedNode);
 
         fixture.handle.setWorkbenchSnapshot({
             workspace: 'ws-1',
@@ -3613,8 +3662,11 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
         await flush();
         const updatedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
         assert.equal(updatedProgram.textContent.includes('Download invoice'), false, 'streaming preserves the collapsed branch');
-        assert.match(updatedProgram.querySelector('[aria-selected="true"]')?.textContent ?? '', /For each vendor/,
+        const selectedAfterStreaming = updatedProgram.querySelector('[aria-selected="true"]') as HTMLElement;
+        assert.match(selectedAfterStreaming.textContent ?? '', /For each vendor/,
             'streaming preserves the user-selected Program node instead of following current');
+        assert.equal(fixture.shadow.activeElement, selectedAfterStreaming,
+            'streaming preserves keyboard focus on the selected Program node');
         const updatedToggles = updatedProgram.querySelectorAll<HTMLButtonElement>('.rpa-run-program-toggle:not(:disabled)');
         updatedToggles[1].click();
         const reopenedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
@@ -3796,6 +3848,9 @@ test('Run Program overview renders the exact backend node-link graph and shares 
         assert.match(overview.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '', /For each vendor, running/);
         assert.ok(overview.querySelector('[data-rpa-product-lifecycle="skipped"]'));
 
+        const overviewSummary = overview.querySelector('summary') as HTMLElement;
+        overviewSummary.focus();
+        assert.equal(fixture.shadow.activeElement, overviewSummary);
         overview.open = false;
         overview.dispatchEvent(new fixture.dom.window.Event('toggle'));
         fixture.handle.setWorkbenchSnapshot({
@@ -3812,6 +3867,8 @@ test('Run Program overview renders the exact backend node-link graph and shares 
         await flush();
         overview = fixture.shadow.querySelector('[data-rpa-product-block="run-overview"]') as HTMLDetailsElement;
         assert.equal(overview.open, false, 'overview disclosure survives streaming rerender');
+        assert.equal(fixture.shadow.activeElement, overview.querySelector('summary'),
+            'overview summary keeps keyboard focus across streaming rerender');
         assert.match(overview.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '', /Download invoice, running/,
             'overview current node follows the authoritative updated Program projection');
 

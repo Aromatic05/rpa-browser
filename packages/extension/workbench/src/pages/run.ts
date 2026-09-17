@@ -227,6 +227,7 @@ const renderRunContent = (root: HTMLElement, ctx: DocumentContext, task: AgentTa
 export const createRunDocumentView = (): DocumentView => {
     const root = el('div', 'rpa-document-view');
     const update = (ctx: DocumentContext, task: AgentTaskView | undefined, readOnly: boolean): void => {
+        const focusTarget = captureRunFocus(root);
         root.dataset.rpaProductDocument = 'run';
         root.classList.remove('rpa-run-document');
         root.replaceChildren();
@@ -240,6 +241,7 @@ export const createRunDocumentView = (): DocumentView => {
         }
         root.classList.add('rpa-run-document');
         renderRunContent(root, ctx, task, readOnly);
+        restoreRunFocus(root, focusTarget);
     };
     return {kind: 'run', root, update};
 };
@@ -427,6 +429,71 @@ type RunProgramViewState = {
     selectedNodeId?: string;
 };
 
+type RunFocusTarget =
+    | Readonly<{kind: 'action'; action: string}>
+    | Readonly<{kind: 'program'; nodeId: string; part: 'row' | 'toggle' | 'source'}>
+    | Readonly<{kind: 'overview-summary'}>
+    | Readonly<{kind: 'overview-node'; nodeId: string}>
+    | Readonly<{kind: 'entity'; label: string}>;
+
+const captureRunFocus = (root: HTMLElement): RunFocusTarget | null => {
+    const active = (root.getRootNode() as Document | ShadowRoot).activeElement;
+    if (!active || !root.contains(active)) {return null;}
+
+    const programRow = active.closest('.rpa-run-program-node');
+    const programNodeId = programRow?.getAttribute('data-rpa-product-program-node');
+    if (programRow && programNodeId) {
+        const part = active === programRow
+            ? 'row'
+            : active.classList.contains('rpa-run-program-toggle')
+                ? 'toggle'
+                : active.classList.contains('rpa-run-program-source') ? 'source' : null;
+        if (part) {return {kind: 'program', nodeId: programNodeId, part};}
+    }
+
+    if (active.classList.contains('rpa-run-overview-summary')) {return {kind: 'overview-summary'};}
+    const graphNode = active.getAttribute('data-rpa-product-graph-node');
+    if (graphNode) {return {kind: 'overview-node', nodeId: graphNode};}
+    const action = active.getAttribute('data-rpa-product-action');
+    if (action) {return {kind: 'action', action};}
+    if (active.classList.contains('rpa-run-entity-chip')) {
+        return {kind: 'entity', label: active.textContent ?? ''};
+    }
+    return null;
+};
+
+const restoreRunFocus = (
+    root: HTMLElement,
+    target: RunFocusTarget | null,
+): boolean => {
+    if (!target) {return false;}
+    let node: HTMLElement | SVGElement | null = null;
+    if (target.kind === 'program') {
+        const row = Array.from(root.querySelectorAll<HTMLElement>('[data-rpa-product-program-node]'))
+            .find((candidate) => candidate.dataset.rpaProductProgramNode === target.nodeId) ?? null;
+        node = target.part === 'row'
+            ? row
+            : row?.querySelector<HTMLElement>(target.part === 'toggle' ? '.rpa-run-program-toggle' : '.rpa-run-program-source') ?? null;
+    } else if (target.kind === 'overview-summary') {
+        node = root.querySelector<HTMLElement>('.rpa-run-overview-summary');
+    } else if (target.kind === 'overview-node') {
+        node = Array.from(root.querySelectorAll<SVGElement>('[data-rpa-product-graph-node]'))
+            .find((candidate) => candidate.getAttribute('data-rpa-product-graph-node') === target.nodeId) ?? null;
+    } else if (target.kind === 'action') {
+        node = Array.from(root.querySelectorAll<HTMLElement>('[data-rpa-product-action]'))
+            .find((candidate) => candidate.dataset.rpaProductAction === target.action) ?? null;
+    } else {
+        node = Array.from(root.querySelectorAll<HTMLElement>('.rpa-run-entity-chip'))
+            .find((candidate) => (candidate.textContent ?? '') === target.label) ?? null;
+    }
+    if (!node) {return false;}
+    node.focus({preventScroll: true});
+    return true;
+};
+
+const canRetainRunFocus = (target: RunFocusTarget): boolean =>
+    target.kind === 'program' || target.kind === 'overview-summary' || target.kind === 'overview-node';
+
 const renderRunProgramTree = (
     ctx: DocumentContext,
     run: WorkbenchAutomationRun,
@@ -444,6 +511,7 @@ const renderRunProgramTree = (
 
     const renderNode = (node: WorkbenchRunProgramNode, depth: number): HTMLElement => {
         const row = el('div', `rpa-run-program-node rpa-run-program-node--${node.lifecycle}`);
+        row.dataset.rpaProductProgramNode = node.id;
         row.dataset.rpaProductLifecycle = node.lifecycle;
         row.setAttribute('role', 'treeitem');
         row.tabIndex = 0;
@@ -844,11 +912,18 @@ const renderServiceRunContent = (
 
 export const createServiceRunDocumentView = (): DocumentView => {
     const root = el('div', 'rpa-document-view');
+    root.tabIndex = -1;
     const programViewState: RunProgramViewState = {expandedNodeIds: new Set()};
     const overviewViewState: RunOverviewViewState = {open: true};
     let boundRunId: string | null = null;
     let initializedProgramState = false;
+    let retainedFocusTarget: RunFocusTarget | null = null;
     const update = (ctx: DocumentContext, run: WorkbenchAutomationRun | undefined, title: string): void => {
+        const active = (root.getRootNode() as Document | ShadowRoot).activeElement;
+        const capturedFocusTarget = captureRunFocus(root);
+        const focusTarget = capturedFocusTarget ?? (active === root ? retainedFocusTarget : null);
+        if (capturedFocusTarget) {retainedFocusTarget = capturedFocusTarget;}
+        else if (active !== root) {retainedFocusTarget = null;}
         root.dataset.rpaProductDocument = 'run';
         root.replaceChildren();
         if (!run) {
@@ -857,11 +932,18 @@ export const createServiceRunDocumentView = (): DocumentView => {
                 muted(uiText('This run is no longer available. Close the tab when you are done.')),
             );
             root.append(stale);
+            if (focusTarget && canRetainRunFocus(focusTarget)) {
+                retainedFocusTarget = focusTarget;
+                root.focus({preventScroll: true});
+            } else {
+                retainedFocusTarget = null;
+            }
             return;
         }
         if (boundRunId !== run.runId) {
             boundRunId = run.runId;
             initializedProgramState = false;
+            retainedFocusTarget = null;
             overviewViewState.open = true;
             programViewState.expandedNodeIds.clear();
             programViewState.selectedNodeId = undefined;
@@ -881,6 +963,14 @@ export const createServiceRunDocumentView = (): DocumentView => {
             programViewState.selectedNodeId = run.currentNode?.id;
         }
         renderServiceRunContent(root, ctx, run, title, programViewState, overviewViewState, () => {update(ctx, run, title);});
+        if (restoreRunFocus(root, focusTarget)) {
+            retainedFocusTarget = null;
+        } else if (focusTarget && canRetainRunFocus(focusTarget)) {
+            retainedFocusTarget = focusTarget;
+            root.focus({preventScroll: true});
+        } else {
+            retainedFocusTarget = null;
+        }
     };
     return {kind: 'service-run', root, update};
 };
