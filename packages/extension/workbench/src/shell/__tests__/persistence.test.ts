@@ -461,7 +461,19 @@ test('Script textarea identity, selection, scroll and focus survive Quick Open a
         const before = editor;
 
         clickAction(fixture, 'open-palette');
-        assert.ok(fixture.shadow.querySelector('.rpa-palette'));
+        await flush();
+        const palette = fixture.shadow.querySelector('.rpa-palette') as HTMLElement;
+        const paletteFilter = fixture.shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+        assert.ok(palette);
+        assert.equal(fixture.shadow.activeElement, paletteFilter, 'Quick Open initially owns keyboard focus');
+        paletteFilter.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'Tab', shiftKey: true, bubbles: true, cancelable: true,
+        }));
+        assert.ok(
+            fixture.shadow.activeElement instanceof fixture.dom.window.HTMLElement
+                && palette.contains(fixture.shadow.activeElement),
+            'Shift+Tab from the first Quick Open control stays inside the modal surface',
+        );
         keydown(fixture, 'Escape');
         await flush();
         assert.equal(fixture.shadow.querySelector('.rpa-palette'), null);
@@ -472,7 +484,21 @@ test('Script textarea identity, selection, scroll and focus survive Quick Open a
         assert.equal(before.scrollTop, 31);
 
         clickAction(fixture, 'workbench-menu');
-        assert.ok(fixture.shadow.querySelector('.rpa-menu'));
+        await flush();
+        const menu = fixture.shadow.querySelector('.rpa-menu') as HTMLElement;
+        const settingsSearch = fixture.shadow.querySelector('[data-rpa-product-field="settings-search"]') as HTMLInputElement;
+        assert.ok(menu);
+        assert.equal(fixture.shadow.activeElement, settingsSearch, 'Settings initially owns keyboard focus');
+        const closeSettings = fixture.shadow.querySelector('[aria-label="Close Settings"]') as HTMLButtonElement;
+        closeSettings.focus();
+        closeSettings.dispatchEvent(new fixture.dom.window.KeyboardEvent('keydown', {
+            key: 'Tab', shiftKey: true, bubbles: true, cancelable: true,
+        }));
+        assert.ok(
+            fixture.shadow.activeElement instanceof fixture.dom.window.HTMLElement
+                && menu.contains(fixture.shadow.activeElement),
+            'Shift+Tab from the first Settings control stays inside the modal surface',
+        );
         keydown(fixture, 'Escape');
         await flush();
         assert.equal(fixture.shadow.querySelector('.rpa-menu'), null);

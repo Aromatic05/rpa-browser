@@ -292,6 +292,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         serviceRuns: Map<string, WorkbenchAutomationRun>;
         runMutations: Map<string, WorkbenchRunMutationState>;
         recentRuns: WorkbenchRunSummary[];
+        recentRunNextCursor: string | null;
+        recentRunHistoryLoading: boolean;
+        recentRunHistoryError: string | null;
         runCompareTargets: Map<string, string>;
         runOpenError: string | null;
         runStartError: string | null;
@@ -355,6 +358,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         serviceRuns: new Map(),
         runMutations: new Map(),
         recentRuns: [],
+        recentRunNextCursor: null,
+        recentRunHistoryLoading: false,
+        recentRunHistoryError: null,
         runCompareTargets: new Map(),
         runOpenError: null,
         runStartError: null,
@@ -407,7 +413,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     let attachedViewId: string | null = null;
     let tabBarView: TabBarView | null = null;
     let paletteView: PaletteView | null = null;
-    type SettingsView = Readonly<{root: HTMLElement; update(): void; destroy(): void}>;
+    type SettingsView = Readonly<{root: HTMLElement; update(): void; focus(): void; destroy(): void}>;
     let settingsView: SettingsView | null = null;
     const BODY_DOCUMENT_CLASSES = [
         'rpa-editor-document',
@@ -658,18 +664,54 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         });
     };
 
+    const RUN_HISTORY_PAGE_SIZE = 100;
     let recentRunHistoryGeneration = 0;
     let recentRunOpenGeneration = 0;
     const loadRecentRuns = (): void => {
         if (!workbenchDocuments) {return;}
         const generation = ++recentRunHistoryGeneration;
-        void workbenchDocuments.runHistory({limit: 25}).then((page) => {
+        state.recentRunHistoryLoading = true;
+        state.recentRunHistoryError = null;
+        if (state.paletteOpen) {renderGlobalOverlay();}
+        void workbenchDocuments.runHistory({limit: RUN_HISTORY_PAGE_SIZE}).then((page) => {
             if (recentRunHistoryGeneration !== generation) {return;}
             state.recentRuns = [...page.items];
-            if (state.paletteOpen) {renderGlobalOverlay();}
+            state.recentRunNextCursor = page.nextCursor ?? null;
         }).catch(() => {
             if (recentRunHistoryGeneration !== generation) {return;}
-            state.recentRuns = [];
+            state.recentRunNextCursor = null;
+            state.recentRunHistoryError = 'Run history could not be loaded. Try again.';
+        }).finally(() => {
+            if (recentRunHistoryGeneration !== generation) {return;}
+            state.recentRunHistoryLoading = false;
+            if (state.paletteOpen) {renderGlobalOverlay();}
+        });
+    };
+    const loadMoreRecentRuns = (): void => {
+        if (!workbenchDocuments || state.recentRunHistoryLoading) {return;}
+        const cursor = state.recentRunNextCursor;
+        if (!cursor) {
+            if (state.recentRunHistoryError !== null) {loadRecentRuns();}
+            return;
+        }
+        const generation = recentRunHistoryGeneration;
+        state.recentRunHistoryLoading = true;
+        state.recentRunHistoryError = null;
+        if (state.paletteOpen) {renderGlobalOverlay();}
+        void workbenchDocuments.runHistory({limit: RUN_HISTORY_PAGE_SIZE, cursor}).then((page) => {
+            if (recentRunHistoryGeneration !== generation) {return;}
+            const known = new Set(state.recentRuns.map((run) => run.runId));
+            state.recentRuns = [
+                ...state.recentRuns,
+                ...page.items.filter((run) => !known.has(run.runId)),
+            ];
+            state.recentRunNextCursor = page.nextCursor ?? null;
+        }).catch(() => {
+            if (recentRunHistoryGeneration !== generation) {return;}
+            state.recentRunHistoryError = 'Older Run history could not be loaded. Try again.';
+        }).finally(() => {
+            if (recentRunHistoryGeneration !== generation) {return;}
+            state.recentRunHistoryLoading = false;
             if (state.paletteOpen) {renderGlobalOverlay();}
         });
     };
@@ -1348,6 +1390,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const menu = el('div', 'rpa-menu');
         menu.dataset.rpaProductMenu = 'true';
         menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-modal', 'true');
         menu.setAttribute('aria-label', 'Settings');
         const heading = el('div', 'rpa-settings-heading');
         heading.append(productIcon('settings'), el('span', 'rpa-settings-title', ['Settings']));
@@ -1650,8 +1693,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             applySettingsFilter();
         };
 
+        const focus = (): void => {
+            queueMicrotask(() => {
+                if (!menu.isConnected) {return;}
+                search.focus({preventScroll: true});
+                search.setSelectionRange(search.value.length, search.value.length);
+            });
+        };
         update();
-        return Object.freeze({root: menu, update, destroy: () => {menu.remove();}});
+        return Object.freeze({root: menu, update, focus, destroy: () => {menu.remove();}});
     };
 
     const renderMenu = (): HTMLElement => {
@@ -1709,6 +1759,34 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return dialog;
     };
 
+    const overlayFocusableElements = (surface: HTMLElement): HTMLElement[] =>
+        Array.from(surface.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )).filter((node) => !node.hidden && node.closest('[hidden]') === null);
+
+    const trapGlobalOverlayFocus = (event: KeyboardEvent, backdrop: HTMLElement): void => {
+        if (event.key !== 'Tab') {return;}
+        const surface = backdrop.firstElementChild;
+        if (!(surface instanceof HTMLElement)) {return;}
+        const focusable = overlayFocusableElements(surface);
+        if (focusable.length === 0) {return;}
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = shadow.activeElement;
+        if (!(active instanceof HTMLElement) || !surface.contains(active)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus({preventScroll: true});
+            return;
+        }
+        if (event.shiftKey && active === first) {
+            event.preventDefault();
+            last.focus({preventScroll: true});
+        } else if (!event.shiftKey && active === last) {
+            event.preventDefault();
+            first.focus({preventScroll: true});
+        }
+    };
+
     const executeActiveEditorCommand = (command: SourceEditorCommand): void => {
         const active = findDocument(state.documents, state.documents.activeId);
         if (active?.kind !== 'script' && active?.kind !== 'resource') {return;}
@@ -1735,6 +1813,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!backdrop) {
             backdrop = el('div', 'rpa-global-overlay-backdrop');
             backdrop.dataset.rpaProductOverlayBackdrop = 'true';
+            const overlayBackdrop = backdrop;
+            backdrop.addEventListener('keydown', (event) => {trapGlobalOverlayFocus(event, overlayBackdrop);});
             backdrop.addEventListener('mousedown', (event) => {
                 if (event.target !== backdrop) {return;}
                 if (state.resourceClosePrompt) {return;}
@@ -1774,12 +1854,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         runId: run.runId,
                         title: run.automation.name ?? run.automation.id,
                         endedAt: run.endedAt ?? run.startedAt,
+                        status: run.status,
                     }))
                     : state.view.history.map((entry) => ({
                         runId: entry.taskId,
                         title: entry.title,
                         endedAt: entry.endedAt,
                     })),
+                ...(workbenchDocuments ? {
+                    runHistory: {
+                        hasMore: state.recentRunNextCursor !== null,
+                        loading: state.recentRunHistoryLoading,
+                        error: state.recentRunHistoryError,
+                    },
+                } : {}),
                 rerender: renderGlobalOverlay,
                 now,
                 actions: {
@@ -1787,6 +1875,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     openAutomation: (name) => { workbenchActions.openAutomation(name); },
                     openResource: (kind, name) => { workbenchActions.openResource(kind, name); },
                     openRecentRun: (taskId) => { workbenchActions.openRecentRun(taskId); },
+                    ...(workbenchDocuments ? {loadMoreRuns: () => {loadMoreRecentRuns();}} : {}),
                     openTeach: () => { commands.openTeach(); },
                     openAnnotate: () => { commands.openAnnotate(); },
                     openSettings: () => {
@@ -1818,8 +1907,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (backdrop.firstElementChild !== paletteView.root) {backdrop.replaceChildren(paletteView.root);}
             if (!wasVisible) {paletteView.focus();}
         } else if (state.menuOpen) {
+            const wasVisible = settingsView?.root.isConnected === true;
             const menu = renderMenu();
             if (backdrop.firstElementChild !== menu) {backdrop.replaceChildren(menu);}
+            if (!wasVisible) {settingsView?.focus();}
         }
     };
 

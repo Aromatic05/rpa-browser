@@ -6,6 +6,8 @@
 import type { WorkspaceProductView } from "../contracts/product";
 import type { ResourceKind } from './documents.js';
 import { compactActivityTimeLabel, isActiveActivity, relativeTimeLabel } from './projection.js';
+import {runExecutionDiscriminatorFromId} from './runIdentity.js';
+import type {WorkbenchRunStatus} from './workbenchDocuments.js';
 import { el, productIcon, type ProductIconName, type UiState } from "../ui/common";
 
 export type PaletteActions = {
@@ -13,6 +15,7 @@ export type PaletteActions = {
     openAutomation(name: string): void;
     openResource(kind: ResourceKind, name: string): void;
     openRecentRun(taskId: string): void;
+    loadMoreRuns?(): void;
     openTeach(): void;
     openAnnotate(): void;
     openSettings(): void;
@@ -28,7 +31,8 @@ export type PaletteContext = {
     view: WorkspaceProductView;
     ui: UiState;
     chats: readonly Readonly<{chatId: string; title: string; updatedAt: number; active: boolean}>[];
-    runs: readonly Readonly<{runId: string; title: string; endedAt: number}>[];
+    runs: readonly Readonly<{runId: string; title: string; endedAt: number; status?: WorkbenchRunStatus}>[];
+    runHistory?: Readonly<{hasMore: boolean; loading: boolean; error: string | null}>;
     actions: PaletteActions;
     rerender: () => void;
     now: () => number;
@@ -119,17 +123,38 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
     return items;
 };
 
+const runStatusLabel = (status: WorkbenchRunStatus): string => {
+    switch (status) {
+        case 'queued': return 'Queued';
+        case 'running': return 'Running';
+        case 'paused': return 'Paused';
+        case 'waiting_for_user': return 'Waiting';
+        case 'stopping': return 'Stopping';
+        case 'completed': return 'Completed';
+        case 'failed': return 'Failed';
+        case 'stopped': return 'Stopped';
+    }
+};
+
 const runItems = (ctx: PaletteContext): PaletteItem[] =>
     [...ctx.runs]
         .sort((a, b) => b.endedAt - a.endedAt)
-        .map((entry) => ({
-            key: `run:${entry.runId}`,
-            title: entry.title,
-            meta: `Run · ${relativeTimeLabel(entry.endedAt, ctx.now())}`,
-            searchText: 'run history execution',
-            icon: 'run' as const,
-            action: () => {ctx.actions.openRecentRun(entry.runId);},
-        }));
+        .map((entry) => {
+            const discriminator = entry.status ? runExecutionDiscriminatorFromId(entry.runId) : null;
+            return {
+                key: `run:${entry.runId}`,
+                title: entry.title,
+                meta: [
+                    'Run',
+                    entry.status ? runStatusLabel(entry.status) : null,
+                    discriminator,
+                    relativeTimeLabel(entry.endedAt, ctx.now()),
+                ].filter((part): part is string => part !== null).join(' · '),
+                searchText: `run history execution ${entry.status ?? ''} ${discriminator ?? ''}`,
+                icon: 'run' as const,
+                action: () => {ctx.actions.openRecentRun(entry.runId);},
+            };
+        });
 
 const commandItems = (ctx: PaletteContext): PaletteItem[] => {
     const busy = isActiveActivity(ctx.view);
@@ -245,6 +270,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
     const overlay = el('div', 'rpa-palette');
     overlay.dataset.rpaProductPalette = 'true';
     overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Quick Open');
 
     const filter = window.document.createElement('input');
@@ -328,9 +354,35 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
             : query
                 ? [...chats, ...resources, ...runs]
                 : interleavePaletteGroups([chats, resources, runs]);
-        const items = commandMode || query
+        let items = commandMode || query
             ? source.filter((item) => fuzzyMatch(item, query)).slice(0, MAX_PALETTE_ITEMS)
             : source;
+        const history = !commandMode && ctx.actions.loadMoreRuns && ctx.runHistory
+            && (ctx.runHistory.hasMore || ctx.runHistory.loading || ctx.runHistory.error !== null)
+            ? {
+                key: 'run-history:more',
+                title: ctx.runHistory.loading
+                    ? 'Loading older Runs…'
+                    : ctx.runHistory.error !== null
+                        ? 'Retry older Run history'
+                        : query.length > 0 ? 'Search older Runs' : 'Load older Runs',
+                meta: ctx.runHistory.error ?? 'More Run history is available',
+                searchText: 'older run history load more search',
+                icon: 'run' as const,
+                disabled: ctx.runHistory.loading,
+                action: () => {
+                    ctx.actions.loadMoreRuns?.();
+                    queueMicrotask(() => {
+                        if (!overlay.isConnected) {return;}
+                        filter.focus({preventScroll: true});
+                    });
+                },
+            } satisfies PaletteItem
+            : null;
+        if (history) {
+            if (items.length >= MAX_PALETTE_ITEMS) {items = items.slice(0, MAX_PALETTE_ITEMS - 1);}
+            items = [...items, history];
+        }
         itemsByKey = new Map(items.map((item) => [item.key, item]));
         const liveKeys = new Set(items.map((item) => item.key));
         for (const [key, handle] of rowHandles) {

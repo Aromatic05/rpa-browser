@@ -50,7 +50,7 @@ const waitForTerminalRun = async (session: ReturnType<typeof startClosedBetaSess
 test.describe('Phase 5 Workbench reload and scaling browser gate', () => {
     test.describe.configure({mode: 'serial', timeout: 180_000});
 
-    test('real page reload restores Chat presentation while terminal Run is reopened only from bounded history', async () => {
+    test('real page reload restores Chat presentation while terminal Run is reopened from bounded history', async () => {
         const fixture = await startFixtureServer();
         const faux = await startClosedBetaFauxModel({script: () => wireText('unused')});
         const session = await startClosedBetaSession({modelServer: faux});
@@ -69,10 +69,11 @@ test.describe('Phase 5 Workbench reload and scaling browser gate', () => {
             const runId = history.items?.find((item) => item.status === 'completed')?.runId;
             expect(runId).toBeTruthy();
 
-            // Build a real history larger than the Workbench browse window.
-            // Each source has a distinct frozen revision, so these are real Runs
-            // rather than duplicate-start responses.
-            for (let index = 0; index < 29; index += 1) {
+            // Build a dense real history. Each source has a distinct frozen
+            // revision, so these are real Runs rather than duplicate-start
+            // responses. The backend query below remains independently bounded.
+            const seededRunCount = 29;
+            for (let index = 0; index < seededRunCount; index += 1) {
                 const seededSource = `output result = compute eq("phase5-${String(index)}", "phase5-${String(index)}")\n`;
                 const seeded = await session.product({
                     verb: 'runStartSource',
@@ -113,7 +114,10 @@ test.describe('Phase 5 Workbench reload and scaling browser gate', () => {
 
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="open-palette"]');
             await waitForUi(session, '#rpa-product-panel [data-rpa-product-field="palette-filter"]', 'visible', 15_000);
-            await expect.poll(async () => await uiCount(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]'), {timeout: 30_000}).toBe(25);
+            await expect.poll(
+                async () => await uiCount(session, '#rpa-product-panel [data-rpa-product-palette-item^="run:"]'),
+                {timeout: 30_000},
+            ).toBe(seededRunCount + 1);
             const historicalRun = `#rpa-product-panel [data-rpa-product-palette-item="run:${String(recentRunId)}"]`;
             await waitForUi(session, historicalRun, 'visible', 30_000);
             await clickUi(session, historicalRun);
@@ -121,6 +125,7 @@ test.describe('Phase 5 Workbench reload and scaling browser gate', () => {
             expect(await uiCount(session, `#rpa-product-panel [data-rpa-product-tab="run:${String(recentRunId)}"]`)).toBe(1);
 
             await clickUi(session, CHAT_TAB);
+            await waitForUi(session, CHAT_SELECT, 'visible', 15_000);
             const restoredIndex = await uiSelectedIndex(session, CHAT_SELECT);
             expect(restoredIndex).toBeGreaterThanOrEqual(0);
             const otherIndex = restoredIndex === 0 ? 1 : 0;

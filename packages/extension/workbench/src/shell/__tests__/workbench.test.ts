@@ -2445,7 +2445,7 @@ test('Quick Open uses bounded Workbench Run history and historical getRun, never
         clickAction(fixture, 'open-palette');
         await flush();
 
-        assert.deepEqual(chatCalls(wb, 'runHistory').at(-1)?.args, [{limit: 25}]);
+        assert.deepEqual(chatCalls(wb, 'runHistory').at(-1)?.args, [{limit: 100}]);
         assert.equal(
             fixture.shadow.querySelector('[data-rpa-product-palette-item="run:legacy-task"]'),
             null,
@@ -2453,6 +2453,8 @@ test('Quick Open uses bounded Workbench Run history and historical getRun, never
         );
         const entry = fixture.shadow.querySelector('[data-rpa-product-palette-item="run:run-historical"]') as HTMLButtonElement;
         assert.ok(entry, 'bounded Workbench-native Run summary is shown');
+        assert.match(entry.textContent, /Completed/u);
+        assert.match(entry.textContent, /#run-…ical/u);
         entry.click();
         await flush();
 
@@ -2468,6 +2470,67 @@ test('Quick Open uses bounded Workbench Run history and historical getRun, never
             fixture.shadow.querySelector('[data-rpa-product-tab="run:run-historical-restart"]'),
             'historical service Run restart opens a distinct typed Run document',
         );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Quick Open can continue a paged Run-history search without losing the current query', async () => {
+    const wb = memoryWorkbench();
+    const older: WorkbenchAutomationRun = {
+        runId: 'older-run',
+        automation: {id: 'saved-loop-automation', name: 'saved-loop-automation', revision: 'rev-older'},
+        status: 'failed',
+        startedAt: 10,
+        endedAt: 20,
+        controls: {
+            pause: {supported: false}, resume: {supported: false},
+            ...unsupportedStepControls,
+            restart: {supported: false}, stop: {supported: false},
+        },
+    };
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        runHistory: async (query) => {
+            wb.calls.push({name: 'runHistory', args: [query]});
+            return query?.cursor
+                ? {items: [{
+                    runId: older.runId,
+                    automation: older.automation,
+                    status: older.status,
+                    startedAt: older.startedAt,
+                    endedAt: older.endedAt,
+                }]}
+                : {items: [], nextCursor: 'run-history:100'};
+        },
+        getRun: async (runId) => runId === older.runId ? older : null,
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service, now: () => 1_000});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'open-palette');
+        await flush();
+
+        const filter = fixture.shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+        filter.value = 'saved-loop-automation';
+        filter.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        const more = fixture.shadow.querySelector('[data-rpa-product-palette-item="run-history:more"]') as HTMLButtonElement;
+        assert.ok(more);
+        assert.match(more.textContent, /Search older Runs/u);
+        more.click();
+        await flush();
+
+        assert.deepEqual(chatCalls(wb, 'runHistory').map((call) => call.args), [
+            [{limit: 100}],
+            [{limit: 100, cursor: 'run-history:100'}],
+        ]);
+        assert.equal(filter.value, 'saved-loop-automation', 'loading an older page keeps the current query');
+        const olderRow = fixture.shadow.querySelector('[data-rpa-product-palette-item="run:older-run"]');
+        assert.ok(olderRow, 'the older matching Run becomes reachable without closing Quick Open');
+        assert.match(olderRow.textContent, /Failed/u);
+        assert.match(olderRow.textContent, /#older-run/u);
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-palette-item="run-history:more"]'), null);
     } finally {
         fixture.cleanup();
     }
