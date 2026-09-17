@@ -54,7 +54,8 @@ test.describe('closed-beta: teach / annotate / demonstration flows', () => {
             stepResult(await session.runStep(fill('cb-demo-fill-buyer', '#buyer', '张三')));
             expect((await session.dispatch('record.stop', {})).type).toBe('record.stop.result');
             const demoName = `cb-demo-${Date.now()}`;
-            expect((await session.dispatch('record.save', {recordingName: demoName})).type).toBe('record.save.result');
+            const saved = await session.dispatch('record.save', {recordingName: demoName});
+            expect(saved.type, JSON.stringify(saved.payload ?? {})).toBe('record.save.result');
 
             const summary = await session.product({verb: 'librarySummary'}) as LibrarySummary;
             const procedures = summary.procedures ?? [];

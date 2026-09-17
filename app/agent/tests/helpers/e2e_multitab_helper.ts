@@ -68,7 +68,7 @@ export const startAgent = async (opts?: { headed?: boolean; workflowFixtureDir?:
         if (proc.exitCode === null) proc.kill('SIGKILL');
       } finally {
         if (keepTemp) console.log(`[e2e] temp kept at ${tempRoot}`);
-        else await fs.rm(tempRoot, { recursive: true, force: true });
+        else await fs.rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       }
     },
   };

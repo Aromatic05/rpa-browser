@@ -94,7 +94,7 @@ const cdpIsVisible = async (nodeId) => {
     try {
         return Boolean(await cdpCall(
             nodeId,
-            'function(){ if (!(this instanceof Element)) return false; const style = getComputedStyle(this); const box = this.getBoundingClientRect(); return !this.hasAttribute("hidden") && style.display !== "none" && style.visibility !== "hidden" && box.width > 0 && box.height > 0; }',
+            'function(){ if (!(this instanceof Element)) return false; const style = getComputedStyle(this); const box = this.getBoundingClientRect(); return style.display !== "none" && style.visibility !== "hidden" && box.width > 0 && box.height > 0; }',
         ));
     } catch {
         // Renderer refreshes can invalidate a DevTools node id between query
@@ -245,14 +245,19 @@ export const selectUiByIndex = async (session: ClosedBetaSession, selector: stri
     `, {selector, index});
 };
 
-export const pressUi = async (session: ClosedBetaSession, selector: string, key: string): Promise<void> => {
+export const pressUi = async (
+    session: ClosedBetaSession,
+    selector: string,
+    key: string,
+    urlIncludes?: string,
+): Promise<void> => {
     await runOnPage(session, `
         const nodeId = await cdpFindVisible(input.selector);
         if (!nodeId) throw new Error('visible UI target not found: ' + input.selector);
         await cdpCall(nodeId, 'function(){ this.scrollIntoView({block: "center", inline: "center"}); this.focus(); }');
         await page.keyboard.press(input.key);
         return true;
-    `, {selector, key});
+    `, {selector, key}, 15_000, urlIncludes);
 };
 
 /** Trusted browser key input without changing the current focus owner. */

@@ -206,7 +206,12 @@ test.describe('Phase 0 content Workbench trust boundary', () => {
 
             // The configured credential reaches the model transport but never the
             // hostile page projection. Re-open Settings to force a fresh status read.
-            await pressUi(session, '#rpa-product-panel [data-rpa-product-field="settings-search"]', 'Escape');
+            await pressUi(
+                session,
+                '#rpa-product-panel [data-rpa-product-field="settings-search"]',
+                'Escape',
+                MODEL_SETTINGS_ROUTE,
+            );
             await clickUi(session, '#rpa-product-panel [data-rpa-product-action="workbench-menu"]');
             await waitForUi(session, '#rpa-product-panel .rpa-settings-credential-state');
             await expect.poll(async () => await uiText(session, '#rpa-product-panel .rpa-settings-credential-state')).toContain('Credential configured');
