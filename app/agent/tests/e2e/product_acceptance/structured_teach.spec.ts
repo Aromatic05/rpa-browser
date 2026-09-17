@@ -216,4 +216,71 @@ test.describe('product acceptance: structured Teach', () => {
             await fixture.close();
         }
     });
+
+    test('Procedure Resource: dirty close → Cancel → Save & Close → dirty close → Don\'t Save', async () => {
+        const fixture = await startFixtureServer();
+        const session = await startClosedBetaSession();
+        const procedureLabel = 'acceptance-resource-close';
+        try {
+            await saveEntityRule(session, buildCheckpointFormRule({
+                profileName: 'acceptance-resource-close-area',
+                fieldEffect: 'reversible',
+                actionEffect: 'reversible',
+            }));
+            await openWorkbench(session, `${fixture.baseURL}${CHECKPOINT_PAGE}`);
+            await prepareStructuredTeach(session, 'procedure');
+            await fillUi(session, '#order-no', 'SO-CLOSE-UI');
+            await clickUi(session, '#query-orders');
+            await finishStructuredTeach(session, procedureLabel, 2);
+
+            const summary = await session.product({verb: 'librarySummary'}) as LibrarySummary;
+            const procedure = summary.procedures?.find((entry) => entry.label === procedureLabel);
+            expect(procedure, JSON.stringify(summary)).toBeTruthy();
+            const procedureName = String(procedure?.name);
+            const resourceTab = `#rpa-product-panel [data-rpa-product-tab="resource:procedure:${procedureName}"]`;
+            const resourceClose = `#rpa-product-panel [data-rpa-product-tab-close="resource:procedure:${procedureName}"]`;
+            const resourceSource = '#rpa-product-panel [data-rpa-product-field="resource-source"]';
+
+            await openPaletteItem(session, `procedure:${procedureName}`);
+            await waitForUi(session, resourceSource, 'visible', 30_000);
+            const baseSource = await uiValue(session, resourceSource);
+            expect(baseSource.length).toBeGreaterThan(0);
+            const savedSource = `${baseSource.trimEnd()}\n\n`;
+
+            await fillUi(session, resourceSource, savedSource);
+            await expect.poll(async () => await uiCount(session, `${resourceTab} .rpa-tab-dirty`), {timeout: 30_000}).toBe(1);
+            await clickUi(session, resourceClose);
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-unsaved-dialog]', 'visible', 30_000);
+
+            // Cancel must preserve the exact editor buffer and leave the dirty
+            // Resource open. A close confirmation is not permission to mutate.
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="cancel-close-resource"]');
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-unsaved-dialog]', 'hidden', 30_000);
+            expect(await uiCount(session, resourceTab)).toBe(1);
+            expect(await uiValue(session, resourceSource)).toBe(savedSource);
+            expect(await uiCount(session, `${resourceTab} .rpa-tab-dirty`)).toBe(1);
+
+            // Save & Close persists the current draft before removing the tab.
+            await clickUi(session, resourceClose);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="save-close-resource"]');
+            await waitForUi(session, resourceTab, 'hidden', 30_000);
+            await openPaletteItem(session, `procedure:${procedureName}`);
+            await expect.poll(async () => await uiValue(session, resourceSource), {timeout: 30_000}).toBe(savedSource);
+            expect(await uiCount(session, `${resourceTab} .rpa-tab-dirty`)).toBe(0);
+
+            // A later discarded edit must not overwrite the last explicit save.
+            const discardedSource = `${savedSource.trimEnd()}\n\n\n`;
+            await fillUi(session, resourceSource, discardedSource);
+            await expect.poll(async () => await uiCount(session, `${resourceTab} .rpa-tab-dirty`), {timeout: 30_000}).toBe(1);
+            await clickUi(session, resourceClose);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="discard-close-resource"]');
+            await waitForUi(session, resourceTab, 'hidden', 30_000);
+            await openPaletteItem(session, `procedure:${procedureName}`);
+            await expect.poll(async () => await uiValue(session, resourceSource), {timeout: 30_000}).toBe(savedSource);
+            expect(await uiCount(session, `${resourceTab} .rpa-tab-dirty`)).toBe(0);
+        } finally {
+            await session.close();
+            await fixture.close();
+        }
+    });
 });

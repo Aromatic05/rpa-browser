@@ -6,6 +6,7 @@ import {
     clickUi,
     fillUi,
     pressUi,
+    uiAttributeValues,
     uiCount,
     uiText,
     uiValue,
@@ -134,6 +135,58 @@ test.describe('product acceptance: authoring and Library', () => {
         } finally {
             await session.close();
             await faux.close();
+            await fixture.close();
+        }
+    });
+
+    test('live Run Restart stops the old Run and opens a distinct Run from the same frozen source', async () => {
+        const fixture = await startFixtureServer();
+        const session = await startClosedBetaSession();
+        const source = 'wait 10000\noutput result = compute eq("live-restart", "live-restart")\n';
+        try {
+            await session.openTab(`${fixture.baseURL}${CUSTOMER_PROFILE}`);
+            await openWorkbench(session);
+            await clickUi(session, SCRIPT_TAB);
+            await fillUi(session, SCRIPT_SOURCE, source);
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="test-run"]');
+
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain('Running');
+            await waitForUi(session, '#rpa-product-panel [data-rpa-product-action="restart-run"]', 'visible', 30_000);
+            const beforeRunTabs = await uiAttributeValues(
+                session,
+                '#rpa-product-panel [data-rpa-product-tab^="run:"]',
+                'data-rpa-product-tab',
+            );
+            expect(beforeRunTabs).toHaveLength(1);
+            const originalRunTab = beforeRunTabs[0];
+            expect(originalRunTab).toMatch(/^run:/u);
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="restart-run"]');
+            await expect.poll(
+                async () => await uiCount(session, '#rpa-product-panel [data-rpa-product-tab^="run:"]'),
+                {timeout: 30_000},
+            ).toBe(2);
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain('Running');
+
+            const afterRunTabs = await uiAttributeValues(
+                session,
+                '#rpa-product-panel [data-rpa-product-tab^="run:"]',
+                'data-rpa-product-tab',
+            );
+            expect(afterRunTabs).toHaveLength(2);
+            const restartedRunTab = afterRunTabs.find((value) => value !== originalRunTab);
+            expect(restartedRunTab).toMatch(/^run:/u);
+
+            // Restart is a replacement execution, not a mutation of Run
+            // identity. The old Run remains inspectable and truthfully stopped.
+            await clickUi(session, `#rpa-product-panel [data-rpa-product-tab="${String(originalRunTab)}"]`);
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 30_000}).toContain('Stopped');
+
+            await clickUi(session, `#rpa-product-panel [data-rpa-product-tab="${String(restartedRunTab)}"]`);
+            await expect.poll(async () => await uiText(session, BODY), {timeout: 45_000}).toContain('Completed');
+            expect(await uiText(session, BODY)).toContain('result: true');
+        } finally {
+            await session.close();
             await fixture.close();
         }
     });

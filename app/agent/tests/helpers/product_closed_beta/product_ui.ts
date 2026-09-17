@@ -30,7 +30,10 @@ const cdp = await page.context().newCDPSession(page);
 await cdp.send('DOM.enable');
 
 const cdpSearchRoot = async (selector) => {
-    const cdpDocument = await cdp.send('DOM.getDocument', {depth: -1, pierce: true});
+    // QuerySelector only needs the live document root. Pulling the entire DOM
+    // tree here made every UI sample serialize the whole business page even
+    // though the closed Workbench root is resolved separately below.
+    const cdpDocument = await cdp.send('DOM.getDocument', {depth: 1, pierce: true});
     const shadowMatch = /^(#[A-Za-z][A-Za-z0-9_-]*)\\s+([\\s\\S]+)$/u.exec(selector);
     if (!shadowMatch) {
         return {nodeId: cdpDocument.root.nodeId, selector};
@@ -109,6 +112,30 @@ const cdpFindVisible = async (selector) => {
 };
 `;
 
+const captureUiFailureContext = async (session: ClosedBetaSession): Promise<string> => {
+    try {
+        const response = await sendControlEval({
+            source: `${pagePrelude(undefined, 5000)}\n${cdpPrelude}\ntry {
+                const panelIds = await cdpQueryAll('#rpa-product-panel [data-rpa-product-panel]');
+                const panelText = panelIds.length > 0
+                    ? await cdpCall(panelIds[0], 'function(){ return (this.textContent || "").slice(0, 2000); }')
+                    : '';
+                return {url: page.url(), title: await page.title().catch(() => ''), panelText};
+            } finally { await cdp.detach(); }`,
+            workspaceName: session.workspaceName,
+            timeoutMs: 5000,
+        }, {endpoint: session.endpoint, timeoutMs: 5000});
+        if (!response.ok) {return '';}
+        const result = response.result as {url?: unknown; title?: unknown; panelText?: unknown} | undefined;
+        const url = typeof result?.url === 'string' ? result.url : '';
+        const title = typeof result?.title === 'string' ? result.title : '';
+        const panelText = typeof result?.panelText === 'string' ? result.panelText : '';
+        return `\npage=${url}${title ? ` title=${JSON.stringify(title)}` : ''}${panelText ? `\npanel=${JSON.stringify(panelText)}` : ''}`;
+    } catch {
+        return '';
+    }
+};
+
 const runOnPage = async <T>(
     session: ClosedBetaSession,
     source: string,
@@ -123,7 +150,8 @@ const runOnPage = async <T>(
         timeoutMs,
     }, {endpoint: session.endpoint, timeoutMs});
     if (!response.ok) {
-        throw new Error(`product UI control failed: ${response.error?.message ?? 'unknown control error'}`);
+        const context = await captureUiFailureContext(session);
+        throw new Error(`product UI control failed: ${response.error?.message ?? 'unknown control error'}${context}`);
     }
     return response.result as T;
 };
@@ -391,6 +419,22 @@ export const uiAttribute = async (session: ClosedBetaSession, selector: string, 
         const nodeIds = await cdpQueryAll(input.selector);
         if (nodeIds.length === 0) return null;
         return await cdpCall(nodeIds[0], 'function(name){ return this.getAttribute(name); }', [input.name]);
+    `, {selector, name}, 15_000, urlIncludes);
+
+export const uiAttributeValues = async (
+    session: ClosedBetaSession,
+    selector: string,
+    name: string,
+    urlIncludes?: string,
+): Promise<string[]> =>
+    await runOnPage<string[]>(session, `
+        const nodeIds = await cdpQueryAll(input.selector);
+        const values = [];
+        for (const nodeId of nodeIds) {
+            const value = await cdpCall(nodeId, 'function(name){ return this.getAttribute(name); }', [input.name]);
+            if (value !== null) values.push(String(value));
+        }
+        return values;
     `, {selector, name}, 15_000, urlIncludes);
 
 export const uiMetric = async (
