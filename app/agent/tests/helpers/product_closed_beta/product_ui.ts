@@ -104,9 +104,12 @@ const cdpIsVisible = async (nodeId) => {
 };
 
 const cdpFindVisible = async (selector) => {
-    const nodeIds = await cdpQueryAll(selector);
-    for (const nodeId of nodeIds) {
-        if (await cdpIsVisible(nodeId)) return nodeId;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        const nodeIds = await cdpQueryAll(selector);
+        for (const nodeId of nodeIds) {
+            if (await cdpIsVisible(nodeId)) return nodeId;
+        }
+        if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 25));
     }
     return 0;
 };
