@@ -141,3 +141,30 @@ test('Model Settings distinguishes Agent connection from credential and provider
         fixture.cleanup();
     }
 });
+
+test('Model Settings reports process-local unknown health without claiming the provider was never checked', async () => {
+    const fixture = mount(idleView(), {
+        initialModelSettingsOpen: true,
+        modelSettings: {
+            read: async () => ({
+                configured: true,
+                credentialConfigured: true,
+                credentialHealth: 'unknown' as const,
+                invocationHealth: 'unknown' as const,
+                provider: 'openai-compatible',
+                model: 'model-a',
+                baseUrl: 'https://example.test/v1',
+                thinkingLevel: 'off' as const,
+            }),
+            save: async () => {throw new Error('unused');},
+        },
+    });
+    try {
+        await flush();
+        const text = fixture.shadow.textContent ?? '';
+        assert.match(text, /Credential stored locally · verification status unknown · Provider status unknown/u);
+        assert.doesNotMatch(text, /not yet (verified|checked)/u);
+    } finally {
+        fixture.cleanup();
+    }
+});

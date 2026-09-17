@@ -15,6 +15,7 @@ import { button, el, emptyState, productIcon, statusLine, stopButton, taskContro
 import type { ProductIconName } from "../ui/common";
 import {copyText} from "../ui/clipboard";
 import {readableAttachmentSize} from "../shell/attachments";
+import {compactActivityTimeLabel} from "../shell/projection.js";
 import { renderInteractionCard } from './interactions.js';
 import {workbenchToolRenderers} from './toolRenderers.js';
 import type {InteractionRequest} from "../contracts/product";
@@ -558,14 +559,24 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
     const renamePending = ctx.chatMutations.pending('rename');
     const archivePending = ctx.chatMutations.pending('archive');
     const branchPending = ctx.chatMutations.pending('selectBranch');
-    ctx.chatIds.forEach((chatId, index) => {
+    const labels = ctx.chatIds.map((chatId, index) => {
+        const summary = ctx.chatSummaries?.find((candidate) => candidate.chatId === chatId);
+        const current = chatId === ctx.chatId && currentTitle ? currentTitle.trim() : '';
+        const summaryTitle = summary?.title.trim() ?? '';
+        return {
+            chatId,
+            summary,
+            title: current || summaryTitle || `Chat ${String(index + 1)}`,
+        };
+    });
+    const titleCounts = new Map<string, number>();
+    for (const entry of labels) {titleCounts.set(entry.title, (titleCounts.get(entry.title) ?? 0) + 1);}
+    labels.forEach(({chatId, summary, title}) => {
         const option = window.document.createElement('option');
         option.value = chatId;
-        const summaryTitle = ctx.chatSummaries?.find((summary) => summary.chatId === chatId)?.title.trim();
-        const fallbackTitle = summaryTitle?.length ? summaryTitle : `Chat ${String(index + 1)}`;
-        option.textContent = chatId === ctx.chatId && currentTitle
-            ? currentTitle
-            : fallbackTitle;
+        option.textContent = (titleCounts.get(title) ?? 0) > 1 && summary
+            ? `${title} · ${compactActivityTimeLabel(summary.updatedAt)}`
+            : title;
         option.selected = chatId === ctx.chatId;
         select.append(option);
     });

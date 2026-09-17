@@ -5,7 +5,7 @@
  */
 import type { WorkspaceProductView } from "../contracts/product";
 import type { ResourceKind } from './documents.js';
-import { isActiveActivity, relativeTimeLabel } from './projection.js';
+import { compactActivityTimeLabel, isActiveActivity, relativeTimeLabel } from './projection.js';
 import { el, productIcon, type ProductIconName, type UiState } from "../ui/common";
 
 export type PaletteActions = {
@@ -27,7 +27,7 @@ export type PaletteActions = {
 export type PaletteContext = {
     view: WorkspaceProductView;
     ui: UiState;
-    chats: readonly Readonly<{chatId: string; title: string; active: boolean}>[];
+    chats: readonly Readonly<{chatId: string; title: string; updatedAt: number; active: boolean}>[];
     runs: readonly Readonly<{runId: string; title: string; endedAt: number}>[];
     actions: PaletteActions;
     rerender: () => void;
@@ -45,19 +45,23 @@ type PaletteItem = {
     key: string;
     title: string;
     meta: string;
+    searchText?: string;
     icon: ProductIconName;
     disabled?: boolean;
     action: () => void;
 };
 
 const chatItems = (ctx: PaletteContext): PaletteItem[] =>
-    ctx.chats.map((chat) => ({
-        key: `chat:${chat.chatId}`,
-        title: chat.title,
-        meta: chat.active ? 'Chat · Active' : 'Chat',
-        icon: 'chat' as const,
-        action: () => {ctx.actions.openChat(chat.chatId);},
-    }));
+    [...ctx.chats]
+        .sort((a, b) => Number(b.active) - Number(a.active) || b.updatedAt - a.updatedAt)
+        .map((chat) => ({
+            key: `chat:${chat.chatId}`,
+            title: chat.title,
+            meta: chat.active ? 'Chat · Active' : `Chat · ${compactActivityTimeLabel(chat.updatedAt)}`,
+            searchText: 'chat conversation',
+            icon: 'chat' as const,
+            action: () => {ctx.actions.openChat(chat.chatId);},
+        }));
 
 const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
     const library = ctx.view.librarySummary;
@@ -67,6 +71,7 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
             key: `automation:${automation.name}`,
             title: automation.name,
             meta: 'Automation',
+            searchText: 'resource automation workflow script',
             icon: 'script',
             action: () => {ctx.actions.openAutomation(automation.name);},
         });
@@ -76,6 +81,7 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
             key: `procedure:${procedure.name}`,
             title: procedure.label ?? procedure.name,
             meta: 'Procedure',
+            searchText: 'resource procedure',
             icon: 'procedure',
             action: () => {ctx.actions.openResource('procedure', procedure.name);},
         });
@@ -85,6 +91,7 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
             key: `recovery:${recovery.name}`,
             title: recovery.label ?? recovery.name,
             meta: 'Recovery',
+            searchText: 'resource recovery',
             icon: 'procedure',
             action: () => {ctx.actions.openResource('recovery', recovery.name);},
         });
@@ -94,6 +101,7 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
             key: `demonstration:${demonstration.name}`,
             title: demonstration.name,
             meta: 'Demonstration',
+            searchText: 'resource demonstration recording replay',
             icon: 'run',
             action: () => {ctx.actions.openResource('demonstration', demonstration.name);},
         });
@@ -103,6 +111,7 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
             key: `page_knowledge:${knowledge.profileName}`,
             title: knowledge.label,
             meta: 'Page Knowledge',
+            searchText: 'resource page knowledge annotation',
             icon: 'page',
             action: () => {ctx.actions.openResource('page_knowledge', knowledge.profileName);},
         });
@@ -117,6 +126,7 @@ const runItems = (ctx: PaletteContext): PaletteItem[] =>
             key: `run:${entry.runId}`,
             title: entry.title,
             meta: `Run · ${relativeTimeLabel(entry.endedAt, ctx.now())}`,
+            searchText: 'run history execution',
             icon: 'run' as const,
             action: () => {ctx.actions.openRecentRun(entry.runId);},
         }));
@@ -198,7 +208,7 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
 
 const fuzzyMatch = (item: PaletteItem, query: string): boolean => {
     if (!query) {return true;}
-    const haystack = `${item.title} ${item.meta}`.toLowerCase();
+    const haystack = `${item.title} ${item.meta} ${item.searchText ?? ''}`.toLowerCase();
     let index = 0;
     for (const char of query.toLowerCase()) {
         index = haystack.indexOf(char, index);
@@ -206,6 +216,28 @@ const fuzzyMatch = (item: PaletteItem, query: string): boolean => {
         index += 1;
     }
     return true;
+};
+
+const MAX_PALETTE_ITEMS = 80;
+
+/** Empty Quick Open is a cross-domain recent surface. Round-robin categories
+ * so a large Chat history cannot make every Resource and Run unreachable until
+ * the user already knows what to type. A typed query still searches the full
+ * union and may naturally return one category only. */
+const interleavePaletteGroups = (groups: readonly PaletteItem[][]): PaletteItem[] => {
+    const items: PaletteItem[] = [];
+    for (let index = 0; items.length < MAX_PALETTE_ITEMS; index += 1) {
+        let found = false;
+        for (const group of groups) {
+            if (index >= group.length) {continue;}
+            const item = group[index];
+            found = true;
+            items.push(item);
+            if (items.length >= MAX_PALETTE_ITEMS) {break;}
+        }
+        if (!found) {break;}
+    }
+    return items;
 };
 
 export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
@@ -218,7 +250,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
     const filter = window.document.createElement('input');
     filter.type = 'text';
     filter.className = 'rpa-palette-filter';
-    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : 'Search chats, files, resources, or runs…';
+    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : 'Search chats, resources, or runs…';
     filter.dataset.rpaProductField = 'palette-filter';
     filter.value = ctx.ui.paletteFilter;
     filter.setAttribute('aria-label', 'Quick Open');
@@ -287,11 +319,18 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
         ctx.ui.paletteFilter = raw;
         const commandMode = raw.startsWith('>');
         const query = (commandMode ? raw.slice(1) : raw).trim();
-        filter.placeholder = commandMode ? 'Type a command…' : 'Search chats, files, resources, or runs…';
+        filter.placeholder = commandMode ? 'Type a command…' : 'Search chats, resources, or runs…';
+        const chats = chatItems(ctx);
+        const resources = resourceItems(ctx);
+        const runs = runItems(ctx);
         const source = commandMode
             ? commandItems(ctx)
-            : [...chatItems(ctx), ...resourceItems(ctx), ...runItems(ctx)];
-        const items = source.filter((item) => fuzzyMatch(item, query)).slice(0, 80);
+            : query
+                ? [...chats, ...resources, ...runs]
+                : interleavePaletteGroups([chats, resources, runs]);
+        const items = commandMode || query
+            ? source.filter((item) => fuzzyMatch(item, query)).slice(0, MAX_PALETTE_ITEMS)
+            : source;
         itemsByKey = new Map(items.map((item) => [item.key, item]));
         const liveKeys = new Set(items.map((item) => item.key));
         for (const [key, handle] of rowHandles) {
@@ -322,7 +361,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
                 ? 'No matching commands'
                 : ctx.view.libraryUnavailable
                     ? 'Resources unavailable'
-                    : 'No matching resources';
+                    : 'No matches';
             if (!empty.isConnected) {list.append(empty);}
         } else {
             empty?.remove();
@@ -366,7 +405,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
         if (!filterIsActive() && filter.value !== ctx.ui.paletteFilter) {
             filter.value = ctx.ui.paletteFilter;
         }
-        filter.placeholder = filter.value.startsWith('>') ? 'Type a command…' : 'Search chats, files, resources, or runs…';
+        filter.placeholder = filter.value.startsWith('>') ? 'Type a command…' : 'Search chats, resources, or runs…';
         paletteHint.textContent = filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command';
         rebuild(false);
     };

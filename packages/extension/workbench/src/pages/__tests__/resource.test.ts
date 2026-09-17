@@ -217,6 +217,8 @@ test('the palette filter narrows by title and Teach/Annotate stay reachable as a
     try {
         openPanel(fixture);
         openPalette(fixture);
+        const filter = fixture.shadow.querySelector('[data-rpa-product-field="palette-filter"]') as HTMLInputElement;
+        assert.equal(filter.placeholder, 'Search chats, resources, or runs…');
         typeInto(fixture, 'palette-filter', 'renew');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-palette-item="recovery:Renew session"]'));
         assert.equal(
@@ -224,6 +226,21 @@ test('the palette filter narrows by title and Teach/Annotate stay reachable as a
             null,
             'non-matching resources are filtered out',
         );
+        typeInto(fixture, 'palette-filter', 'resource');
+        for (const key of [
+            'automation:Submit weekly report',
+            'procedure:Ensure login',
+            'recovery:Renew session',
+            'demonstration:New vendor onboarding',
+            'page_knowledge:orders',
+        ]) {
+            assert.ok(
+                fixture.shadow.querySelector(`[data-rpa-product-palette-item="${key}"]`),
+                `generic resource search keeps ${key} reachable`,
+            );
+        }
+        typeInto(fixture, 'palette-filter', 'definitely-no-result');
+        assert.equal(fixture.shadow.querySelector('.rpa-palette-empty')?.textContent, 'No matches');
         typeInto(fixture, 'palette-filter', '>');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-palette-item="command:teach-procedure"]'), 'Teach is a Command Palette action');
         assert.ok(fixture.shadow.querySelector('[data-rpa-product-palette-item="command:annotate-page"]'), 'Annotate is a Command Palette action');

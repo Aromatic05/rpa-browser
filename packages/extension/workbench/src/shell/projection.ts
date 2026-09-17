@@ -36,6 +36,15 @@ export const relativeTimeLabel = (at: number, now: number): string => {
     return `${String(days)} d ago`;
 };
 
+/** Compact local wall-clock label for disambiguating otherwise identical
+ * user-facing items. Keep seconds: coarse relative time is not enough when a
+ * batch created several legacy Chats in the same minute. */
+export const compactActivityTimeLabel = (at: number): string => {
+    const value = new Date(at);
+    const pad = (part: number): string => String(part).padStart(2, '0');
+    return `${String(value.getMonth() + 1)}/${String(value.getDate())} ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`;
+};
+
 export const isTerminalStatus = (status: TaskLifecycleStatus): status is TaskOutcome =>
     status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 

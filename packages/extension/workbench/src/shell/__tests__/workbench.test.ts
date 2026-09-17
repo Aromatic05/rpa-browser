@@ -2567,6 +2567,96 @@ test('Quick Open uses authoritative renamed titles for multiple Chats instead of
     }
 });
 
+test('duplicate legacy Chat titles stay distinguishable by recent activity without rewriting persisted titles', async () => {
+    const wb = memoryWorkbench();
+    const chats = new Map<string, WorkbenchChatDocument>([
+        ['chat-a', {chatId: 'chat-a', title: 'Chat', updatedAt: 60_000, lastSeq: 11, blocks: []}],
+        ['chat-b', {chatId: 'chat-b', title: 'Chat', updatedAt: 180_000, lastSeq: 13, blocks: []}],
+        ['chat-c', {chatId: 'chat-c', title: 'Chat', updatedAt: 181_000, lastSeq: 14, blocks: []}],
+    ]);
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-a',
+            chats: [
+                chatSummary('chat-a', 'Chat', 60_000, 11),
+                chatSummary('chat-b', 'Chat', 180_000, 13),
+                chatSummary('chat-c', 'Chat', 181_000, 14),
+            ],
+            activeTurns: [], runs: [],
+        }),
+        getChat: async (chatId) => chats.get(chatId) ?? chats.get('chat-a')!,
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service, now: () => 240_000});
+    try {
+        await flush();
+        openPanel(fixture);
+
+        const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        const optionLabels = Array.from(select.options).map((option) => option.textContent ?? '');
+        assert.equal(optionLabels.length, 3);
+        assert.ok(optionLabels.every((label) => label.startsWith('Chat · ')));
+        assert.notEqual(optionLabels[0], optionLabels[1], 'duplicate persisted titles gain precise activity context');
+        assert.notEqual(optionLabels[1], optionLabels[2], 'same-minute legacy Chats remain distinguishable down to seconds');
+
+        clickAction(fixture, 'open-palette');
+        await flush();
+        const first = fixture.shadow.querySelector('[data-rpa-product-palette-item="chat:chat-a"]')?.textContent ?? '';
+        const second = fixture.shadow.querySelector('[data-rpa-product-palette-item="chat:chat-b"]')?.textContent ?? '';
+        const third = fixture.shadow.querySelector('[data-rpa-product-palette-item="chat:chat-c"]')?.textContent ?? '';
+        assert.match(first, /Chat · Active/u);
+        assert.match(second, /Chat · \d{1,2}\/\d{1,2} \d{2}:\d{2}:\d{2}/u);
+        assert.match(third, /Chat · \d{1,2}\/\d{1,2} \d{2}:\d{2}:\d{2}/u);
+        assert.notEqual(second, third);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Quick Open keeps Chats, Resources and Runs reachable when Chat history exceeds its item cap', async () => {
+    const wb = memoryWorkbench();
+    const chats = Array.from({length: 90}, (_, index) =>
+        chatSummary(`chat-${String(index)}`, `Conversation ${String(index)}`, 100_000 - index, index + 1));
+    const selected: WorkbenchChatDocument = {
+        chatId: 'chat-0', title: 'Conversation 0', updatedAt: 100_000, lastSeq: 1, blocks: [],
+    };
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({
+            workspace: 'ws-1', modelConfigured: true, defaultChatId: 'chat-0', chats, activeTurns: [], runs: [],
+        }),
+        getChat: async () => selected,
+        runHistory: async () => ({
+            items: [{
+                runId: 'run-history',
+                automation: {id: 'history', name: 'Historical run', revision: 'rev-history'},
+                status: 'completed',
+                startedAt: 70_000,
+                endedAt: 80_000,
+            }],
+        }),
+    };
+    const fixture = mount(libraryView(), {workbenchDocuments: service, now: () => 120_000});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickAction(fixture, 'open-palette');
+        await flush();
+
+        assert.equal(fixture.shadow.querySelectorAll('[data-rpa-product-palette-item]').length, 80);
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-palette-item="automation:Submit weekly report"]'),
+            'large Chat history cannot starve Resources from the capped default surface',
+        );
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-palette-item="run:run-history"]'),
+            'large Chat history cannot starve recent Runs from the capped default surface',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('a failed saved run retries as a NEW run with the pinned revision, never retryTask', async () => {
     const wb = memoryWorkbench();
     const fixture = mount(libraryView(), { workbenchDocuments: wb.service });

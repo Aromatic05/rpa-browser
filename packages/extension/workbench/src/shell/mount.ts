@@ -1600,11 +1600,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     ? 'Credential rejected by provider'
                     : state.modelSettings.credentialHealth === 'accepted'
                         ? 'Credential accepted by provider'
-                        : (variant === 'trusted' ? 'Credential stored locally · not yet verified' : 'Credential configured · not yet verified');
+                        : (variant === 'trusted' ? 'Credential stored locally · verification status unknown' : 'Credential configured · verification status unknown');
             const invocationText = state.modelSettings.invocationHealth === 'healthy'
                 ? 'Provider invocation healthy'
                 : state.modelSettings.invocationHealth === 'unknown'
-                    ? 'Provider not yet checked'
+                    ? 'Provider status unknown'
                     : state.modelSettings.lastFailureKind === 'transport'
                         ? 'Provider unreachable'
                         : state.modelSettings.lastFailureKind === 'authentication'
@@ -1766,6 +1766,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 chats: (state.workbenchSnapshot?.chats ?? []).map((chat) => ({
                     chatId: chat.chatId,
                     title: chatTitle(chat.chatId, chat.title),
+                    updatedAt: chat.updatedAt,
                     active: chat.chatId === chatController.selectedChatId(),
                 })),
                 runs: workbenchDocuments
