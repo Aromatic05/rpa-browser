@@ -136,8 +136,18 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
         storage: options.storage,
         now: options.now,
     });
+    const defaultTitle = options.defaultTitle ?? 'Untitled chat';
     const titleOf = (input?: CreateChatServiceInput): string =>
-        input?.title?.trim().length ? input.title.trim() : (options.defaultTitle ?? 'Untitled chat');
+        input?.title?.trim().length ? input.title.trim() : defaultTitle;
+    const titleFromFirstMessage = (input: UserMessageInput): string => {
+        const firstLine = input.text
+            .split('\n')
+            .map((line) => line.trim())
+            .find((line) => line.length > 0) ?? '';
+        const attachmentName = input.attachments?.find((attachment) => attachment.name.trim())?.name.trim() ?? '';
+        const candidate = firstLine.length > 0 ? firstLine : attachmentName;
+        return candidate.length > 64 ? `${candidate.slice(0, 64)}…` : candidate;
+    };
 
     const requireGet = (chatId: ChatId): ChatDocument => {
         const chat = repository.get(chatId);
@@ -251,8 +261,17 @@ export const createChatService = (options: ChatServiceOptions = {}): ChatService
             return toChatView(repository.selectBranch(chatId, branchId));
         },
         appendUserMessage: (chatId, input) => {
-            requireGet(chatId);
-            return repository.appendUserMessage(chatId, input);
+            const chat = requireGet(chatId);
+            const autoTitle = chat.title === defaultTitle && chat.lastSeq === 1
+                ? titleFromFirstMessage(input)
+                : '';
+            const turn = repository.appendUserMessage(chatId, input);
+            if (autoTitle) {
+                // Auto-title is presentation metadata. It must never turn a
+                // successfully persisted user message into a failed send.
+                try {repository.rename(chatId, autoTitle);} catch { /* keep the default title */ }
+            }
+            return turn;
         },
         appendUserAmendment: (chatId, input) => {
             requireGet(chatId);

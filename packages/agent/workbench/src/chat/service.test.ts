@@ -199,6 +199,37 @@ test('service: sanitized public view excludes raw tool internals', () => {
     assert.equal('sessionId' in updated.turns[0], false);
 });
 
+test('service: a new default-titled Chat adopts the first user message as its title once', () => {
+    const service = createChatService({defaultTitle: 'Chat', now: () => 100});
+    service.create({chatId: 'chat-auto-title'});
+
+    service.appendUserMessage('chat-auto-title', {text: '  \nInspect the payment exception\nthen continue'});
+    assert.equal(service.get('chat-auto-title')?.title, 'Inspect the payment exception');
+
+    service.appendUserMessage('chat-auto-title', {text: 'A later message must not rename the Chat'});
+    assert.equal(service.get('chat-auto-title')?.title, 'Inspect the payment exception');
+});
+
+test('service: an explicitly titled Chat never gets auto-renamed by its first message', () => {
+    const service = createChatService({defaultTitle: 'Chat', now: () => 100});
+    service.create({chatId: 'chat-explicit-title', title: 'Release review'});
+    service.appendUserMessage('chat-explicit-title', {text: 'Inspect the payment exception'});
+    assert.equal(service.get('chat-explicit-title')?.title, 'Release review');
+});
+
+test('service: an attachment-only first message uses its readable file name as the Chat title', () => {
+    const service = createChatService({defaultTitle: 'Chat', now: () => 100});
+    service.create({chatId: 'chat-attachment-title'});
+    service.appendUserMessage('chat-attachment-title', {
+        text: '',
+        attachments: [{
+            attachmentId: 'notes-1', name: 'payment-exception-notes.txt', kind: 'text',
+            mediaType: 'text/plain', size: 4, text: 'note',
+        }],
+    });
+    assert.equal(service.get('chat-attachment-title')?.title, 'payment-exception-notes.txt');
+});
+
 test('service: public Chat view and delta sanitize persisted model-provider failure details', () => {
     const storage = createInMemoryChatStorage();
     const writer = createChatService({storage, now: () => 100});

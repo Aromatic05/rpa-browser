@@ -8,7 +8,7 @@
 import type { AgentTaskView, CommandPort, WorkspaceProductView } from "../contracts/product";
 import type { ResourceKind, WorkbenchDocumentsState } from './documents.js';
 import type { ProgramDocumentService, ProgramDocumentState } from './programDocument.js';
-import type { WorkbenchActiveTurn, WorkbenchAutomationRun, WorkbenchChatDocument } from './workbenchDocuments.js';
+import type { WorkbenchActiveTurn, WorkbenchAutomationRun, WorkbenchChatDocument, WorkbenchChatSummary } from './workbenchDocuments.js';
 import type { WorkbenchResourceDocument } from './workbenchDocuments.js';
 import type { UiState } from "../ui/common";
 import type { RpaLanguageService } from "../contracts/language";
@@ -51,6 +51,7 @@ export type WorkbenchActions = {
     togglePin(id: string): void;
     openPalette(): void;
     closePalette(): void;
+    openSettings(): void;
     openAutomation(name: string): void;
     openResource(kind: ResourceKind, name: string): void;
     editResourceSource(id: string, source: string): void;
@@ -147,6 +148,7 @@ export type DocumentContext = {
     workbenchChat: WorkbenchChatState;
     chatId: string | null;
     chatIds: readonly string[];
+    chatSummaries?: readonly WorkbenchChatSummary[];
     activeChatTurn?: WorkbenchActiveTurn;
     chatTurnMachine: ChatTurnMachine;
     chatControlBusy: 'pausing' | 'resuming' | 'stopping' | null;

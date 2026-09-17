@@ -1828,6 +1828,11 @@ test('New Chat and Chat switching preserve a separate composer draft without exp
         assert.ok(fixture.shadow.querySelector('[data-rpa-composer-attachment]'), 'primary Chat owns its attachment draft');
 
         let select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
+        assert.deepEqual(
+            Array.from(select.options).map((option) => option.textContent),
+            ['Primary', 'Secondary'],
+            'every Chat option uses its real title instead of a Chat N fallback',
+        );
         select.value = 'chat-2';
         select.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
         await flush();
@@ -3911,8 +3916,9 @@ test('archive completion cannot replace a Chat selected during its two awaits', 
         await flush();
 
         assert.equal(select.value, 'chat-b');
-        assert.match(bodyText(fixture), /Secondary answer/u);
-        assert.doesNotMatch(bodyText(fixture), /Primary/u, 'archive fallback cannot reclaim a Chat selected during either await');
+        const transcript = fixture.shadow.querySelector('.rpa-chat-transcript')?.textContent ?? '';
+        assert.match(transcript, /Secondary answer/u);
+        assert.doesNotMatch(transcript, /Primary/u, 'archive fallback cannot reclaim a Chat selected during either await');
     } finally {
         fixture.cleanup();
     }

@@ -399,6 +399,14 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
                 ] : []),
             ];
             node.append(text, messageActions(actions));
+            if (failed && block.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED') {
+                const recovery = button('Model Settings', () => {ctx.actions.openSettings();}, 'ghost', {
+                    dataAction: 'open-model-settings-from-chat',
+                    className: 'rpa-chat-recovery-action',
+                });
+                recovery.prepend(productIcon('settings'));
+                node.append(recovery);
+            }
             return node;
         }
         case 'thinking': {
@@ -553,7 +561,11 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
     ctx.chatIds.forEach((chatId, index) => {
         const option = window.document.createElement('option');
         option.value = chatId;
-        option.textContent = chatId === ctx.chatId && currentTitle ? currentTitle : `Chat ${String(index + 1)}`;
+        const summaryTitle = ctx.chatSummaries?.find((summary) => summary.chatId === chatId)?.title.trim();
+        const fallbackTitle = summaryTitle?.length ? summaryTitle : `Chat ${String(index + 1)}`;
+        option.textContent = chatId === ctx.chatId && currentTitle
+            ? currentTitle
+            : fallbackTitle;
         option.selected = chatId === ctx.chatId;
         select.append(option);
     });

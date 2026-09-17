@@ -1517,7 +1517,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 credentialState = el('span', 'rpa-settings-credential-state');
                 footer.append(
                     credentialState,
-                    button('Open Model Settings', () => {commands.openModelSettings();}, 'ghost', {dataAction: 'open-model-settings'}),
+                    button('Open Model Settings', () => {
+                        state.menuOpen = false;
+                        renderGlobalOverlay();
+                        restoreOverlayReturnFocus();
+                        commands.openModelSettings();
+                    }, 'ghost', {dataAction: 'open-model-settings'}),
                 );
                 modelContent.append(footer);
                 return;
@@ -1886,6 +1891,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         workbenchChat: chatController.view(),
         chatId: chatController.selectedChatId(),
         chatIds: (state.workbenchSnapshot?.chats ?? []).map((chat) => chat.chatId),
+        chatSummaries: state.workbenchSnapshot?.chats ?? [],
         ...(activeChatTurn() === undefined ? {} : {activeChatTurn: activeChatTurn()}),
         chatTurnMachine: activeChatTurnMachine(),
         chatControlBusy: currentChatControlBusy(),
@@ -2064,6 +2070,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return tokens;
     };
 
+    const openSettingsOverlay = (): void => {
+        captureOverlayReturnFocus();
+        state.menuOpen = true;
+        state.paletteOpen = false;
+        loadModelSettings(true);
+        renderGlobalOverlay();
+    };
+
     const composerContext = (): ComposerContext => ({
         view: state.view,
         commands,
@@ -2115,13 +2129,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (chatId !== null) {restoreComposerDraft(chatId, mode);}
             renderComposerHost();
         },
-        openSettings: () => {
-            captureOverlayReturnFocus();
-            state.menuOpen = true;
-            state.paletteOpen = false;
-            loadModelSettings(true);
-            renderGlobalOverlay();
-        },
+        openSettings: openSettingsOverlay,
         rerender: renderAll,
     });
 
@@ -2600,6 +2608,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderAll();
             restoreOverlayReturnFocus();
         },
+        openSettings: openSettingsOverlay,
         openAutomation: (name) => {
             state.paletteOpen = false;
             if (!programDocuments.available) {
