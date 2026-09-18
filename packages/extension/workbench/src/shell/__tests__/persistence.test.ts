@@ -334,6 +334,14 @@ test('Script Problems and Outline navigate the same persistent editor model', as
         const problemPanel = fixture.shadow.querySelector('.rpa-editor-auxiliary');
         assert.match(problemPanel?.textContent ?? '', /Problems · 1/u);
         assert.match(problemPanel?.textContent ?? '', /Synthetic output problem/u);
+        const focusedProblem = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="editor-problem:0"]');
+        assert.ok(focusedProblem);
+        focusedProblem.focus();
+        fixture.handle.setView(runningView());
+        await flush();
+        const problemAfterRefresh = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="editor-problem:0"]');
+        assert.equal(fixture.shadow.activeElement, problemAfterRefresh,
+            'background refresh keeps keyboard focus on the current Problems row');
         clickAction(fixture, 'editor-problem:0');
         assert.equal(editor.selectionStart, 15, 'Problem navigation selects the reported source location');
         assert.equal(editor.selectionEnd, 16);
@@ -342,6 +350,14 @@ test('Script Problems and Outline navigate the same persistent editor model', as
         const outlinePanel = fixture.shadow.querySelector('.rpa-editor-auxiliary');
         assert.match(outlinePanel?.textContent ?? '', /Outline · 1/u);
         assert.match(outlinePanel?.textContent ?? '', /total/u);
+        const focusedSymbol = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="editor-symbol:variable:total"]');
+        assert.ok(focusedSymbol);
+        focusedSymbol.focus();
+        fixture.handle.setView(libraryView());
+        await flush();
+        const symbolAfterRefresh = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="editor-symbol:variable:total"]');
+        assert.equal(fixture.shadow.activeElement, symbolAfterRefresh,
+            'background refresh keeps keyboard focus on the current Outline row');
         clickAction(fixture, 'editor-symbol:variable:total');
         assert.equal(editor.selectionStart, 4, 'Outline navigation selects the symbol definition');
         assert.equal(editor.selectionEnd, 9);

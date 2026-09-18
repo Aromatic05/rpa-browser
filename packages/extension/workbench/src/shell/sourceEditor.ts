@@ -69,6 +69,9 @@ export type SourceEditorInputElement = HTMLElement & {
 
 export type SourceEditorCommand = 'goToDefinition' | 'findReferences' | 'renameSymbol' | 'expandSelection';
 
+const diagnosticIdentity = (diagnostic: SourceEditorDiagnostic): string =>
+    `${diagnostic.severity}:${String(diagnostic.line ?? 0)}:${String(diagnostic.column ?? 0)}:${diagnostic.message}`;
+
 export type SourceEditorHandle = Readonly<{
     root: HTMLElement;
     input: SourceEditorInputElement;
@@ -108,7 +111,7 @@ const mergeDiagnostics = (
 ): readonly SourceEditorDiagnostic[] => {
     const seen = new Set<string>();
     return [...syntax, ...authoritative].filter((diagnostic) => {
-        const key = `${diagnostic.severity}:${String(diagnostic.line ?? 0)}:${String(diagnostic.column ?? 0)}:${diagnostic.message}`;
+        const key = diagnosticIdentity(diagnostic);
         if (seen.has(key)) {return false;}
         seen.add(key);
         return true;
@@ -860,7 +863,29 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         if (next) {selectRange(next);}
     };
 
+    type AuxiliaryFocusTarget = Readonly<{view: AuxiliaryView; key: string}>;
+    const captureAuxiliaryFocus = (): AuxiliaryFocusTarget | null => {
+        if (auxiliaryView === null) {return null;}
+        const active = (shell.getRootNode() as Document | ShadowRoot).activeElement;
+        if (!(active instanceof HTMLElement) || !auxiliaryBody.contains(active)) {return null;}
+        const row = active.closest<HTMLElement>('[data-rpa-editor-aux-key]');
+        const key = row?.dataset.rpaEditorAuxKey;
+        return key ? {view: auxiliaryView, key} : null;
+    };
+    const restoreAuxiliaryFocus = (target: AuxiliaryFocusTarget | null): void => {
+        if (target?.view !== auxiliaryView) {return;}
+        const row = Array.from(auxiliaryBody.querySelectorAll<HTMLElement>('[data-rpa-editor-aux-key]'))
+            .find((candidate) => candidate.dataset.rpaEditorAuxKey === target.key);
+        if (row) {
+            row.focus({preventScroll: true});
+            return;
+        }
+        (target.view === 'problems' ? problemsAction : outlineAction).focus({preventScroll: true});
+    };
+    const problemFocusBase = (diagnostic: SourceEditorDiagnostic): string => diagnosticIdentity(diagnostic);
+
     const renderAuxiliary = (): void => {
+        const focusTarget = captureAuxiliaryFocus();
         problemsAction.title = currentDiagnostics.length === 0
             ? 'Problems'
             : `Problems (${String(currentDiagnostics.length)})`;
@@ -876,13 +901,19 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             auxiliaryTitle.textContent = `Problems · ${String(currentDiagnostics.length)}`;
             if (currentDiagnostics.length === 0) {
                 auxiliaryBody.append(el('div', 'rpa-editor-auxiliary-empty', ['No problems in this buffer.']));
+                restoreAuxiliaryFocus(focusTarget);
                 return;
             }
+            const occurrences = new Map<string, number>();
             currentDiagnostics.forEach((diagnostic, index) => {
                 const row = document.createElement('button');
                 row.type = 'button';
                 row.className = 'rpa-editor-auxiliary-row';
                 row.dataset.rpaProductAction = `editor-problem:${String(index)}`;
+                const base = problemFocusBase(diagnostic);
+                const occurrence = occurrences.get(base) ?? 0;
+                occurrences.set(base, occurrence + 1);
+                row.dataset.rpaEditorAuxKey = `problem:${base}:${String(occurrence)}`;
                 const location = diagnostic.line === undefined
                     ? 'Buffer'
                     : `Ln ${String(diagnostic.line)}, Col ${String(diagnostic.column ?? 1)}`;
@@ -899,12 +930,14 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
                 });
                 auxiliaryBody.append(row);
             });
+            restoreAuxiliaryFocus(focusTarget);
             return;
         }
         const symbols = languageSnapshot?.symbols ?? [];
         auxiliaryTitle.textContent = `Outline · ${String(symbols.length)}`;
         if (symbols.length === 0) {
             auxiliaryBody.append(el('div', 'rpa-editor-auxiliary-empty', ['No symbols in this buffer.']));
+            restoreAuxiliaryFocus(focusTarget);
             return;
         }
         for (const symbol of symbols) {
@@ -912,6 +945,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             row.type = 'button';
             row.className = 'rpa-editor-auxiliary-row';
             row.dataset.rpaProductAction = `editor-symbol:${symbol.id}`;
+            row.dataset.rpaEditorAuxKey = `symbol:${symbol.id}`;
             row.append(
                 productIcon(symbol.kind === 'output' ? 'run' : 'script'),
                 el('span', 'rpa-editor-auxiliary-message', [symbol.name]),
@@ -922,6 +956,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             row.addEventListener('click', () => {selectRange(symbol.definition);});
             auxiliaryBody.append(row);
         }
+        restoreAuxiliaryFocus(focusTarget);
     };
 
     const syncNotice = (): void => {

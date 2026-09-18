@@ -31,6 +31,7 @@ const BODY = '#rpa-product-panel .rpa-body';
 const COMPOSER = '#rpa-product-panel [data-rpa-product-composer]';
 const PALETTE_FILTER = '#rpa-product-panel [data-rpa-product-field="palette-filter"]';
 const SCRIPT_TAB = '#rpa-product-panel [data-rpa-product-tab="script"] .rpa-tab-activate';
+const SCRIPT_SOURCE = '#rpa-product-panel [data-rpa-product-field="script-source"]';
 const CHAT_TAB = '#rpa-product-panel [data-rpa-product-tab="chat"] .rpa-tab-activate';
 const CHAT_TAB_ROOT = '#rpa-product-panel [data-rpa-product-tab="chat"]';
 const RESIZE = '#rpa-product-panel [data-rpa-product-resize="true"]';
@@ -104,6 +105,33 @@ test.describe('Phase 5 real Chromium Workbench interaction gate', () => {
             releaseModel();
             await session.close();
             await faux.close();
+            await fixture.close();
+        }
+    });
+
+    test('a focused Script Problems row survives real language and validation refreshes', async () => {
+        const fixture = await startFixtureServer();
+        const session = await startClosedBetaSession();
+        try {
+            await session.openTab(`${fixture.baseURL}${CUSTOMER_PROFILE}`);
+            await openWorkbench(session);
+            await clickUi(session, SCRIPT_TAB);
+            await fillUi(session, SCRIPT_SOURCE, 'let bare = input.value');
+
+            await clickUi(session, '#rpa-product-panel [data-rpa-product-action="editor-problems"]');
+            const problem = '#rpa-product-panel [data-rpa-product-action="editor-problem:0"]';
+            await waitForUi(session, problem, 'visible', 30_000);
+            const problemText = await uiText(session, problem);
+            await pressUi(session, problem, 'Shift');
+            await expect.poll(async () => await uiFocused(session, problem)).toBe(true);
+
+            // Tree-sitter publishes first; authoritative Program validation is
+            // debounced behind it. Keep the row focused while both settle.
+            await new Promise((resolve) => setTimeout(resolve, 900));
+            await expect.poll(async () => await uiText(session, problem), {timeout: 30_000}).toBe(problemText);
+            await expect.poll(async () => await uiFocused(session, problem), {timeout: 30_000}).toBe(true);
+        } finally {
+            await session.close();
             await fixture.close();
         }
     });
