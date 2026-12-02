@@ -9,7 +9,7 @@ import { createLogger, type Logger } from '../shared/logger.js';
 export type WsClient = {
     connect: () => Promise<void>;
     reconnect: (wsPort: number) => Promise<void>;
-    sendAction: (action: Action) => Promise<Action>;
+    sendAction: (action: Action, timeoutMs?: number) => Promise<Action>;
     sendFireAndForget: (action: Action) => void;
 };
 
@@ -155,13 +155,13 @@ export const createWsClient = (options: WsClientOptions): WsClient => {
         await connect();
     };
 
-    const sendAction = (action: Action) => {
+    const sendAction = (action: Action, timeoutMs = 20000) => {
         const requestId = action.id;
         return new Promise<Action>((resolve) => {
             const timeoutId = setTimeout(() => {
                 pending.delete(requestId);
                 resolve(mkFailedReply(requestId, 'ERR_TIMEOUT', 'ws timeout'));
-            }, 20000);
+            }, timeoutMs);
             pending.set(requestId, (reply) => {
                 clearTimeout(timeoutId);
                 resolve(reply);

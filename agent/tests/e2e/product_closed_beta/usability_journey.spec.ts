@@ -137,7 +137,6 @@ test('a recording remains active after full page navigation', async () => {
             await page.locator('#batchNo').fill('BATCH-1');
             await page.locator('#nextPage').click();
             await page.waitForURL(/customer_profile.html/);
-            await page.locator('[data-rpa-product-launcher]').click();
             await page.locator('[data-rpa-product-action="stop-teach"]').waitFor();
             await page.locator('#customerName').fill('跨页客户');
             await page.locator('[data-rpa-product-action="stop-teach"]').click();

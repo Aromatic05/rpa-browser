@@ -177,6 +177,23 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
             })().catch((error: unknown) => {sendResponse({ok:false,error:error instanceof Error ? error.message : String(error)});});
             return true;
         }
+        if (isRecord(message) && message.type === 'rpa.excel.pending' && sender.id === chrome.runtime.id && sender.tab?.id !== undefined) {
+            const key = 'rpa.excel.pending.' + String(sender.tab.id);
+            const operation = message.operation;
+            const job = operation === 'clear' ? chrome.storage.session.remove(key)
+                : operation === 'save' && typeof message.value === 'string' ? chrome.storage.session.set({[key]: message.value})
+                : chrome.storage.session.get(key).then(record => record[key] as unknown);
+            void job.then(value => {sendResponse({ok: true, value});}).catch(() => {sendResponse({ok: false});});
+            return true;
+        }
+        if (isRecord(message) && message.type === 'rpa.product.panelPreference' && sender.id === chrome.runtime.id && sender.tab?.id !== undefined) {
+            const key = 'rpa.panel.' + String(sender.tab.id);
+            const request = typeof message.collapsed === 'boolean'
+                ? chrome.storage.session.set({[key]: {collapsed: message.collapsed, left: message.left, top: message.top}})
+                : chrome.storage.session.get(key).then(values => values[key] as unknown);
+            void request.then(value => {sendResponse(value ?? null);}).catch(() => {sendResponse(null);});
+            return true;
+        }
         if (isRecord(message) && message.type === 'rpa.product.openStartPage' && sender.id === chrome.runtime.id) {
             void (async () => {
                 const url = chrome.runtime.getURL('newtab.html');
@@ -370,7 +387,7 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     workspaceName: options.sessionWorkspaceName,
                     payload: request,
                     at: Date.now(),
-                });
+                }, String(request.verb) === 'planExcel' ? 55000 : undefined);
                 sendResponse(productReplyFromAction(reply));
             })().catch((error: unknown) => {
                 sendResponse({

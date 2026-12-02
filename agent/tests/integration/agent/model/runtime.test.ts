@@ -14,6 +14,30 @@ const AGENT_ENV_KEYS = [
     'RPA_AGENT_API_KEY',
 ] as const;
 
+test('DeepSeek Flash round-trips tool names while preserving the DSL in tool arguments', async () => {
+    const runtime = createOpenAICompatibleAgentModelRuntime({provider: 'deepseek', model: 'deepseek-flash',
+        baseUrl: 'https://api.deepseek.com/v1', apiKey: 'fixture'});
+    const binding = runtime.resolve('deepseek', 'deepseek-flash')!;
+    const tool = {name: 'program.run', description: 'Execute a program', parameters: {type: 'object' as const, properties: {}}};
+    const requests: Array<{tools: Array<{function: {name: string}}>; messages: Array<{tool_calls?: Array<{function: {name: string}}>}>}> = [];
+    const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push(JSON.parse(await new Request(input, init).text()));
+        const args = JSON.stringify({source: 'browser.fill'});
+        const delta = {tool_calls: [{index: 0, id: 'call_1', type: 'function', function: {name: 'program__run', arguments: args}}]};
+        const chunk = {id: 'test', choices: [{index: 0, delta, finish_reason: 'tool_calls'}]};
+        return new Response('data: ' + JSON.stringify(chunk) + '\n\ndata: [DONE]\n\n', {headers: {'Content-Type': 'text/event-stream'}});
+    };
+    const options = {fetch: fetchImpl, apiKey: 'fixture'};
+    const response = await (await binding.streamFn(binding.model, {messages: [], tools: [tool, tool]}, options)).result();
+    const call = response.content.find(block => block.type === 'toolCall');
+    assert.equal(call?.name, 'program.run');
+    assert.deepEqual(call?.arguments, {source: 'browser.fill'});
+    assert.deepEqual(requests[0].tools.map(item => item.function.name), ['program__run']);
+    await (await binding.streamFn(binding.model, {tools: [tool], messages: [response, {role: 'toolResult',
+        toolName: 'program.run', toolCallId: 'call_1', isError: false, content: [{type: 'text', text: 'OK'}], timestamp: Date.now()}]}, options)).result();
+    assert.equal(requests[1].messages.find(msg => msg.tool_calls)?.tool_calls?.[0].function.name, 'program__run');
+});
+
 const withAgentEnv = async <T>(
     values: Readonly<Partial<Record<(typeof AGENT_ENV_KEYS)[number], string | undefined>>>,
     run: () => Promise<T> | T,

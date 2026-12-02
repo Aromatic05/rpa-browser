@@ -115,7 +115,7 @@ export type WorkspaceLibrarySummary = Readonly<{
     automations: ReadonlyArray<Readonly<{name: string; description?: string; status?: WorkspaceLibraryHealth}>>;
     procedures: ReadonlyArray<Readonly<{name: string; health?: WorkspaceLibraryHealth}>>;
     recoveries: ReadonlyArray<Readonly<{name: string; health?: WorkspaceLibraryHealth}>>;
-    demonstrations: ReadonlyArray<Readonly<{name: string; stepCount: number; health?: WorkspaceLibraryHealth}>>;
+    demonstrations: ReadonlyArray<Readonly<{name: string; stepCount: number; preview?: string; health?: WorkspaceLibraryHealth}>>;
     pageKnowledge: ReadonlyArray<Readonly<{
         profileName: string;
         label: string;

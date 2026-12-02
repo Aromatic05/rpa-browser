@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import {PRACTICE_PAGE_HTML} from './practice_page';
+import {DEMO_PAGE_HTML, DEMO_FORM_HTML} from './demo_page';
+import {RESEARCH_DEMO_PAGES} from './research_demo';
 import {createServer} from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { failedAction, isFailedAction, type Action } from '../../../interface/actions/action_protocol';
@@ -229,6 +231,17 @@ export const startActionWsClient = (options: StartActionWsClientOptions): Action
         if (request.method === 'GET' && requestUrl.pathname === '/rpa-practice') {
             response.writeHead(200, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'});
             response.end(PRACTICE_PAGE_HTML);
+            return;
+        }
+        if (request.method === 'GET' && (requestUrl.pathname === '/rpa-demo' || requestUrl.pathname === '/rpa-demo/form')) {
+            response.writeHead(200, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'});
+            response.end(requestUrl.pathname === '/rpa-demo' ? DEMO_PAGE_HTML : DEMO_FORM_HTML);
+            return;
+        }
+        const researchPage = RESEARCH_DEMO_PAGES.get(requestUrl.pathname);
+        if (request.method === 'GET' && researchPage !== undefined) {
+            response.writeHead(200, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'});
+            response.end(researchPage);
             return;
         }
         response.writeHead(404, {'content-type': 'text/plain; charset=utf-8'});

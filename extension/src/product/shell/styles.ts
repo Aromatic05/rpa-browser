@@ -64,6 +64,9 @@ export const productStyles = `
     outline: 2px solid var(--rpa-focus-ring);
     outline-offset: 2px;
 }
+.rpa-launcher { touch-action: none; user-select: none; cursor: grab; }
+.rpa-launcher:active { cursor: grabbing; }
+.rpa-launcher[hidden] { display: none; }
 .rpa-launcher-dot {
     position: absolute;
     bottom: 2px;

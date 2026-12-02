@@ -325,7 +325,7 @@ test('product Library replays a renamed button and explains an ambiguous target'
   `);
   await clickReplay();
   await expect.poll(() => playbackText('failed'), {timeout: 15_000})
-    .toMatch(/Action \d+: The backup clues matched more than one element/);
+    .toMatch(/第 \d+ 步 · 备用定位线索匹配到了多个控件/);
   expect(await evaluate('check-neither-clicked', "return document.querySelectorAll('[data-replayed=true]').length;")).toBe(0);
 });
 

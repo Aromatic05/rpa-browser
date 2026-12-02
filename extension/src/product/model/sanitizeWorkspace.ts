@@ -218,7 +218,8 @@ const sanitizeDemonstrations = (raw: unknown): DemonstrationSummary[] => {
         if (!name) {
             return [];
         }
-        return [{ name, stepCount: asNumber(item.stepCount) ?? 0, health: sanitizeHealth(item.health) }];
+        const preview = asNonEmptyString(item.preview)?.slice(0, 450);
+        return [{ name, stepCount: asNumber(item.stepCount) ?? 0, health: sanitizeHealth(item.health), ...(preview ? {preview} : {}) }];
     });
 };
 

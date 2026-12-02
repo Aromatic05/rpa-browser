@@ -124,10 +124,17 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const applyPanelWidth = (): void => {
         const viewport = typeof window.innerWidth === 'number' ? window.innerWidth : DEFAULT_WIDTH;
-        const effective = viewport < 640 ? Math.min(state.width, Math.max(MIN_WIDTH, viewport)) : state.width;
+        const effective = Math.min(state.width, viewport);
         panel.style.width = `${String(effective)}px`;
     };
 
+    const runtime = (globalThis as {chrome?: {runtime?: typeof chrome.runtime}}).chrome?.runtime;
+    let preferenceChanged = false;
+    const savePreference = (): void => {
+        preferenceChanged = true;
+        void runtime?.sendMessage({type: 'rpa.product.panelPreference', collapsed: state.collapsed,
+            left: position?.left, top: position?.top}).catch(() => undefined);
+    };
     let pendingDemonstrationName = '';
     const openPanel = (intent?: 'record' | 'ai'): void => {
         if (intent === 'record') {
@@ -136,6 +143,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             opts.commands.openTeach();
         } else if (intent === 'ai') {state.surface = 'home';}
         state.collapsed = false;
+        savePreference();
         launcher.hidden = true;
         panel.hidden = false;
         applyPanelWidth();
@@ -145,9 +153,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
     const collapsePanel = (): void => {
         state.collapsed = true;
+        savePreference();
         panel.hidden = true;
         launcher.hidden = false;
         renderLauncher();
+        launcher.focus({preventScroll: true});
     };
 
     const navigateTo = (surface: ProductSurface, recordHistory = true): void => {
@@ -368,7 +378,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
         launcher.classList.toggle('rpa-launcher--dev', state.ui.devEnabled);
         launcher.setAttribute('aria-label', ariaLabel);
-        launcher.setAttribute('title', ariaLabel);
+        launcher.setAttribute('title', ariaLabel + ' · 拖动或用方向键移动，Home 复位');
+        placeLauncher();
     };
 
     const renderHeader = (): void => {
@@ -539,7 +550,67 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         }
     };
 
-    launcher.addEventListener('click', () => {
+    let position: {left: number; top: number} | undefined;
+    let gesture: {id: number; x: number; y: number; left: number; top: number} | undefined;
+    let moved = false;
+    function placeLauncher(): void {
+        if (!position || launcher.hidden) {return;}
+        const bounds = launcher.getBoundingClientRect();
+        const fit = (value: number, room: number): number => Math.max(0, Math.min(Math.max(8, value), room - 8));
+        launcher.style.left = String(fit(position.left, window.innerWidth - bounds.width)) + 'px';
+        launcher.style.top = String(fit(position.top, window.innerHeight - bounds.height)) + 'px';
+        launcher.style.right = 'auto';
+        launcher.style.transform = 'none';
+    }
+    launcher.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || !event.isPrimary) {return;}
+        const bounds = launcher.getBoundingClientRect();
+        moved = false;
+        gesture = {id: event.pointerId, x: event.clientX, y: event.clientY, left: bounds.left, top: bounds.top};
+        launcher.setPointerCapture(event.pointerId);
+    });
+    launcher.addEventListener('pointermove', event => {
+        if (gesture?.id !== event.pointerId) {return;}
+        const dx = event.clientX - gesture.x;
+        const dy = event.clientY - gesture.y;
+        if (!moved && Math.hypot(dx, dy) < 6) {return;}
+        moved = true;
+        position = {left: gesture.left + dx, top: gesture.top + dy};
+        placeLauncher();
+    });
+    const endGesture = (event: PointerEvent): void => {
+        if (gesture?.id === event.pointerId) {
+            gesture = undefined;
+            if (moved) {savePreference();}
+        }
+    };
+    launcher.addEventListener('pointerup', endGesture);
+    launcher.addEventListener('pointercancel', endGesture);
+    launcher.addEventListener('lostpointercapture', endGesture);
+    launcher.addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey) {return;}
+        if (event.key === 'Home') {
+            position = undefined;
+            for (const property of ['left', 'top', 'right', 'transform']) {launcher.style.removeProperty(property);}
+        } else {
+            const rect = launcher.getBoundingClientRect();
+            const offsets: Partial<Record<string, [number, number]>> = {ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16]};
+            const offset = offsets[event.key];
+            if (!offset) {return;}
+            position = {left: rect.left + offset[0], top: rect.top + offset[1]};
+            placeLauncher();
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        savePreference();
+    });
+    launcher.addEventListener('click', event => {
+        if (moved && event.detail > 0) {
+            moved = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         openPanel();
     });
 
@@ -572,6 +643,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
     const onWindowResize = (): void => {
         applyPanelWidth();
+        placeLauncher();
     };
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -651,6 +723,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     setView(opts.view);
+    void runtime?.sendMessage<{type: string}, {collapsed?: boolean; left?: number; top?: number} | null>(
+        {type: 'rpa.product.panelPreference'},
+    ).then(saved => {
+        if (!host.isConnected || preferenceChanged || typeof saved?.collapsed !== 'boolean') {return;}
+        state.collapsed = saved.collapsed;
+        if (typeof saved.left === 'number' && Number.isFinite(saved.left) && typeof saved.top === 'number' && Number.isFinite(saved.top)) {
+            position = {left: saved.left, top: saved.top};
+        }
+        renderAll();
+    }).catch(() => undefined);
 
     return {
         setView,

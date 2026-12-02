@@ -210,6 +210,37 @@ const ruleKind = (rule: {errorCode?: string; stepName?: string; urlIncludes?: st
     return 'entityExists';
 };
 
+const replayPreview = (artifact: WorkflowRecording): string => {
+    const start = artifact.recording.initialTabs.find(tab => tab.active || tab.tabRef === artifact.recording.activeTabRef);
+    const parts = ['起始页 ' + (start?.title.slice(0, 80) || '未记录')];
+    const inputs = new Set<string>();
+    const submissions = new Set<string>();
+    let unknownClick = false;
+    for (const step of artifact.steps) {
+        if (step.name !== 'browser.click' && step.name !== 'browser.fill' && step.name !== 'browser.type') {continue;}
+        const hint = (step.args.resolveId ? artifact.stepResolves[step.args.resolveId] : step.resolve)?.hint;
+        const labels = [hint?.target?.name, hint?.target?.text, ...(hint?.raw?.locatorCandidates ?? []).map(item => item.name || item.text)];
+        const label = labels.find(Boolean) ?? '';
+        if (step.name === 'browser.click') {
+            const writes = /提交|确认登记|保存|发送|发布|删除|付款|submit|save|send|publish|delete|payment/i;
+            const writeLabel = labels.find(value => value && writes.test(value));
+            if (writeLabel || writes.test(step.args.selector ?? '') || hint?.target?.attrs?.type === 'submit') {
+                submissions.add(writeLabel?.slice(0, 40) || '保存或提交');
+            } else if (!label) {unknownClick = true;}
+        } else {
+            const value = step.name === 'browser.fill' ? step.args.value : step.args.text;
+            const field = label + ' ' + (step.args.selector ?? '');
+            if (/编号|订单号|researchNumber|orderNo/i.test(field) && /^[A-Z]{2,8}-[0-9]{1,12}$/i.test(value)) {
+                inputs.add(value);
+            } else {inputs.add('已录制输入');}
+        }
+    }
+    if (inputs.size) {parts.push('输入 ' + [...inputs].slice(0, 3).join('、'));}
+    if (submissions.size) {parts.push('涉及写入操作 ' + [...submissions].slice(0, 3).join('、'));}
+    if (unknownClick) {parts.push('含未识别的点击，请核对');}
+    return parts.join(' · ');
+};
+
 const demonstrationSummary = (
     options: CreateWorkspaceLibraryOptions,
     validator: AssetValidator,
@@ -227,6 +258,7 @@ const demonstrationSummary = (
         pageScope: Object.freeze(pageScope(artifact)),
         stepCount,
         replayable: stepCount > 0,
+        preview: replayPreview(artifact),
     });
 };
 

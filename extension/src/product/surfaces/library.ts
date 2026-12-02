@@ -56,17 +56,17 @@ const renderPlayback = (ctx: SurfaceContext): HTMLElement | undefined => {
             canceled: '回放已取消',
         }[playback.phase];
         contents.push(el('strong', undefined, [title]));
-        contents.push(hint(`${playback.recordingName ?? '未保存的录制'} · ${String(playback.completed)} / ${String(playback.total)} actions processed`));
+        contents.push(hint(`${playback.recordingName ?? '未保存的录制'} · 已处理 ${String(playback.completed)} / ${String(playback.total)} 步`));
         if (playback.failure) {
             const {index, code, fallbackConflict, frameIssue} = playback.failure;
-            const reason = frameIssue ? recordedFrameFeedback(frameIssue) : code === 'ERR_AMBIGUOUS'
-                ? fallbackConflict ? 'The backup clues matched more than one element.' : 'The target matched more than one element.'
+            const reason = frameIssue ? recordedFrameFeedback(frameIssue, 'zh-CN') : code === 'ERR_AMBIGUOUS'
+                ? fallbackConflict ? '备用定位线索匹配到了多个控件，请检查当前页面。' : '匹配到了多个目标控件，请检查当前页面。'
                 : code === 'ERR_NOT_FOUND' || code === 'ERR_STALE' || code === 'ERR_UNRESOLVED'
-                    ? 'The recorded target could not be found on the current page.'
+                    ? '在当前页面找不到录制中的目标，请回到流程起点。'
                     : code === 'ERR_TIMEOUT' || code === 'ERR_PAGE_NOT_READY'
-                        ? 'The page or target did not become ready in time.'
-                        : 'Check the current page and try replaying again.';
-            contents.push(hint(index === undefined ? reason : `Action ${String(index + 1)}: ${reason}`));
+                        ? '页面或目标控件超时未就绪，请检查加载状态。'
+                        : '请检查当前页面，再重试回放。';
+            contents.push(hint(index === undefined ? reason : `第 ${String(index + 1)} 步 · ${reason}`));
         }
         if (playback.phase === 'running') {
             contents.push(button('停止回放', () => {ctx.commands.stopPlayback();}, 'danger', {
@@ -75,7 +75,7 @@ const renderPlayback = (ctx: SurfaceContext): HTMLElement | undefined => {
             }));
         }
     }
-    if (playbackPending) {contents.push(hint('Waiting for the playback request…'));}
+    if (playbackPending) {contents.push(hint('正在启动回放…'));}
     if (playbackError) {contents.push(hint(playbackError));}
     const panel = card(contents);
     panel.dataset.rpaProductPlayback = playback?.phase ?? 'pending';
@@ -140,7 +140,7 @@ export const renderLibrarySurface = (root: HTMLElement, ctx: SurfaceContext): vo
         demonstrations.append(
             libraryItem(
                 demonstration.name,
-                `${String(demonstration.stepCount)} recorded actions${healthMarker(demonstration.health)}`,
+                `${String(demonstration.stepCount)} recorded actions · ${demonstration.preview ?? "回放细节未记录，请核对流程"}${healthMarker(demonstration.health)}`,
                 ctx.view.playbackAvailable ? button(
                     '回放',
                     () => {ctx.commands.replayDemonstration(demonstration.name);},

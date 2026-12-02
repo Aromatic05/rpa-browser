@@ -8,10 +8,12 @@
  */
 import type {GuidanceMode, TeachKind} from '../interaction/contracts';
 import {ProductCommandError, type ProductController} from './controller';
+import {excelRequest, type ExcelRequest} from './excel_plan';
 
 export type ProductCommand =
     | {verb: 'workspaceView'}
     | {verb: 'modelStatus'}
+    | {verb: 'planExcel'; input: ExcelRequest}
     | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string}
     | {verb: 'listTasks'}
     | {verb: 'startTask'; prompt: string}
@@ -41,6 +43,7 @@ const AUTHORING_OUTCOMES = new Set<string>(['saved', 'discarded']);
 const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>> = {
     workspaceView: new Set(['verb']),
     modelStatus: new Set(['verb']),
+    planExcel: new Set(['verb','input']),
     configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey']),
     listTasks: new Set(['verb']),
     startTask: new Set(['verb', 'prompt']),
@@ -114,6 +117,11 @@ export const parseProductCommand = (value: unknown): ProductCommand => {
             return {verb: 'workspaceView'};
         case 'modelStatus':
             return {verb: 'modelStatus'};
+        case 'planExcel': {
+            const input = excelRequest.safeParse(record.input);
+            if (!input.success) {return reject('无效的 Excel 指令或表头');}
+            return {verb:'planExcel',input:input.data};
+        }
         case 'configureModel': {
             const apiKey = optionalText(record, 'apiKey');
             return {
@@ -233,6 +241,8 @@ export const dispatchProductCommand = async (
             return product.workspaceView();
         case 'modelStatus':
             return product.modelStatus();
+        case 'planExcel':
+            return await product.planExcel(parsed.input);
         case 'configureModel':
             return await product.configureModel({
                 provider: parsed.provider,
