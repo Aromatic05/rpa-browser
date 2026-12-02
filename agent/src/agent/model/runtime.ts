@@ -1,4 +1,5 @@
 import type {Api, Model} from '@earendil-works/pi-ai';
+import {createAssistantMessageEventStream, type AssistantMessage} from '@earendil-works/pi-ai';
 import {streamSimple as streamOpenAICompletions} from '@earendil-works/pi-ai/api/openai-completions';
 import type {StreamFn} from '@earendil-works/pi-agent-core';
 
@@ -51,8 +52,46 @@ const buildModel = (config: OpenAICompatibleModelConfig): Model<'openai-completi
     maxTokens: config.maxTokens ?? 8_192,
 });
 
-const buildStreamFn = (): StreamFn => (resolvedModel, context, options) =>
-    streamOpenAICompletions(resolvedModel as Model<'openai-completions'>, context, options);
+const buildStreamFn = (): StreamFn => (resolvedModel, context, options) => {
+    const model = resolvedModel as Model<'openai-completions'>;
+    if (model.id !== 'deepseek-flash' || new URL(model.baseUrl).hostname !== 'api.deepseek.com') {
+        return streamOpenAICompletions(model, context, options);
+    }
+    // Only translate the protocol names. DSL code and the runner's governance hooks use canonical names.
+    const encode = (name: string): string => name.replaceAll('.', '__');
+    const names = new Map<string, string>();
+    const tools = Array.from(new Map(context.tools?.map(tool => [tool.name, tool])).values());
+    for (const tool of tools) {
+        const alias = encode(tool.name);
+        if (names.has(alias)) {throw new Error('Duplicate DeepSeek tool alias: ' + alias);}
+        names.set(alias, tool.name);
+    }
+    const rename = (message: AssistantMessage, convert: (name: string) => string): AssistantMessage => ({
+        ...message, content: message.content.map(block => block.type === 'toolCall' ? {...block, name: convert(block.name)} : block),
+    });
+    const decode = (name: string): string => names.get(name) ?? name;
+    const source = streamOpenAICompletions(model, {
+        ...context,
+        systemPrompt: (context.systemPrompt ?? '') + '\nFunction names in the API use double underscores for dots. Use the advertised function names in tool calls. Keep dotted names inside DSL programs.',
+        tools: tools.map(tool => ({...tool, name: encode(tool.name)})),
+        messages: context.messages.map(message => message.role === 'assistant' ? rename(message, encode)
+            : message.role === 'toolResult' ? {...message, toolName: encode(message.toolName)} : message),
+    }, {...options, onPayload: async (payload, target) => {
+        const body: unknown = await options?.onPayload?.(payload, target) ?? payload;
+        return {...(body as object), thinking: {type: 'disabled'}};
+    }});
+    const output = createAssistantMessageEventStream();
+    void (async () => {
+        for await (const event of source) {
+            if (event.type === 'done') {output.push({...event, message: rename(event.message, decode)});}
+            else if (event.type === 'error') {output.push({...event, error: rename(event.error, decode)});}
+            else if (event.type === 'toolcall_end') {
+                output.push({...event, partial: rename(event.partial, decode), toolCall: {...event.toolCall, name: decode(event.toolCall.name)}});
+            } else {output.push({...event, partial: rename(event.partial, decode)});}
+        }
+    })();
+    return output;
+};
 
 export const createOpenAICompatibleAgentModelRuntimeWithCredential = (
     config: OpenAICompatibleModelConfigWithCredential,

@@ -44,6 +44,7 @@ export const librarySummaryFrom = (
                 demonstrations.push(Object.freeze({
                     name: asset.name,
                     stepCount: asset.stepCount,
+                    ...(asset.preview ? {preview: asset.preview} : {}),
                     health: healthOf(asset),
                 }));
                 break;

@@ -204,7 +204,7 @@ export type ProcedureSummary = { name: string; health?: LibraryHealth };
 
 export type RecoverySummary = { name: string; health?: LibraryHealth };
 
-export type DemonstrationSummary = { name: string; stepCount: number; health?: LibraryHealth };
+export type DemonstrationSummary = { name: string; stepCount: number; preview?: string; health?: LibraryHealth };
 
 export type PageKnowledgeSummary = {
     profileName: string;

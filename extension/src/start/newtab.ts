@@ -563,14 +563,19 @@ const showWelcomeError = (error: unknown): void => {
     const status = document.getElementById('welcomeStatus');
     if (status) {status.textContent = error instanceof Error ? error.message : String(error);}
 };
-document.getElementById('openPractice')?.addEventListener('click', () => {
-    void (async () => {
-        try {
-            const config = await readSessionConfig();
-            await openTargetWebsite('http://127.0.0.1:' + String(config.wsPort) + '/rpa-practice', 'record');
-        } catch (error) {showWelcomeError(error);}
-    })();
-});
+const bindLocalRecordingPage = (buttonId: string, path: string): void => {
+    document.getElementById(buttonId)?.addEventListener('click', () => {
+        void (async () => {
+            try {
+                const config = await readSessionConfig();
+                await openTargetWebsite('http://127.0.0.1:' + String(config.wsPort) + path, 'record');
+            } catch (error) {showWelcomeError(error);}
+        })();
+    });
+};
+bindLocalRecordingPage('openPractice', '/rpa-practice');
+bindLocalRecordingPage('openOrderDemo', '/rpa-demo');
+bindLocalRecordingPage('openResearchDemo', '/rpa-demo/research');
 document.getElementById('openWebsite')?.addEventListener('submit', (event) => {
     event.preventDefault();
     void (async () => {

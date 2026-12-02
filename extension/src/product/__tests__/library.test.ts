@@ -97,12 +97,12 @@ test('Library starts and stops playback and explains a failed action', () => {
             phase: 'failed', completed: 2, total: 2,
             failure: {index: 1, code: 'ERR_AMBIGUOUS', fallbackConflict: true},
         }});
-        assert.match(bodyText(fixture), /Action 2: The backup clues matched more than one element/);
+        assert.match(bodyText(fixture), /第 2 步 · 备用定位线索匹配到了多个控件/);
         fixture.handle.setView({...view, playback: {
             phase: 'failed', completed: 2, total: 2,
             failure: {index: 1, code: 'ERR_AMBIGUOUS', frameIssue: 'ambiguous'},
         }});
-        assert.match(bodyText(fixture), /Action 2: More than one embedded page matches the recording/);
+        assert.match(bodyText(fixture), /第 2 步 · 有多个嵌入页面与录制匹配/);
     } finally {
         fixture.cleanup();
     }

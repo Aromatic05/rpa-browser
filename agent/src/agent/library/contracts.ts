@@ -75,6 +75,7 @@ export type DemonstrationSummary = LibraryAssetSummaryBase & Readonly<{
     meaning: string;
     pageScope: readonly string[];
     stepCount: number;
+    preview?: string;
     replayable: boolean;
 }>;
 

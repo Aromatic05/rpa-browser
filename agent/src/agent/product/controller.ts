@@ -1,6 +1,7 @@
 import type {AgentExecutionMode, AgentRunRequest} from '../execution/types';
 import type {AgentProgramSaver} from '../execution/program/persistence';
 import type {AgentModelSettings} from '../model/settings';
+import {planExcel, type ExcelRequest} from './excel_plan';
 import type {GuidanceMode, InteractionRecord} from '../interaction/contracts';
 import type {LibraryAssetSummary} from '../library/contracts';
 import type {SessionManager} from '../service/session/manager';
@@ -78,6 +79,7 @@ export type ProductTaskList = Readonly<{
 export type ProductController = Readonly<{
     workspaceView: () => WorkspaceProductView;
     modelStatus: () => ProductModelSetupStatus;
+    planExcel: (input: ExcelRequest) => ReturnType<typeof planExcel>;
     configureModel: (input: ProductConfigureModelInput) => Promise<ProductModelSetupStatus>;
     startTask: (input: ProductStartTaskInput) => AgentTaskView;
     taskView: (taskId: string) => AgentTaskView | null;
@@ -374,6 +376,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     return {
         workspaceView,
+        planExcel: (input) => planExcel(options.modelSettings, input),
         modelStatus: () => options.modelSettings?.status() ?? Object.freeze({
             configured: Boolean(options.defaults?.provider && options.defaults.model),
             credentialConfigured: false,

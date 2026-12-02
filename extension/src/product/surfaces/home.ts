@@ -6,6 +6,7 @@
  */
 import type { TeachKind } from '../model/contracts.js';
 import { isActiveActivity } from '../model/projection.js';
+import {openExcelBatch} from './excel_batch.js';
 import {
     button,
     card,
@@ -128,6 +129,9 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
             ctx.commands.openTeach();
         }, 'primary', {dataAction: 'record-demo'}),
     ]));
+    root.append(card([cardTitle('用 Excel 逐行填写网页'),
+        muted('选择工作表，映射网页字段，先试填一行。批量提交需要当前页面有可按编号核验的回执表。'),
+        button('Excel 批量填写', openExcelBatch, 'ghost', {disabled: isActiveActivity(ctx.view) || isMutationDisabled(ctx)})]));
     root.append(sectionTitle('AI 帮我操作'));
 
     const prompt = ctx.ui.composer.trim();
