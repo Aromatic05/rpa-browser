@@ -74,7 +74,13 @@ export const createWorkspaceAgentReadTools = (
         if (tool.name === 'browser.snapshot') {
             return {
                 ...tool,
-                description: 'Primary first inspection for the active page. Use this to understand visible DOM/ARIA structure and identify candidate targets before resolving them.',
+                description: 'Inspect the active page. Defaults to interaction mode, which includes controls and their surrounding structure. For forms, locate textbox or combobox nodes by labels, aria-label or placeholder and use their nodeId with browser.capture_resolve. Use overview for page landmarks or contain to narrow to an observed region.',
+                execute: (callId, params, signal, onUpdate) => {
+                    const input = params && typeof params === 'object' && !Array.isArray(params)
+                        ? {mode: 'interaction', ...params}
+                        : params;
+                    return tool.execute(callId, input, signal, onUpdate);
+                },
             };
         }
         if (tool.name === 'browser.get_page_info') {

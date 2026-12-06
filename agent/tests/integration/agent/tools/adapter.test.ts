@@ -71,6 +71,7 @@ test('huge snapshot model-visible content is bounded while details retain the fu
             tag: 'button',
             role: 'button',
             name: `label-${index}`,
+            attributes: undefined,
             text: 'synthetic text '.repeat(4),
             children: [],
         })),

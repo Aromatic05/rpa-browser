@@ -4,7 +4,7 @@ import type {WorkspaceAgentFactory} from '../../automation/runtime/workspace/age
 import type {WorkspaceMcpToolDeps} from '../../automation/runtime/mcp/tool_handlers';
 import type {RunStepsDeps} from '../../automation/runner/run_steps';
 import type {KnowledgeEntityRulesPort} from '../execution/knowledge';
-import type {AgentExecutionMode} from '../execution/types';
+import type {AgentExecutionMode, AgentRunResult} from '../execution/types';
 import {createReactAgentRunner} from '../execution/react_runner';
 import {createProgramFirstAgentRunner} from '../execution/program/runner';
 import {createAgentExecutionRouter} from '../execution/router';
@@ -116,10 +116,35 @@ export const createWorkspaceAgentFactory = (
         program: programRunner,
         defaultMode: 'program',
     });
+    // Browser activation and tab binding notifications arrive independently
+    // from the task. Keep the task's reads, writes and continuations together.
+    const runInTab = async (name: string | undefined, run: () => Promise<AgentRunResult>): Promise<AgentRunResult> => {
+        if (!name || !deps.tabs.runWithTaskTab) {return await run();}
+        const tab = {name};
+        const bindResult = (result: AgentRunResult): AgentRunResult => {
+            const {continuation, control} = result;
+            return {
+                ...result,
+                ...(continuation ? {continuation: {
+                    ...continuation,
+                    resume: () => deps.tabs.runWithTaskTab(tab, async () => bindResult(await continuation.resume())),
+                }} : {}),
+                ...(control ? {control: {
+                    control: (input) => deps.tabs.runWithTaskTab(tab, async () => bindResult(await control.control(input))),
+                }} : {}),
+            };
+        };
+        return await deps.tabs.runWithTaskTab(tab, async () => bindResult(await run()));
+    };
     const service = createWorkspaceAgentService({
         workspaceName: deps.workspaceName,
         portAllocator: deps.portAllocator,
-        runner,
+        runner: {
+            run: (request, control) => runInTab(
+                request.tabName ?? deps.tabs.getActiveTab?.()?.name,
+                () => runner.run(request, control),
+            ),
+        },
         dataDir: options.dataDir,
         security: options.security,
         host: options.service?.host,
@@ -136,10 +161,8 @@ export const createWorkspaceAgentFactory = (
         continuationRestorer: async (request, image) => {
             const restored = await programExecutor.restoreContinuation(image);
             if (!restored.ok) {return restored;}
-            return {
-                ok: true as const,
-                result: await programRunner.restore(request, restored.start),
-            };
+            const tabName = restored.start.debug?.pause.world.tabName ?? request.tabName;
+            return {ok: true as const, result: await runInTab(tabName, () => programRunner.restore(request, restored.start))};
         },
         log: (...args) => { getLogger('infra').info('[RPA:agent]', ...args); },
     });

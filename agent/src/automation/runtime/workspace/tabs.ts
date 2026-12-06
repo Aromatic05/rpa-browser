@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import type { Page } from 'playwright';
 import { replyAction } from '../../../interface/actions/action_protocol';
 import { ActionError } from '../../../interface/actions/results';
@@ -30,6 +31,8 @@ export type WorkspaceTabs = {
     listTabs: () => RuntimeTab[];
     setActiveTab: (tabName: string) => void;
     getActiveTab: () => RuntimeTab | null;
+    getTaskTabName: () => string | undefined;
+    runWithTaskTab: <T>(tab: {name: string}, run: () => T) => T;
     hasTab: (tabName: string) => boolean;
     getTab: (tabName: string) => RuntimeTab | null;
     resolveTab: (tabName?: string) => RuntimeTab;
@@ -50,6 +53,8 @@ const now = () => Date.now();
 export const createWorkspaceTabs = (deps: WorkspaceTabsDeps): WorkspaceTabs => {
     const tabs = new Map<string, RuntimeTab>();
     let activeTabName: string | null = null;
+    const taskTab = new AsyncLocalStorage<{name: string}>();
+    const getActiveTab = (): RuntimeTab | null => tabs.get(taskTab.getStore()?.name ?? activeTabName ?? '') ?? null;
 
     const markStale = (tab: RuntimeTab) => {
         tab.page = null;
@@ -191,9 +196,13 @@ export const createWorkspaceTabs = (deps: WorkspaceTabsDeps): WorkspaceTabs => {
             if (!tabs.has(tabName)) {
                 throw new Error(`tab not found: ${tabName}`);
             }
-            activeTabName = tabName;
+            const scoped = taskTab.getStore();
+            if (scoped) {scoped.name = tabName;}
+            else {activeTabName = tabName;}
         },
-        getActiveTab: () => (activeTabName ? tabs.get(activeTabName) || null : null),
+        getActiveTab,
+        getTaskTabName: () => taskTab.getStore()?.name,
+        runWithTaskTab: (tab, run) => taskTab.run(tab, run),
         hasTab: (tabName) => tabs.has(tabName),
         getTab: (tabName) => tabs.get(tabName) || null,
         resolveTab: (tabName) => {
@@ -202,7 +211,7 @@ export const createWorkspaceTabs = (deps: WorkspaceTabsDeps): WorkspaceTabs => {
                 if (!tab) { throw new Error(`tab not found: ${tabName}`); }
                 return tab;
             }
-            const active = activeTabName ? tabs.get(activeTabName) || null : null;
+            const active = getActiveTab();
             if (!active) { throw new Error('active tab not found'); }
             return active;
         },

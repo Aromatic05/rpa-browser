@@ -13,6 +13,7 @@ import type { AgentTaskView, WorkspaceProductView } from '../model/contracts.js'
 const terminalTask = (status: 'completed' | 'failed' | 'cancelled' | 'interrupted'): AgentTaskView =>
     runningTask({
         status,
+        reportAvailable: true,
         title: 'Place order',
         result: {
             outcome: status,
@@ -46,7 +47,7 @@ test('completed result shows output, effect count and Save Automation only when 
         const text = bodyText(fixture);
         assert.match(text, /Task completed/);
         assert.match(text, /Order #A-102 placed with vendor\./);
-        assert.match(text, /Effects applied: 3/);
+        assert.match(text, /已执行 3 次网页操作/);
 
         (fixture.shadow.querySelector('[data-rpa-product-action="save-automation"]') as HTMLButtonElement).click();
         const name = fixture.shadow.querySelector('[data-rpa-product-field="automation-name"]') as HTMLInputElement;
@@ -99,7 +100,7 @@ test('failed result points to Developer mode instead of dumping the raw report',
         openPanel(fixture);
         const text = bodyText(fixture);
         assert.match(text, /Task failed/);
-        assert.match(text, /See Developer mode for the full report\./);
+        assert.match(text, /开发者模式中可查看完整执行报告/);
         assert.equal(text.includes('sessionId'), false);
     } finally {
         fixture.cleanup();
@@ -116,9 +117,37 @@ test('model request failures are identified as model-service problems in the ord
     try {
         openPanel(fixture);
         const text = bodyText(fixture);
-        assert.match(text, /model service could not complete this request/i);
-        assert.match(text, /Model settings/);
+        assert.match(text, /模型服务未能完成请求/);
+        assert.match(text, /AI 模型设置/);
         assert.equal(text.includes('ECONNREFUSED'), false, 'transport internals stay out of the ordinary product surface');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('failed result shows the failed effect and the page conflict reason', () => {
+    const task = terminalTask('failed');
+    task.error = {code: 'ERR_AGENT_WORLD_CONFLICT', message: 'stale target', step: {name: 'browser.fill', index: 2}};
+    const fixture = mount(terminalView(task));
+    try {
+        openPanel(fixture);
+        assert.match(bodyText(fixture), /停在第 2 个网页操作 · 填写字段/);
+        assert.match(bodyText(fixture), /网页内容或目标页面已经变化/);
+        assert.match(bodyText(fixture), /ERR_AGENT_WORLD_CONFLICT/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('a prose result without recorded operations is visibly distinct from task success', () => {
+    const task = terminalTask('completed');
+    task.result = {...task.result!, effectsCount: 0, saveEligible: false};
+    const fixture = mount(terminalView(task));
+    try {
+        openPanel(fixture);
+        assert.match(bodyText(fixture), /任务结束 · 未执行网页操作/);
+        assert.match(bodyText(fixture), /模型回复/);
+        assert.doesNotMatch(bodyText(fixture), /任务完成/);
     } finally {
         fixture.cleanup();
     }

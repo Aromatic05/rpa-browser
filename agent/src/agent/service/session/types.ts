@@ -1,4 +1,4 @@
-import type {AgentExecutionMode, AgentRunResult} from '../../execution/types';
+import type {AgentExecutionMode, AgentRunPhase, AgentRunResult} from '../../execution/types';
 import type {AgentRunReport} from '../../report/contracts';
 import type {
     InteractionId,
@@ -36,6 +36,7 @@ export type SessionRequestSummary = Readonly<{
     prompt: string;
     provider: string;
     model: string;
+    tabName?: string;
     executionMode?: AgentExecutionMode;
     source?: string;
 }>;
@@ -48,6 +49,7 @@ export type SessionError = Readonly<{
 export type SessionSnapshot = Readonly<{
     sessionId: SessionId;
     state: SessionState;
+    phase?: AgentRunPhase;
     createdAt: number;
     startedAt: number;
     endedAt: number | null;

@@ -45,7 +45,9 @@ test('first-run model setup persists only a secret reference and updates the liv
         assert.match(persisted.agent.model.apiKeyRef, /^file:/);
 
         const secretPath = path.join(baseDir, '.rpa', 'secrets', 'model-api-key');
-        assert.equal((await fs.stat(secretPath)).mode & 0o077, 0, 'model secret must not be group/world readable');
+        if (process.platform !== 'win32') {
+            assert.equal((await fs.stat(secretPath)).mode & 0o077, 0, 'model secret must not be group/world readable');
+        }
         assert.equal((await fs.readFile(secretPath, 'utf8')).trim(), 'secret-value');
 
         const binding = settings.runtime.resolve('openai-compatible', 'model-x');

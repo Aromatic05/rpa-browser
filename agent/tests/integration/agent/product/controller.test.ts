@@ -114,6 +114,26 @@ test('a waiting task keeps the reservation and projects as waiting_for_user', as
     );
 });
 
+test('a structured program failure shows the stopped operation in the normal Task view', async () => {
+    const {controller, settleRun} = makeHarness();
+    const {taskId} = controller.startTask({prompt: 'fill two fields'});
+    const world = {pageEpoch: 'form', captureRevision: 2};
+    settleRun(makeResult({programs: [{
+        source: 'fill input.target with input.value', input: {}, status: 'aborted',
+        error: {code: 'ERR_AGENT_WORLD_CONFLICT', message: 'observation changed'},
+        effects: [
+            {sequence: 1, stepName: 'browser.fill', status: 'succeeded', worldBefore: world, worldAfter: world},
+            {sequence: 2, stepName: 'browser.fill', status: 'failed', worldBefore: world, worldAfter: world},
+            {sequence: 3, stepName: 'browser.fill', status: 'succeeded', worldBefore: world, worldAfter: world, compensates: 1},
+        ],
+    }]}));
+    await flush();
+    assert.equal(controller.taskView(taskId)?.status, 'failed');
+    assert.deepEqual(controller.taskView(taskId)?.error, {
+        code: 'ERR_AGENT_WORLD_CONFLICT', message: 'observation changed', step: {name: 'browser.fill', index: 2},
+    });
+});
+
 test('approve through the product surface resumes the same task without a second runner', async () => {
     const harness = makeHarness();
     const {controller, manager, settleRun} = harness;
@@ -443,6 +463,7 @@ test('runtime model setup changes the same ProductController from unconfigured t
             ? {configured: true as const, credentialConfigured: true, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'}
             : {configured: false as const, credentialConfigured: false},
         defaults: () => configured ? {provider: 'p', model: 'm'} : undefined,
+        testConnection: async () => ({status: 'ok' as const, elapsedMs: 10}),
         configure: async () => {
             configured = true;
             return {configured: true as const, credentialConfigured: true, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'};

@@ -81,6 +81,7 @@ const toolCallOf = (tool: AgentToolTrace): AgentReportToolCall => {
         toolName: tool.toolName,
         classification: tool.classification,
         isError: tool.isError ?? null,
+        ...(tool.errorCode === undefined ? {} : {errorCode: tool.errorCode}),
         startedAt: tool.startedAt,
         ...(tool.endedAt === undefined ? {} : {endedAt: tool.endedAt}),
         durationMs: tool.endedAt === undefined ? null : tool.endedAt - tool.startedAt,
@@ -175,6 +176,9 @@ const terminalOf = (
     result: AgentRunResult,
     programs: readonly AgentProgramExecutionSummary[],
 ): AgentReportTerminal => {
+    if (result.terminalError) {
+        return Object.freeze({status: 'failed', error: errorOf(result.terminalError)!});
+    }
     const latest = programs.at(-1);
     if (!latest) {
         return Object.freeze({

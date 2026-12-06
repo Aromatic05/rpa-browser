@@ -380,12 +380,21 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     sendResponse({ ok: false, error: { code: 'bad_args', message: 'invalid product request' } });
                     return;
                 }
+                let payload: ProductRequest | (ProductRequest & {tabName: string}) = request;
+                if (request.verb === 'startTask' && sender.tab?.id !== undefined) {
+                    const bound = await life.ensureBoundTabRef(sender.tab.id, sender.tab.windowId);
+                    if (!bound) {
+                        sendResponse({ok: false, error: {code: 'unreachable', message: '当前标签页尚未连接，请重新打开助手。'}});
+                        return;
+                    }
+                    payload = {...request, tabName: bound.bindingName};
+                }
                 const reply = await options.wsClient.sendAction({
                     v: 1,
                     id: crypto.randomUUID(),
                     type: ACTION_TYPES.AGENT_PRODUCT,
                     workspaceName: options.sessionWorkspaceName,
-                    payload: request,
+                    payload,
                     at: Date.now(),
                 }, String(request.verb) === 'planExcel' ? 55000 : undefined);
                 sendResponse(productReplyFromAction(reply));

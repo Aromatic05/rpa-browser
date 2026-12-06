@@ -63,6 +63,27 @@ test('page mutation observer coalesces a DOM burst into one notification and ign
     }
 });
 
+test('separate mutation batches are signaled before a new capture without a trailing timer', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent('<input id="invoice"><output id="status"></output>');
+        await page.evaluate(() => {
+            const nativeSetTimeout = window.setTimeout;
+            window.setTimeout = ((handler: TimerHandler, delay?: number) =>
+                delay === 100 ? 0 : nativeSetTimeout(handler, delay)) as typeof window.setTimeout;
+        });
+        let notifications = 0;
+        await installPageMutationObserver(page, () => {notifications += 1;});
+        await page.evaluate(() => document.querySelector('#invoice')!.setAttribute('aria-label', 'Invoice'));
+        await page.evaluate(() => {document.querySelector('#status')!.textContent = 'Editing';});
+        await settle(40);
+        assert.equal(notifications, 2);
+    } finally {
+        await browser.close();
+    }
+});
+
 test('page mutation observer survives navigation and never stacks a second observer on reinstall', async () => {
     const browser = await chromium.launch({headless: true});
     try {

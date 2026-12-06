@@ -43,6 +43,37 @@ test('Enter in the composer starts the task', () => {
     }
 });
 
+test('publishing views during IME composition keeps the textarea and does not send Enter', async () => {
+    const fixture = mount(idleView());
+    try {
+        openPanel(fixture);
+        const selector = '[data-rpa-product-composer]';
+        const textarea = fixture.shadow.querySelector<HTMLTextAreaElement>(selector)!;
+        textarea.focus();
+        const {CompositionEvent, KeyboardEvent} = fixture.dom.window;
+        textarea.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+        typeComposer(fixture, 'tian;xie');
+        const view = idleView();
+        fixture.handle.setView({...view, modelConfigured: true});
+        assert.equal(fixture.shadow.querySelector(selector), textarea);
+        const enter = new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true});
+        textarea.dispatchEvent(enter);
+        assert.equal(enter.defaultPrevented, false);
+        assert.equal(fixture.calls.some(call => call.name === 'startTask'), false);
+
+        textarea.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true, data: '填写'}));
+        typeComposer(fixture, '填写客户资料');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const updated = fixture.shadow.querySelector<HTMLTextAreaElement>(selector)!;
+        assert.equal(updated.value, '填写客户资料');
+        assert.equal(fixture.shadow.activeElement, updated);
+        updated.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+        assert.deepEqual(fixture.calls.filter(call => call.name === 'startTask').map(call => call.args), [['填写客户资料']]);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('an unconfigured model is a first-run setup state, not a fake service outage', () => {
     const fixture = mount({...idleView(), modelConfigured: false});
     try {

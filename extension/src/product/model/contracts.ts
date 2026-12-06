@@ -131,7 +131,7 @@ export type TaskResultView = {
     outcome: TaskOutcome;
     output?: string;
     errorMessage?: string;
-    effectsCount: number;
+    effectsCount?: number;
     reportAvailable: boolean;
     saveEligible: boolean;
     recoverySummary?: string;
@@ -153,7 +153,7 @@ export type AgentTaskView = {
     promptSummary: string;
     timeline: ActivityEvent[];
     result?: TaskResultView;
-    error?: { code?: string; message: string };
+    error?: { code?: string; message: string; step?: { name: string; index: number } };
     reportAvailable: boolean;
     resumable: boolean;
     devOverride?: { model?: string; executionMode?: string };

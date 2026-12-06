@@ -194,7 +194,7 @@ export const serializeAgentToolResult = (
 ): AgentToolResultContent => {
     let raw: string;
     try {
-        raw = JSON.stringify(value);
+        raw = JSON.stringify(value) ?? 'null';
     } catch {
         raw = String(value);
     }
@@ -210,10 +210,14 @@ export const serializeAgentToolResult = (
             truncated: false,
         };
     }
+    // Trim the wire representation. Snapshots contain optional properties
+    // with undefined values that JSON serialization omits.
+    let serialized: unknown = raw;
+    try {serialized = JSON.parse(raw) as unknown;} catch { /* retain the already printable fallback */ }
     const keepFields = policy[toolName]?.keepFields ?? DEFAULT_TOOL_RESULT_IDENTIFIER_FIELDS;
     let contentBudget = Math.max(0, cap - ENVELOPE_OVERHEAD_ESTIMATE);
     for (let attempt = 0; attempt < 8; attempt += 1) {
-        const content = reduceJsonForModel(value, contentBudget, keepFields);
+        const content = reduceJsonForModel(serialized, contentBudget, keepFields);
         const {text, visible} = buildEnvelope(content, original, cap, true);
         if (visible.chars <= cap) {
             return {

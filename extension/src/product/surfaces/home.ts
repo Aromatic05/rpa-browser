@@ -146,11 +146,17 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
     textarea.disabled = !modelReady;
 
     const startRow = el('div', 'rpa-row');
+    let composing = false;
+    const canStart = (): boolean =>
+        ctx.ui.composer.trim().length > 0
+        && !ctx.ui.taskFileLoading
+        && modelReady
+        && !isMutationDisabled(ctx)
+        && ctx.view.startError === undefined;
     const startButton = button(
         '开始 AI 任务',
         () => {
-            const value = ctx.ui.composer.trim();
-            if (value.length > 0) {
+            if (!composing && canStart()) {
                 ctx.commands.startTask(taskPrompt(ctx));
             }
         },
@@ -159,23 +165,19 @@ const renderComposer = (root: HTMLElement, ctx: SurfaceContext): void => {
     );
     startRow.append(startButton);
 
-    const canStart = (): boolean =>
-        ctx.ui.composer.trim().length > 0
-        && !ctx.ui.taskFileLoading
-        && modelReady
-        && !isMutationDisabled(ctx)
-        && ctx.view.startError === undefined;
-
+    textarea.addEventListener('compositionstart', () => {composing = true;});
+    textarea.addEventListener('compositionend', () => {composing = false;});
+    textarea.addEventListener('blur', () => {composing = false;});
     textarea.addEventListener('input', () => {
         ctx.ui.composer = textarea.value;
         startButton.disabled = !canStart();
     });
     textarea.addEventListener('keydown', (event: KeyboardEvent) => {
         if (event.key === 'Enter' && !event.shiftKey) {
+            if (composing || event.isComposing || event.keyCode === 229) {return;}
             event.preventDefault();
-            const value = ctx.ui.composer.trim();
-            if (value.length > 0 && canStart()) {
-                ctx.commands.startTask(value);
+            if (canStart()) {
+                ctx.commands.startTask(taskPrompt(ctx));
             }
         }
     });

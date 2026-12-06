@@ -17,6 +17,7 @@ const modelBaseUrlEl = document.getElementById('modelBaseUrl') as HTMLInputEleme
 const modelApiKeyEl = document.getElementById('modelApiKey') as HTMLInputElement | null;
 const modelSetupStatusEl = document.getElementById('modelSetupStatus');
 const saveModelSetupBtn = document.getElementById('saveModelSetup') as HTMLButtonElement | null;
+const testModelSetupBtn = document.getElementById('testModelSetup') as HTMLButtonElement | null;
 const modelSettingsBtn = document.getElementById('modelSettingsBtn') as HTMLButtonElement | null;
 const log = (...args: unknown[]) => { console.warn('[RPA:newtab]', ...args); };
 
@@ -89,7 +90,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null;
 const asString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 const payloadForLog = (type: string, payload: Record<string, unknown>): Record<string, unknown> => {
-    if (type !== 'agent.product' || payload.verb !== 'configureModel' || !Object.hasOwn(payload, 'apiKey')) {
+    if (type !== 'agent.product' || !Object.hasOwn(payload, 'apiKey')) {
         return payload;
     }
     return {...payload, apiKey: '[redacted]'};
@@ -175,6 +176,7 @@ const applyOfflineState = (message: string): void => {
     if (refreshRestoreBtn) {refreshRestoreBtn.textContent = 'Retry';}
     if (modelSettingsBtn) {modelSettingsBtn.disabled = true;}
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
+    if (testModelSetupBtn) {testModelSetupBtn.disabled = true;}
 };
 
 const applyConnectedState = (): void => {
@@ -185,6 +187,7 @@ const applyConnectedState = (): void => {
     if (refreshRestoreBtn) {refreshRestoreBtn.textContent = 'Refresh';}
     if (modelSettingsBtn) {modelSettingsBtn.disabled = false;}
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
+    if (testModelSetupBtn) {testModelSetupBtn.disabled = false;}
 };
 
 const applyTabName = (tabName: string) => {
@@ -273,6 +276,7 @@ const sendAction = async <TData = unknown>(
     type: string,
     payload: Record<string, unknown> = {},
     scope: ActionScope = {},
+    timeoutMs = 5000,
 ) =>
     await new Promise<ActionResult<TData>>((resolve) => {
         let settled = false;
@@ -287,7 +291,7 @@ const sendAction = async <TData = unknown>(
         const timeout = setTimeout(() => {
             log('action.timeout', { type, requestId, payload: payloadForLog(type, payload), scope });
             done({ ok: false, error: { message: 'ws action timeout' } });
-        }, 5000);
+        }, timeoutMs);
         readSessionConfig()
             .then((sessionConfig) => {
                 ws = new WebSocket(`ws://127.0.0.1:${String(sessionConfig.wsPort)}`);
@@ -343,7 +347,7 @@ const applyModelStatus = (status: ModelSetupStatus, showConfigured = false): boo
     if (modelSetupEl) {modelSetupEl.hidden = !showConfigured;}
     if (modelSetupStatusEl) {
         modelSetupStatusEl.textContent = configured
-            ? 'Model is ready. Save only if you want to change these settings.'
+            ? '已保存模型设置。可点击“测试连接”检查接口是否能响应。'
             : '录制与回放无需 API。只有 AI 任务需要配置模型。';
     }
     return configured;
@@ -371,11 +375,13 @@ const saveModelSetup = async (): Promise<void> => {
     const provider = modelProviderEl.value.trim();
     const model = modelNameEl.value.trim();
     const baseUrl = modelBaseUrlEl.value.trim();
+    const apiKey = modelApiKeyEl.value.trim();
     if (!provider || !model || !baseUrl) {
         if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Provider, model, and base URL are required.';}
         return;
     }
     if (saveModelSetupBtn) {saveModelSetupBtn.disabled = true;}
+    if (testModelSetupBtn) {testModelSetupBtn.disabled = true;}
     if (modelSetupStatusEl) {modelSetupStatusEl.textContent = 'Saving setup…';}
     try {
         const result = await sendAction<ModelSetupStatus>(
@@ -385,7 +391,7 @@ const saveModelSetup = async (): Promise<void> => {
                 provider,
                 model,
                 baseUrl,
-                ...(modelApiKeyEl.value.length > 0 ? {apiKey: modelApiKeyEl.value} : {}),
+                ...(apiKey ? {apiKey} : {}),
             },
             {workspaceName: scope.workspaceName},
         );
@@ -399,6 +405,51 @@ const saveModelSetup = async (): Promise<void> => {
         document.getElementById('welcome')?.scrollIntoView({block: 'start'});
     } finally {
         if (saveModelSetupBtn) {saveModelSetupBtn.disabled = false;}
+        if (testModelSetupBtn) {testModelSetupBtn.disabled = false;}
+    }
+};
+
+const modelTestMessages: Record<string, string> = {
+    invalid_settings: '请检查服务商、模型名和 API 地址。',
+    missing_key: '请输入 API Key。更换服务商或接口地址时需要重新填写。',
+    unauthorized: '认证失败。请检查 API Key 和模型访问权限。',
+    not_found: '找不到接口或模型。请检查 API 地址和模型名。',
+    quota: '服务限流或余额不足。请检查账户配额，或稍后重试。',
+    timeout: '连接超时。请检查网络和 API 地址后重试。',
+    unavailable: '模型服务未能完成请求。请检查网络、API 地址及服务状态。',
+    invalid_response: '接口有响应，但未返回有效文本。请检查模型是否支持对话请求。',
+};
+
+const testModelSetup = async (): Promise<void> => {
+    const scope = boundScope;
+    const fields = [modelProviderEl, modelNameEl, modelBaseUrlEl, modelApiKeyEl];
+    if (!scope || !modelProviderEl || !modelNameEl || !modelBaseUrlEl || !modelApiKeyEl || !modelSetupStatusEl) {return;}
+    const provider = modelProviderEl.value.trim();
+    const model = modelNameEl.value.trim();
+    const baseUrl = modelBaseUrlEl.value.trim();
+    const apiKey = modelApiKeyEl.value.trim();
+    if (!provider || !model || !baseUrl) {
+        modelSetupStatusEl.textContent = modelTestMessages.invalid_settings;
+        return;
+    }
+    const controls = [...fields, saveModelSetupBtn, testModelSetupBtn];
+    for (const control of controls) {if (control) {control.disabled = true;}}
+    modelSetupStatusEl.textContent = '正在发送一条测试消息…';
+    try {
+        const result = await sendAction<{status: string; elapsedMs?: number}>(
+            'agent.product',
+            {verb: 'testModel', provider, model, baseUrl, ...(apiKey ? {apiKey} : {})},
+            {workspaceName: scope.workspaceName},
+            15_000,
+        );
+        const data = result.data;
+        modelSetupStatusEl.textContent = data?.status === 'ok'
+            ? `连接成功，模型已响应（${String(data.elapsedMs ?? 0)} ms）。当前填写内容可点击“保存 AI 配置”应用。`
+            : data ? (modelTestMessages[data.status] ?? modelTestMessages.unavailable) : '模型测试服务暂不可用。请确认 RPA 浏览器已连接。';
+    } finally {
+        for (const control of fields) {if (control) {control.disabled = false;}}
+        if (saveModelSetupBtn) {saveModelSetupBtn.disabled = !boundScope;}
+        if (testModelSetupBtn) {testModelSetupBtn.disabled = !boundScope;}
     }
 };
 
@@ -542,6 +593,7 @@ modelSettingsBtn?.addEventListener('click', () => {
     })();
 });
 saveModelSetupBtn?.addEventListener('click', () => {void saveModelSetup();});
+testModelSetupBtn?.addEventListener('click', () => {void testModelSetup();});
 document.getElementById('configureAi')?.addEventListener('click', () => {modelSettingsBtn?.click();});
 
 document.getElementById('skipModelSetup')?.addEventListener('click', () => {

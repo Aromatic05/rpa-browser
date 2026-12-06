@@ -37,6 +37,7 @@ const summarizeRequest = (request: AgentRunRequest): SessionRequestSummary => ({
     prompt: request.prompt,
     provider: request.provider,
     model: request.model,
+    ...(request.tabName === undefined ? {} : {tabName: request.tabName}),
     ...(request.executionMode === undefined ? {} : {executionMode: request.executionMode}),
     ...(request.source === undefined ? {} : {source: request.source}),
 });

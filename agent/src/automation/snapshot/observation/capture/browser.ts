@@ -83,7 +83,13 @@ type CdpAccessibilityNode = {
     }>;
 };
 
-const identityTrackerByPage = new WeakMap<Page, ObservationIdentityTracker>();
+// The app and hot-reloadable runner each bundle this module. The same
+// Playwright Page must keep a single document epoch and revision counter.
+const identityTrackerKey = Symbol.for('rpa.snapshot.identityTrackerByPage');
+const snapshotState = globalThis as typeof globalThis & {
+    [identityTrackerKey]?: WeakMap<Page, ObservationIdentityTracker>;
+};
+const identityTrackerByPage = snapshotState[identityTrackerKey] ??= new WeakMap();
 const OBSERVATION_MARKER_ATTRIBUTE = 'data-rpa-observation-id';
 
 export const captureRawPage = async (
@@ -240,6 +246,7 @@ const readDocumentToken = async (page: Page): Promise<string> => {
 const settlePage = async (page: Page): Promise<void> => {
     await page.waitForLoadState('domcontentloaded', { timeout: 2500 }).catch(() => undefined);
     await page.evaluate(`(() => new Promise((resolve) => {
+        const deadline = setTimeout(resolve, 120);
         const next = () => new Promise((done) => {
             if (typeof requestAnimationFrame === 'function') {
                 requestAnimationFrame(() => done());
@@ -247,7 +254,10 @@ const settlePage = async (page: Page): Promise<void> => {
                 setTimeout(done, 0);
             }
         });
-        next().then(next).then(resolve);
+        next().then(next).then(() => {
+            clearTimeout(deadline);
+            resolve();
+        });
     }))()`).catch(() => undefined);
 };
 

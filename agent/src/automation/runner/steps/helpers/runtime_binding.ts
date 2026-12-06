@@ -26,6 +26,8 @@ export const ensureWorkspaceActiveTab = async (
     workspaceName: string,
 ): Promise<string> => {
     const workspace = deps.resolveWorkspace(workspaceName);
+    const taskTabName = workspace.tabs.getTaskTabName?.();
+    if (taskTabName) {return taskTabName;}
     const existing = findLiveTab(workspace);
     if (existing) {
         if (workspace.tabs.getActiveTab()?.name !== existing.name) {

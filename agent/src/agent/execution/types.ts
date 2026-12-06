@@ -2,6 +2,7 @@ import type {AgentTraceSnapshot} from '../trace/collector';
 import type {ModelRequestedInteraction} from '../interaction/contracts';
 
 export type AgentExecutionMode = 'program' | 'react-baseline';
+export type AgentRunPhase = 'planning' | 'observing' | 'executing' | 'recovering';
 
 export type AgentProgramWorldRevision = Readonly<{
     pageEpoch: string;
@@ -37,6 +38,7 @@ export type AgentRunContinuation = Readonly<{
 export type AgentRunControl = Readonly<{
     signal?: AbortSignal;
     pauseRequested?: () => boolean;
+    onPhase?: (phase: AgentRunPhase) => void;
 }>;
 
 /**
@@ -59,6 +61,7 @@ export type AgentRunRequest = {
     prompt: string;
     provider: string;
     model: string;
+    tabName?: string;
     executionMode?: AgentExecutionMode;
     source?: string;
     input?: Record<string, unknown>;
@@ -96,6 +99,7 @@ export type AgentRunResult = {
     model: string;
     text: string;
     trace: AgentTraceSnapshot;
+    terminalError?: Readonly<{code: string; message: string}>;
     executionMode?: AgentExecutionMode;
     programs?: readonly AgentProgramExecutionSummary[];
     savedPrograms?: readonly AgentProgramSavedArtifact[];

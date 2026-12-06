@@ -18,6 +18,7 @@ export type AgentToolTrace = {
     startedAt: number;
     endedAt?: number;
     isError?: boolean;
+    errorCode?: string;
     worldBefore?: AgentWorldRevision | null;
     worldAfter?: AgentWorldRevision | null;
 };
@@ -73,6 +74,18 @@ const redactToolCallArgs = (toolName: string, args: unknown, policy: RedactionPo
     return policy.redact(args).value;
 };
 
+const toolErrorCode = (result: unknown): string | undefined => {
+    const candidate = result as {content?: Array<{type?: string; text?: string}>} | null;
+    const text = candidate?.content?.[0]?.text;
+    if (typeof text !== 'string' || !text.startsWith('{')) {return undefined;}
+    try {
+        const code: unknown = JSON.parse(text)?.error?.code;
+        return typeof code === 'string' && /^ERR_[A-Z0-9_]{1,64}$/u.test(code) ? code : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): AgentTraceCollector => {
     const policy = options.redact ?? createRedactionPolicy();
     let turns = 0;
@@ -121,6 +134,8 @@ export const createAgentTraceCollector = (options: AgentTraceCollectorOptions): 
             if (trace) {
                 trace.endedAt = Date.now();
                 trace.isError = event.isError;
+                const errorCode = event.isError ? toolErrorCode(event.result) : undefined;
+                if (errorCode) {trace.errorCode = errorCode;}
                 trace.worldAfter = await readRevision();
                 active.delete(event.toolCallId);
             }

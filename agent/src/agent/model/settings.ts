@@ -4,6 +4,7 @@ import type {AgentModelDefaults} from '../../platform/config';
 import {parseSecretRef} from '../../platform/config/secret_ref';
 import type {SecretRefResolver} from '../../platform/security/contracts';
 import {
+    createOpenAICompatibleAgentModelRuntime,
     createOpenAICompatibleAgentModelRuntimeWithCredential,
     ModelCredentialError,
     type AgentModelRuntime,
@@ -24,11 +25,17 @@ export type AgentModelSetupInput = Readonly<{
     apiKey?: string;
 }>;
 
+export type AgentModelConnectionResult = Readonly<{
+    status: 'ok' | 'invalid_settings' | 'missing_key' | 'unauthorized' | 'not_found' | 'quota' | 'timeout' | 'unavailable' | 'invalid_response';
+    elapsedMs?: number;
+}>;
+
 export type AgentModelSettings = Readonly<{
     runtime: AgentModelRuntime;
     status: () => AgentModelSetupStatus;
     defaults: () => Readonly<{provider: string; model: string}> | undefined;
     configure: (input: AgentModelSetupInput) => Promise<AgentModelSetupStatus>;
+    testConnection: (input: AgentModelSetupInput) => Promise<AgentModelConnectionResult>;
 }>;
 
 export type CreateAgentModelSettingsOptions = Readonly<{
@@ -71,6 +78,14 @@ const requireBaseUrl = (value: string): string => {
     return clean.replace(/\/+$/, '');
 };
 
+const connectionFailure = (message: string, timedOut: boolean): AgentModelConnectionResult['status'] => {
+    if (timedOut || /\b(?:408|504)\b|timed? ?out/i.test(message)) {return 'timeout';}
+    if (/\b(?:401|403)\b/.test(message)) {return 'unauthorized';}
+    if (/\b404\b|model_not_found/i.test(message)) {return 'not_found';}
+    if (/\b(?:402|429)\b|insufficient_(?:balance|quota)/i.test(message)) {return 'quota';}
+    return 'unavailable';
+};
+
 const readConfigFile = async (filePath: string): Promise<Record<string, unknown>> => {
     try {
         return asRecord(JSON.parse(await fs.readFile(filePath, 'utf8')));
@@ -104,6 +119,9 @@ export const createAgentModelSettings = (options: CreateAgentModelSettingsOption
         current.provider.trim().length > 0
         && current.model.trim().length > 0
         && current.baseUrl.trim().length > 0;
+
+    const isSavedEndpoint = (provider: string, baseUrl: string): boolean =>
+        provider === current.provider && baseUrl === current.baseUrl.trim().replace(/\/+$/, '');
 
     const credentialConfigured = (): boolean => {
         try {
@@ -172,6 +190,9 @@ export const createAgentModelSettings = (options: CreateAgentModelSettingsOption
             await atomicWrite(secretPath, `${suppliedKey}\n`);
             apiKeyRef = secretRef;
         } else {
+            if (!isSavedEndpoint(provider, baseUrl)) {
+                throw new Error('更换服务商或接口地址时，请填写 API Key。');
+            }
             const usable = (() => {
                 try {
                     return options.secretResolver.has(parseSecretRef(apiKeyRef));
@@ -187,5 +208,43 @@ export const createAgentModelSettings = (options: CreateAgentModelSettingsOption
         return status();
     };
 
-    return Object.freeze({runtime, status, defaults, configure});
+    const testConnection = async (input: AgentModelSetupInput): Promise<AgentModelConnectionResult> => {
+        let config: {provider: string; model: string; baseUrl: string};
+        try {
+            config = {
+                provider: requireText(input.provider, 'provider', 120),
+                model: requireText(input.model, 'model', 240),
+                baseUrl: requireBaseUrl(input.baseUrl),
+            };
+        } catch {
+            return {status: 'invalid_settings'};
+        }
+        let apiKey = input.apiKey?.trim();
+        if (!apiKey && isSavedEndpoint(config.provider, config.baseUrl)) {
+            try {apiKey = (await options.secretResolver.resolve(parseSecretRef(current.apiKeyRef))).value;}
+            catch {return {status: 'missing_key'};}
+        }
+        if (!apiKey) {return {status: 'missing_key'};}
+        if (apiKey.length > 16 * 1024) {return {status: 'invalid_settings'};}
+        const binding = createOpenAICompatibleAgentModelRuntime({...config, apiKey}).resolve(config.provider, config.model)!;
+        const startedAt = Date.now();
+        const signal = AbortSignal.timeout(10_000);
+        try {
+            const stream = await binding.streamFn(binding.model, {
+                messages: [{role: 'user', content: 'Reply with OK.', timestamp: startedAt}],
+            }, {apiKey, maxTokens: 16, temperature: 0, signal});
+            const reply = await stream.result();
+            if (reply.stopReason === 'error' || reply.stopReason === 'aborted') {
+                return {status: connectionFailure(reply.errorMessage ?? '', signal.aborted)};
+            }
+            if (!reply.content.some(block => block.type === 'text' && block.text.trim())) {
+                return {status: 'invalid_response'};
+            }
+            return {status: 'ok', elapsedMs: Date.now() - startedAt};
+        } catch (error) {
+            return {status: connectionFailure(error instanceof Error ? error.message : '', signal.aborted)};
+        }
+    };
+
+    return Object.freeze({runtime, status, defaults, configure, testConnection});
 };

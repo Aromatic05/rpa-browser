@@ -2,6 +2,7 @@ import type {
     InteractionRecord,
 } from '../interaction/contracts';
 import type {SessionSnapshot} from '../service/session/types';
+import type {AgentRunReport} from '../report/contracts';
 import {encodeInteractionToken} from './token';
 import type {
     AgentTaskStatus,
@@ -109,25 +110,43 @@ export type ProjectAgentTaskViewInput = Readonly<{
     interactions: ReadonlyArray<InteractionRecord>;
     lastSeq: number;
     saveEligible?: boolean;
+    report?: AgentRunReport | null;
 }>;
+
+const countPageEffects = (report: AgentRunReport): number => {
+    if (report.effects.availability === 'program-journal') {
+        return report.effects.records.filter(effect => effect.stepName.startsWith('browser.') && effect.status === 'succeeded'
+            && effect.compensates === undefined && effect.compensatedBy.length === 0).length;
+    }
+    return report.toolCalls.filter(tool => tool.toolName.startsWith('browser.') && tool.classification === 'effect' && tool.isError === false).length;
+};
 
 export const projectAgentTaskView = (input: ProjectAgentTaskViewInput): AgentTaskView => {
     const {taskId, snapshot, interactions, lastSeq} = input;
     const status = deriveTaskStatus(snapshot, interactions);
     const pending = interactions.find((record) => record.status === 'pending');
-    const resultError = snapshot.error;
+    const failure = status === 'failed' ? snapshot.result?.programs?.at(-1) : undefined;
+    const programError = failure?.error ?? failure?.pause?.failure;
+    const resultError = snapshot.error?.code === ORPHAN_PAUSE_ERROR_CODE ? programError ?? snapshot.error : snapshot.error ?? programError;
+    const originalEffects = failure?.effects?.filter(effect => effect.compensates === undefined) ?? [];
+    const failedEffect = originalEffects.filter(effect => effect.status === 'failed').at(-1);
+    const effectsCount = input.report ? countPageEffects(input.report) : undefined;
+    const errorMessage = resultError?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED'
+        ? '模型服务未能完成请求，请在 AI 模型设置中测试连接。'
+        : resultError?.message ?? '任务结束时没有返回可显示的失败原因。';
 
     const view: AgentTaskView = Object.freeze({
         taskId,
         status,
-        ...(status === 'waiting_for_user' ? {phase: 'interacting' as const} : {}),
+        ...(status === 'waiting_for_user' ? {phase: 'interacting' as const} : snapshot.phase ? {phase: snapshot.phase} : {}),
         ...(pending ? {interaction: projectInteractionCard(pending)} : {}),
         title: titleFromPrompt(snapshot.request.prompt),
         promptSummary: promptSummaryFrom(snapshot.request.prompt),
         ...(status === 'completed'
             ? {result: {
                 outcome: 'completed' as const,
-                summary: snapshot.result?.text ?? 'Task completed',
+                summary: snapshot.result?.text ?? input.report?.terminal.output ?? '',
+                ...(effectsCount === undefined ? {} : {effectsCount}),
                 ...(input.saveEligible === true ? {saveEligible: true} : {}),
             }}
             : {}),
@@ -135,11 +154,12 @@ export const projectAgentTaskView = (input: ProjectAgentTaskViewInput): AgentTas
             ? {
                 result: {
                     outcome: 'failed' as const,
-                    summary: resultError?.message ?? 'Task failed',
+                    summary: errorMessage,
                 },
                 error: {
                     code: resultError?.code ?? 'ERR_SESSION_FAILED',
-                    message: resultError?.message ?? 'Task failed',
+                    message: errorMessage,
+                    ...(failedEffect ? {step: {index: originalEffects.indexOf(failedEffect) + 1, name: failedEffect.stepName}} : {}),
                 },
             }
             : {}),

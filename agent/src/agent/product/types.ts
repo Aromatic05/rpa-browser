@@ -69,12 +69,14 @@ export type ProductInteractionCard =
 export type AgentTaskResultView = Readonly<{
     outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted';
     summary: string;
+    effectsCount?: number;
     saveEligible?: boolean;
 }>;
 
 export type AgentTaskErrorView = Readonly<{
     code: string;
     message: string;
+    step?: Readonly<{name: string; index: number}>;
 }>;
 
 export type AgentTaskView = Readonly<{
@@ -191,6 +193,7 @@ export type ProductEventsResponse = Readonly<{
 
 export type ProductStartTaskInput = Readonly<{
     prompt: string;
+    tabName?: string;
     provider?: string;
     model?: string;
     executionMode?: 'program' | 'react-baseline';

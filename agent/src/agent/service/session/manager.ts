@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type {AgentRunRequest, AgentRunResult, AgentRunner, AgentControlInput} from '../../execution/types';
+import type {AgentRunPhase, AgentRunRequest, AgentRunResult, AgentRunner, AgentControlInput} from '../../execution/types';
 import {buildAgentRunReport} from '../../report/builder';
 import type {AgentRunReport} from '../../report/contracts';
 import {
@@ -56,6 +56,7 @@ const errorCode = (error: unknown): string => {
 const deriveState = (result: AgentRunResult): Exclude<SessionState, 'running'> => {
     if (result.pausedByUser) {return 'paused';}
     if (result.requestedInteraction) {return 'paused';}
+    if (result.terminalError) {return 'failed';}
     const programs = result.programs ?? [];
     const latestProgram = programs.at(-1);
     if (latestProgram?.status === 'paused') {return 'paused';}
@@ -228,6 +229,7 @@ export type SessionManagerOptions = {
 export const createSessionManager = (options: SessionManagerOptions): SessionManager => {
     const store = createSessionStore({storage: options.storage});
     const controllers = new Map<SessionId, AbortController>();
+    const phases = new Map<SessionId, AgentRunPhase>();
     const pauseRequests = new Set<SessionId>();
     const now = options.now ?? Date.now;
     const ttlMs = options.interactionTtlMs ?? 15 * 60 * 1000;
@@ -239,6 +241,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         prompt: snapshot.request.prompt,
         provider: snapshot.request.provider,
         model: snapshot.request.model,
+        ...(snapshot.request.tabName === undefined ? {} : {tabName: snapshot.request.tabName}),
         ...(snapshot.request.executionMode === undefined ? {} : {executionMode: snapshot.request.executionMode}),
         ...(snapshot.request.source === undefined ? {} : {source: snapshot.request.source}),
     });
@@ -253,8 +256,10 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
 
     const enrich = (snapshot: SessionSnapshot | null): SessionSnapshot | null => {
         if (snapshot === null) {return null;}
+        const phase = snapshot.state === 'running' ? phases.get(snapshot.sessionId) : undefined;
         return Object.freeze({
             ...snapshot,
+            ...(phase === undefined ? {} : {phase}),
             interactions: interactions.listBySession(snapshot.sessionId).map(toView),
         });
     };
@@ -307,6 +312,7 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
         result: AgentRunResult | null,
         error: SessionSnapshot['error'],
     ): void => {
+        phases.delete(sessionId);
         let report: AgentRunReport | undefined;
         if (result !== null) {
             try {
@@ -315,7 +321,9 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.log?.('agent session report build failed', sessionId, reportError);
             }
         }
-        store.settle(sessionId, {state, result, error, report});
+        const programError = state === 'failed' ? result?.programs?.at(-1)?.error : undefined;
+        const sessionError = error ?? result?.terminalError ?? (programError ? {code: programError.code, message: programError.message} : null);
+        store.settle(sessionId, {state, result, error: sessionError, report});
         if (options.storage) {
             // A persisted continuation always replaces the previous pause image.
             // Never leave an older barrier behind when the current pause is not
@@ -444,6 +452,9 @@ export const createSessionManager = (options: SessionManagerOptions): SessionMan
                 options.runner.run(request, {
                     signal: controller.signal,
                     pauseRequested: () => pauseRequests.has(sessionId),
+                    onPhase: (phase) => {
+                        if (store.get(sessionId)?.state === 'running') {phases.set(sessionId, phase);}
+                    },
                 }),
                 controller.signal,
                 () => new SessionCancelledError(sessionId),

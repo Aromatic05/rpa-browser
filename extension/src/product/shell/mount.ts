@@ -515,7 +515,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         footer.append(disclosure);
     };
 
+    let composing: HTMLTextAreaElement | null = null;
+    let pendingRender = false;
+    let compositionTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastView = '';
     const renderAll = (): void => {
+        if (composing) {
+            pendingRender = true;
+            return;
+        }
+        pendingRender = false;
         const focused = shadow.activeElement;
         const editable = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement ? focused : null;
         const field = editable?.getAttribute('data-rpa-product-field');
@@ -542,6 +551,24 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
         }
     };
+
+    body.addEventListener('compositionstart', (event) => {
+        if (event.target instanceof HTMLTextAreaElement && event.target.hasAttribute('data-rpa-product-composer')) {
+            clearTimeout(compositionTimer);
+            composing = event.target;
+        }
+    });
+    const finishComposition = (event: Event): void => {
+        if (event.target !== composing) {return;}
+        clearTimeout(compositionTimer);
+        // Keep the textarea mounted through the IME's final input event.
+        compositionTimer = setTimeout(() => {
+            composing = null;
+            if (pendingRender) {renderAll();}
+        }, 0);
+    };
+    body.addEventListener('compositionend', finishComposition);
+    body.addEventListener('focusout', finishComposition);
 
     const focusComposerIfHome = (): void => {
         if (state.surface === 'home' && !isActiveActivity(state.view)) {
@@ -650,7 +677,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     window.addEventListener('resize', onWindowResize);
 
     const onKeyDown = (event: KeyboardEvent): void => {
-        if (event.key !== 'Escape' || state.collapsed) {
+        if (event.key !== 'Escape' || state.collapsed || composing || event.isComposing || event.keyCode === 229) {
             return;
         }
         if (state.ui.stopArmed) {
@@ -673,7 +700,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         const composer = body.querySelector<HTMLTextAreaElement>('[data-rpa-product-composer]');
-        if (composer && composer === document.activeElement) {
+        if (composer && composer === shadow.activeElement) {
             composer.blur();
             return;
         }
@@ -682,6 +709,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     document.addEventListener('keydown', onKeyDown, true);
 
     const setView = (view: WorkspaceProductView): void => {
+        if (state.surface === 'home') {
+            const signature = JSON.stringify(view);
+            if (signature === lastView && !pendingDemonstrationName
+                && shadow.activeElement?.hasAttribute('data-rpa-product-composer')) {return;}
+            lastView = signature;
+        } else {
+            lastView = '';
+        }
         const key = `${view.reservation}|${view.activeTask?.status ?? ''}`;
         const previousKey = state.productStateKey;
         state.view = view;
@@ -712,6 +747,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     };
 
     const unmount = (): void => {
+        clearTimeout(compositionTimer);
         if (state.ui.stopArmTimer !== null) {
             clearTimeout(state.ui.stopArmTimer);
         }

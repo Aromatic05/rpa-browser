@@ -320,7 +320,7 @@ const sanitizeResult = (raw: unknown): TaskResultView | undefined => {
         outcome,
         output: asString(raw.output) ?? asString(raw.summary),
         errorMessage: asString(raw.errorMessage),
-        effectsCount: asNumber(raw.effectsCount) ?? 0,
+        effectsCount: asNumber(raw.effectsCount),
         reportAvailable: asBoolean(raw.reportAvailable) ?? false,
         saveEligible: asBoolean(raw.saveEligible) ?? false,
         recoverySummary: asString(raw.recoverySummary),
@@ -351,6 +351,9 @@ export const sanitizeTaskView = (raw: unknown): AgentTaskView | null => {
     }
     const promptSummary = asString(raw.promptSummary) ?? '';
     const title = asNonEmptyString(raw.title) ?? deriveTitle(promptSummary);
+    const rawStep = isRecord(raw.error) && isRecord(raw.error.step) ? raw.error.step : undefined;
+    const stepName = asNonEmptyString(rawStep?.name);
+    const stepIndex = asNumber(rawStep?.index);
     return {
         taskId,
         status,
@@ -361,7 +364,9 @@ export const sanitizeTaskView = (raw: unknown): AgentTaskView | null => {
         timeline: sanitizeTimeline(raw.timeline),
         result: sanitizeResult(raw.result),
         error: isRecord(raw.error) && asNonEmptyString(raw.error.message)
-            ? { code: asString(raw.error.code), message: asString(raw.error.message) ?? '' }
+            ? { code: asString(raw.error.code), message: asString(raw.error.message) ?? '',
+                ...(stepName && stepIndex !== undefined && Number.isSafeInteger(stepIndex) && stepIndex > 0
+                    ? {step: {name: stepName, index: stepIndex}} : {}) }
             : undefined,
         reportAvailable: asBoolean(raw.reportAvailable) ?? false,
         resumable: asBoolean(raw.resumable) ?? false,

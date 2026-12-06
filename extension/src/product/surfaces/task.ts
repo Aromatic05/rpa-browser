@@ -23,7 +23,8 @@ import { renderResultView } from './result.js';
 
 const renderTaskStatus = (task: AgentTaskView): HTMLElement => {
     if (task.status === 'running') {
-        const text = task.phase ? `正在执行 · Running · ${phaseLabel(task.phase)}` : '正在执行 · Running';
+        const runningCopy = {planning: '正在生成下一步计划', observing: '正在读取网页', executing: '正在执行网页操作', recovering: '正在处理执行异常', interacting: '正在等待用户处理'};
+        const text = task.phase ? runningCopy[task.phase] : '正在准备任务';
         return statusLine('●', text, 'running', true);
     }
     if (task.status === 'waiting_for_user') {

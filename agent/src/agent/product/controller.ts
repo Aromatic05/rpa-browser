@@ -1,6 +1,6 @@
 import type {AgentExecutionMode, AgentRunRequest} from '../execution/types';
 import type {AgentProgramSaver} from '../execution/program/persistence';
-import type {AgentModelSettings} from '../model/settings';
+import type {AgentModelConnectionResult, AgentModelSettings} from '../model/settings';
 import {planExcel, type ExcelRequest} from './excel_plan';
 import type {GuidanceMode, InteractionRecord} from '../interaction/contracts';
 import type {LibraryAssetSummary} from '../library/contracts';
@@ -81,6 +81,7 @@ export type ProductController = Readonly<{
     modelStatus: () => ProductModelSetupStatus;
     planExcel: (input: ExcelRequest) => ReturnType<typeof planExcel>;
     configureModel: (input: ProductConfigureModelInput) => Promise<ProductModelSetupStatus>;
+    testModel: (input: ProductConfigureModelInput) => Promise<AgentModelConnectionResult>;
     startTask: (input: ProductStartTaskInput) => AgentTaskView;
     taskView: (taskId: string) => AgentTaskView | null;
     listTasks: () => ProductTaskList;
@@ -321,6 +322,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             interactions,
             lastSeq: events.lastSeq(taskId),
             saveEligible,
+            ...(snapshot.state === 'completed' ? {report: manager.report(taskId)?.report} : {}),
         });
     };
 
@@ -343,6 +345,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
             prompt: input.prompt.trim(),
             provider,
             model,
+            ...(input.tabName === undefined ? {} : {tabName: input.tabName}),
             ...(input.executionMode !== undefined
                 ? {executionMode: input.executionMode}
                 : options.defaults?.executionMode === undefined
@@ -395,6 +398,12 @@ export const createProductController = (options: ProductControllerOptions): Prod
                     error instanceof Error ? error.message : 'model setup failed',
                 );
             }
+        },
+        testModel: async (input) => {
+            if (!options.modelSettings) {
+                throw new ProductCommandError('ERR_BAD_STATE', 'runtime model setup is not available');
+            }
+            return await options.modelSettings.testConnection(input);
         },
         startTask: (input) => {
             if (input.prompt.trim().length === 0) {

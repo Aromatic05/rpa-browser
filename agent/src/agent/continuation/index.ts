@@ -27,8 +27,8 @@ export const rehydrateProgramExecutionImage = async (
     if (!parsed.ok) {return parsed;}
     const roundTrip = jsonRoundTripProgramExecutionImage(parsed.image);
     if (!roundTrip.ok) {return roundTrip;}
-    const liveView = await options.worldViewSource.pin();
     const expected = describeWorldView(roundTrip.image.active.view);
+    const liveView = await options.worldViewSource.pin({tabName: expected.tabName});
     const actual = describeWorldView(liveView);
     if (!isSameWorldView(expected, actual)) {
         return {

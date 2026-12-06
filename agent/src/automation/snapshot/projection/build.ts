@@ -397,7 +397,7 @@ const buildNode = (
     const node = observation.nodes[nodeId];
     const attrs = observation.attributes[nodeId] ?? {};
     const runtime = observation.runtimeState[nodeId];
-    const identity = new Map(Object.entries(observation.domIdentity)).get(nodeId);
+    const identity = observation.domIdentity[nodeId];
     const includeAttributes = viewMode !== 'overview';
     const includeRuntime = viewMode === 'full' || viewMode === 'debug' || viewMode === 'interaction';
     const includeGeometry = viewMode === 'full' || viewMode === 'debug' || viewMode === 'annotation';

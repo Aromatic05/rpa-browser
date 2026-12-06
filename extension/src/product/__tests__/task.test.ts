@@ -12,7 +12,7 @@ import {
 } from './harness.js';
 import type { AgentTaskView, InteractionRequest } from '../model/contracts.js';
 
-test('running without an emitted phase shows exactly Running', () => {
+test('running without an emitted phase shows task preparation', () => {
     const fixture = mount(runningView({ phase: undefined }));
     try {
         openPanel(fixture);
@@ -20,8 +20,8 @@ test('running without an emitted phase shows exactly Running', () => {
         assert.ok(header, 'task header rendered');
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- textContent is nullish per lib.dom
         const headerText = header.textContent ?? '';
-        assert.match(headerText, /Running/);
-        for (const phase of ['Planning', 'Observing', 'Executing', 'Recovering']) {
+        assert.match(headerText, /正在准备任务/);
+        for (const phase of ['正在生成下一步计划', '正在读取网页', '正在执行网页操作', '正在处理执行异常']) {
             assert.equal(headerText.includes(phase), false, `phase must not render: ${phase}`);
         }
     } finally {
@@ -34,8 +34,8 @@ test('running with a backend-emitted phase shows the phase truthfully', () => {
     try {
         openPanel(fixture);
         const headerText = fixture.shadow.querySelector('[data-rpa-product-block="task-header"]')?.textContent ?? '';
-        assert.match(headerText, /Running · Observing/);
-        assert.equal(headerText.includes('Planning'), false);
+        assert.match(headerText, /正在读取网页/);
+        assert.equal(headerText.includes('正在生成下一步计划'), false);
     } finally {
         fixture.cleanup();
     }

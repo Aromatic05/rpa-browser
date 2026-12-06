@@ -62,7 +62,9 @@ export const PROGRAM_FIRST_SYSTEM_PROMPT = [
     'The DSL supports query/let/compute, fill, click, control flow, checkpoints, output, and ensure invariants.',
     'Prefer logical queries or entity-rule references over fragile raw node identities when available.',
     'For a normal single-page task, inspect the active page directly; do not list tabs unless tab identity matters.',
-    'Treat browser.snapshot as the default first read. Do not follow it with browser.get_page_info unless page metadata is actually needed.',
+    'For a form, start with browser.snapshot in interaction mode, then resolve the relevant visible controls by their observed nodeIds. Do not fetch page metadata routinely or use browser.get_content with a tab name. If the snapshot is too broad, narrow it to an observed region or to textbox, combobox, and button roles.',
+    'If a form is still loading, try one refreshed snapshot. If the requested fields remain unavailable, explain the blocker or ask the user to open the form. For an instruction to fill or submit, a description of the form or a prose response does not complete the task.',
+    'If the requested form has redirected to a sign-in page, ask the user to open the form after signing in. Do not apply the form data to the sign-in fields.',
     'Never guess a businessTag. If the page has no explicit business annotation, resolve an observed DOM/ARIA target with browser.capture_resolve instead of browser.query.',
     'Put task values and explicit targets in the structured program input object rather than interpolating untrusted values into DSL source.',
     'For mutation tasks, encode a checkable postcondition with ensure when possible.',
@@ -468,7 +470,16 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
     };
 
     const onEvent = async (event: AgentEvent): Promise<void> => {
-        if (event.type === 'turn_start') {batchToolResults = [];}
+        if (event.type === 'turn_start') {
+            batchToolResults = [];
+            deps.runControl?.onPhase?.('planning');
+        }
+        if (event.type === 'tool_execution_start') {
+            const phase = event.toolName.startsWith('debug.rollback') || event.toolName.startsWith('debug.retry')
+                ? 'recovering'
+                : event.toolName === EXECUTE_PROGRAM_TOOL || event.toolName.startsWith('debug.') ? 'executing' : 'observing';
+            deps.runControl?.onPhase?.(phase);
+        }
         await trace.handle(event);
         if (
             event.type === 'turn_end'
@@ -801,10 +812,18 @@ export const createProgramFirstAgentRunner = (
         };
 
         const composeResult = (loop: RetainedControlLoop) => (result: ProgramFirstAgentRunResult): ProgramFirstAgentRunResult => {
+            const programs = execution.readAttempts();
+            const lastRead = result.trace.tools.filter((tool) => tool.classification === 'read' && tool.toolName.startsWith('browser.')).at(-1);
+            const inspectionFailed = programs.length === 0 && lastRead?.isError === true
+                && !result.pausedByUser && !result.requestedInteraction;
             const base = {
                 ...result,
                 executionMode: 'program' as const,
-                programs: execution.readAttempts(),
+                programs,
+                ...(inspectionFailed ? {terminalError: {
+                    code: 'ERR_AGENT_BROWSER_READ_FAILED',
+                    message: `最后一次网页读取失败（${lastRead.toolName}${lastRead.errorCode ? ' · ' + lastRead.errorCode : ''}）。本次没有执行网页操作。`,
+                }} : {}),
                 ...(save && save.readSaved().length > 0 ? {savedPrograms: save.readSaved()} : {}),
             };
             if (result.pausedByUser) {

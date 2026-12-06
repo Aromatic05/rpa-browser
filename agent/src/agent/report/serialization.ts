@@ -65,6 +65,7 @@ const toolCallSchema = z.object({
     toolName: z.string(),
     classification: z.enum(['read', 'effect', 'control']),
     isError: z.union([z.boolean(), z.null()]),
+    errorCode: z.string().optional(),
     startedAt: z.number().int(),
     endedAt: z.number().int().optional(),
     durationMs: z.union([z.number().int(), z.null()]),

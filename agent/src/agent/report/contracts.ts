@@ -64,6 +64,7 @@ export type AgentReportToolCall = Readonly<{
     toolName: string;
     classification: AgentToolClassification;
     isError: boolean | null;
+    errorCode?: string;
     startedAt: number;
     endedAt?: number;
     durationMs: number | null;

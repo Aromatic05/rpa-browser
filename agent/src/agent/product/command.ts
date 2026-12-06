@@ -14,9 +14,9 @@ export type ProductCommand =
     | {verb: 'workspaceView'}
     | {verb: 'modelStatus'}
     | {verb: 'planExcel'; input: ExcelRequest}
-    | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string}
+    | {verb: 'configureModel' | 'testModel'; provider: string; model: string; baseUrl: string; apiKey?: string}
     | {verb: 'listTasks'}
-    | {verb: 'startTask'; prompt: string}
+    | {verb: 'startTask'; prompt: string; tabName?: string}
     | {verb: 'taskView'; taskId: string}
     | {verb: 'events'; taskId: string; afterSeq: number}
     | {verb: 'pauseTask'; taskId: string}
@@ -45,8 +45,9 @@ const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>
     modelStatus: new Set(['verb']),
     planExcel: new Set(['verb','input']),
     configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey']),
+    testModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey']),
     listTasks: new Set(['verb']),
-    startTask: new Set(['verb', 'prompt']),
+    startTask: new Set(['verb', 'prompt', 'tabName']),
     taskView: new Set(['verb', 'taskId']),
     events: new Set(['verb', 'taskId', 'afterSeq']),
     pauseTask: new Set(['verb', 'taskId']),
@@ -122,10 +123,11 @@ export const parseProductCommand = (value: unknown): ProductCommand => {
             if (!input.success) {return reject('无效的 Excel 指令或表头');}
             return {verb:'planExcel',input:input.data};
         }
-        case 'configureModel': {
+        case 'configureModel':
+        case 'testModel': {
             const apiKey = optionalText(record, 'apiKey');
             return {
-                verb: 'configureModel',
+                verb: record.verb,
                 provider: requireText(record, 'provider'),
                 model: requireText(record, 'model'),
                 baseUrl: requireText(record, 'baseUrl'),
@@ -140,7 +142,8 @@ export const parseProductCommand = (value: unknown): ProductCommand => {
             if ('provider' in record || 'model' in record) {
                 reject('startTask must not carry provider/model; the product surface resolves them from workspace defaults');
             }
-            return {verb: 'startTask', prompt: requireText(record, 'prompt')};
+            const tabName = optionalText(record, 'tabName');
+            return {verb: 'startTask', prompt: requireText(record, 'prompt'), ...(tabName ? {tabName} : {})};
         }
         case 'taskView':
             return {verb: 'taskView', taskId: requireText(record, 'taskId')};
@@ -244,7 +247,8 @@ export const dispatchProductCommand = async (
         case 'planExcel':
             return await product.planExcel(parsed.input);
         case 'configureModel':
-            return await product.configureModel({
+        case 'testModel':
+            return await product[parsed.verb]({
                 provider: parsed.provider,
                 model: parsed.model,
                 baseUrl: parsed.baseUrl,
@@ -253,7 +257,7 @@ export const dispatchProductCommand = async (
         case 'listTasks':
             return product.listTasks();
         case 'startTask':
-            return requireTaskView(product.startTask({prompt: parsed.prompt}), 'new task');
+            return requireTaskView(product.startTask({prompt: parsed.prompt, ...(parsed.tabName ? {tabName: parsed.tabName} : {})}), 'new task');
         case 'taskView':
             return requireTaskView(product.taskView(parsed.taskId), parsed.taskId);
         case 'events':

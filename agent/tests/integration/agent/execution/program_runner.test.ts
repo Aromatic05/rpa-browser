@@ -1,13 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFauxCore, fauxAssistantMessage, fauxToolCall} from '@earendil-works/pi-ai';
+import {createFauxCore, fauxAssistantMessage, fauxToolCall, Type} from '@earendil-works/pi-ai';
 import {createProgramFirstAgentRunner} from '../../../../src/agent/execution/program/runner';
+import {buildAgentRunReport} from '../../../../src/agent/report/builder';
+import {createSessionManager} from '../../../../src/agent/service/session/manager';
 import type {AgentProgramExecutor} from '../../../../src/agent/execution/program/contracts';
 
 const runtime = (faux: ReturnType<typeof createFauxCore>) => ({
     resolve: (provider: string, model: string) => provider === 'faux' && model === 'planner'
         ? {model: faux.getModel(), streamFn: faux.streamSimple}
         : null,
+});
+
+test('a model reply after a failed page read cannot report that it filled a form', async () => {
+    const faux = createFauxCore({provider: 'faux', models: [{id: 'planner'}]});
+    faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('browser.snapshot', {})),
+        fauxAssistantMessage('Filled the invoice.'),
+    ]);
+    const runner = createProgramFirstAgentRunner({
+        modelRuntime: runtime(faux),
+        readTools: [{
+            name: 'browser.snapshot', label: 'Snapshot', description: 'Read the page', parameters: Type.Object({}),
+            execute: async () => {throw new Error(JSON.stringify({error: {code: 'ERR_NOT_FOUND', message: 'Form unavailable'}}));},
+        }],
+        executeProgram: async () => {throw new Error('No program should be executed');},
+    });
+    const manager = createSessionManager({runner});
+    const {sessionId, result} = await manager.runTracked({prompt: 'Fill the invoice', provider: 'faux', model: 'planner'});
+    assert.equal(manager.status(sessionId)?.state, 'failed');
+    assert.equal(manager.status(sessionId)?.error?.code, 'ERR_AGENT_BROWSER_READ_FAILED');
+    const report = buildAgentRunReport(result);
+    assert.equal(report.terminal.status, 'failed');
+    assert.equal(report.terminal.output, undefined);
+    assert.equal(report.toolCalls[0].errorCode, 'ERR_NOT_FOUND');
 });
 
 test('program-first runner makes program execution the only mutation control', async () => {
