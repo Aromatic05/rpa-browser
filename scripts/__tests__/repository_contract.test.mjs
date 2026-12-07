@@ -208,7 +208,7 @@ test('documentation coverage rows point to real source and owner documents', () 
 test('every source package has a documentation owner', () => {
     const coverage = documentationCoverage();
     for (const packageRoot of packageRoots()) {
-        const relative = path.relative(root, packageRoot);
+        const relative = path.relative(root, packageRoot).replaceAll('\\', '/');
         assert.ok(coverage.has(relative), `source package is undocumented: ${relative}`);
     }
 });
@@ -216,7 +216,7 @@ test('every source package has a documentation owner', () => {
 test('every production subsystem at or above 400 LOC has a documentation owner', () => {
     const coverage = documentationCoverage();
     const undocumented = productionFirstLevelSubsystems()
-        .filter(({directory}) => !coverage.has(path.relative(root, directory)))
-        .map(({directory, loc}) => `${path.relative(root, directory)} (${loc} LOC)`);
+        .filter(({directory}) => !coverage.has(path.relative(root, directory).replaceAll('\\', '/')))
+        .map(({directory, loc}) => `${path.relative(root, directory).replaceAll('\\', '/')} (${loc} LOC)`);
     assert.deepEqual(undocumented, [], `undocumented production subsystems:\n${undocumented.join('\n')}`);
 });
