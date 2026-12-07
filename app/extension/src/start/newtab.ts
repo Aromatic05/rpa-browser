@@ -13,6 +13,12 @@ import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
+import {
+    createChromeWorkbenchLocaleStore,
+    setLocalePreference,
+    subscribeLocale,
+    t,
+} from '@rpa/ex-workbench/i18n';
 import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_attachment_staging.js';
 import {renderWorkbenchDeveloperSurface} from '../content/workbench_developer_surface.js';
 
@@ -61,6 +67,25 @@ const boundReplyFrom = (value: unknown): BoundReply | undefined => {
 
 const searchInput = document.getElementById('startUrl') as HTMLInputElement | null;
 const hint = document.getElementById('startHint');
+const worldMain = document.querySelector<HTMLElement>('.newtab-world');
+const localeStore = createChromeWorkbenchLocaleStore();
+
+const applyNewTabLocale = (): void => {
+    document.title = t('newtab.title');
+    if (worldMain) {worldMain.setAttribute('aria-label', t('newtab.worldAria'));}
+    if (searchInput) {
+        searchInput.placeholder = t('newtab.searchPlaceholder');
+        searchInput.setAttribute('aria-label', t('newtab.searchAria'));
+    }
+};
+
+setLocalePreference('auto');
+applyNewTabLocale();
+const unsubscribeNewTabLocale = subscribeLocale(() => {applyNewTabLocale();});
+void localeStore.read().then((preference) => {
+    setLocalePreference(preference);
+    applyNewTabLocale();
+}).catch(() => undefined);
 
 const sessionFromUrl = (): SessionConfig | null => {
     const params = new URLSearchParams(location.search);
@@ -271,6 +296,7 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         presentation: createChromeWorkbenchPresentationStore(session.workspaceName),
         attachmentStaging: createRuntimeWorkbenchAttachmentStagingStore(session.workspaceName),
         keybindings: createChromeWorkbenchKeybindingStore(),
+        locale: localeStore,
         onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
         languageService: getBrowserRpaLanguageService(),
         renderDeveloperSurface: (root, selection) => {
@@ -321,7 +347,7 @@ let disposeWorkbench: (() => void) | null = null;
 void (async () => {
     const session = await readSession();
     if (!session) {
-        if (hint) {hint.textContent = 'RPA Browser runtime is offline';}
+        if (hint) {hint.textContent = t('newtab.offline');}
         return;
     }
     try {
@@ -338,7 +364,7 @@ void (async () => {
         });
     } catch (error) {
         if (hint) {
-            hint.textContent = error instanceof Error ? error.message : 'Workbench is unavailable';
+            hint.textContent = error instanceof Error ? error.message : t('newtab.unavailable');
             hint.style.opacity = '1';
         }
     }
@@ -351,5 +377,6 @@ searchInput?.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('beforeunload', () => {
+    unsubscribeNewTabLocale();
     disposeWorkbench?.();
 });

@@ -20,6 +20,7 @@ import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
 import {createChromeWorkbenchKeybindingStore} from "@rpa/ex-workbench/shell";
+import {createChromeWorkbenchLocaleStore} from '@rpa/ex-workbench/i18n';
 import {createRuntimeWorkbenchAttachmentStagingStore} from '../shared/workbench_attachment_staging.js';
 import type {RpaLanguageService} from "@rpa/ex-workbench/contracts";
 import type { BusinessArea } from "@rpa/ex-workbench/contracts";
@@ -432,6 +433,7 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
             presentation: createChromeWorkbenchPresentationStore(workspaceName),
             attachmentStaging: createRuntimeWorkbenchAttachmentStagingStore(workspaceName),
             keybindings: createChromeWorkbenchKeybindingStore(),
+            locale: createChromeWorkbenchLocaleStore(),
             onWorkbenchActivityChange: (active) => {controller.noteWorkbenchActivity(active);},
             pageContextLabel: document.title.trim() || location.hostname,
             ...(languageService ? {languageService} : {}),

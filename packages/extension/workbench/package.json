@@ -5,13 +5,14 @@
   "exports": {
     "./contracts": "./src/public/contracts.ts",
     "./editor": "./src/public/editor.ts",
+    "./i18n": "./src/public/i18n.ts",
     "./pages": "./src/public/pages.ts",
     "./shell": "./src/public/shell.ts",
     "./ui": "./src/public/ui.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --import tsx --test \"src/shell/__tests__/*.test.ts\" \"src/editor/__tests__/*.test.ts\" \"src/pages/__tests__/*.test.ts\" \"src/editor/rpaLanguageService.test.ts\""
+    "test": "node --import tsx --test \"src/i18n/__tests__/*.test.ts\" \"src/shell/__tests__/*.test.ts\" \"src/editor/__tests__/*.test.ts\" \"src/pages/__tests__/*.test.ts\" \"src/editor/rpaLanguageService.test.ts\""
   },
   "dependencies": {
     "@rpa/shared": "workspace:*",

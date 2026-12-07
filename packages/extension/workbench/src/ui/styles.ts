@@ -2563,6 +2563,7 @@ const ideWorkbenchStyles = `
 }
 .rpa-settings-input::placeholder { color: #7a7a7a; }
 .rpa-settings-input:focus { border-color: #007fd4; }
+.rpa-settings-locale-select { width: 164px; }
 .rpa-settings-advanced { margin-top: 6px; padding-left: 164px; }
 .rpa-settings-advanced > summary {
     cursor: pointer;

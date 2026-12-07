@@ -48,7 +48,8 @@
 | Source | Owner docs | Audit LOC | What the docs must explain |
 | --- | --- | ---: | --- |
 | `packages/extension/workbench/src/shell` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 7760 | Document FSM、Composer、tabs、mount、projection/sanitize、persistent editor substrate |
-| `packages/extension/workbench/src/ui` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 3376 | DOM/UI primitives、styles、locale、menu、clipboard |
+| `packages/extension/workbench/src/ui` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 3376 | DOM/UI primitives、styles、menu、clipboard |
+| `packages/extension/workbench/src/i18n` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 520 | 独立多语言配置、typed en/zh-CN 语言包、chrome.storage 持久化与跨标签同步 |
 | `packages/extension/workbench/src/pages` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 2855 | Chat/Run/Resource/Authoring/HITL renderers 与 tool presentation |
 | `packages/extension/workbench/src/editor` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Architecture/WorkbenchFrontend.md` | 744 | Tree-sitter language service、browser loader、Script document view |
 | `packages/extension/workbench/src/contracts` | `docs/Architecture/Packages/ExWorkbench.md`, `docs/Contract/WorkbenchProtocol.md` | 414 | Frontend Product/Language stable contracts |

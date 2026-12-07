@@ -5,7 +5,7 @@
  */
 import type { GuidanceMode, InteractionRequest } from "../contracts/product";
 import { validateClarificationValue } from "../shell/projection";
-import {uiText} from "../ui/ui_locale";
+import {translatePhrase as uiText} from "../i18n/index.js";
 import {
     button,
     card,

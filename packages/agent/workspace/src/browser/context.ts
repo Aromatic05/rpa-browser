@@ -326,6 +326,8 @@ const createExtensionContextProvider = (options: ContextManagerOptions): Context
             `--load-extension=${extensionArg}`,
             '--disable-popup-blocking',
         ];
+        const browserLang = process.env.RPA_BROWSER_LANG?.trim();
+        if (browserLang) {launchArgs.push(`--lang=${browserLang}`);}
         const explicitChromePath =
             options.chromePath?.trim() ||
             process.env.RPA_CHROME_PATH?.trim() ||
@@ -340,6 +342,7 @@ const createExtensionContextProvider = (options: ContextManagerOptions): Context
                 headless,
                 executablePath,
                 viewport: null,
+                ...(browserLang ? {locale: browserLang} : {}),
                 args: launchArgs,
             })
             .then(async (context) => {

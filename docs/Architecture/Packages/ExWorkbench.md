@@ -17,6 +17,7 @@
 
 ```text
 @rpa/ex-workbench/contracts
+@rpa/ex-workbench/i18n
 @rpa/ex-workbench/ui
 @rpa/ex-workbench/shell
 @rpa/ex-workbench/editor
@@ -29,26 +30,27 @@
 
 ```text
 contracts/  前端可见 Product/Language contract，仅类型与稳定 DTO
-ui/         DOM/UI primitives、icon、locale、menu、clipboard、styles
+i18n/       独立多语言配置、强类型 en/zh-CN 语言包、chrome.storage 持久化与跨标签同步
+ui/         DOM/UI primitives、icon、menu、clipboard、styles
 shell/      document state、composer、tabs、keybindings、mount、projection、sanitize
 editor/     Browser Tree-sitter language service、Script document renderer
 pages/      Chat/Run/Resource/Authoring document renderer 与 tool renderer
-public/     五个稳定 package facade
+public/     六个稳定 package facade
 ```
 
 依赖方向：
 
 ```text
-contracts
-   ↓
-  ui
-   ↓
- shell
-  ├──> editor
-  └──> pages
+contracts   i18n
+    ↘      ↙
+       ui
+        ↓
+      shell
+      ├──> editor
+      └──> pages
 ```
 
-Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> contracts/ui/shell`、`pages -> contracts/ui/shell`；`public/` 只做五个 facade 的向内汇总。测试 harness 可以组合 editor/pages，但不形成 production 依赖。整个 `packages/extension/workbench/src` 文件图也必须保持无环。
+Production 只允许 `ui -> contracts/i18n`、`shell -> contracts/i18n/ui`、`editor -> contracts/i18n/ui/shell`、`pages -> contracts/i18n/ui/shell`；`public/` 只做六个 facade 的向内汇总。测试 harness 可以组合 editor/pages，但不形成 production 依赖。整个 `packages/extension/workbench/src` 文件图也必须保持无环。
 
 上述是 package 内部 source DAG，不通过额外 workspace package 来表达。包内模块使用相对 import；只有 `app/extension` 通过 public facade 消费它。
 
@@ -60,6 +62,14 @@ Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> co
 
 这些 contract 不包含 Playwright、SessionStore、Runner、Workflow implementation 或 Agent 私有对象。
 
+## `i18n`
+
+`i18n/` 是独立的多语言配置子域（leaf subdomain，不依赖其他子域）：
+
+- `locales/en.ts` 定义全量语义化 `MessageKey`，`locales/zh-CN.ts` 通过 `satisfies Record<MessageKey, string>` 在编译期保证零漏翻；
+- `store.ts` 负责 `chrome.storage.local` 持久化（`rpaUiLocale`）、浏览器语言自动检测（`auto`）与跨标签页实时同步；
+- 切换语言时仅原地更新持久 View 文案，不重建编辑器或清空草稿。
+
 ## `ui`
 
 `ui/` 只提供 presentation primitive：
@@ -67,7 +77,6 @@ Production 只允许 `ui -> contracts`、`shell -> contracts/ui`、`editor -> co
 - DOM element/button/icon helpers；
 - reusable status/card/empty-state primitives；
 - context menu/clipboard；
-- locale 文案；
 - Workbench CSS text。
 
 它可以理解 frontend Product DTO，但不发 Product command，也不持有 document/runtime lifecycle。

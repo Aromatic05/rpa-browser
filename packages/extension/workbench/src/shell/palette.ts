@@ -3,6 +3,7 @@
  * over the entire browser viewport, not a Library page and not a stack of
  * authoring buttons.
  */
+import {t} from '../i18n/index.js';
 import type { WorkspaceProductView } from "../contracts/product";
 import type { ResourceKind } from './documents.js';
 import { compactActivityTimeLabel, isActiveActivity, relativeTimeLabel } from './projection.js';
@@ -283,15 +284,15 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
     overlay.dataset.rpaProductPalette = 'true';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Quick Open');
+    overlay.setAttribute('aria-label', t('palette.aria'));
 
     const filter = window.document.createElement('input');
     filter.type = 'text';
     filter.className = 'rpa-palette-filter';
-    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : 'Search chats, resources, or runs…';
+    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : t('palette.placeholder');
     filter.dataset.rpaProductField = 'palette-filter';
     filter.value = ctx.ui.paletteFilter;
-    filter.setAttribute('aria-label', 'Quick Open');
+    filter.setAttribute('aria-label', t('palette.aria'));
     overlay.append(filter);
 
     const list = el('div', 'rpa-palette-list');
@@ -425,7 +426,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
                 ? 'No matching commands'
                 : ctx.view.libraryUnavailable
                     ? 'Resources unavailable'
-                    : 'No matches';
+                    : t('palette.empty');
             if (!empty.isConnected) {list.append(empty);}
         } else {
             empty?.remove();

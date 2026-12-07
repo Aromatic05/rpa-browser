@@ -4,5 +4,3 @@ export type {UiState, SurfaceContext, ButtonVariant, ButtonOptions, ProductIconN
 export {showContextMenu} from '../ui/contextMenu';
 export type {ContextMenuItem} from '../ui/contextMenu';
 export {productStyles} from '../ui/styles';
-export {DEFAULT_UI_LOCALE, UI_LOCALE_STORAGE_KEY, normalizeUiLocale, setUiLocale, getUiLocale, translateUiText, uiText} from '../ui/ui_locale';
-export type {UiLocale} from '../ui/ui_locale';

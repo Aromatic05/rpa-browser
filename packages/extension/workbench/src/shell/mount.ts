@@ -147,9 +147,16 @@ type ModelTestResult = Readonly<{
 }>;
 type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
 import {
-    setUiLocale,
-    uiText,
-} from "../ui/ui_locale";
+    getLocale,
+    getLocalePreference,
+    setLocale,
+    setLocalePreference,
+    t,
+    translatePhrase as uiText,
+    type MessageKey,
+    type UiLocalePreference,
+    type WorkbenchLocaleStore,
+} from '../i18n/index.js';
 
 const ROOT_ID = 'rpa-product-panel';
 
@@ -189,6 +196,8 @@ export type ProductUIOptions = {
     /** Global product command bindings. Overrides are persisted separately
      * from runtime/document state and shared by ordinary-page/New Tab mounts. */
     keybindings?: WorkbenchKeybindingStore;
+    /** Standalone i18n locale preference store (defaults to English in isolated tests). */
+    locale?: WorkbenchLocaleStore;
     /** Tell the outer controller whether Workbench-native Chat/Run work needs
      *  the active refresh cadence. The controller remains the only timer owner. */
     onWorkbenchActivityChange?: (active: boolean) => void;
@@ -261,9 +270,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         return noopHandle();
     }
 
-    // The redesigned IDE surface is English-only until localization can cover
-    // the entire interaction vocabulary without mixed-language chrome.
-    setUiLocale('en');
+    if (opts.locale) {
+        setLocalePreference('auto');
+    } else {
+        setLocale('en');
+    }
     const attachmentStaging = opts.attachmentStaging ?? createMemoryWorkbenchAttachmentStagingStore();
     const presentation = createWorkbenchPresentationController(opts.presentation);
     const keybindings = createWorkbenchKeybindingController(opts.keybindings);
@@ -416,6 +427,41 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     let modelSettingsInputGeneration = 0;
     let trustedCredentialGeneration = 0;
     let autoModelSetupChecked = false;
+    let unmounted = false;
+    let unsubscribeLocaleStore: (() => void) | null = null;
+
+    const applyLocalePreference = (preference: UiLocalePreference, persist: boolean): void => {
+        setLocalePreference(preference);
+        if (persist && opts.locale) {
+            void opts.locale.write(preference).catch(() => undefined);
+        }
+        renderAll();
+    };
+
+    const loadLocale = (): void => {
+        const store = opts.locale;
+        if (!store) {return;}
+        void store.read().then((preference) => {
+            if (unmounted) {return;}
+            const previous = getLocale();
+            const previousPref = getLocalePreference();
+            setLocalePreference(preference);
+            if (previous !== getLocale() || previousPref !== getLocalePreference()) {
+                renderAll();
+            }
+        }).catch(() => undefined);
+        if (store.subscribe) {
+            unsubscribeLocaleStore = store.subscribe((preference) => {
+                if (unmounted) {return;}
+                const previous = getLocale();
+                const previousPref = getLocalePreference();
+                setLocalePreference(preference);
+                if (previous !== getLocale() || previousPref !== getLocalePreference()) {
+                    renderAll();
+                }
+            });
+        }
+    };
 
     let closeOthersQueue: string[] | null = null;
     let continueCloseOthersQueue: () => void = () => undefined;
@@ -1258,7 +1304,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             renderGlobalOverlay();
         }).catch((error: unknown) => {
             state.modelSettings.loading = false;
-            state.modelSettings.error = error instanceof Error ? error.message : 'Could not load model settings.';
+            state.modelSettings.error = error instanceof Error ? error.message : t('settings.model.loadError');
             renderGlobalOverlay();
         });
     };
@@ -1322,7 +1368,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             latest.saving = false;
             latest.notice = null;
             if (modelSettingsInputGeneration === inputGeneration) {
-                latest.error = error instanceof Error ? error.message : 'Could not save model settings.';
+                latest.error = error instanceof Error ? error.message : t('settings.model.saveError');
             } else {
                 latest.dirty = true;
                 latest.error = null;
@@ -1381,15 +1427,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 return;
             }
             const verifiedNotice = result.latencyMs > 0
-                ? `Connection verified and saved (${String(result.latencyMs)} ms).`
-                : 'Connection verified and saved.';
+                ? t('settings.model.verifiedSavedLatency', {ms: result.latencyMs})
+                : t('settings.model.verifiedSaved');
             submitModelSave(submitted, inputGeneration, credentialGeneration, verifiedNotice);
         }).catch((error: unknown) => {
             const latest = state.modelSettings;
             latest.testing = false;
             latest.notice = null;
             if (modelSettingsInputGeneration === inputGeneration) {
-                latest.error = error instanceof Error ? error.message : 'Could not test model connection.';
+                latest.error = error instanceof Error ? error.message : t('settings.model.testError');
             } else {
                 latest.dirty = true;
                 latest.error = null;
@@ -1504,14 +1550,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         menu.dataset.rpaProductMenu = 'true';
         menu.setAttribute('role', 'dialog');
         menu.setAttribute('aria-modal', 'true');
-        menu.setAttribute('aria-label', 'Settings');
+        menu.setAttribute('aria-label', t('settings.title'));
         const heading = el('div', 'rpa-settings-heading');
-        heading.append(productIcon('settings'), el('span', 'rpa-settings-title', ['Settings']));
+        const settingsTitle = el('span', 'rpa-settings-title', [t('settings.title')]);
+        heading.append(productIcon('settings'), settingsTitle);
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'rpa-symbol-button';
         close.append(productIcon('close'));
-        close.setAttribute('aria-label', 'Close Settings');
+        close.setAttribute('aria-label', t('settings.closeAria'));
         close.addEventListener('click', () => {
             state.menuOpen = false;
             renderGlobalOverlay();
@@ -1523,37 +1570,66 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         search.type = 'search';
         search.className = 'rpa-settings-search';
         search.dataset.rpaProductField = 'settings-search';
-        search.placeholder = 'Search settings';
-        search.setAttribute('aria-label', 'Search settings');
+        search.placeholder = t('settings.searchPlaceholder');
+        search.setAttribute('aria-label', t('settings.searchAria'));
         search.autocomplete = 'off';
         search.spellcheck = false;
         search.value = state.settingsQuery;
         menu.append(search);
 
+        const languageSection = el('section', 'rpa-settings-section');
+        languageSection.dataset.rpaSettingsSearch = 'language locale i18n interface 语言 中文 简体中文 english';
+        const languageTitle = el('h3', 'rpa-settings-section-title', [t('settings.language.title')]);
+        const languageRow = el('div', 'rpa-settings-toggle-row');
+        const languageCopy = el('div', 'rpa-settings-toggle-copy');
+        const languageLabel = el('span', 'rpa-settings-label', [t('settings.language.label')]);
+        const languageDescription = el('span', 'rpa-settings-description', [t('settings.language.description')]);
+        languageCopy.append(languageLabel, languageDescription);
+        const localeSelect = document.createElement('select');
+        localeSelect.className = 'rpa-settings-input rpa-settings-locale-select';
+        localeSelect.dataset.rpaProductLocale = 'true';
+        localeSelect.setAttribute('aria-label', t('settings.language.label'));
+        const autoLocaleOption = document.createElement('option');
+        autoLocaleOption.value = 'auto';
+        autoLocaleOption.textContent = t('settings.language.auto');
+        const zhLocaleOption = document.createElement('option');
+        zhLocaleOption.value = 'zh-CN';
+        zhLocaleOption.textContent = t('settings.language.zhCN');
+        const enLocaleOption = document.createElement('option');
+        enLocaleOption.value = 'en';
+        enLocaleOption.textContent = t('settings.language.en');
+        localeSelect.append(autoLocaleOption, zhLocaleOption, enLocaleOption);
+        localeSelect.addEventListener('change', () => {
+            applyLocalePreference(localeSelect.value as UiLocalePreference, true);
+        });
+        languageRow.append(languageCopy, localeSelect);
+        languageSection.append(languageTitle, languageRow);
+        menu.append(languageSection);
+
         const section = el('section', 'rpa-settings-section');
-        section.dataset.rpaSettingsSearch = 'model provider model id base url api key credential thinking reasoning connection';
-        const modelTitle = el('h3', 'rpa-settings-section-title', ['Model']);
+        section.dataset.rpaSettingsSearch = 'model provider preset model id base url api key credential thinking reasoning connection 模型 预设 密钥 接口 推理 连接';
+        const modelTitle = el('h3', 'rpa-settings-section-title', [t('settings.model.title')]);
         const connection = muted('');
         const modelContent = el('div', 'rpa-settings-model-content');
         section.append(modelTitle, connection, modelContent);
         menu.append(section);
 
         const keybindingsSection = el('section', 'rpa-settings-section');
-        keybindingsSection.dataset.rpaSettingsSearch = `keybindings keyboard shortcuts ${WORKBENCH_KEYBINDING_DEFINITIONS.map((definition) => `${definition.label} ${definition.category}`).join(' ')}`;
-        keybindingsSection.append(el('h3', 'rpa-settings-section-title', ['Keybindings']));
-        const keybindingRows = new Map<string, Readonly<{capture: HTMLButtonElement; reset: HTMLButtonElement}>>();
+        keybindingsSection.dataset.rpaSettingsSearch = `keybindings keyboard shortcuts 快捷键 键位 ${WORKBENCH_KEYBINDING_DEFINITIONS.map((definition) => `${definition.label} ${definition.category}`).join(' ')}`;
+        const keybindingsTitle = el('h3', 'rpa-settings-section-title', [t('settings.keybindings.title')]);
+        keybindingsSection.append(keybindingsTitle);
+        const keybindingRows = new Map<string, Readonly<{label: HTMLElement; category: HTMLElement; capture: HTMLButtonElement; reset: HTMLButtonElement}>>();
         for (const definition of WORKBENCH_KEYBINDING_DEFINITIONS) {
             const row = el('div', 'rpa-settings-keybinding-row');
             const copy = el('div', 'rpa-settings-toggle-copy');
-            copy.append(
-                el('span', 'rpa-settings-label', [definition.label]),
-                el('span', 'rpa-settings-description', [definition.category]),
-            );
+            const labelNode = el('span', 'rpa-settings-label', [uiText(definition.label)]);
+            const categoryNode = el('span', 'rpa-settings-description', [uiText(definition.category)]);
+            copy.append(labelNode, categoryNode);
             const capture = document.createElement('button');
             capture.type = 'button';
             capture.className = 'rpa-settings-keybinding';
             capture.dataset.rpaProductKeybinding = definition.id;
-            capture.setAttribute('aria-label', `Change keybinding for ${definition.label}`);
+            capture.setAttribute('aria-label', t('settings.keybindings.changeAria', {label: uiText(definition.label)}));
             capture.addEventListener('click', () => {
                 state.keybindingCapture = definition.id;
                 state.keybindingError = null;
@@ -1566,8 +1642,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             reset.type = 'button';
             reset.className = 'rpa-symbol-button rpa-settings-keybinding-reset';
             reset.dataset.rpaProductAction = `reset-keybinding:${definition.id}`;
-            reset.setAttribute('aria-label', `Reset ${definition.label} keybinding`);
-            reset.setAttribute('title', `Reset to ${formatKeybinding(definition.defaultBinding)}`);
+            reset.setAttribute('aria-label', t('settings.keybindings.resetAria', {label: uiText(definition.label)}));
+            reset.setAttribute('title', t('settings.keybindings.resetTitle', {binding: formatKeybinding(definition.defaultBinding)}));
             reset.append(productIcon('restart'));
             reset.addEventListener('click', () => {
                 resetKeybinding(definition.id);
@@ -1575,7 +1651,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             });
             row.append(copy, capture, reset);
             keybindingsSection.append(row);
-            keybindingRows.set(definition.id, Object.freeze({capture, reset}));
+            keybindingRows.set(definition.id, Object.freeze({label: labelNode, category: categoryNode, capture, reset}));
         }
         const keybindingError = el('div', 'rpa-settings-error');
         keybindingError.hidden = true;
@@ -1583,19 +1659,19 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         menu.append(keybindingsSection);
 
         const advanced = el('section', 'rpa-settings-section');
-        advanced.dataset.rpaSettingsSearch = 'advanced developer mode diagnostics session context cache token tool repair';
-        advanced.append(el('h3', 'rpa-settings-section-title', ['Advanced']));
+        advanced.dataset.rpaSettingsSearch = 'advanced developer mode diagnostics session context cache token tool repair 高级 开发者模式 诊断';
+        const advancedTitle = el('h3', 'rpa-settings-section-title', [t('settings.advanced.title')]);
+        advanced.append(advancedTitle);
         const developerRow = el('div', 'rpa-settings-toggle-row');
         const developerCopy = el('div', 'rpa-settings-toggle-copy');
-        developerCopy.append(
-            el('span', 'rpa-settings-label', ['Developer mode']),
-            el('span', 'rpa-settings-description', ['Show sanitized session, context, cache and Agent diagnostics.']),
-        );
+        const developerLabel = el('span', 'rpa-settings-label', [t('settings.advanced.developerMode')]);
+        const developerDescription = el('span', 'rpa-settings-description', [t('settings.advanced.developerDescription')]);
+        developerCopy.append(developerLabel, developerDescription);
         const developerToggle = document.createElement('button');
         developerToggle.type = 'button';
         developerToggle.className = 'rpa-settings-toggle';
         developerToggle.setAttribute('role', 'switch');
-        developerToggle.setAttribute('aria-label', 'Developer mode');
+        developerToggle.setAttribute('aria-label', t('settings.advanced.developerMode'));
         developerToggle.append(el('span', 'rpa-settings-toggle-thumb'));
         developerToggle.addEventListener('click', () => {
             state.ui.devEnabled = !state.ui.devEnabled;
@@ -1605,18 +1681,47 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         developerRow.append(developerCopy, developerToggle);
         advanced.append(developerRow);
         menu.append(advanced);
-        const noResults = el('div', 'rpa-settings-empty', ['No settings match your search.']);
+        const noResults = el('div', 'rpa-settings-empty', [t('settings.noResults')]);
         noResults.hidden = true;
         menu.append(noResults);
 
+        const PRESET_LABEL_KEYS: Readonly<Record<ModelPresetId, MessageKey>> = Object.freeze({
+            deepseek: 'settings.model.preset.deepseek',
+            openai: 'settings.model.preset.openai',
+            openrouter: 'settings.model.preset.openrouter',
+            siliconflow: 'settings.model.preset.siliconflow',
+            dashscope: 'settings.model.preset.dashscope',
+            ollama: 'settings.model.preset.ollama',
+            custom: 'settings.model.preset.custom',
+        });
+        const THINKING_LABEL_KEYS: Readonly<Record<ModelThinkingLevel, MessageKey>> = Object.freeze({
+            off: 'settings.model.thinking.off',
+            minimal: 'settings.model.thinking.minimal',
+            low: 'settings.model.thinking.low',
+            medium: 'settings.model.thinking.medium',
+            high: 'settings.model.thinking.high',
+            xhigh: 'settings.model.thinking.xhigh',
+            max: 'settings.model.thinking.max',
+        });
+
         type ModelVariant = 'unavailable' | 'loading' | 'readonly' | 'trusted';
         let modelVariant: ModelVariant | null = null;
+        let modelStatusMessageNode: HTMLElement | null = null;
+        let readonlySecurityNote: HTMLElement | null = null;
+        let openModelSettingsBtn: HTMLButtonElement | null = null;
+        let introHintNode: HTMLElement | null = null;
+        let presetLabelNode: HTMLElement | null = null;
         let presetSelect: HTMLSelectElement | null = null;
         let presetHint: HTMLElement | null = null;
+        let modelLabelNode: HTMLElement | null = null;
         let modelInput: HTMLInputElement | null = null;
+        let baseUrlLabelNode: HTMLElement | null = null;
         let baseUrlInput: HTMLInputElement | null = null;
-        let thinkingSelect: HTMLSelectElement | null = null;
+        let credentialLabelNode: HTMLElement | null = null;
         let credentialInput: HTMLInputElement | null = null;
+        let advancedSummaryNode: HTMLElement | null = null;
+        let thinkingLabelNode: HTMLElement | null = null;
+        let thinkingSelect: HTMLSelectElement | null = null;
         let credentialState: HTMLElement | null = null;
         let testAndSaveButton: HTMLButtonElement | null = null;
         let applyButton: HTMLButtonElement | null = null;
@@ -1632,15 +1737,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const incomplete = !state.modelSettings.model.trim() || !state.modelSettings.baseUrl.trim();
             if (applyButton) {
                 applyButton.disabled = busy || incomplete;
-                applyButton.textContent = state.modelSettings.saving ? 'Saving…' : 'Save';
+                applyButton.textContent = state.modelSettings.saving ? t('common.saving') : t('common.save');
+                applyButton.setAttribute('aria-label', t('settings.model.applyAria'));
+                applyButton.setAttribute('title', t('settings.model.saveWithoutTestingTitle'));
             }
             if (testAndSaveButton) {
                 testAndSaveButton.disabled = busy || incomplete;
                 testAndSaveButton.textContent = state.modelSettings.testing
-                    ? 'Testing…'
+                    ? t('settings.model.testing')
                     : state.modelSettings.saving
-                        ? 'Saving…'
-                        : 'Test & Save';
+                        ? t('common.saving')
+                        : t('settings.model.testAndSave');
+                testAndSaveButton.setAttribute('aria-label', t('settings.model.testAndSaveAria'));
             }
         };
 
@@ -1649,9 +1757,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             kind: 'text' | 'password',
             placeholder: string,
             onInput: (value: string) => void,
-        ): Readonly<{wrap: HTMLElement; input: HTMLInputElement}> => {
+        ): Readonly<{wrap: HTMLElement; labelNode: HTMLElement; input: HTMLInputElement}> => {
             const wrap = el('label', 'rpa-settings-field');
-            wrap.append(el('span', 'rpa-settings-label', [label]));
+            const labelNode = el('span', 'rpa-settings-label', [label]);
+            wrap.append(labelNode);
             const input = document.createElement('input');
             input.type = kind;
             input.className = 'rpa-settings-input';
@@ -1667,17 +1776,27 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 syncModelActionButtons();
             });
             wrap.append(input);
-            return Object.freeze({wrap, input});
+            return Object.freeze({wrap, labelNode, input});
         };
 
         const buildModelVariant = (variant: ModelVariant): void => {
             modelVariant = variant;
+            modelStatusMessageNode = null;
+            readonlySecurityNote = null;
+            openModelSettingsBtn = null;
+            introHintNode = null;
+            presetLabelNode = null;
             presetSelect = null;
             presetHint = null;
+            modelLabelNode = null;
             modelInput = null;
+            baseUrlLabelNode = null;
             baseUrlInput = null;
-            thinkingSelect = null;
+            credentialLabelNode = null;
             credentialInput = null;
+            advancedSummaryNode = null;
+            thinkingLabelNode = null;
+            thinkingSelect = null;
             credentialState = null;
             testAndSaveButton = null;
             applyButton = null;
@@ -1685,45 +1804,42 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             modelError = null;
             modelContent.replaceChildren();
             if (variant === 'unavailable') {
-                modelContent.append(muted('Model settings are unavailable on this surface.'));
+                modelStatusMessageNode = muted(t('settings.model.unavailable'));
+                modelContent.append(modelStatusMessageNode);
                 return;
             }
             if (variant === 'loading') {
-                modelContent.append(muted('Loading model settings…'));
+                modelStatusMessageNode = muted(t('settings.model.loading'));
+                modelContent.append(modelStatusMessageNode);
                 return;
             }
             if (variant === 'readonly') {
-                const securityNote = el('p', 'rpa-settings-hint', [
-                    'For security, API keys are entered on the extension’s trusted settings page.',
-                ]);
+                readonlySecurityNote = el('p', 'rpa-settings-hint', [t('settings.model.readonlyHint')]);
                 const footer = el('div', 'rpa-settings-inline-state');
                 credentialState = el('span', 'rpa-settings-credential-state');
-                footer.append(
-                    credentialState,
-                    button('Open Model Settings', () => {
-                        state.menuOpen = false;
-                        renderGlobalOverlay();
-                        restoreOverlayReturnFocus();
-                        commands.openModelSettings();
-                    }, 'ghost', {dataAction: 'open-model-settings'}),
-                );
-                modelContent.append(securityNote, footer);
+                openModelSettingsBtn = button(t('settings.model.openModelSettings'), () => {
+                    state.menuOpen = false;
+                    renderGlobalOverlay();
+                    restoreOverlayReturnFocus();
+                    commands.openModelSettings();
+                }, 'ghost', {dataAction: 'open-model-settings'});
+                footer.append(credentialState, openModelSettingsBtn);
+                modelContent.append(readonlySecurityNote, footer);
                 return;
             }
 
-            const introHint = el('p', 'rpa-settings-hint', [
-                'Connect any OpenAI-compatible endpoint. Your API key is stored locally in a private 0600 file.',
-            ]);
+            introHintNode = el('p', 'rpa-settings-hint', [t('settings.model.trustedHint')]);
             const presetRow = el('div', 'rpa-settings-preset-row');
-            presetRow.append(el('span', 'rpa-settings-label', ['Provider Preset']));
+            presetLabelNode = el('span', 'rpa-settings-label', [t('settings.model.presetLabel')]);
+            presetRow.append(presetLabelNode);
             const preset = document.createElement('select');
             preset.className = 'rpa-settings-input';
             preset.dataset.rpaProductModelPreset = 'true';
-            preset.setAttribute('aria-label', 'Provider Preset');
+            preset.setAttribute('aria-label', t('settings.model.presetLabel'));
             for (const entry of MODEL_PRESETS) {
                 const option = document.createElement('option');
                 option.value = entry.id;
-                option.textContent = entry.label;
+                option.textContent = t(PRESET_LABEL_KEYS[entry.id]);
                 preset.append(option);
             }
             preset.addEventListener('change', () => {
@@ -1740,8 +1856,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.modelSettings.notice = null;
                 state.modelSettings.error = null;
                 if (presetHint) {
-                    presetHint.textContent = chosen.helper ?? '';
-                    presetHint.hidden = !chosen.helper;
+                    const helperText = chosen.id === 'ollama' ? t('settings.model.preset.ollamaHelper') : '';
+                    presetHint.textContent = helperText;
+                    presetHint.hidden = helperText.length === 0;
                 }
                 if (credentialInput && !state.modelSettings.credentialConfigured) {
                     credentialInput.placeholder = chosen.apiKeyPlaceholder;
@@ -1753,32 +1870,33 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             presetHint = el('p', 'rpa-settings-hint');
             presetHint.hidden = true;
 
-            const modelField = field('Model ID', 'text', 'e.g. deepseek-chat, gpt-4.1-mini', (value) => {
+            const modelField = field(t('settings.model.modelId'), 'text', t('settings.model.modelIdPlaceholder'), (value) => {
                 state.modelSettings.model = value;
             });
-            const baseField = field('Base URL', 'text', 'https://api.openai.com/v1', (value) => {
+            const baseField = field(t('settings.model.baseUrl'), 'text', t('settings.model.baseUrlPlaceholder'), (value) => {
                 state.modelSettings.baseUrl = value;
                 state.modelSettings.presetId = detectModelPresetId(value);
                 if (presetSelect) {presetSelect.value = state.modelSettings.presetId;}
             });
-            const credentialField = field('API Key', 'password', 'sk-...', (value) => {
+            const credentialField = field(t('settings.model.apiKey'), 'password', 'sk-...', (value) => {
                 trustedCredentialDraft = value;
             });
 
             const advancedDetails = document.createElement('details');
             advancedDetails.className = 'rpa-settings-advanced';
             const advancedSummary = document.createElement('summary');
-            advancedSummary.textContent = 'Advanced';
+            advancedSummary.textContent = t('settings.model.advanced');
             const advancedBody = el('div', 'rpa-settings-advanced-body');
             const thinkingWrap = el('label', 'rpa-settings-field');
-            thinkingWrap.append(el('span', 'rpa-settings-label', ['Thinking']));
+            thinkingLabelNode = el('span', 'rpa-settings-label', [t('settings.model.thinking')]);
+            thinkingWrap.append(thinkingLabelNode);
             const select = document.createElement('select');
             select.className = 'rpa-settings-input';
             select.dataset.rpaProductModelThinking = 'true';
             for (const level of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const) {
                 const option = document.createElement('option');
                 option.value = level;
-                option.textContent = level === 'off' ? 'Off' : level === 'xhigh' ? 'XHigh' : level === 'max' ? 'Max' : `${level[0].toUpperCase()}${level.slice(1)}`;
+                option.textContent = t(THINKING_LABEL_KEYS[level]);
                 select.append(option);
             }
             select.addEventListener('change', () => {
@@ -1798,9 +1916,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 const testBtn = document.createElement('button');
                 testBtn.type = 'button';
                 testBtn.className = 'rpa-settings-btn rpa-settings-btn--primary';
-                testBtn.textContent = 'Test & Save';
+                testBtn.textContent = t('settings.model.testAndSave');
                 testBtn.dataset.rpaProductAction = 'test-and-save-model-settings';
-                testBtn.setAttribute('aria-label', 'Test connection and save model settings');
+                testBtn.setAttribute('aria-label', t('settings.model.testAndSaveAria'));
                 testBtn.addEventListener('click', testAndSaveModelSettings);
                 actions.append(testBtn);
                 testAndSaveButton = testBtn;
@@ -1808,10 +1926,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const apply = document.createElement('button');
             apply.type = 'button';
             apply.className = hasTestCapability ? 'rpa-settings-btn' : 'rpa-settings-btn rpa-settings-btn--primary';
-            apply.textContent = 'Save';
+            apply.textContent = t('common.save');
             apply.dataset.rpaProductAction = 'apply-model-settings';
-            apply.setAttribute('aria-label', 'Apply model settings');
-            apply.setAttribute('title', 'Save model settings without testing');
+            apply.setAttribute('aria-label', t('settings.model.applyAria'));
+            apply.setAttribute('title', t('settings.model.saveWithoutTestingTitle'));
             apply.addEventListener('click', saveModelSettings);
             actions.append(apply);
             footer.append(credentialState, actions);
@@ -1820,7 +1938,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             modelError = el('div', 'rpa-settings-error');
             modelError.hidden = true;
             modelContent.append(
-                introHint,
+                introHintNode,
                 presetRow,
                 presetHint,
                 modelField.wrap,
@@ -1832,17 +1950,21 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 modelError,
             );
             presetSelect = preset;
+            modelLabelNode = modelField.labelNode;
             modelInput = modelField.input;
+            baseUrlLabelNode = baseField.labelNode;
             baseUrlInput = baseField.input;
-            thinkingSelect = select;
+            credentialLabelNode = credentialField.labelNode;
             credentialInput = credentialField.input;
+            advancedSummaryNode = advancedSummary;
+            thinkingSelect = select;
             applyButton = apply;
         };
 
         const applySettingsFilter = (): void => {
             const query = state.settingsQuery.trim().toLocaleLowerCase();
             let visible = 0;
-            for (const candidate of [section, keybindingsSection, advanced]) {
+            for (const candidate of [languageSection, section, keybindingsSection, advanced]) {
                 const haystack = `${candidate.dataset.rpaSettingsSearch ?? ''} ${candidate.textContent}`.toLocaleLowerCase();
                 const matches = query.length === 0 || haystack.includes(query);
                 candidate.hidden = !matches;
@@ -1856,7 +1978,25 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         });
 
         const update = (): void => {
-            connection.textContent = `Agent connection: ${state.view.connection === 'connected' ? 'Connected' : 'Disconnected'}`;
+            menu.setAttribute('aria-label', t('settings.title'));
+            settingsTitle.textContent = t('settings.title');
+            close.setAttribute('aria-label', t('settings.closeAria'));
+            search.placeholder = t('settings.searchPlaceholder');
+            search.setAttribute('aria-label', t('settings.searchAria'));
+
+            languageTitle.textContent = t('settings.language.title');
+            languageLabel.textContent = t('settings.language.label');
+            languageDescription.textContent = t('settings.language.description');
+            localeSelect.setAttribute('aria-label', t('settings.language.label'));
+            autoLocaleOption.textContent = t('settings.language.auto');
+            zhLocaleOption.textContent = t('settings.language.zhCN');
+            enLocaleOption.textContent = t('settings.language.en');
+            if (!inputIsActive(localeSelect)) {localeSelect.value = getLocalePreference();}
+
+            modelTitle.textContent = t('settings.model.title');
+            connection.textContent = t('settings.model.connection', {
+                state: state.view.connection === 'connected' ? t('common.connected') : t('common.disconnected'),
+            });
             const variant: ModelVariant = !opts.modelSettings
                 ? 'unavailable'
                 : !state.modelSettings.loaded
@@ -1865,25 +2005,51 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             if (variant !== modelVariant) {buildModelVariant(variant);}
 
             const credentialText = state.modelSettings.credentialHealth === 'missing'
-                ? (variant === 'trusted' ? 'API key required' : 'Credential missing')
+                ? (variant === 'trusted' ? t('settings.model.credential.required') : t('settings.model.credential.missing'))
                 : state.modelSettings.credentialHealth === 'rejected'
-                    ? 'Credential rejected by provider'
+                    ? t('settings.model.credential.rejected')
                     : state.modelSettings.credentialHealth === 'accepted'
-                        ? 'Credential accepted by provider'
-                        : (variant === 'trusted' ? 'Credential stored locally · verification status unknown' : 'Credential configured · verification status unknown');
+                        ? t('settings.model.credential.accepted')
+                        : (variant === 'trusted' ? t('settings.model.credential.storedUnknown') : t('settings.model.credential.configuredUnknown'));
             const invocationText = state.modelSettings.invocationHealth === 'healthy'
-                ? 'Provider invocation healthy'
+                ? t('settings.model.invocation.healthy')
                 : state.modelSettings.invocationHealth === 'unknown'
-                    ? 'Provider status unknown'
+                    ? t('settings.model.invocation.unknown')
                     : state.modelSettings.lastFailureKind === 'transport'
-                        ? 'Provider unreachable'
+                        ? t('settings.model.invocation.unreachable')
                         : state.modelSettings.lastFailureKind === 'authentication'
-                            ? 'Authentication rejected'
-                            : 'Provider request failed';
+                            ? t('settings.model.invocation.authRejected')
+                            : t('settings.model.invocation.failed');
 
-            if (variant === 'readonly' && credentialState) {
+            if (variant === 'unavailable' && modelStatusMessageNode) {
+                modelStatusMessageNode.textContent = t('settings.model.unavailable');
+            } else if (variant === 'loading' && modelStatusMessageNode) {
+                modelStatusMessageNode.textContent = t('settings.model.loading');
+            } else if (variant === 'readonly' && credentialState) {
+                if (readonlySecurityNote) {readonlySecurityNote.textContent = t('settings.model.readonlyHint');}
+                if (openModelSettingsBtn) {openModelSettingsBtn.textContent = t('settings.model.openModelSettings');}
                 credentialState.textContent = `${credentialText} · ${invocationText}`;
             } else if (variant === 'trusted' && modelInput && baseUrlInput && thinkingSelect && credentialInput && credentialState && applyButton && modelNotice && modelError) {
+                if (introHintNode) {introHintNode.textContent = t('settings.model.trustedHint');}
+                if (presetLabelNode) {presetLabelNode.textContent = t('settings.model.presetLabel');}
+                if (presetSelect) {
+                    presetSelect.setAttribute('aria-label', t('settings.model.presetLabel'));
+                    for (const option of Array.from(presetSelect.options)) {
+                        const key = PRESET_LABEL_KEYS[option.value as ModelPresetId] as MessageKey | undefined;
+                        if (key) {option.textContent = t(key);}
+                    }
+                }
+                if (modelLabelNode) {modelLabelNode.textContent = t('settings.model.modelId');}
+                modelInput.placeholder = t('settings.model.modelIdPlaceholder');
+                if (baseUrlLabelNode) {baseUrlLabelNode.textContent = t('settings.model.baseUrl');}
+                baseUrlInput.placeholder = t('settings.model.baseUrlPlaceholder');
+                if (credentialLabelNode) {credentialLabelNode.textContent = t('settings.model.apiKey');}
+                if (advancedSummaryNode) {advancedSummaryNode.textContent = t('settings.model.advanced');}
+                if (thinkingLabelNode) {thinkingLabelNode.textContent = t('settings.model.thinking');}
+                for (const option of Array.from(thinkingSelect.options)) {
+                    const key = THINKING_LABEL_KEYS[option.value as ModelThinkingLevel] as MessageKey | undefined;
+                    if (key) {option.textContent = t(key);}
+                }
                 const activePreset = findModelPreset(state.modelSettings.presetId);
                 if (!state.modelSettings.dirty) {
                     if (presetSelect && !inputIsActive(presetSelect)) {presetSelect.value = state.modelSettings.presetId;}
@@ -1893,11 +2059,12 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     if (!inputIsActive(credentialInput)) {credentialInput.value = trustedCredentialDraft;}
                 }
                 credentialInput.placeholder = state.modelSettings.credentialConfigured
-                    ? 'Leave blank to keep saved key'
+                    ? t('settings.model.apiKeyKeepPlaceholder')
                     : activePreset.apiKeyPlaceholder;
                 if (presetHint) {
-                    presetHint.textContent = activePreset.helper ?? '';
-                    presetHint.hidden = !activePreset.helper;
+                    const helperText = activePreset.id === 'ollama' ? t('settings.model.preset.ollamaHelper') : '';
+                    presetHint.textContent = helperText;
+                    presetHint.hidden = helperText.length === 0;
                 }
                 credentialState.textContent = `${credentialText} · ${invocationText}`;
                 syncModelActionButtons();
@@ -1907,23 +2074,35 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 modelError.hidden = state.modelSettings.error === null;
             }
 
+            keybindingsTitle.textContent = t('settings.keybindings.title');
             const resolvedBindings = currentKeybindings();
             for (const definition of WORKBENCH_KEYBINDING_DEFINITIONS) {
                 const row = keybindingRows.get(definition.id);
                 if (!row) {continue;}
+                const localizedLabel = uiText(definition.label);
+                row.label.textContent = localizedLabel;
+                row.category.textContent = uiText(definition.category);
                 const capturing = state.keybindingCapture === definition.id;
                 row.capture.classList.toggle('rpa-settings-keybinding--capture', capturing);
                 const displayBinding = formatKeybinding(resolvedBindings[definition.id]);
-                row.capture.textContent = capturing ? 'Press keys…' : displayBinding;
-                row.capture.title = capturing ? 'Press the new keybinding' : displayBinding;
+                row.capture.textContent = capturing ? t('settings.keybindings.pressKeys') : displayBinding;
+                row.capture.title = capturing ? t('settings.keybindings.pressKeysTitle') : displayBinding;
+                row.capture.setAttribute('aria-label', t('settings.keybindings.changeAria', {label: localizedLabel}));
                 row.reset.disabled = keybindings.overrides()[definition.id] === undefined;
+                row.reset.setAttribute('aria-label', t('settings.keybindings.resetAria', {label: localizedLabel}));
+                row.reset.setAttribute('title', t('settings.keybindings.resetTitle', {binding: formatKeybinding(definition.defaultBinding)}));
             }
             keybindingError.textContent = state.keybindingError ?? '';
             keybindingError.hidden = state.keybindingError === null;
 
+            advancedTitle.textContent = t('settings.advanced.title');
+            developerLabel.textContent = t('settings.advanced.developerMode');
+            developerDescription.textContent = t('settings.advanced.developerDescription');
+            developerToggle.setAttribute('aria-label', t('settings.advanced.developerMode'));
             developerToggle.classList.toggle('rpa-settings-toggle--on', state.ui.devEnabled);
             developerToggle.dataset.rpaProductAction = state.ui.devEnabled ? 'disable-dev' : 'enable-dev';
             developerToggle.setAttribute('aria-checked', state.ui.devEnabled ? 'true' : 'false');
+            noResults.textContent = t('settings.noResults');
 
             if (!inputIsActive(search) && search.value !== state.settingsQuery) {search.value = state.settingsQuery;}
             applySettingsFilter();
@@ -4055,6 +4234,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('resize', onWindowResize);
+        unmounted = true;
+        unsubscribeLocaleStore?.();
+        unsubscribeLocaleStore = null;
         for (const view of documentViews.values()) {view.destroy?.();}
         documentViews.clear();
         tabBarView?.destroy();
@@ -4071,6 +4253,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     if (state.menuOpen || opts.autoOpenModelSettingsWhenUnconfigured === true) {loadModelSettings();}
     loadPresentation();
     loadKeybindings();
+    loadLocale();
     loadInitialWorkbench();
 
     return {

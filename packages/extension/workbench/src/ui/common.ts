@@ -10,7 +10,7 @@ import type {
     TeachKind,
     WorkspaceProductView,
 } from "../contracts/product";
-import {uiText} from './ui_locale.js';
+import {translatePhrase as uiText} from '../i18n/index.js';
 
 export type UiState = {
     composer: string;

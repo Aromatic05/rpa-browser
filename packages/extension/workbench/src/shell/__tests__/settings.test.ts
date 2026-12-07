@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import {createMemoryWorkbenchLocaleStore, setLocale} from '../../i18n/index.js';
 import {clickAction, flush, idleView, mount} from './harness.js';
 
 const deferred = <T>() => {
@@ -294,5 +295,62 @@ test('first-start auto-opens trusted Model Settings once when unconfigured and s
         assert.equal(configured.shadow.querySelector('[data-rpa-product-menu="true"]'), null, 'configured workspace does not auto-open Settings');
     } finally {
         configured.cleanup();
+    }
+});
+
+test('switching interface language updates Settings, Composer, Chat, and Tabs in place without losing drafts', async () => {
+    const localeStore = createMemoryWorkbenchLocaleStore('en');
+    const fixture = mount({...idleView(), modelConfigured: false}, {
+        initialModelSettingsOpen: true,
+        locale: localeStore,
+        modelSettings: {
+            read: async () => ({
+                configured: false,
+                credentialConfigured: false,
+                credentialHealth: 'missing' as const,
+                invocationHealth: 'unknown' as const,
+            }),
+            save: async () => {throw new Error('unused');},
+            test: async () => ({ok: true, statusCode: 200, message: 'ok', latencyMs: 10}),
+        },
+    });
+    try {
+        await flush();
+        const composerInput = fixture.shadow.querySelector<HTMLTextAreaElement>('[data-rpa-product-composer="true"]');
+        assert.ok(composerInput);
+        composerInput.value = 'unsaved draft survives locale switch';
+        composerInput.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+
+        const modelIdInput = settingsField(fixture, 'Model ID');
+        modelIdInput.value = 'my-custom-model';
+        modelIdInput.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+
+        const localeSelect = fixture.shadow.querySelector<HTMLSelectElement>('[data-rpa-product-locale="true"]');
+        assert.ok(localeSelect, 'Language selector is rendered in Settings');
+        localeSelect.value = 'zh-CN';
+        localeSelect.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        await flush();
+
+        assert.equal(await localeStore.read(), 'zh-CN');
+        assert.equal(fixture.shadow.querySelector('.rpa-settings-title')?.textContent, '设置');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="test-and-save-model-settings"]')?.textContent, '测试并保存');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="chat-empty-configure-model"]')?.textContent, '配置模型与 API Key');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="model-settings"]')?.textContent, '尚未配置模型 · 打开设置');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-mode="agent"]')?.textContent, '智能体');
+        assert.equal(composerInput.value, 'unsaved draft survives locale switch', 'Composer draft must survive live language switch');
+        assert.equal(modelIdInput.value, 'my-custom-model', 'unsaved Model ID input must survive live language switch');
+
+        // Bilingual search matches both Chinese and English keywords.
+        const search = fixture.shadow.querySelector<HTMLInputElement>('[data-rpa-product-field="settings-search"]');
+        assert.ok(search);
+        search.value = '密钥';
+        search.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        const visibleSections = Array.from(fixture.shadow.querySelectorAll<HTMLElement>('.rpa-settings-section'))
+            .filter((node) => !node.hidden);
+        assert.equal(visibleSections.length, 1);
+        assert.equal(visibleSections[0]?.querySelector('.rpa-settings-section-title')?.textContent, '模型');
+    } finally {
+        fixture.cleanup();
+        setLocale('en');
     }
 });
