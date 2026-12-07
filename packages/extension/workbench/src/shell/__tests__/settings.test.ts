@@ -168,3 +168,131 @@ test('Model Settings reports process-local unknown health without claiming the p
         fixture.cleanup();
     }
 });
+
+test('Provider presets auto-fill Base URL and Model ID and Test & Save verifies before persisting', async () => {
+    const testCalls: Array<Record<string, unknown>> = [];
+    const saveCalls: Array<Record<string, unknown>> = [];
+    let shouldPassTest = false;
+    const fixture = mount(idleView(), {
+        initialModelSettingsOpen: true,
+        modelSettings: {
+            read: async () => ({
+                configured: false,
+                credentialConfigured: false,
+                credentialHealth: 'missing' as const,
+                invocationHealth: 'unknown' as const,
+                provider: 'openai-compatible',
+                model: '',
+                baseUrl: '',
+                thinkingLevel: 'off' as const,
+            }),
+            test: async (input) => {
+                testCalls.push({...input});
+                if (!shouldPassTest) {
+                    return {
+                        ok: false,
+                        kind: 'authentication' as const,
+                        statusCode: 401,
+                        message: 'Authentication failed (HTTP 401). Check your API key.',
+                        latencyMs: 32,
+                    };
+                }
+                return {ok: true, statusCode: 200, message: 'Connection verified.', latencyMs: 45};
+            },
+            save: async (input) => {
+                saveCalls.push({...input});
+                return {
+                    configured: true,
+                    credentialConfigured: true,
+                    credentialHealth: 'accepted' as const,
+                    invocationHealth: 'healthy' as const,
+                    provider: input.provider,
+                    model: input.model,
+                    baseUrl: input.baseUrl,
+                    thinkingLevel: input.thinkingLevel ?? 'off',
+                };
+            },
+        },
+    });
+    try {
+        await flush();
+        const presetSelect = fixture.shadow.querySelector<HTMLSelectElement>('[data-rpa-product-model-preset="true"]');
+        assert.ok(presetSelect, 'Provider Preset dropdown is rendered');
+        presetSelect.value = 'deepseek';
+        presetSelect.dispatchEvent(new fixture.dom.window.Event('change', {bubbles: true}));
+        assert.equal(settingsField(fixture, 'Model ID').value, 'deepseek-chat');
+        assert.equal(settingsField(fixture, 'Base URL').value, 'https://api.deepseek.com/v1');
+
+        const apiKeyInput = settingsField(fixture, 'API Key');
+        apiKeyInput.value = 'sk-wrong';
+        apiKeyInput.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+
+        clickAction(fixture, 'test-and-save-model-settings');
+        await flush();
+        assert.equal(testCalls.length, 1);
+        assert.equal(saveCalls.length, 0, 'failed Test & Save must not persist broken settings');
+        assert.match(fixture.shadow.querySelector('.rpa-settings-error')?.textContent ?? '', /HTTP 401/u);
+
+        shouldPassTest = true;
+        apiKeyInput.value = 'sk-good';
+        apiKeyInput.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        clickAction(fixture, 'test-and-save-model-settings');
+        await flush();
+        assert.equal(testCalls.length, 2);
+        assert.equal(saveCalls.length, 1);
+        assert.equal(saveCalls[0]?.baseUrl, 'https://api.deepseek.com/v1');
+        assert.equal(saveCalls[0]?.model, 'deepseek-chat');
+        assert.equal(apiKeyInput.value, '', 'successful Test & Save clears password input');
+        assert.match(fixture.shadow.querySelector('.rpa-settings-notice')?.textContent ?? '', /Connection verified and saved/u);
+        assert.match(fixture.shadow.textContent, /Credential accepted by provider · Provider invocation healthy/u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('first-start auto-opens trusted Model Settings once when unconfigured and stays closed when configured', async () => {
+    const unconfigured = mount({...idleView(), modelConfigured: false}, {
+        autoOpenModelSettingsWhenUnconfigured: true,
+        modelSettings: {
+            read: async () => ({
+                configured: false,
+                credentialConfigured: false,
+                credentialHealth: 'missing' as const,
+                invocationHealth: 'unknown' as const,
+            }),
+            save: async () => {throw new Error('unused');},
+        },
+    });
+    try {
+        await flush();
+        assert.ok(unconfigured.shadow.querySelector('[data-rpa-product-menu="true"]'), 'first start auto-opens trusted Model Settings');
+        assert.ok(
+            unconfigured.shadow.querySelector('[data-rpa-product-action="chat-empty-configure-model"]'),
+            'empty Chat renders direct Configure Model & API Key CTA when unconfigured',
+        );
+    } finally {
+        unconfigured.cleanup();
+    }
+
+    const configured = mount({...idleView(), modelConfigured: true}, {
+        autoOpenModelSettingsWhenUnconfigured: true,
+        modelSettings: {
+            read: async () => ({
+                configured: true,
+                credentialConfigured: true,
+                credentialHealth: 'accepted' as const,
+                invocationHealth: 'healthy' as const,
+                provider: 'openai-compatible',
+                model: 'deepseek-chat',
+                baseUrl: 'https://api.deepseek.com/v1',
+            }),
+            save: async () => {throw new Error('unused');},
+        },
+    });
+    try {
+        await flush();
+        assert.equal(configured.shadow.querySelector('[data-rpa-product-menu="true"]'), null, 'configured workspace does not auto-open Settings');
+    } finally {
+        configured.cleanup();
+    }
+});

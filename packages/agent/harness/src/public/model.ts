@@ -17,9 +17,11 @@ export {
 export type {
     AgentModelCredentialHealth,
     AgentModelInvocationHealth,
+    AgentModelProbeFn,
+    AgentModelProbeInput,
     AgentModelSettings,
-} from '../agent/model/settings';
-export type {
     AgentModelSetupInput,
     AgentModelSetupStatus,
+    AgentModelTestFailureKind,
+    AgentModelTestResult,
 } from '../agent/model/settings';

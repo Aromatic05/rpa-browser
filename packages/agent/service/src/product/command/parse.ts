@@ -18,6 +18,7 @@ const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>
     modelStatus: new Set(['verb']),
     planExcel: new Set(['verb', 'input']),
     configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey', 'thinkingLevel']),
+    testModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey', 'thinkingLevel']),
     listTasks: new Set(['verb']),
     startTask: new Set(['verb', 'prompt', 'tabName']),
     taskView: new Set(['verb', 'taskId']),
@@ -391,11 +392,12 @@ export const parseProductCommand = (value: unknown): ProductCommandEnvelope => {
             if (!input.ok) {reject('无效的 Excel 指令或表头');}
             return {verb: 'planExcel', input: input.data};
         }
-        case 'configureModel': {
+        case 'configureModel':
+        case 'testModel': {
             const apiKey = optionalText(record, 'apiKey');
             const thinkingLevel = optionalThinkingLevel(record);
             return {
-                verb: 'configureModel',
+                verb: record.verb,
                 provider: requireText(record, 'provider'),
                 model: requireText(record, 'model'),
                 baseUrl: requireText(record, 'baseUrl'),

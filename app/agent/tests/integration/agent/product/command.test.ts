@@ -21,6 +21,7 @@ const stubProduct = (overrides: Partial<Record<keyof ProductController, unknown>
         workspaceView: record('workspaceView', {workspace: 'ws'}),
         modelStatus: record('modelStatus', {configured: false, credentialConfigured: false}),
         configureModel: record('configureModel', {configured: true, credentialConfigured: true}),
+        testModel: record('testModel', {ok: true, statusCode: 200, message: 'Connection verified.', latencyMs: 12}),
         startTask: record('startTask', view),
         taskView: record('taskView', view),
         listTasks: record('listTasks', {active: [], history: []}),
@@ -60,6 +61,10 @@ test('parseProductCommand normalizes every registered verb', () => {
     assert.deepEqual(
         parseProductCommand({verb: 'configureModel', provider: ' p ', model: ' m ', baseUrl: ' https://example.test/v1 ', apiKey: ' key ', thinkingLevel: 'medium'}),
         {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: ' key ', thinkingLevel: 'medium'},
+    );
+    assert.deepEqual(
+        parseProductCommand({verb: 'testModel', provider: ' p ', model: ' m ', baseUrl: ' https://example.test/v1 ', apiKey: ' key '}),
+        {verb: 'testModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: ' key '},
     );
     assert.deepEqual(parseProductCommand({verb: 'listTasks'}), {verb: 'listTasks'});
     assert.deepEqual(parseProductCommand({verb: 'librarySummary'}), {verb: 'librarySummary'});

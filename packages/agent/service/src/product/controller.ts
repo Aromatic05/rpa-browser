@@ -20,6 +20,8 @@ import type {
     ProductBeginGuidanceInput,
     ProductChooseRecoveryInput,
     ProductConfigureModelInput,
+    ProductModelTestResult,
+    ProductTestModelInput,
     ProductDenyInput,
     ProductEndAuthoringInput,
     ProductEventsResponse,
@@ -65,6 +67,7 @@ export type ProductController = Readonly<{
     modelStatus: () => ProductModelSetupStatus;
     planExcel: (input: ExcelRequest) => Promise<ExcelPlan>;
     configureModel: (input: ProductConfigureModelInput) => Promise<ProductModelSetupStatus>;
+    testModel: (input: ProductTestModelInput) => Promise<ProductModelTestResult>;
     startTask: (input: ProductStartTaskInput) => AgentTaskView;
     taskView: (taskId: string) => AgentTaskView | null;
     taskDiagnostics: (taskId: string) => ProductTaskDiagnostics | null;
@@ -182,6 +185,17 @@ export const createProductController = (options: ProductControllerOptions): Prod
             } catch (error) {
                 if (error instanceof ProductFaultError) {throw error;}
                 throw productError('ERR_BAD_ARGS', 'Model settings could not be saved.', 'model');
+            }
+        },
+        testModel: async (input) => {
+            if (!options.modelSettings) {
+                throw productError('ERR_BAD_STATE', 'Model settings are not available in this workspace.', 'model');
+            }
+            try {
+                return await options.modelSettings.test(input);
+            } catch (error) {
+                if (error instanceof ProductFaultError) {throw error;}
+                throw productError('ERR_BAD_ARGS', error instanceof Error ? error.message : 'Model connection could not be tested.', 'model');
             }
         },
         startTask: (input) => {

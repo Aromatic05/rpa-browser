@@ -85,6 +85,7 @@ export type MountOptions = {
     pageContextLabel?: string;
     modelSettings?: ProductUIOptions['modelSettings'];
     initialModelSettingsOpen?: boolean;
+    autoOpenModelSettingsWhenUnconfigured?: boolean;
     trustedInteractionSurface?: boolean;
     /** Test seam over the production page-factory injection contract. */
     pages?: Partial<WorkbenchPageFactories>;
@@ -213,6 +214,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
             languageService: opts.languageService,
             modelSettings: opts.modelSettings,
             initialModelSettingsOpen: opts.initialModelSettingsOpen,
+            autoOpenModelSettingsWhenUnconfigured: opts.autoOpenModelSettingsWhenUnconfigured,
             trustedInteractionSurface: opts.trustedInteractionSurface,
         });
     } finally {

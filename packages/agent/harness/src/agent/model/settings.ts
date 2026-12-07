@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {AgentModelDefaults} from '@rpa/shared/config';
@@ -13,6 +14,24 @@ import type {AgentModelFailureKind, AgentModelInvocationOutcome} from './failure
 
 export type AgentModelCredentialHealth = 'missing' | 'unknown' | 'accepted' | 'rejected';
 export type AgentModelInvocationHealth = 'unknown' | 'healthy' | 'failed';
+export type AgentModelTestFailureKind = 'authentication' | 'endpoint' | 'model' | 'rate_limit' | 'transport' | 'provider';
+
+export type AgentModelTestResult = Readonly<{
+    ok: boolean;
+    kind?: AgentModelTestFailureKind;
+    statusCode?: number;
+    message: string;
+    latencyMs: number;
+}>;
+
+export type AgentModelProbeInput = Readonly<{
+    provider: string;
+    model: string;
+    baseUrl: string;
+    apiKey: string;
+}>;
+
+export type AgentModelProbeFn = (input: AgentModelProbeInput) => Promise<AgentModelTestResult>;
 
 export type AgentModelSetupStatus = Readonly<{
     configured: boolean;
@@ -39,6 +58,7 @@ export type AgentModelSettings = Readonly<{
     status: () => AgentModelSetupStatus;
     defaults: () => Readonly<{provider: string; model: string}> | undefined;
     configure: (input: AgentModelSetupInput) => Promise<AgentModelSetupStatus>;
+    test: (input: AgentModelSetupInput) => Promise<AgentModelTestResult>;
 }>;
 
 export type CreateAgentModelSettingsOptions = Readonly<{
@@ -46,6 +66,7 @@ export type CreateAgentModelSettingsOptions = Readonly<{
     secretResolver: SecretRefResolver;
     baseDir: string;
     configPath?: string;
+    probeModel?: AgentModelProbeFn;
 }>;
 
 type MutableModelConfig = {
@@ -120,6 +141,140 @@ const readConfigFile = async (filePath: string): Promise<Record<string, unknown>
     }
 };
 
+const PROBE_TIMEOUT_MS = 15_000;
+const VERIFIED_PROBE_TTL_MS = 120_000;
+
+const probeSignature = (provider: string, model: string, baseUrl: string, apiKey: string): string =>
+    createHash('sha256')
+        .update(`${provider}\0${model}\0${baseUrl}\0${apiKey}`)
+        .digest('hex');
+
+const readBoundedErrorHint = async (response: Response): Promise<string> => {
+    try {
+        const text = (await response.text()).slice(0, 1024);
+        return text.toLowerCase();
+    } catch {
+        return '';
+    }
+};
+
+const classifyProbeHttpFailure = (
+    statusCode: number,
+    hint: string,
+    latencyMs: number,
+): AgentModelTestResult => {
+    if (statusCode === 401 || statusCode === 403) {
+        return Object.freeze({
+            ok: false,
+            kind: 'authentication',
+            statusCode,
+            message: `Authentication failed (HTTP ${String(statusCode)}). Check your API key and account permissions.`,
+            latencyMs,
+        });
+    }
+    if (statusCode === 404) {
+        const looksLikeMissingModel = /\bmodel\b/u.test(hint);
+        return Object.freeze({
+            ok: false,
+            kind: looksLikeMissingModel ? 'model' : 'endpoint',
+            statusCode,
+            message: looksLikeMissingModel
+                ? 'Model ID was not found at this endpoint (HTTP 404). Verify the exact Model ID.'
+                : 'Endpoint not found (HTTP 404). OpenAI-compatible Base URLs usually end with /v1.',
+            latencyMs,
+        });
+    }
+    if (statusCode === 429) {
+        return Object.freeze({
+            ok: false,
+            kind: 'rate_limit',
+            statusCode,
+            message: 'Rate limit or quota exceeded (HTTP 429). Check provider billing or try again later.',
+            latencyMs,
+        });
+    }
+    if (statusCode === 400 || statusCode === 422) {
+        const looksLikeMissingModel = /\bmodel\b/u.test(hint);
+        return Object.freeze({
+            ok: false,
+            kind: looksLikeMissingModel ? 'model' : 'provider',
+            statusCode,
+            message: looksLikeMissingModel
+                ? `Provider rejected the Model ID (HTTP ${String(statusCode)}). Verify the exact Model ID.`
+                : `Provider rejected the request (HTTP ${String(statusCode)}). Check Model ID and Base URL.`,
+            latencyMs,
+        });
+    }
+    return Object.freeze({
+        ok: false,
+        kind: 'provider',
+        statusCode,
+        message: `Provider returned HTTP ${String(statusCode)}. Check service status and Base URL.`,
+        latencyMs,
+    });
+};
+
+const sendChatCompletionProbe = async (
+    url: string,
+    apiKey: string,
+    model: string,
+    tokenParam: 'max_tokens' | 'max_completion_tokens',
+): Promise<Response> => await fetch(url, {
+    method: 'POST',
+    headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+        model,
+        messages: [{role: 'user', content: 'ping'}],
+        stream: false,
+        [tokenParam]: tokenParam === 'max_tokens' ? 1 : 16,
+    }),
+    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+});
+
+const defaultProbeOpenAICompatibleModel: AgentModelProbeFn = async (input) => {
+    const startedAt = Date.now();
+    const url = `${input.baseUrl}/chat/completions`;
+    try {
+        let response = await sendChatCompletionProbe(url, input.apiKey, input.model, 'max_tokens');
+        if (response.ok) {
+            return Object.freeze({
+                ok: true,
+                statusCode: response.status,
+                message: 'Connection verified.',
+                latencyMs: Math.max(0, Date.now() - startedAt),
+            });
+        }
+        let hint = await readBoundedErrorHint(response);
+        if (response.status === 400 && hint.includes('max_completion_tokens')) {
+            response = await sendChatCompletionProbe(url, input.apiKey, input.model, 'max_completion_tokens');
+            if (response.ok) {
+                return Object.freeze({
+                    ok: true,
+                    statusCode: response.status,
+                    message: 'Connection verified.',
+                    latencyMs: Math.max(0, Date.now() - startedAt),
+                });
+            }
+            hint = await readBoundedErrorHint(response);
+        }
+        return classifyProbeHttpFailure(response.status, hint, Math.max(0, Date.now() - startedAt));
+    } catch (error) {
+        const latencyMs = Math.max(0, Date.now() - startedAt);
+        const isTimeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        return Object.freeze({
+            ok: false,
+            kind: 'transport',
+            message: isTimeout
+                ? 'Connection timed out. Check network access, proxy settings, and Base URL.'
+                : 'Could not reach the provider endpoint. Check Base URL and network connectivity.',
+            latencyMs,
+        });
+    }
+};
+
 const atomicWrite = async (filePath: string, content: string, mode = 0o600): Promise<void> => {
     await fs.mkdir(path.dirname(filePath), {recursive: true});
     const temporary = `${filePath}.${String(process.pid)}.${String(Date.now())}.tmp`;
@@ -143,10 +298,12 @@ export const createAgentModelSettings = async (
     // when RUNNER_CONFIG_PATH points to an external config location.
     const secretPath = path.join(baseDir, '.rpa', 'secrets', 'model-api-key');
     const secretRef = `file:${path.relative(baseDir, secretPath)}`;
+    const probeModel = options.probeModel ?? defaultProbeOpenAICompatibleModel;
     let current = persistedModelConfig(await readConfigFile(configPath), options.initial);
     let credentialHealth: Exclude<AgentModelCredentialHealth, 'missing'> = 'unknown';
     let invocationHealth: AgentModelInvocationHealth = 'unknown';
     let lastFailureKind: AgentModelFailureKind | undefined;
+    let lastVerifiedProbe: Readonly<{signature: string; at: number}> | null = null;
 
     const configured = (): boolean =>
         current.provider.trim().length > 0
@@ -230,16 +387,65 @@ export const createAgentModelSettings = async (
         await atomicWrite(configPath, `${JSON.stringify(root, null, 2)}\n`);
     };
 
+    const resolveActiveApiKey = async (): Promise<string | undefined> => {
+        try {
+            return (await options.secretResolver.resolve(parseSecretRef(current.apiKeyRef))).value;
+        } catch {
+            return undefined;
+        }
+    };
+
+    const test = async (input: AgentModelSetupInput): Promise<AgentModelTestResult> => {
+        const provider = requireText(input.provider, 'provider', 120);
+        const model = requireText(input.model, 'model', 240);
+        const baseUrl = requireBaseUrl(input.baseUrl);
+        const suppliedKey = input.apiKey ?? '';
+        let apiKey = suppliedKey;
+        if (suppliedKey) {
+            if (suppliedKey.length > 16 * 1024) {throw new Error('apiKey is too long');}
+        } else {
+            const existingKey = await resolveActiveApiKey();
+            if (!existingKey) {throw new Error('apiKey is required to test model connection');}
+            apiKey = existingKey;
+        }
+        const result = await probeModel({provider, model, baseUrl, apiKey});
+        const signature = probeSignature(provider, model, baseUrl, apiKey);
+        const matchesActive = configured()
+            && current.provider === provider
+            && current.model === model
+            && current.baseUrl === baseUrl
+            && suppliedKey.length === 0;
+        if (result.ok) {
+            lastVerifiedProbe = Object.freeze({signature, at: Date.now()});
+            if (matchesActive) {
+                recordOutcome({status: 'succeeded'});
+            }
+        } else {
+            if (lastVerifiedProbe?.signature === signature) {lastVerifiedProbe = null;}
+            if (matchesActive) {
+                const failureKind: AgentModelFailureKind = result.kind === 'authentication'
+                    ? 'authentication'
+                    : result.kind === 'transport'
+                        ? 'transport'
+                        : 'provider';
+                recordOutcome({status: 'failed', kind: failureKind});
+            }
+        }
+        return result;
+    };
+
     const configure = async (input: AgentModelSetupInput): Promise<AgentModelSetupStatus> => {
         const provider = requireText(input.provider, 'provider', 120);
         const model = requireText(input.model, 'model', 240);
         const baseUrl = requireBaseUrl(input.baseUrl);
         const suppliedKey = input.apiKey ?? '';
         let apiKeyRef = current.apiKeyRef;
+        let effectiveKey: string | undefined;
         if (suppliedKey) {
             if (suppliedKey.length > 16 * 1024) {throw new Error('apiKey is too long');}
             await atomicWrite(secretPath, `${suppliedKey}\n`);
             apiKeyRef = secretRef;
+            effectiveKey = suppliedKey;
         } else {
             const usable = (() => {
                 try {
@@ -249,6 +455,7 @@ export const createAgentModelSettings = async (
                 }
             })();
             if (!usable) {throw new Error('apiKey is required for first-time model setup');}
+            effectiveKey = await resolveActiveApiKey();
         }
         const next = {provider, model, baseUrl, apiKeyRef, thinkingLevel: input.thinkingLevel ?? current.thinkingLevel};
         await persist(next);
@@ -257,7 +464,15 @@ export const createAgentModelSettings = async (
             || current.baseUrl !== next.baseUrl
             || suppliedKey.length > 0;
         current = next;
-        if (modelIdentityChanged) {
+        const verified = effectiveKey !== undefined
+            && lastVerifiedProbe !== null
+            && Date.now() - lastVerifiedProbe.at <= VERIFIED_PROBE_TTL_MS
+            && lastVerifiedProbe.signature === probeSignature(next.provider, next.model, next.baseUrl, effectiveKey);
+        if (verified) {
+            credentialHealth = 'accepted';
+            invocationHealth = 'healthy';
+            lastFailureKind = undefined;
+        } else if (modelIdentityChanged) {
             credentialHealth = 'unknown';
             invocationHealth = 'unknown';
             lastFailureKind = undefined;
@@ -265,5 +480,5 @@ export const createAgentModelSettings = async (
         return status();
     };
 
-    return Object.freeze({runtime, status, defaults, configure});
+    return Object.freeze({runtime, status, defaults, configure, test});
 };

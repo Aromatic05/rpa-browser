@@ -70,7 +70,7 @@ pnpm mcp:hot
 pnpm control --source "ctx.log('hello')"
 ```
 
-首次 `pnpm start` 打开的 RPA Browser 新标签页会在模型尚未配置时显示 `Finish setup`。Provider、Model 和 OpenAI-compatible Base URL 写入本地 runner config；API key 单独写入权限为 `0600` 的本地 secret 文件，runner config 和运行日志不保存明文 key。保存后同一 Agent 进程立即生效，无需重启浏览器或运行时。
+首次 `pnpm start` 打开的 RPA Browser 新标签页会在模型尚未配置时自动弹出受信任的 Model Settings 面板，支持直接选择常用 OpenAI-compatible 厂商预设（DeepSeek / OpenAI / OpenRouter / SiliconFlow / Alibaba Bailian / Ollama / Custom）并通过 `Test & Save` 当场探测连通性。Provider、Model 和 Base URL 写入本地 `<RPA_DATA_ROOT>/runner_config.json`；API key 单独写入权限为 `0600` 的 `<RPA_DATA_ROOT>/.rpa/secrets/model-api-key`，runner config 和运行日志不保存明文 key。保存后同一 Agent 进程立即生效，无需重启浏览器或运行时。
 
 仓库不再提供独立 `mock/` 应用。框架页面回归由 Playwright E2E 页面、浏览器采集 fixture 和 replay corpus 提供。
 

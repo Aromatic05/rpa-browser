@@ -540,6 +540,7 @@ test('ordinary content mount passes only model status into Workbench and keeps c
             await settle();
             assert.ok(mountedOptions?.modelSettings, 'content receives the non-secret status reader');
             assert.equal(mountedOptions.modelSettings.save, undefined, 'configureModel is not reachable from the ordinary page-side shell');
+            assert.equal(mountedOptions.modelSettings.test, undefined, 'testModel is not reachable from the ordinary page-side shell');
             const host = document.getElementById('rpa-product-panel') as HTMLElement;
             assert.equal(host.shadowRoot, null, 'ordinary page world cannot traverse Workbench private DOM');
             const shadow = shadowFor(host);

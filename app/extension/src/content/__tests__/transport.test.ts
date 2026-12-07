@@ -172,6 +172,10 @@ test('dispatchProductRequest forwards every product verb to the backend client',
             dispatched.push(`configureModel:${input.thinkingLevel ?? 'unset'}`);
             return Promise.resolve({configured: true, credentialConfigured: true, thinkingLevel: input.thinkingLevel});
         },
+        testModel: (input) => {
+            dispatched.push(`testModel:${input.model}`);
+            return Promise.resolve({ok: true, statusCode: 200, message: 'Connection verified.', latencyMs: 10});
+        },
         listTasks: () => { dispatched.push('listTasks'); return Promise.resolve({ active: [], history: [] }); },
         startTask: () => { dispatched.push('startTask'); return Promise.resolve({}); },
         taskView: () => { dispatched.push('taskView'); return Promise.resolve({}); },
@@ -197,6 +201,7 @@ test('dispatchProductRequest forwards every product verb to the backend client',
         { request: { verb: 'workspaceView' }, name: 'workspaceView' },
         {request: {verb: 'modelStatus'}, name: 'modelStatus'},
         {request: {verb: 'configureModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', thinkingLevel: 'high'}, name: 'configureModel:high'},
+        {request: {verb: 'testModel', provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'}, name: 'testModel:m'},
         { request: { verb: 'listTasks' }, name: 'listTasks' },
         { request: { verb: 'startTask', prompt: 'p' }, name: 'startTask' },
         { request: { verb: 'taskView', taskId: 't' }, name: 'taskView' },
