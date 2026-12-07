@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {proveTransactionLocalWorldLineage, worldConflictStepResult} from '@rpa/harness/debug';
-import type {DebugEffectRecord} from '@rpa/harness/debug';
+import {
+    assessFailureRecovery,
+    createDebugTransaction,
+    effectMayHaveExecuted,
+    proveTransactionLocalWorldLineage,
+    worldConflictStepResult,
+} from '@rpa/harness/debug';
+import type {DebugEffectRecord, PausedDslDebugExecution} from '@rpa/harness/debug';
 import type {WorldView} from '@rpa/harness/observation';
 import type {StepUnion} from '@rpa/script/steps';
 import type {DslStatementLocation} from '@rpa/executor/debug';
@@ -183,7 +189,68 @@ test('worldConflictStepResult carries the expected and actual revisions without 
                 expected: {pageEpoch: 'epoch-a', captureRevision: 1},
                 actual: {pageEpoch: 'epoch-a', captureRevision: 2},
             },
+            effectExecution: 'not_started',
         },
     });
     assert.ok(!JSON.stringify(result).includes('SECRET'), 'conflict metadata must not echo step args');
+});
+
+test('worldConflictStepResult marks effectExecution=not_started so effectMayHaveExecuted is false and recovery does not terminalize', () => {
+    const step = {id: 's-click', name: 'browser.click', args: {nodeId: 'submit'}} as unknown as StepUnion;
+    const conflict = worldConflictStepResult(
+        step,
+        {kind: 'expected-world', revision: {pageEpoch: 'epoch-a', captureRevision: 1}},
+        {pageEpoch: 'epoch-a', captureRevision: 2},
+    );
+    assert.equal(conflict.ok, false);
+    assert.equal(conflict.error?.effectExecution, 'not_started');
+
+    const refusedRecord: DebugEffectRecord = Object.freeze({
+        ...record(1, 1, 2),
+        effect: Object.freeze({
+            stepId: 's-click',
+            stepName: 'browser.click',
+            args: Object.freeze({nodeId: 'submit'}),
+            semantics: Object.freeze({reversibility: 'unknown' as const}),
+        }),
+        outcome: Object.freeze({
+            status: 'failed' as const,
+            error: Object.freeze({
+                code: conflict.error!.code,
+                message: conflict.error!.message,
+                details: conflict.error!.details,
+            }),
+            effectExecution: conflict.error!.effectExecution,
+        }),
+    });
+
+    assert.equal(effectMayHaveExecuted(refusedRecord), false);
+
+    const baseView = view('epoch-a', 1);
+    const anchor = createDebugTransaction(baseView).internalSavepoint(baseView, 0);
+    const failurePause: Extract<PausedDslDebugExecution, {reason: 'failure'}> = Object.freeze({
+        continuationId: 'cont-conflict-1',
+        reason: 'failure',
+        location,
+        scope: Object.freeze({input: Object.freeze({}), vars: Object.freeze({}), output: Object.freeze({})}),
+        world: descriptor('epoch-a', 2),
+        rollbackAnchor: anchor,
+        failure: Object.freeze({
+            kind: 'step' as const,
+            stepId: 's-click',
+            stepName: 'browser.click' as const,
+            classification: 'effect' as const,
+            args: {nodeId: 'submit'},
+            code: 'ERR_AGENT_WORLD_CONFLICT',
+            message: conflict.error!.message,
+            details: conflict.error!.details,
+        }),
+    });
+
+    const assessment = assessFailureRecovery(failurePause, {effects: [refusedRecord]});
+    assert.equal(assessment.effectRisk, 'none');
+    assert.equal(assessment.executedEffects.length, 0);
+    assert.equal(assessment.terminalReason, undefined);
+    assert.equal(assessment.options.find((opt) => opt.kind === 'repair')?.eligible, true);
+    assert.equal(assessment.options.find((opt) => opt.kind === 'rewind')?.eligible, true);
 });

@@ -135,3 +135,58 @@ test('maxRecoveryAttempts: failing retries do not consume extra attempts', () =>
     assert.equal(decision.kind, 'stop');
     if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-recovery-attempts');}
 });
+
+test('deriveRecoveryAttempts: pure read-only probe failures and recoveries return zero', () => {
+    const readTools = [
+        tool({toolCallId: 'r1', toolName: 'browser.snapshot', classification: 'read', isError: true}),
+        tool({toolCallId: 'r2', toolName: 'browser.snapshot', classification: 'read', isError: false}),
+        tool({toolCallId: 'r3', toolName: 'browser.capture_resolve', classification: 'read', isError: true}),
+        tool({toolCallId: 'r4', toolName: 'browser.capture_resolve', classification: 'read', isError: false}),
+        tool({toolCallId: 'r5', toolName: 'browser.query', classification: 'read', isError: true}),
+        tool({toolCallId: 'r6', toolName: 'browser.query', classification: 'read', isError: false}),
+    ];
+    assert.equal(attemptsOf(readTools), 0);
+
+    const policy = createGovernancePolicy({maxRecoveryAttempts: 3});
+    const state = createGovernanceState({
+        startedAt: 0,
+        initialTrace: traceWith({
+            metrics: {toolCalls: 6, readCalls: 6, effectCalls: 0, failedToolCalls: 3},
+            tools: readTools,
+        }),
+    });
+    assert.equal(evaluateGovernance(policy, state, 1).kind, 'continue');
+});
+
+test('deriveRecoveryAttempts: read-only failure followed by effect success does not count as recovery', () => {
+    assert.equal(attemptsOf([
+        tool({toolCallId: 'r1', toolName: 'browser.capture_resolve', classification: 'read', isError: true}),
+        tool({toolCallId: 'e1', toolName: 'browser.click', classification: 'effect', isError: false}),
+    ]), 0);
+});
+
+test('deriveRecoveryAttempts: control failures still count toward max-recovery-attempts', () => {
+    const controlTools = [
+        tool({toolCallId: 'c1', toolName: 'agent.execute_program', classification: 'control', isError: true}),
+        tool({toolCallId: 'c2', toolName: 'debug.refresh', classification: 'control', isError: false}),
+    ];
+    assert.equal(attemptsOf(controlTools), 1);
+
+    const policy = createGovernancePolicy({maxRecoveryAttempts: 1});
+    const state = createGovernanceState({startedAt: 0, initialTrace: traceWith({tools: controlTools})});
+    const decision = evaluateGovernance(policy, state, 1);
+    assert.equal(decision.kind, 'stop');
+    if (decision.kind === 'stop') {assert.equal(decision.reason, 'max-recovery-attempts');}
+});
+
+test('deriveRecoveryAttempts: read-only errors interleaved with effect errors do not drop or inflate attempts', () => {
+    assert.equal(attemptsOf([
+        tool({toolCallId: 'r1', toolName: 'browser.snapshot', classification: 'read', isError: true}),
+        tool({toolCallId: 'r2', toolName: 'browser.snapshot', classification: 'read', isError: false}),
+        tool({toolCallId: 'e1', toolName: 'browser.click', classification: 'effect', isError: true}),
+        tool({toolCallId: 'r3', toolName: 'browser.query', classification: 'read', isError: true}),
+        tool({toolCallId: 'r4', toolName: 'browser.snapshot', classification: 'read', isError: false}),
+        tool({toolCallId: 'r5', toolName: 'browser.capture_resolve', classification: 'read', isError: true}),
+        tool({toolCallId: 'r6', toolName: 'browser.capture_resolve', classification: 'read', isError: false}),
+    ]), 1);
+});

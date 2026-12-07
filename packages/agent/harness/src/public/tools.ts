@@ -14,6 +14,10 @@ export {
     createAgentContextAccountant,
 } from '../agent/tools/context/budget';
 export {
+    COMPACTABLE_SNAPSHOT_MIN_CHARS,
+    compactHistoricalBrowserSnapshots,
+} from '../agent/tools/context/compact';
+export {
     DEFAULT_TOOL_RESULT_ERROR_MAX_VISIBLE_CHARS,
     DEFAULT_TOOL_RESULT_SIZES,
     serializeAgentToolError,
