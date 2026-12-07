@@ -7,10 +7,37 @@ Runner 配置归 `@rpa/shared/config`，源码位于 `packages/core/shared/src/c
 ## 来源与优先级
 
 1. `defaultRunnerConfig`
-2. 配置文件：`RUNNER_CONFIG_PATH`，默认 `.rpa/runner_config.json`
-3. 环境变量覆盖
+2. 统一数据目录派生默认值（当设置 `RPA_DATA_ROOT` 时生效）
+3. 配置文件：`RUNNER_CONFIG_PATH`，设置 `RPA_DATA_ROOT` 时默认为 `<RPA_DATA_ROOT>/runner_config.json`，否则默认 `.rpa/runner_config.json`
+4. 环境变量覆盖
 
 后者覆盖前者。模型 API key、Agent auth token 等 secret 使用 secret ref 解析，不应直接持久化进普通 runner config。
+
+## 统一数据目录（`RPA_DATA_ROOT`）
+
+由 `@rpa/shared/config`（`packages/core/shared/src/config/data_paths.ts`）统一定义目录结构：
+
+- 正式运行（`pnpm start` 与离线分发包）：默认使用 OS 标准用户数据目录：
+  - Windows：`%LOCALAPPDATA%\RPABrowser`
+  - macOS：`~/Library/Application Support/RPABrowser`
+  - Linux：`${XDG_DATA_HOME:-~/.local/share}/rpa-browser`
+- 开发运行（`pnpm dev` / `pnpm dev:cdp`）：默认隔离到仓库内 `.rpa-data/dev`，避免污染用户正式数据。
+- 所有模式均可通过 `RPA_DATA_ROOT` 一键重定向全部数据目录，且单项环境变量（如 `RUNNER_CONFIG_PATH`、`RPA_USER_DATA_DIR`、`RPA_WORKFLOW_ROOT`）仍可局部覆盖。
+
+当 `RPA_DATA_ROOT` 生效时，目录布局统一为：
+
+```text
+<RPA_DATA_ROOT>/
+├── runner_config.json          # 非敏感配置
+├── .rpa/secrets/model-api-key  # 模型 API Key（0600 私有权限）
+├── profile/                    # Chromium userDataDir
+├── workflows/                  # Automation / Resource 资产
+├── sessions/                   # Chat / Draft / Run / Reports
+├── checkpoints/task_runs.json  # TaskRun durable checkpoint
+├── logs/<category>/            # 8 类运行日志
+├── screenshots/                # 截图输出
+└── runtime.lock/               # 产品单实例锁
+```
 
 ## waitPolicy
 

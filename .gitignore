@@ -13,6 +13,7 @@ app/extension/node_modules
 app/agent/test-results
 app/agent/playwright-report
 .artifacts
+.rpa-data
 
 app/agent/.rpa
 app/agent/.artifacts

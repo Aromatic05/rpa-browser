@@ -1,10 +1,11 @@
 import type {ChildProcess} from 'node:child_process';
 import console from 'node:console';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 
+import {resolveProductDataRoot} from './data_root';
 import {
     acquireInstanceLock,
     spawnManagedProcess,
@@ -20,9 +21,10 @@ type ExtensionBuildStamp = Readonly<{
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const agentRoot = path.join(root, 'app', 'agent');
 const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const dataRoot = resolveProductDataRoot();
 const configuredLockDir = [process.env.RPA_RUNTIME_LOCK_DIR]
     .find((value) => typeof value === 'string' && value.length > 0);
-const lockDir = path.resolve(configuredLockDir ?? path.join(agentRoot, '.rpa', 'runtime.lock'));
+const lockDir = path.resolve(configuredLockDir ?? path.join(dataRoot, 'runtime.lock'));
 const stampPath = path.join(root, '.dev', 'extension-build.json');
 const runnerBundlePath = path.join(agentRoot, '.runner-dist', 'plugin.mjs');
 const agentBundlePath = path.join(agentRoot, '.dist', 'agent.mjs');
@@ -116,6 +118,7 @@ const startAgent = (): void => {
             env: {
                 ...process.env,
                 NODE_ENV: 'production',
+                RPA_DATA_ROOT: dataRoot,
                 RPA_EXTENSION_AUTO_RELOAD: 'false',
                 RPA_REPOSITORY_ROOT: root,
                 RPA_RECORDER_PAYLOAD_BUNDLE: recorderPayloadBundlePath,
@@ -150,10 +153,11 @@ const beginSignalShutdown = (signal: NodeJS.Signals, exitCode: number): void => 
 
 const main = async (): Promise<void> => {
     try {
+        mkdirSync(dataRoot, {recursive: true});
         instanceLock = await acquireInstanceLock({lockDir, runtimeName: 'RPA Browser'});
         await ensureProductBuild();
         startAgent();
-        console.warn('[rpa] product runtime starting');
+        console.warn(`[rpa] product runtime starting (dataRoot=${dataRoot})`);
     } catch (error) {
         console.error('[rpa] startup failed:', error instanceof Error ? error.message : String(error));
         await shutdown('SIGTERM', 1);

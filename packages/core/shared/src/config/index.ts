@@ -38,5 +38,12 @@ export type {
 export { defaultEntityRuleConfig, defaultEntityRuleRootDir, selectEntityRuleProfiles } from './entity_rules';
 export { defaultAgentConfig } from './defaults';
 export { assertValidAgentConfig } from './validate';
+export type { DataRootPaths, LogCategory, ResolveOsDataRootOptions } from './data_paths';
+export {
+    configuredDataRoot,
+    resolveConfiguredDataPaths,
+    resolveDataPaths,
+    resolveOsDataRoot,
+} from './data_paths';
 export type { SecretRef } from './secret_ref';
 export { parseSecretRef, secretRefToRefString } from './secret_ref';

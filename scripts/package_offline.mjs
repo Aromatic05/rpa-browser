@@ -113,29 +113,17 @@ const resolveDataRoot = () => {
 };
 
 const dataRoot = resolveDataRoot();
-const userDataDir = process.env.RPA_USER_DATA_DIR?.trim() || path.join(dataRoot, 'profile');
-const workflowRoot = process.env.RPA_WORKFLOW_ROOT?.trim() || path.join(dataRoot, 'workflows');
-const sessionsDir = process.env.RUNNER_AGENT_SESSION_STORAGE_ROOT?.trim() || path.join(dataRoot, 'sessions');
-const reportsDir = process.env.RUNNER_AGENT_REPORT_ROOT?.trim() || path.join(sessionsDir, 'reports');
-const runnerConfigPath = process.env.RUNNER_CONFIG_PATH?.trim() || path.join(dataRoot, 'runner_config.json');
-
-for (const dir of [dataRoot, userDataDir, workflowRoot, sessionsDir, reportsDir]) {
-    mkdirSync(dir, {recursive: true});
-}
+mkdirSync(dataRoot, {recursive: true});
 
 const child = spawn(process.execPath, [agentEntry], {
     cwd: agentDir,
     env: {
         ...process.env,
         NODE_ENV: 'production',
+        RPA_DATA_ROOT: dataRoot,
         RPA_EXTENSION_AUTO_RELOAD: 'false',
         RPA_REPOSITORY_ROOT: bundleRoot,
         RPA_RECORDER_PAYLOAD_BUNDLE: recorderPayload,
-        RPA_USER_DATA_DIR: userDataDir,
-        RPA_WORKFLOW_ROOT: workflowRoot,
-        RUNNER_CONFIG_PATH: runnerConfigPath,
-        RUNNER_AGENT_SESSION_STORAGE_ROOT: sessionsDir,
-        RUNNER_AGENT_REPORT_ROOT: reportsDir,
         PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH?.trim() || browsersDir,
     },
     stdio: 'inherit',
@@ -234,7 +222,11 @@ await writeFile(
         '- macOS:   双击 "RPA Browser.app" 或 "RPA Browser.command"',
         '- Linux:   运行 ./rpa-browser',
         '',
-        '用户数据默认保存在系统应用数据目录（可通过环境变量 RPA_DATA_ROOT 覆盖）。',
+        '用户数据（配置、密钥、浏览器 Profile、工作流、会话、日志）全部统一保存在系统应用数据目录，',
+        '不会写入本程序目录（可通过环境变量 RPA_DATA_ROOT 自定义目录）：',
+        '- Windows: %LOCALAPPDATA%\\RPABrowser',
+        '- macOS:   ~/Library/Application Support/RPABrowser',
+        '- Linux:   ~/.local/share/rpa-browser',
         '',
     ].join('\n'),
     'utf8',

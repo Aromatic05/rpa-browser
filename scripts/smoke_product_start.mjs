@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {existsSync} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,6 @@ import {promisify} from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const smokeRoot = await mkdtemp(path.join(os.tmpdir(), 'rpa-product-start-'));
-const sessions = path.join(smokeRoot, 'sessions');
 const endpoint = process.platform === 'win32'
     ? `\\\\.\\pipe\\${path.basename(smokeRoot)}`
     : path.join(smokeRoot, 'agent.sock');
@@ -37,12 +37,8 @@ try {
             RPA_HEADLESS: 'true',
             RPA_CONTROL_EVAL: '0',
             RPA_CONTROL_ENDPOINT: endpoint,
+            RPA_DATA_ROOT: smokeRoot,
             RPA_RUNTIME_PORT_BASE: process.env.RPA_SMOKE_PORT_BASE || '34600',
-            RPA_RUNTIME_LOCK_DIR: path.join(smokeRoot, 'lock'),
-            RPA_USER_DATA_DIR: path.join(smokeRoot, 'profile'),
-            RPA_WORKFLOW_ROOT: path.join(smokeRoot, 'workflows'),
-            RUNNER_AGENT_SESSION_STORAGE_ROOT: sessions,
-            RUNNER_AGENT_REPORT_ROOT: path.join(sessions, 'reports'),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: process.platform !== 'win32',
@@ -70,6 +66,9 @@ try {
         throw new Error(`Product startup smoke failed\n${stdout}\n${stderr}`, {cause: error});
     }
     assert.equal(child.exitCode, null);
+    assert.equal(existsSync(path.join(smokeRoot, 'runtime.lock')), true, 'product runtime lock must live inside RPA_DATA_ROOT');
+    assert.equal(existsSync(path.join(smokeRoot, 'logs')), true, 'product logs must live inside RPA_DATA_ROOT');
+    assert.equal(existsSync(path.join(smokeRoot, 'workflows')), true, 'product workflows must live inside RPA_DATA_ROOT');
     console.log('Product runtime reached Agent readiness with headless Chromium.');
 } finally {
     await stopTree(child);

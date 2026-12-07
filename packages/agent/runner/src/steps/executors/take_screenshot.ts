@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {resolveConfiguredDataPaths} from '@rpa/shared/config';
 import type { Step, StepResult } from '@rpa/script/steps';
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
@@ -59,7 +60,7 @@ export const executeBrowserTakeScreenshot = async (
         };
     }
 
-    const dir = path.resolve(process.cwd(), '.artifacts/mcp/screenshots');
+    const dir = resolveConfiguredDataPaths()?.screenshotsDir ?? path.resolve(process.cwd(), '.artifacts/mcp/screenshots');
     await fs.mkdir(dir, { recursive: true });
     const fileName = `shot-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.png`;
     const filePath = path.join(dir, fileName);
