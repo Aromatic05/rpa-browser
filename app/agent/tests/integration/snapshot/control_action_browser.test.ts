@@ -385,3 +385,53 @@ test('select_option preserves canonical validation errors for empty missing wron
         await browser.close();
     }
 });
+
+test('select_option verifies selection when React/Vue remounts the select element on change', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <div id="mount">
+            <select id="Sort">
+              <option value="az" selected>Name (A to Z)</option>
+              <option value="za">Name (Z to A)</option>
+              <option value="hilo">Price (high to low)</option>
+            </select>
+          </div>
+          <script>
+            function bind() {
+              const sel = document.getElementById('Sort');
+              sel.addEventListener('change', (e) => {
+                const chosen = e.target.value;
+                const next = document.createElement('select');
+                next.id = 'Sort';
+                for (const [val, label] of [['az', 'Name (A to Z)'], ['za', 'Name (Z to A)'], ['hilo', 'Price (high to low)']]) {
+                  const opt = document.createElement('option');
+                  opt.value = val;
+                  opt.textContent = label;
+                  opt.selected = val === chosen;
+                  next.appendChild(opt);
+                }
+                document.getElementById('mount').replaceChildren(next);
+                bind();
+              });
+            }
+            bind();
+          </script>
+        `);
+        const initial = await findControlByDomId(page, 'Sort');
+        const result = await executeSelectOptionOnPage(page, {
+            kind: 'native_select',
+            nodeId: initial.nodeId,
+            values: ['hilo'],
+        });
+        assert.equal(result.ok, true);
+        if (result.ok) {
+            assert.deepEqual(result.selectedValues, ['hilo']);
+            assert.deepEqual(result.selectedLabels, ['Price (high to low)']);
+            assert.notEqual(result.controlRef, initial.control.ref);
+        }
+    } finally {
+        await browser.close();
+    }
+});

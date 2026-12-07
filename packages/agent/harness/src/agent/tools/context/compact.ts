@@ -2,7 +2,7 @@ import type {AgentMessage} from '@earendil-works/pi-agent-core';
 
 export const COMPACTABLE_SNAPSHOT_MIN_CHARS = 1500;
 
-type CompactableBrowserTool = 'browser.snapshot' | 'browser.get_content';
+type CompactableBrowserTool = 'browser.snapshot' | 'browser.get_content' | 'browser.take_screenshot';
 
 const resolveCompactableTool = (toolName: unknown): CompactableBrowserTool | null => {
     if (toolName === 'browser.snapshot' || toolName === 'browser__snapshot') {
@@ -10,6 +10,9 @@ const resolveCompactableTool = (toolName: unknown): CompactableBrowserTool | nul
     }
     if (toolName === 'browser.get_content' || toolName === 'browser__get_content') {
         return 'browser.get_content';
+    }
+    if (toolName === 'browser.take_screenshot' || toolName === 'browser__take_screenshot') {
+        return 'browser.take_screenshot';
     }
     return null;
 };

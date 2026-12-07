@@ -283,3 +283,18 @@ test('react runner and program control loop compact historical browser.snapshot 
     assert.equal(programResult.text, 'program-done');
     assert.ok((programResult.trace.context?.peakChars ?? 0) < 16_000);
 });
+
+test('compactHistoricalBrowserSnapshots: independently compacts older large browser.take_screenshot payloads', () => {
+    const oldShot = JSON.stringify({url: 'https://example.test/page', data: 'A'.repeat(4000)});
+    const latestShot = JSON.stringify({url: 'https://example.test/page', data: 'B'.repeat(4000)});
+    const messages: AgentMessage[] = [
+        makeToolResult('browser.take_screenshot', oldShot, 'shot-1'),
+        makeToolResult('browser__take_screenshot', latestShot, 'shot-2'),
+    ];
+    const compacted = compactHistoricalBrowserSnapshots(messages);
+    const oldSummary = JSON.parse(textOf(compacted[0])) as Record<string, unknown>;
+    assert.equal(oldSummary.compacted, true);
+    assert.equal(oldSummary.tool, 'browser.take_screenshot');
+    assert.equal(oldSummary.originalChars, oldShot.length);
+    assert.equal(textOf(compacted[1]), latestShot);
+});
