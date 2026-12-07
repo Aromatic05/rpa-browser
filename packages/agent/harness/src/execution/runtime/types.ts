@@ -146,6 +146,7 @@ export type AgentRunResult = {
     trace: AgentTraceSnapshot;
     executionMode?: AgentExecutionMode;
     programs?: readonly AgentProgramExecutionSummary[];
+    terminalError?: Readonly<{code: string; message: string}>;
     savedPrograms?: readonly AgentProgramSavedArtifact[];
     governance?: AgentRunGovernanceOutcome;
     continuation?: AgentRunContinuation;

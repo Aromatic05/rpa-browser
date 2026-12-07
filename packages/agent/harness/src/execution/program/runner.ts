@@ -252,10 +252,18 @@ export const createProgramFirstAgentRunner = (
         });
 
         const composeResult = (loop: RetainedControlLoop) => (result: ProgramFirstAgentRunResult): ProgramFirstAgentRunResult => {
+            const programs = execution.readAttempts();
+            const lastRead = result.trace.tools.filter((tool) => tool.classification === 'read' && tool.toolName.startsWith('browser.')).at(-1);
+            const inspectionFailed = programs.length === 0 && lastRead?.isError === true
+                && !result.pausedByUser && !result.requestedInteraction;
             const base = {
                 ...result,
                 executionMode: 'program' as const,
-                programs: execution.readAttempts(),
+                programs,
+                ...(inspectionFailed ? {terminalError: {
+                    code: 'ERR_AGENT_BROWSER_READ_FAILED',
+                    message: `最后一次网页读取失败（${lastRead.toolName}${lastRead.errorCode ? ' · ' + lastRead.errorCode : ''}）。本次没有执行网页操作。`,
+                }} : {}),
                 ...(save && save.readSaved().length > 0 ? {savedPrograms: save.readSaved()} : {}),
             };
             if (result.pausedByUser) {

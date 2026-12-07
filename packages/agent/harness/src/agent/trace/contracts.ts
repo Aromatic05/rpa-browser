@@ -36,6 +36,7 @@ export type AgentToolTrace = {
     startedAt: number;
     endedAt?: number;
     isError?: boolean;
+    errorCode?: string;
     worldBefore?: AgentWorldRevision | null;
     worldAfter?: AgentWorldRevision | null;
 };
