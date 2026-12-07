@@ -1,4 +1,5 @@
 import dns from 'node:dns';
+import fs from 'node:fs';
 import path from 'node:path';
 import type {AgentModelRuntime} from '@rpa/harness/model';
 import {createAgentModelSettings, type AgentModelSettings} from '@rpa/harness/model';
@@ -10,8 +11,7 @@ import {createBearerAuthenticator, CAPABILITIES, createRedactionPolicy} from '@r
 import type {CredentialResolver, SecretValue} from '@rpa/shared/security';
 import type {Principal} from '@rpa/shared/security';
 import type {RunnerConfig} from '@rpa/shared/config';
-import {runnerConfigSourcePath} from '@rpa/shared/config';
-import {parseSecretRef} from '@rpa/shared/config';
+import {configuredDataRoot, parseSecretRef, runnerConfigSourcePath} from '@rpa/shared/config';
 import {
     createSecretRefResolver,
     credentialResolverFromSecretRefResolver,
@@ -77,8 +77,12 @@ export const composeWorkspaceAgentDependencies = async (
     options: WorkspaceAgentCompositionOptions = {},
 ): Promise<WorkspaceAgentComposition> => {
     stabilizeModelDnsOrder();
-    const baseDir = path.resolve(options.baseDir ?? process.cwd());
     const env = options.env ?? process.env;
+    const dataRoot = configuredDataRoot(env);
+    const baseDir = path.resolve(options.baseDir ?? dataRoot ?? process.cwd());
+    if (!options.fs && dataRoot !== undefined && options.baseDir === undefined) {
+        fs.mkdirSync(baseDir, {recursive: true});
+    }
 
     const secretResolver = createSecretRefResolver({
         env: envOf(env),
@@ -135,6 +139,8 @@ export const composeWorkspaceAgentDependencies = async (
     });
 
     const describe = (): Readonly<Record<string, unknown>> => ({
+        dataRoot: baseDir,
+        configPath: runnerConfigSourcePath(config),
         model: {...modelDefaults},
         governance: {...governance},
         service: {

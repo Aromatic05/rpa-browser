@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
+import {resolveConfiguredDataPaths} from '@rpa/shared/config';
 import {WorkflowError} from '../artifact/error';
 import {requireArtifactName} from '../artifact/name';
 
@@ -9,7 +10,8 @@ const defaultWorkflowsRootDir = (): string => path.resolve(process.cwd(), '.arti
 
 export const workflowsRootDir = (): string => {
     const configuredRoot = process.env.RPA_WORKFLOW_ROOT?.trim();
-    return configuredRoot ? path.resolve(configuredRoot) : defaultWorkflowsRootDir();
+    if (configuredRoot) {return path.resolve(configuredRoot);}
+    return resolveConfiguredDataPaths()?.workflowsDir ?? defaultWorkflowsRootDir();
 };
 export const workflowRootDir = (workflowName: string): string =>
     containedWorkflowRoot(workflowName);

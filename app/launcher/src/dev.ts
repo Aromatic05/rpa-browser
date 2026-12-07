@@ -1,10 +1,12 @@
 import type {ChildProcess} from 'node:child_process';
 import console from 'node:console';
-import {existsSync, watch, type FSWatcher} from 'node:fs';
+import {existsSync, mkdirSync, watch, type FSWatcher} from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {clearTimeout, setTimeout} from 'node:timers';
 import {fileURLToPath} from 'node:url';
+
+import {resolveDevDataRoot} from './data_root';
 
 import {
     acquireInstanceLock,
@@ -28,6 +30,7 @@ const configuredLockDir = [
     process.env.RPA_DEV_CDP_LOCK_DIR,
 ].find((value) => typeof value === 'string' && value.length > 0);
 const lockDir = path.resolve(configuredLockDir ?? path.join(root, '.dev', 'dev-runtime.lock'));
+const dataRoot = resolveDevDataRoot(root);
 const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const agentRoot = path.join(root, 'app', 'agent');
 const agentTsxLoader = path.join(agentRoot, 'node_modules', 'tsx', 'dist', 'loader.mjs');
@@ -168,6 +171,7 @@ const startAgent = (): void => {
         cwd: agentRoot,
         env: {
             ...baseEnv,
+            RPA_DATA_ROOT: dataRoot,
             RPA_EXTENSION_AUTO_RELOAD: 'false',
             ...(mode === 'cdp' ? {RPA_BROWSER_MODE: 'cdp'} : {}),
         },
@@ -188,6 +192,7 @@ const restartAgent = async (): Promise<void> => {
 
 const main = async (): Promise<void> => {
     try {
+        mkdirSync(dataRoot, {recursive: true});
         instanceLock = await acquireInstanceLock({lockDir});
         await runCommand(['build:extension']);
         await runCommand(['--filter', './app/agent', 'test:runner:bundle']);
@@ -204,7 +209,7 @@ const main = async (): Promise<void> => {
         for (const target of watchedPaths) {
             watchers.push(watch(target, {recursive: true}, scheduleRebuild));
         }
-        console.info(`[rpa-dev] ${mode} runtime starting; waiting for agent readiness`);
+        console.info(`[rpa-dev] ${mode} runtime starting (dataRoot=${dataRoot}); waiting for agent readiness`);
     } catch (error) {
         console.error('[rpa-dev] startup failed:', error instanceof Error ? error.message : String(error));
         await shutdown('SIGTERM', 1);

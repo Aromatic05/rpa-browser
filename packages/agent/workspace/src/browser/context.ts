@@ -14,6 +14,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { resolveConfiguredDataPaths } from '@rpa/shared/config';
 import { getLogger } from '@rpa/shared/logging';
 import { launchLocalChromeForCdp, readBrowserProfileOwner, resolveChromeExecutable } from './cdp';
 
@@ -440,6 +441,8 @@ export const resolvePaths = (): { extensionPaths: string[]; userDataRoot: string
     } catch {
         // Direct agent runs fall back to the merged main extension dist directory.
     }
-    const userDataRoot = process.env.RPA_USER_DATA_DIR?.trim() || path.join(repoRoot, 'app', 'agent', '.user-data');
+    const userDataRoot = process.env.RPA_USER_DATA_DIR?.trim()
+        || resolveConfiguredDataPaths()?.profileDir
+        || path.join(repoRoot, 'app', 'agent', '.user-data');
     return { extensionPaths, userDataRoot };
 };

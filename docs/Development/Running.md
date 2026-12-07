@@ -34,9 +34,10 @@ RPA_HEADLESS=true pnpm dev
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
+| `RPA_DATA_ROOT` | 产品模式：OS 用户数据目录；开发模式：`<repo>/.rpa-data/dev` | 统一数据根目录（涵盖配置、密钥、Browser Profile、Workflows、Sessions、Checkpoints、Logs、Screenshots） |
 | `RPA_HEADLESS` | `false` | `true` 时启用无头模式 |
 | `RPA_BROWSER_MODE` | `extension` | `extension` — 扩展模式（默认）；`cdp` — CDP 远程调试模式 |
-| `RPA_USER_DATA_DIR` | `app/agent/.user-data` | Chromium 用户数据目录路径 |
+| `RPA_USER_DATA_DIR` | `<RPA_DATA_ROOT>/profile`（未设置 `RPA_DATA_ROOT` 时回退 `app/agent/.user-data`） | Chromium 用户数据目录路径 |
 | `RPA_START_URL` | `chrome://newtab/` | 浏览器启动后打开的起始页 |
 | `RPA_WS_PORT` | `17333` | Agent WebSocket 服务端口 |
 | `RPA_WS_TAP` | — | `1` 时启用 WebSocket 消息透传日志（调试用） |

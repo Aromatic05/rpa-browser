@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defaultRunnerConfig } from './defaults';
+import { resolveConfiguredDataPaths, type DataRootPaths } from './data_paths';
 import { assertValidAgentConfig } from './validate';
 import type { RunnerConfig } from './config_schema';
 
@@ -157,10 +158,41 @@ const applyEnvOverrides = (config: RunnerConfig): RunnerConfig => {
     return mergeDeep(config, patch);
 };
 
+const dataRootDefaults = (paths: DataRootPaths): Partial<RunnerConfig> => ({
+    observability: {
+        ...defaultRunnerConfig.observability,
+        traceFilePath: paths.logFilePath('trace'),
+        stepFilePath: paths.logFilePath('step'),
+        actionFilePath: paths.logFilePath('action'),
+        recordFilePath: paths.logFilePath('record'),
+        infraFilePath: paths.logFilePath('infra'),
+        extFilePath: paths.logFilePath('ext'),
+        entityFilePath: paths.logFilePath('entity'),
+        dslFilePath: paths.logFilePath('dsl'),
+    },
+    checkpointPolicy: {
+        ...defaultRunnerConfig.checkpointPolicy,
+        filePath: paths.checkpointsFile,
+    },
+    agent: {
+        ...defaultRunnerConfig.agent,
+        sessions: {
+            ...defaultRunnerConfig.agent.sessions,
+            storageRoot: paths.sessionsDir,
+        },
+        reports: {
+            ...defaultRunnerConfig.agent.reports,
+            root: paths.reportsDir,
+        },
+    },
+});
+
 export const loadRunnerConfig = (opts?: { configPath?: string }): RunnerConfig => {
-    const filePath = opts?.configPath || process.env.RUNNER_CONFIG_PATH || defaultConfigPath();
+    const dataPaths = resolveConfiguredDataPaths();
+    const filePath = opts?.configPath || process.env.RUNNER_CONFIG_PATH || dataPaths?.configPath || defaultConfigPath();
+    const baseConfig = dataPaths ? mergeDeep(defaultRunnerConfig, dataRootDefaults(dataPaths)) : defaultRunnerConfig;
     const fileConfig = readJsonIfExists(filePath);
-    const merged = mergeDeep(defaultRunnerConfig, fileConfig || undefined);
+    const merged = mergeDeep(baseConfig, fileConfig || undefined);
     const config = applyEnvOverrides(merged);
     assertValidAgentConfig(config.agent);
     configSourcePaths.set(config, path.resolve(filePath));

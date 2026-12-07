@@ -7,9 +7,10 @@
 入口：
 
 ```text
-app/launcher/src/dev.ts      development supervisor
-app/launcher/src/product.ts  product supervisor
-app/launcher/src/process.ts  launcher-local process/lock primitives
+app/launcher/src/dev.ts        development supervisor（默认注入仓库隔离数据目录 .rpa-data/dev）
+app/launcher/src/product.ts    product supervisor（默认注入 OS 标准用户数据目录，与离线包一致）
+app/launcher/src/data_root.ts  launcher-local OS/dev dataRoot 解析（不依赖 @rpa/*）
+app/launcher/src/process.ts    launcher-local process/lock primitives
 ```
 
 根命令只委托给 launcher：

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {existsSync} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -71,6 +72,11 @@ try {
         throw new Error(`Offline bundle smoke failed\n${stdout}\n${stderr}`, {cause: error});
     }
     assert.equal(child.exitCode, null);
+    const smokeDataRoot = path.join(smokeRoot, 'data');
+    assert.equal(existsSync(path.join(smokeDataRoot, 'logs')), true, 'logs must be written inside RPA_DATA_ROOT');
+    assert.equal(existsSync(path.join(smokeDataRoot, 'workflows')), true, 'workflows must be stored inside RPA_DATA_ROOT');
+    assert.equal(existsSync(path.join(bundleDir, 'app', 'agent', '.artifacts')), false, 'offline bundle must not write .artifacts inside install directory');
+    assert.equal(existsSync(path.join(bundleDir, 'app', 'agent', '.rpa')), false, 'offline bundle must not write .rpa inside install directory');
     console.log(`Offline bundle (${bundleName}) reached Agent readiness with embedded Node + Chromium.`);
 } finally {
     await stopTree(child);
