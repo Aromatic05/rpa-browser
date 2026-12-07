@@ -9,10 +9,12 @@ const buildId = (process.env.RPA_EXTENSION_BUILD_ID || '').trim() ||
     `${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${randomUUID().slice(0, 8)}`;
 
 const run = (args) => new Promise((resolve, reject) => {
-    const child = spawn('pnpm', args, {
+    const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+    const child = spawn(pnpmCommand, args, {
         cwd: root,
         env: {...process.env, RPA_EXTENSION_BUILD_ID: buildId},
         stdio: 'inherit',
+        shell: process.platform === 'win32',
     });
     child.once('error', reject);
     child.once('exit', (code, signal) => {

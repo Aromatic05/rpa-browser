@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -6,6 +5,7 @@ import { sendControlEval } from '@rpa/control/channel';
 import type {StepUnion} from '@rpa/script/steps';
 import type { Action } from '@rpa/shared/action';
 import {e2eRuntimePortEnv} from './e2e_runtime_env';
+import {e2eControlEndpoint, spawnE2eAgent, stopE2eAgent} from './e2e_agent_process';
 
 export type AgentHandle = { endpoint: string; workflowRoot: string; close: () => Promise<void> };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -33,13 +33,13 @@ export const startAgent = async (opts?: { headed?: boolean; workflowFixtureDir?:
       errorOnExist: true,
     });
   }
-  const endpoint = path.join(tempRoot, 'agent.sock');
+  const endpoint = e2eControlEndpoint(tempRoot);
   const keepTemp = process.env.RPA_E2E_KEEP_TEMP === '1';
 
-  const proc = spawn('pnpm', [headed ? 'dev' : 'dev:headless'], {
+  const proc = spawnE2eAgent({
     cwd: path.resolve(process.cwd()),
     env: { ...process.env, ...e2eRuntimePortEnv(), RPA_CONTROL_EVAL: '1', RPA_CONTROL_ENDPOINT: endpoint, RPA_USER_DATA_DIR: userDataDir, RPA_WORKFLOW_ROOT: workflowRoot },
-    stdio: 'pipe',
+    headed,
   });
 
   let stderr = '';
@@ -64,8 +64,7 @@ export const startAgent = async (opts?: { headed?: boolean; workflowFixtureDir?:
     workflowRoot,
     close: async () => {
       try {
-        if (!proc.killed) { proc.kill('SIGTERM'); await new Promise<void>((r) => { const t = setTimeout(r, 2000); proc.once('exit', () => { clearTimeout(t); r(); }); }); }
-        if (proc.exitCode === null) proc.kill('SIGKILL');
+        await stopE2eAgent(proc);
       } finally {
         if (keepTemp) console.log(`[e2e] temp kept at ${tempRoot}`);
         else await fs.rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

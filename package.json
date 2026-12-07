@@ -19,6 +19,7 @@
         "test:agent:headed": "pnpm --filter ./app/agent test:headed",
         "test:agent:smoke:mcp": "pnpm --filter ./app/agent test:smoke:mcp",
         "test:extension": "pnpm --filter ./app/extension test",
+        "test:product-start": "node scripts/smoke_product_start.mjs",
         "test:product:gui": "pnpm --filter ./app/agent test:product:gui",
         "test:dev-cdp": "pnpm --filter ./app/launcher test",
         "typecheck:launcher": "pnpm --filter ./app/launcher typecheck",

@@ -63,6 +63,7 @@ const runPnpm = async (args: string[]): Promise<void> => {
             cwd: root,
             stdio: 'inherit',
             detached: false,
+            shell: process.platform === 'win32',
         });
         buildProcess = child;
         child.once('error', (error) => {

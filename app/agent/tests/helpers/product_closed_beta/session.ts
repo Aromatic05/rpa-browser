@@ -5,6 +5,7 @@ import path from 'node:path';
 import {promises as fs} from 'node:fs';
 import {sendControlEval} from '@rpa/control/channel';
 import {dispatch, runStep} from '../e2e_multitab_helper';
+import {e2eControlEndpoint, stopE2eAgent} from '../e2e_agent_process';
 import {e2eRuntimePortEnv} from '../e2e_runtime_env';
 import type {StepUnion} from '@rpa/script/steps';
 import type {Action} from '@rpa/shared/action';
@@ -111,7 +112,7 @@ export const startClosedBetaSession = async (
 
     const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-closed-beta-'));
     const userDataDir = options.userDataDir ?? path.join(tempRoot, 'user-data');
-    const endpoint = path.join(tempRoot, 'agent.sock');
+    const endpoint = e2eControlEndpoint(tempRoot);
     const workflowRoot = options.workflowRoot ?? path.join(tempRoot, 'workflow');
     const sessionStorageRoot = options.sessionStorageRoot ?? path.join(tempRoot, 'session-storage');
     const reportRoot = path.join(sessionStorageRoot, 'reports');
@@ -172,6 +173,10 @@ export const startClosedBetaSession = async (
         try {
             if (process.platform !== 'win32' && proc.pid !== undefined) {
                 process.kill(-proc.pid, signal);
+                return;
+            }
+            if (process.platform === 'win32') {
+                void stopE2eAgent(proc);
                 return;
             }
             proc.kill(signal);
