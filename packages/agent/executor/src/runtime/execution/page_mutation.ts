@@ -19,9 +19,6 @@ import type { Page } from 'playwright';
 const SIGNAL_FUNCTION_NAME = '__rpa_dom_mutation_signal';
 const OBSERVER_GUARD_KEY = '__rpa_dom_observer_installed';
 
-/** Coalescing window: leading-edge signal plus one trailing signal per window. */
-const COALESCE_WINDOW_MS = 100;
-
 const installedPages = new WeakSet<Page>();
 
 /**
@@ -34,8 +31,8 @@ const installedPages = new WeakSet<Page>();
  * - stay silent while the document is still `loading`: the initial HTML parse
  *   is captured by the first page-session baseline, and a late coalesced
  *   signal must not race past that capture,
- * - coalesce React/Vue mutation bursts into one signal so the runtime is not
- *   flooded with per-record notifications,
+ * - publish one signal per native MutationObserver batch. A delayed trailing
+ *   signal can invalidate a capture that already includes the batch,
  * - run once per document and be guarded so rebinding/reconnect never stacks
  *   a second observer in the same document.
  */
@@ -43,33 +40,14 @@ const OBSERVER_INSTALL_SCRIPT = `
 (() => {
     const SIGNAL = ${JSON.stringify(SIGNAL_FUNCTION_NAME)};
     const GUARD = ${JSON.stringify(OBSERVER_GUARD_KEY)};
-    const WINDOW_MS = ${COALESCE_WINDOW_MS};
     if (globalThis[GUARD]) { return; }
     globalThis[GUARD] = true;
     const target = (document && document.documentElement) || document;
     if (!target) { return; }
-    let cooldown = false;
-    let pending = false;
-    let timer = null;
     const fire = () => {
         const signal = globalThis[SIGNAL];
         if (typeof signal !== 'function') { return; }
-        try { signal(); } catch (error) {}
-    };
-    const flush = () => {
-        timer = null;
-        cooldown = false;
-        if (!pending) { return; }
-        pending = false;
-        fire();
-    };
-    const schedule = () => {
-        if (document.readyState === 'loading') { return; }
-        if (cooldown) { pending = true; return; }
-        cooldown = true;
-        pending = false;
-        fire();
-        timer = setTimeout(flush, WINDOW_MS);
+        try { void Promise.resolve(signal()).catch(() => {}); } catch (error) {}
     };
     const isIgnoredElement = (node) => {
         if (!node || node.nodeType !== 1) { return false; }
@@ -145,9 +123,10 @@ const OBSERVER_INSTALL_SCRIPT = `
     };
     try {
         const observer = new MutationObserver((records) => {
+            if (document.readyState === 'loading') { return; }
             for (let index = 0; index < records.length; index += 1) {
                 if (isInternalMutation(records[index])) { continue; }
-                schedule();
+                fire();
                 return;
             }
         });
