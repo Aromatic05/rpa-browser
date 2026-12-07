@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RPA_HEADLESS: 'true'
+      RPA_E2E_HEADED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install package manager
+        run: |
+          PNPM_VERSION=$(node -p "require('./package.json').packageManager")
+          npm install --global "$PNPM_VERSION"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm pw:install
+      - run: pnpm test:repo-contract
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:dev-cdp
+      - run: pnpm test:extension
+      - run: pnpm --filter ./app/agent test:unit
+      - run: pnpm build:product
+      - run: pnpm test:product-start
