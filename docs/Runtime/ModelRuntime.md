@@ -145,6 +145,15 @@ MODEL_API_KEY_UNRESOLVABLE
 
 产品应该引导打开 Settings，而不是把 credential failure 模糊成“模型离线”。
 
+## Connectivity probe（`testModel`）
+
+受信任的扩展设置页可通过 `agent.product {verb: "testModel"}` 在保存前探测当前（或草稿）OpenAI-compatible 端点连通性：
+
+- 发送最小 `POST <baseUrl>/chat/completions` 请求（`max_tokens: 1`，遇到要求 `max_completion_tokens` 的推理模型自动重试一次）；
+- 返回脱敏后的结构化结果（`ok`、`kind: authentication | endpoint | model | rate_limit | transport | provider`、`statusCode`、`message`、`latencyMs`），绝不回显 API key 或原始敏感响应体；
+- 探测成功后紧接保存同一组 `(provider, model, baseUrl, keyDigest)` 会自动将 `credentialHealth` 与 `invocationHealth` 标记为 `accepted / healthy`；
+- 普通网页 content surface 不暴露 `testModel` 与 `configureModel` 能力。
+
 ## Workbench Settings
 
 Extension Settings 通过 Product command 读取/修改 model status。普通界面：

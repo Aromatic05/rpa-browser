@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -218,6 +219,122 @@ test('thinking level is persisted, restored, and enables reasoning on the live P
         assert.equal(restarted.status().thinkingLevel, 'medium');
         assert.equal(restarted.runtime.resolve('openai-compatible', 'reasoning-model')?.thinkingLevel, 'medium');
     } finally {
+        await fs.rm(baseDir, {recursive: true, force: true});
+    }
+});
+
+test('model connection test verifies credentials via OpenAI-compatible endpoint and carries verified health into configure', async () => {
+    const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rpa-model-probe-'));
+    let mode: 'ok' | 'auth' | 'missing-endpoint' | 'missing-model' | 'max-completion' = 'ok';
+    let receivedPayloads: Array<Record<string, unknown>> = [];
+    const server = http.createServer(async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {chunks.push(Buffer.from(chunk));}
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>;
+        receivedPayloads.push(body);
+        res.setHeader('Content-Type', 'application/json');
+        if (mode === 'auth') {
+            res.statusCode = 401;
+            res.end(JSON.stringify({error: {message: 'Invalid API key'}}));
+            return;
+        }
+        if (mode === 'missing-endpoint') {
+            res.statusCode = 404;
+            res.end('Not Found');
+            return;
+        }
+        if (mode === 'missing-model') {
+            res.statusCode = 404;
+            res.end(JSON.stringify({error: {message: 'The model `bad-model` does not exist'}}));
+            return;
+        }
+        if (mode === 'max-completion' && 'max_tokens' in body) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({error: {message: 'Unsupported parameter: max_tokens. Use max_completion_tokens instead.'}}));
+            return;
+        }
+        res.statusCode = 200;
+        res.end(JSON.stringify({id: 'cmpl-1', choices: [{message: {role: 'assistant', content: 'ok'}}]}));
+    });
+    await new Promise<void>((resolve) => {server.listen(0, '127.0.0.1', resolve);});
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const baseUrl = `http://127.0.0.1:${String(address.port)}/v1`;
+    try {
+        const resolver = createSecretRefResolver({
+            env: envOf({}),
+            fs: nodeFileSystem(),
+            baseDir,
+            requirePrivateFileMode: true,
+        });
+        const settings = await createAgentModelSettings({initial: emptyModel, secretResolver: resolver, baseDir});
+
+        mode = 'auth';
+        const authFailed = await settings.test({
+            provider: 'openai-compatible',
+            model: 'gpt-4.1-mini',
+            baseUrl,
+            apiKey: 'bad-key',
+        });
+        assert.equal(authFailed.ok, false);
+        assert.equal(authFailed.kind, 'authentication');
+        assert.equal(authFailed.statusCode, 401);
+        assert.equal(settings.status().configured, false, 'failed test must not persist config');
+
+        mode = 'missing-endpoint';
+        const endpointFailed = await settings.test({
+            provider: 'openai-compatible',
+            model: 'gpt-4.1-mini',
+            baseUrl,
+            apiKey: 'good-key',
+        });
+        assert.equal(endpointFailed.ok, false);
+        assert.equal(endpointFailed.kind, 'endpoint');
+        assert.match(endpointFailed.message, /\/v1/u);
+
+        mode = 'missing-model';
+        const modelFailed = await settings.test({
+            provider: 'openai-compatible',
+            model: 'bad-model',
+            baseUrl,
+            apiKey: 'good-key',
+        });
+        assert.equal(modelFailed.ok, false);
+        assert.equal(modelFailed.kind, 'model');
+
+        mode = 'max-completion';
+        receivedPayloads = [];
+        const verified = await settings.test({
+            provider: 'openai-compatible',
+            model: 'o3-mini',
+            baseUrl,
+            apiKey: 'good-key',
+        });
+        assert.equal(verified.ok, true);
+        assert.equal(receivedPayloads.length, 2, 'retries once with max_completion_tokens when required');
+        assert.equal('max_completion_tokens' in receivedPayloads[1], true);
+
+        const saved = await settings.configure({
+            provider: 'openai-compatible',
+            model: 'o3-mini',
+            baseUrl,
+            apiKey: 'good-key',
+        });
+        assert.equal(saved.credentialHealth, 'accepted', 'verified probe carries accepted health into immediate save');
+        assert.equal(saved.invocationHealth, 'healthy');
+
+        // Re-testing without re-entering the API key uses the stored secret and updates active health.
+        mode = 'auth';
+        const retest = await settings.test({
+            provider: 'openai-compatible',
+            model: 'o3-mini',
+            baseUrl,
+        });
+        assert.equal(retest.ok, false);
+        assert.equal(settings.status().credentialHealth, 'rejected');
+        assert.equal(settings.status().invocationHealth, 'failed');
+    } finally {
+        await new Promise<void>((resolve) => {server.close(() => {resolve();});});
         await fs.rm(baseDir, {recursive: true, force: true});
     }
 });

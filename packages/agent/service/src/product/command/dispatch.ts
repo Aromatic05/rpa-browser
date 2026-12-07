@@ -103,6 +103,14 @@ export const dispatchProductCommand = async (
                 ...(parsed.apiKey === undefined ? {} : {apiKey: parsed.apiKey}),
                 ...(parsed.thinkingLevel === undefined ? {} : {thinkingLevel: parsed.thinkingLevel}),
             });
+        case 'testModel':
+            return await product.testModel({
+                provider: parsed.provider,
+                model: parsed.model,
+                baseUrl: parsed.baseUrl,
+                ...(parsed.apiKey === undefined ? {} : {apiKey: parsed.apiKey}),
+                ...(parsed.thinkingLevel === undefined ? {} : {thinkingLevel: parsed.thinkingLevel}),
+            });
         case 'listTasks':
             return product.listTasks();
         case 'startTask':

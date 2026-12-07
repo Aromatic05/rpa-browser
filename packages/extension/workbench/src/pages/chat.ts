@@ -271,6 +271,24 @@ const replaceChatContent = (root: HTMLElement, staging: HTMLElement): void => {
     patchChildSequence(root, desired, preserved);
 };
 
+const renderEmptyChat = (ctx: DocumentContext): HTMLElement => {
+    const empty = el('div', 'rpa-chat-empty');
+    if (ctx.view.modelConfigured === false) {
+        const card = el('div', 'rpa-chat-setup-card');
+        card.append(
+            el('p', 'rpa-chat-setup-title', ['Connect a model to get started']),
+            el('p', 'rpa-chat-setup-copy', ['Choose an OpenAI-compatible provider and enter your API key once. Keys are stored locally in a private file.']),
+            button('Configure Model & API Key', () => {ctx.actions.openSettings();}, 'primary', {
+                dataAction: 'chat-empty-configure-model',
+            }),
+        );
+        empty.append(card);
+    } else {
+        empty.append(emptyState('Ask or tell the agent what to do on this page.'));
+    }
+    return empty;
+};
+
 const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
     if (ctx.workbenchChat.status !== 'disabled') {
         renderWorkbenchChat(root, ctx);
@@ -280,9 +298,7 @@ const renderChatContent = (root: HTMLElement, ctx: DocumentContext): void => {
         trustedInteractionSurface: ctx.trustedInteractionSurface === true,
     });
     if (transcript.blocks.length === 0 && !transcript.pendingInteraction) {
-        const empty = el('div', 'rpa-chat-empty');
-        empty.append(emptyState('Ask or tell the agent what to do on this page.'));
-        root.append(empty);
+        root.append(renderEmptyChat(ctx));
         return;
     }
     // The current activity strip keeps Pause/Stop reachable for an agent turn
@@ -703,9 +719,7 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
         return;
     }
     if (state.chat.blocks.length === 0) {
-        const empty = el('div', 'rpa-chat-empty');
-        empty.append(emptyState('Ask or tell the agent what to do on this page.'));
-        root.append(empty);
+        root.append(renderEmptyChat(ctx));
     } else {
         const list = el('div', 'rpa-chat-transcript');
         list.setAttribute('role', 'log');

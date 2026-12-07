@@ -17,6 +17,7 @@ export type ProductCommand =
     | {verb: 'modelStatus'}
     | {verb: 'planExcel'; input: ExcelRequest}
     | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ThinkingLevel}
+    | {verb: 'testModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ThinkingLevel}
     | {verb: 'listTasks'}
     | {verb: 'startTask'; prompt: string; tabName?: string}
     | {verb: 'taskView'; taskId: string}

@@ -81,6 +81,14 @@ export type BackendModelSetupStatus = Readonly<{
     baseUrl?: string;
     thinkingLevel?: BackendThinkingLevel;
 }>;
+export type BackendModelTestFailureKind = 'authentication' | 'endpoint' | 'model' | 'rate_limit' | 'transport' | 'provider';
+export type BackendModelTestResult = Readonly<{
+    ok: boolean;
+    kind?: BackendModelTestFailureKind;
+    statusCode?: number;
+    message: string;
+    latencyMs: number;
+}>;
 
 export type BackendDslDiagnostic = Readonly<{code: string; message: string; path?: string}>;
 export type BackendProgramDraft = Readonly<{source: string; updatedAt: number}>;
@@ -477,6 +485,7 @@ export interface ProductBackendClient {
     modelStatus?(): Promise<BackendModelSetupStatus>;
     planExcel?(input: Readonly<{instruction: string; headers: readonly string[]; fields: ReadonlyArray<Readonly<{name: string; required: boolean}>>}>): Promise<unknown>;
     configureModel?(input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel}>): Promise<BackendModelSetupStatus>;
+    testModel?(input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel}>): Promise<BackendModelTestResult>;
     listTasks(): Promise<BackendTaskList>;
     startTask(prompt: string): Promise<BackendTaskView>;
     taskView(taskId: string): Promise<BackendTaskView>;
@@ -620,6 +629,7 @@ export type ProductRequest =
     | { verb: 'modelStatus' }
     | { verb: 'planExcel'; input: Readonly<{instruction: string; headers: readonly string[]; fields: ReadonlyArray<Readonly<{name: string; required: boolean}>>}> }
     | { verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel }
+    | { verb: 'testModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel }
     | { verb: 'listTasks' }
     | { verb: 'startTask'; prompt: string; tabName?: string }
     | { verb: 'taskView'; taskId: string }
@@ -780,6 +790,21 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
                 throw new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The selected model thinking level is not valid.'));
             }
             return await client.configureModel({
+                provider: typeof body.provider === 'string' ? body.provider : '',
+                model: typeof body.model === 'string' ? body.model : '',
+                baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : '',
+                ...(typeof body.apiKey === 'string' ? {apiKey: body.apiKey} : {}),
+                ...(typeof body.thinkingLevel === 'string' ? {thinkingLevel: body.thinkingLevel as BackendThinkingLevel} : {}),
+            });
+        case 'testModel':
+            if (!client.testModel) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Model connection testing is not available.', 'model'));}
+            if (body.thinkingLevel !== undefined && (
+                typeof body.thinkingLevel !== 'string'
+                || !BACKEND_THINKING_LEVELS.has(body.thinkingLevel as BackendThinkingLevel)
+            )) {
+                throw new ProductFaultError(preconditionFault('ERR_BAD_ARGS', 'The selected model thinking level is not valid.'));
+            }
+            return await client.testModel({
                 provider: typeof body.provider === 'string' ? body.provider : '',
                 model: typeof body.model === 'string' ? body.model : '',
                 baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : '',
@@ -966,6 +991,14 @@ export const createProductMessageClient = (): ProductBackendClient => {
             ...(input.apiKey === undefined ? {} : {apiKey: input.apiKey}),
             ...(input.thinkingLevel === undefined ? {} : {thinkingLevel: input.thinkingLevel}),
         }) as Promise<BackendModelSetupStatus>,
+        testModel: (input) => call({
+            verb: 'testModel',
+            provider: input.provider,
+            model: input.model,
+            baseUrl: input.baseUrl,
+            ...(input.apiKey === undefined ? {} : {apiKey: input.apiKey}),
+            ...(input.thinkingLevel === undefined ? {} : {thinkingLevel: input.thinkingLevel}),
+        }) as Promise<BackendModelTestResult>,
         listTasks: () => call({ verb: 'listTasks' }) as Promise<BackendTaskList>,
         startTask: (prompt) => call({ verb: 'startTask', prompt }) as Promise<BackendTaskView>,
         taskView: (taskId) => call({ verb: 'taskView', taskId }) as Promise<BackendTaskView>,

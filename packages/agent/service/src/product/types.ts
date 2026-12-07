@@ -7,7 +7,7 @@ import type {
 import type {
     WorkspaceHumanControl,
 } from '@rpa/shared/activity';
-import type {AgentModelSetupInput, AgentModelSetupStatus} from '@rpa/harness/model';
+import type {AgentModelSetupInput, AgentModelSetupStatus, AgentModelTestResult} from '@rpa/harness/model';
 
 export type AgentTaskStatus =
     | 'draft'
@@ -187,6 +187,8 @@ export type WorkspaceProductView = Readonly<{
 
 export type ProductModelSetupStatus = AgentModelSetupStatus;
 export type ProductConfigureModelInput = AgentModelSetupInput;
+export type ProductTestModelInput = AgentModelSetupInput;
+export type ProductModelTestResult = AgentModelTestResult;
 
 export type ProductEvent =
     | Readonly<{seq: number; taskId: string; at: number; kind: 'task_created'; promptSummary: string; startedAt: number}>

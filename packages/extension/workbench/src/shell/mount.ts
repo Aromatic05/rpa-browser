@@ -126,10 +126,25 @@ import {
     type WorkbenchKeybindings,
 } from './keybindings.js';
 
+import {
+    MODEL_PRESETS,
+    detectModelPresetId,
+    findModelPreset,
+    type ModelPresetId,
+} from './modelPresets.js';
+
 type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 type ModelCredentialHealth = 'missing' | 'unknown' | 'accepted' | 'rejected';
 type ModelInvocationHealth = 'unknown' | 'healthy' | 'failed';
 type ModelFailureKind = 'authentication' | 'transport' | 'provider';
+type ModelTestFailureKind = 'authentication' | 'endpoint' | 'model' | 'rate_limit' | 'transport' | 'provider';
+type ModelTestResult = Readonly<{
+    ok: boolean;
+    kind?: ModelTestFailureKind;
+    statusCode?: number;
+    message: string;
+    latencyMs: number;
+}>;
 type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
 import {
     setUiLocale,
@@ -205,9 +220,12 @@ export type ProductUIOptions = {
             baseUrl?: string;
             thinkingLevel?: ModelThinkingLevel;
         }>>;
+        test?: (input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ModelThinkingLevel}>) => Promise<ModelTestResult>;
     }>;
     /** Extension-owned entry points may open the existing Settings surface directly. */
     initialModelSettingsOpen?: boolean;
+    /** Auto-open trusted Model Settings once on first start when no model is configured. */
+    autoOpenModelSettingsWhenUnconfigured?: boolean;
     /** High-risk HITL details/final controls render only on extension-owned surfaces. */
     trustedInteractionSurface?: boolean;
 };
@@ -310,17 +328,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         modelSettings: {
             loaded: boolean;
             loading: boolean;
+            testing: boolean;
             saving: boolean;
             configured: boolean;
             credentialConfigured: boolean;
             credentialHealth: ModelCredentialHealth;
             invocationHealth: ModelInvocationHealth;
             lastFailureKind: ModelFailureKind | null;
+            presetId: ModelPresetId;
             provider: string;
             model: string;
             baseUrl: string;
             thinkingLevel: ModelThinkingLevel;
             dirty: boolean;
+            notice: string | null;
             error: string | null;
         };
     } = {
@@ -371,17 +392,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         modelSettings: {
             loaded: false,
             loading: false,
+            testing: false,
             saving: false,
             configured: false,
             credentialConfigured: false,
             credentialHealth: 'missing',
             invocationHealth: 'unknown',
             lastFailureKind: null,
+            presetId: 'custom',
             provider: 'openai-compatible',
             model: '',
             baseUrl: '',
             thinkingLevel: 'off',
             dirty: false,
+            notice: null,
             error: null,
         },
     };
@@ -391,6 +415,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     let trustedCredentialDraft = '';
     let modelSettingsInputGeneration = 0;
     let trustedCredentialGeneration = 0;
+    let autoModelSetupChecked = false;
 
     let closeOthersQueue: string[] | null = null;
     let continueCloseOthersQueue: () => void = () => undefined;
@@ -1196,6 +1221,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.modelSettings.loading = true;
         state.modelSettings.error = null;
         void service.read().then((status) => {
+            const loadedBaseUrl = status.baseUrl ?? '';
             state.modelSettings = {
                 ...state.modelSettings,
                 loaded: true,
@@ -1205,14 +1231,30 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 credentialHealth: status.credentialHealth,
                 invocationHealth: status.invocationHealth,
                 lastFailureKind: status.lastFailureKind ?? null,
+                presetId: detectModelPresetId(loadedBaseUrl),
                 provider: status.provider ?? 'openai-compatible',
                 model: status.model ?? '',
-                baseUrl: status.baseUrl ?? '',
+                baseUrl: loadedBaseUrl,
                 thinkingLevel: status.thinkingLevel ?? 'off',
                 dirty: false,
                 error: null,
             };
             trustedCredentialDraft = '';
+            if (
+                !autoModelSetupChecked
+                && opts.autoOpenModelSettingsWhenUnconfigured === true
+                && service.save !== undefined
+                && !status.configured
+                && !state.menuOpen
+                && !state.paletteOpen
+                && !state.collapsed
+            ) {
+                autoModelSetupChecked = true;
+                captureOverlayReturnFocus();
+                state.menuOpen = true;
+            } else {
+                autoModelSetupChecked = true;
+            }
             renderGlobalOverlay();
         }).catch((error: unknown) => {
             state.modelSettings.loading = false;
@@ -1221,10 +1263,78 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         });
     };
 
+    const submitModelSave = (
+        submitted: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel: ModelThinkingLevel}>,
+        inputGeneration: number,
+        credentialGeneration: number,
+        successNotice: string | null,
+    ): void => {
+        const service = opts.modelSettings;
+        if (!service?.save) {return;}
+        state.modelSettings.saving = true;
+        state.modelSettings.error = null;
+        state.modelSettings.notice = null;
+        renderGlobalOverlay();
+        void service.save(submitted).then((status) => {
+            const latest = state.modelSettings;
+            if (modelSettingsInputGeneration === inputGeneration) {
+                const savedBaseUrl = status.baseUrl ?? submitted.baseUrl;
+                state.modelSettings = {
+                    ...latest,
+                    testing: false,
+                    saving: false,
+                    loaded: true,
+                    configured: status.configured,
+                    credentialConfigured: status.credentialConfigured,
+                    credentialHealth: status.credentialHealth,
+                    invocationHealth: status.invocationHealth,
+                    lastFailureKind: status.lastFailureKind ?? null,
+                    presetId: detectModelPresetId(savedBaseUrl),
+                    provider: status.provider ?? submitted.provider,
+                    model: status.model ?? submitted.model,
+                    baseUrl: savedBaseUrl,
+                    thinkingLevel: status.thinkingLevel ?? submitted.thinkingLevel,
+                    dirty: false,
+                    notice: successNotice,
+                    error: null,
+                };
+            } else {
+                state.modelSettings = {
+                    ...latest,
+                    testing: false,
+                    saving: false,
+                    loaded: true,
+                    configured: status.configured,
+                    credentialConfigured: status.credentialConfigured,
+                    credentialHealth: status.credentialHealth,
+                    invocationHealth: status.invocationHealth,
+                    lastFailureKind: status.lastFailureKind ?? null,
+                    dirty: true,
+                    notice: null,
+                    error: null,
+                };
+            }
+            if (trustedCredentialGeneration === credentialGeneration) {trustedCredentialDraft = '';}
+            renderGlobalOverlay();
+        }).catch((error: unknown) => {
+            const latest = state.modelSettings;
+            latest.testing = false;
+            latest.saving = false;
+            latest.notice = null;
+            if (modelSettingsInputGeneration === inputGeneration) {
+                latest.error = error instanceof Error ? error.message : 'Could not save model settings.';
+            } else {
+                latest.dirty = true;
+                latest.error = null;
+            }
+            renderGlobalOverlay();
+        });
+    };
+
     const saveModelSettings = (): void => {
         const service = opts.modelSettings;
         const settings = state.modelSettings;
-        if (!service?.save || settings.saving || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
+        if (!service?.save || settings.saving || settings.testing || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
         const inputGeneration = modelSettingsInputGeneration;
         const credentialGeneration = trustedCredentialGeneration;
         const credentialDraft = trustedCredentialDraft;
@@ -1235,49 +1345,51 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             ...(credentialDraft ? {apiKey: credentialDraft} : {}),
             thinkingLevel: settings.thinkingLevel,
         };
-        settings.saving = true;
+        submitModelSave(submitted, inputGeneration, credentialGeneration, null);
+    };
+
+    const testAndSaveModelSettings = (): void => {
+        const service = opts.modelSettings;
+        const settings = state.modelSettings;
+        if (!service?.test || !service.save || settings.saving || settings.testing || !settings.model.trim() || !settings.baseUrl.trim()) {return;}
+        const inputGeneration = modelSettingsInputGeneration;
+        const credentialGeneration = trustedCredentialGeneration;
+        const credentialDraft = trustedCredentialDraft;
+        const submitted = {
+            provider: settings.provider.trim() || 'openai-compatible',
+            model: settings.model.trim(),
+            baseUrl: settings.baseUrl.trim(),
+            ...(credentialDraft ? {apiKey: credentialDraft} : {}),
+            thinkingLevel: settings.thinkingLevel,
+        };
+        settings.testing = true;
         settings.error = null;
+        settings.notice = null;
         renderGlobalOverlay();
-        void service.save(submitted).then((status) => {
+        void service.test(submitted).then((result) => {
             const latest = state.modelSettings;
-            if (modelSettingsInputGeneration === inputGeneration) {
-                state.modelSettings = {
-                    ...latest,
-                    saving: false,
-                    loaded: true,
-                    configured: status.configured,
-                    credentialConfigured: status.credentialConfigured,
-                    credentialHealth: status.credentialHealth,
-                    invocationHealth: status.invocationHealth,
-                    lastFailureKind: status.lastFailureKind ?? null,
-                    provider: status.provider ?? submitted.provider,
-                    model: status.model ?? submitted.model,
-                    baseUrl: status.baseUrl ?? submitted.baseUrl,
-                    thinkingLevel: status.thinkingLevel ?? submitted.thinkingLevel,
-                    dirty: false,
-                    error: null,
-                };
-            } else {
-                state.modelSettings = {
-                    ...latest,
-                    saving: false,
-                    loaded: true,
-                    configured: status.configured,
-                    credentialConfigured: status.credentialConfigured,
-                    credentialHealth: status.credentialHealth,
-                    invocationHealth: status.invocationHealth,
-                    lastFailureKind: status.lastFailureKind ?? null,
-                    dirty: true,
-                    error: null,
-                };
+            latest.testing = false;
+            if (modelSettingsInputGeneration !== inputGeneration) {
+                latest.dirty = true;
+                renderGlobalOverlay();
+                return;
             }
-            if (trustedCredentialGeneration === credentialGeneration) {trustedCredentialDraft = '';}
-            renderGlobalOverlay();
+            if (!result.ok) {
+                latest.error = result.message;
+                latest.notice = null;
+                renderGlobalOverlay();
+                return;
+            }
+            const verifiedNotice = result.latencyMs > 0
+                ? `Connection verified and saved (${String(result.latencyMs)} ms).`
+                : 'Connection verified and saved.';
+            submitModelSave(submitted, inputGeneration, credentialGeneration, verifiedNotice);
         }).catch((error: unknown) => {
             const latest = state.modelSettings;
-            latest.saving = false;
+            latest.testing = false;
+            latest.notice = null;
             if (modelSettingsInputGeneration === inputGeneration) {
-                latest.error = error instanceof Error ? error.message : 'Could not save model settings.';
+                latest.error = error instanceof Error ? error.message : 'Could not test model connection.';
             } else {
                 latest.dirty = true;
                 latest.error = null;
@@ -1499,21 +1611,43 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
         type ModelVariant = 'unavailable' | 'loading' | 'readonly' | 'trusted';
         let modelVariant: ModelVariant | null = null;
+        let presetSelect: HTMLSelectElement | null = null;
+        let presetHint: HTMLElement | null = null;
         let modelInput: HTMLInputElement | null = null;
         let baseUrlInput: HTMLInputElement | null = null;
         let thinkingSelect: HTMLSelectElement | null = null;
         let credentialInput: HTMLInputElement | null = null;
         let credentialState: HTMLElement | null = null;
+        let testAndSaveButton: HTMLButtonElement | null = null;
         let applyButton: HTMLButtonElement | null = null;
+        let modelNotice: HTMLElement | null = null;
         let modelError: HTMLElement | null = null;
 
         const inputIsActive = (input: HTMLElement): boolean => {
             return (input.getRootNode() as Document | ShadowRoot).activeElement === input;
         };
 
+        const syncModelActionButtons = (): void => {
+            const busy = state.modelSettings.saving || state.modelSettings.testing;
+            const incomplete = !state.modelSettings.model.trim() || !state.modelSettings.baseUrl.trim();
+            if (applyButton) {
+                applyButton.disabled = busy || incomplete;
+                applyButton.textContent = state.modelSettings.saving ? 'Saving…' : 'Save';
+            }
+            if (testAndSaveButton) {
+                testAndSaveButton.disabled = busy || incomplete;
+                testAndSaveButton.textContent = state.modelSettings.testing
+                    ? 'Testing…'
+                    : state.modelSettings.saving
+                        ? 'Saving…'
+                        : 'Test & Save';
+            }
+        };
+
         const field = (
             label: string,
             kind: 'text' | 'password',
+            placeholder: string,
             onInput: (value: string) => void,
         ): Readonly<{wrap: HTMLElement; input: HTMLInputElement}> => {
             const wrap = el('label', 'rpa-settings-field');
@@ -1521,6 +1655,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const input = document.createElement('input');
             input.type = kind;
             input.className = 'rpa-settings-input';
+            input.placeholder = placeholder;
             input.autocomplete = kind === 'password' ? 'new-password' : 'off';
             input.spellcheck = false;
             input.addEventListener('input', () => {
@@ -1528,11 +1663,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 modelSettingsInputGeneration += 1;
                 if (kind === 'password') {trustedCredentialGeneration += 1;}
                 state.modelSettings.dirty = true;
-                if (applyButton) {
-                    applyButton.disabled = state.modelSettings.saving
-                        || !state.modelSettings.model.trim()
-                        || !state.modelSettings.baseUrl.trim();
-                }
+                state.modelSettings.notice = null;
+                syncModelActionButtons();
             });
             wrap.append(input);
             return Object.freeze({wrap, input});
@@ -1540,12 +1672,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
         const buildModelVariant = (variant: ModelVariant): void => {
             modelVariant = variant;
+            presetSelect = null;
+            presetHint = null;
             modelInput = null;
             baseUrlInput = null;
             thinkingSelect = null;
             credentialInput = null;
             credentialState = null;
+            testAndSaveButton = null;
             applyButton = null;
+            modelNotice = null;
             modelError = null;
             modelContent.replaceChildren();
             if (variant === 'unavailable') {
@@ -1557,6 +1693,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 return;
             }
             if (variant === 'readonly') {
+                const securityNote = el('p', 'rpa-settings-hint', [
+                    'For security, API keys are entered on the extension’s trusted settings page.',
+                ]);
                 const footer = el('div', 'rpa-settings-inline-state');
                 credentialState = el('span', 'rpa-settings-credential-state');
                 footer.append(
@@ -1568,12 +1707,69 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         commands.openModelSettings();
                     }, 'ghost', {dataAction: 'open-model-settings'}),
                 );
-                modelContent.append(footer);
+                modelContent.append(securityNote, footer);
                 return;
             }
 
-            const modelField = field('Model ID', 'text', (value) => {state.modelSettings.model = value;});
-            const baseField = field('Base URL', 'text', (value) => {state.modelSettings.baseUrl = value;});
+            const introHint = el('p', 'rpa-settings-hint', [
+                'Connect any OpenAI-compatible endpoint. Your API key is stored locally in a private 0600 file.',
+            ]);
+            const presetRow = el('div', 'rpa-settings-preset-row');
+            presetRow.append(el('span', 'rpa-settings-label', ['Provider Preset']));
+            const preset = document.createElement('select');
+            preset.className = 'rpa-settings-input';
+            preset.dataset.rpaProductModelPreset = 'true';
+            preset.setAttribute('aria-label', 'Provider Preset');
+            for (const entry of MODEL_PRESETS) {
+                const option = document.createElement('option');
+                option.value = entry.id;
+                option.textContent = entry.label;
+                preset.append(option);
+            }
+            preset.addEventListener('change', () => {
+                const chosen = findModelPreset(preset.value as ModelPresetId);
+                state.modelSettings.presetId = chosen.id;
+                if (chosen.id !== 'custom') {
+                    state.modelSettings.baseUrl = chosen.baseUrl;
+                    state.modelSettings.model = chosen.defaultModel;
+                    if (modelInput) {modelInput.value = chosen.defaultModel;}
+                    if (baseUrlInput) {baseUrlInput.value = chosen.baseUrl;}
+                }
+                modelSettingsInputGeneration += 1;
+                state.modelSettings.dirty = true;
+                state.modelSettings.notice = null;
+                state.modelSettings.error = null;
+                if (presetHint) {
+                    presetHint.textContent = chosen.helper ?? '';
+                    presetHint.hidden = !chosen.helper;
+                }
+                if (credentialInput && !state.modelSettings.credentialConfigured) {
+                    credentialInput.placeholder = chosen.apiKeyPlaceholder;
+                }
+                syncModelActionButtons();
+                renderGlobalOverlay();
+            });
+            presetRow.append(preset);
+            presetHint = el('p', 'rpa-settings-hint');
+            presetHint.hidden = true;
+
+            const modelField = field('Model ID', 'text', 'e.g. deepseek-chat, gpt-4.1-mini', (value) => {
+                state.modelSettings.model = value;
+            });
+            const baseField = field('Base URL', 'text', 'https://api.openai.com/v1', (value) => {
+                state.modelSettings.baseUrl = value;
+                state.modelSettings.presetId = detectModelPresetId(value);
+                if (presetSelect) {presetSelect.value = state.modelSettings.presetId;}
+            });
+            const credentialField = field('API Key', 'password', 'sk-...', (value) => {
+                trustedCredentialDraft = value;
+            });
+
+            const advancedDetails = document.createElement('details');
+            advancedDetails.className = 'rpa-settings-advanced';
+            const advancedSummary = document.createElement('summary');
+            advancedSummary.textContent = 'Advanced';
+            const advancedBody = el('div', 'rpa-settings-advanced-body');
             const thinkingWrap = el('label', 'rpa-settings-field');
             thinkingWrap.append(el('span', 'rpa-settings-label', ['Thinking']));
             const select = document.createElement('select');
@@ -1591,21 +1787,51 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.modelSettings.dirty = true;
             });
             thinkingWrap.append(select);
-            const credentialField = field('API Key', 'password', (value) => {trustedCredentialDraft = value;});
+            advancedBody.append(thinkingWrap);
+            advancedDetails.append(advancedSummary, advancedBody);
+
             const footer = el('div', 'rpa-settings-inline-state');
             credentialState = el('span', 'rpa-settings-credential-state');
+            const actions = el('div', 'rpa-settings-actions');
+            const hasTestCapability = Boolean(opts.modelSettings?.test);
+            if (hasTestCapability) {
+                const testBtn = document.createElement('button');
+                testBtn.type = 'button';
+                testBtn.className = 'rpa-settings-btn rpa-settings-btn--primary';
+                testBtn.textContent = 'Test & Save';
+                testBtn.dataset.rpaProductAction = 'test-and-save-model-settings';
+                testBtn.setAttribute('aria-label', 'Test connection and save model settings');
+                testBtn.addEventListener('click', testAndSaveModelSettings);
+                actions.append(testBtn);
+                testAndSaveButton = testBtn;
+            }
             const apply = document.createElement('button');
             apply.type = 'button';
-            apply.className = 'rpa-symbol-button rpa-settings-apply';
-            apply.append(productIcon('check'));
+            apply.className = hasTestCapability ? 'rpa-settings-btn' : 'rpa-settings-btn rpa-settings-btn--primary';
+            apply.textContent = 'Save';
             apply.dataset.rpaProductAction = 'apply-model-settings';
             apply.setAttribute('aria-label', 'Apply model settings');
-            apply.setAttribute('title', 'Apply model settings');
+            apply.setAttribute('title', 'Save model settings without testing');
             apply.addEventListener('click', saveModelSettings);
-            footer.append(credentialState, apply);
+            actions.append(apply);
+            footer.append(credentialState, actions);
+            modelNotice = el('div', 'rpa-settings-notice');
+            modelNotice.hidden = true;
             modelError = el('div', 'rpa-settings-error');
             modelError.hidden = true;
-            modelContent.append(modelField.wrap, baseField.wrap, thinkingWrap, credentialField.wrap, footer, modelError);
+            modelContent.append(
+                introHint,
+                presetRow,
+                presetHint,
+                modelField.wrap,
+                baseField.wrap,
+                credentialField.wrap,
+                advancedDetails,
+                footer,
+                modelNotice,
+                modelError,
+            );
+            presetSelect = preset;
             modelInput = modelField.input;
             baseUrlInput = baseField.input;
             thinkingSelect = select;
@@ -1657,17 +1883,26 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
             if (variant === 'readonly' && credentialState) {
                 credentialState.textContent = `${credentialText} · ${invocationText}`;
-            } else if (variant === 'trusted' && modelInput && baseUrlInput && thinkingSelect && credentialInput && credentialState && applyButton && modelError) {
+            } else if (variant === 'trusted' && modelInput && baseUrlInput && thinkingSelect && credentialInput && credentialState && applyButton && modelNotice && modelError) {
+                const activePreset = findModelPreset(state.modelSettings.presetId);
                 if (!state.modelSettings.dirty) {
+                    if (presetSelect && !inputIsActive(presetSelect)) {presetSelect.value = state.modelSettings.presetId;}
                     if (!inputIsActive(modelInput)) {modelInput.value = state.modelSettings.model;}
                     if (!inputIsActive(baseUrlInput)) {baseUrlInput.value = state.modelSettings.baseUrl;}
                     thinkingSelect.value = state.modelSettings.thinkingLevel;
                     if (!inputIsActive(credentialInput)) {credentialInput.value = trustedCredentialDraft;}
                 }
+                credentialInput.placeholder = state.modelSettings.credentialConfigured
+                    ? 'Leave blank to keep saved key'
+                    : activePreset.apiKeyPlaceholder;
+                if (presetHint) {
+                    presetHint.textContent = activePreset.helper ?? '';
+                    presetHint.hidden = !activePreset.helper;
+                }
                 credentialState.textContent = `${credentialText} · ${invocationText}`;
-                applyButton.disabled = state.modelSettings.saving
-                    || !state.modelSettings.model.trim()
-                    || !state.modelSettings.baseUrl.trim();
+                syncModelActionButtons();
+                modelNotice.textContent = state.modelSettings.notice ?? '';
+                modelNotice.hidden = state.modelSettings.notice === null;
                 modelError.textContent = state.modelSettings.error ?? '';
                 modelError.hidden = state.modelSettings.error === null;
             }
@@ -3833,7 +4068,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.overlay = opts.view.activity.kind;
     }
     renderAll();
-    if (state.menuOpen) {loadModelSettings();}
+    if (state.menuOpen || opts.autoOpenModelSettingsWhenUnconfigured === true) {loadModelSettings();}
     loadPresentation();
     loadKeybindings();
     loadInitialWorkbench();

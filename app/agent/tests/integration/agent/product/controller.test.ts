@@ -526,6 +526,7 @@ test('runtime model setup changes the same ProductController from unconfigured t
             configured = true;
             return {configured: true as const, credentialConfigured: true, credentialHealth: 'unknown' as const, invocationHealth: 'unknown' as const, provider: 'p', model: 'm', baseUrl: 'https://example.test/v1'};
         },
+        test: async () => ({ok: true, statusCode: 200, message: 'Connection verified.', latencyMs: 5}),
     };
     const controller = createProductController({manager, workspace: 'ws-setup', modelSettings});
 
@@ -535,6 +536,8 @@ test('runtime model setup changes the same ProductController from unconfigured t
         (error: unknown) => error instanceof ProductFaultError && error.fault.code === 'ERR_BAD_ARGS',
     );
 
+    const probed = await controller.testModel({provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'secret'});
+    assert.equal(probed.ok, true);
     await controller.configureModel({provider: 'p', model: 'm', baseUrl: 'https://example.test/v1', apiKey: 'secret'});
     assert.equal(controller.workspaceView().modelConfigured, true);
     assert.equal(controller.startTask({prompt: 'after setup'}).status, 'running');

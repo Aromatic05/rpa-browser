@@ -20,6 +20,7 @@ type SessionConfig = {workspaceName: string; wsPort: number};
 type WorkbenchMountOptions = Readonly<{
     bindRuntimeTab?: boolean;
     initialModelSettingsOpen?: boolean;
+    autoOpenModelSettingsWhenUnconfigured?: boolean;
     trustedInteractionSurface?: boolean;
 }>;
 type RuntimeActionResult<T> = Readonly<{ok: boolean; data?: T; error?: string}>;
@@ -258,6 +259,7 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
     const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
     const modelStatus = client.modelStatus?.bind(client);
     const configureModel = client.configureModel?.bind(client);
+    const testModel = client.testModel?.bind(client);
     const ui = mountProductUI({
         view: controller.getView(),
         commands: controller.commands,
@@ -275,11 +277,13 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
             renderWorkbenchDeveloperSurface(root, controller, selection);
         },
         initialModelSettingsOpen: options.initialModelSettingsOpen === true,
+        autoOpenModelSettingsWhenUnconfigured: options.autoOpenModelSettingsWhenUnconfigured === true,
         trustedInteractionSurface: options.trustedInteractionSurface === true,
         ...(modelStatus && configureModel ? {
             modelSettings: {
                 read: async () => await modelStatus(),
                 save: async (input) => await configureModel(input),
+                ...(testModel ? {test: async (input) => await testModel(input)} : {}),
             },
         } : {}),
     });
@@ -327,6 +331,7 @@ void (async () => {
         disposeWorkbench = await mountWorkbench(session, {
             ...(trustedModelSettings || trustedInteractionConfirmation ? {bindRuntimeTab: false} : {}),
             ...(trustedModelSettings ? {initialModelSettingsOpen: true} : {}),
+            ...(!trustedModelSettings && !trustedInteractionConfirmation ? {autoOpenModelSettingsWhenUnconfigured: true} : {}),
             // New Tab is extension-owned. The query route carries no
             // interaction payload; the controller below re-reads current state.
             trustedInteractionSurface: true,
