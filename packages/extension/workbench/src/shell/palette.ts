@@ -63,8 +63,10 @@ const chatItems = (ctx: PaletteContext): PaletteItem[] =>
         .map((chat) => ({
             key: `chat:${chat.chatId}`,
             title: chat.title,
-            meta: chat.active ? 'Chat · Active' : `Chat · ${compactActivityTimeLabel(chat.updatedAt)}`,
-            searchText: 'chat conversation',
+            meta: chat.active
+                ? t('palette.meta.chatActive')
+                : t('palette.meta.chatTime', {time: compactActivityTimeLabel(chat.updatedAt)}),
+            searchText: 'chat conversation 对话',
             icon: 'chat' as const,
             action: () => {ctx.actions.openChat(chat.chatId);},
         }));
@@ -76,8 +78,8 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
         items.push({
             key: `automation:${automation.name}`,
             title: automation.name,
-            meta: 'Automation',
-            searchText: 'resource automation workflow script',
+            meta: t('palette.meta.automation'),
+            searchText: 'resource automation workflow script 资源 自动化 脚本',
             icon: 'script',
             action: () => {ctx.actions.openAutomation(automation.name);},
         });
@@ -86,8 +88,8 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
         items.push({
             key: `procedure:${procedure.name}`,
             title: procedure.label ?? procedure.name,
-            meta: 'Procedure',
-            searchText: 'resource procedure',
+            meta: t('palette.meta.procedure'),
+            searchText: 'resource procedure 资源 流程',
             icon: 'procedure',
             action: () => {ctx.actions.openResource('procedure', procedure.name);},
         });
@@ -96,8 +98,8 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
         items.push({
             key: `recovery:${recovery.name}`,
             title: recovery.label ?? recovery.name,
-            meta: 'Recovery',
-            searchText: 'resource recovery',
+            meta: t('palette.meta.recovery'),
+            searchText: 'resource recovery 资源 恢复',
             icon: 'procedure',
             action: () => {ctx.actions.openResource('recovery', recovery.name);},
         });
@@ -106,8 +108,8 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
         items.push({
             key: `demonstration:${demonstration.name}`,
             title: demonstration.name,
-            meta: 'Demonstration',
-            searchText: 'resource demonstration recording replay',
+            meta: t('palette.meta.demonstration'),
+            searchText: 'resource demonstration recording replay 资源 演示 录制 回放',
             icon: 'run',
             action: () => {ctx.actions.openResource('demonstration', demonstration.name);},
         });
@@ -116,8 +118,8 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
         items.push({
             key: `page_knowledge:${knowledge.profileName}`,
             title: knowledge.label,
-            meta: 'Page Knowledge',
-            searchText: 'resource page knowledge annotation',
+            meta: t('palette.meta.pageKnowledge'),
+            searchText: 'resource page knowledge annotation 资源 页面知识 标注',
             icon: 'page',
             action: () => {ctx.actions.openResource('page_knowledge', knowledge.profileName);},
         });
@@ -127,14 +129,14 @@ const resourceItems = (ctx: PaletteContext): PaletteItem[] => {
 
 const runStatusLabel = (status: WorkbenchRunStatus): string => {
     switch (status) {
-        case 'queued': return 'Queued';
-        case 'running': return 'Running';
-        case 'paused': return 'Paused';
-        case 'waiting_for_user': return 'Waiting';
-        case 'stopping': return 'Stopping';
-        case 'completed': return 'Completed';
-        case 'failed': return 'Failed';
-        case 'stopped': return 'Stopped';
+        case 'queued': return t('palette.runStatus.queued');
+        case 'running': return t('palette.runStatus.running');
+        case 'paused': return t('palette.runStatus.paused');
+        case 'waiting_for_user': return t('palette.runStatus.waiting');
+        case 'stopping': return t('palette.runStatus.stopping');
+        case 'completed': return t('palette.runStatus.completed');
+        case 'failed': return t('palette.runStatus.failed');
+        case 'stopped': return t('palette.runStatus.stopped');
     }
 };
 
@@ -147,34 +149,47 @@ const runItems = (ctx: PaletteContext): PaletteItem[] =>
                 key: `run:${entry.runId}`,
                 title: entry.title,
                 meta: [
-                    'Run',
+                    t('palette.meta.run'),
                     entry.status ? runStatusLabel(entry.status) : null,
                     discriminator,
                     relativeTimeLabel(entry.endedAt, ctx.now()),
                 ].filter((part): part is string => part !== null).join(' · '),
-                searchText: `run history execution ${entry.status ?? ''} ${discriminator ?? ''}`,
+                searchText: `run history execution 运行 历史 ${entry.status ?? ''} ${discriminator ?? ''}`,
                 icon: 'run' as const,
                 action: () => {ctx.actions.openRecentRun(entry.runId);},
             };
         });
 
-const commandItems = (ctx: PaletteContext): PaletteItem[] => {
+const quickActionCommandItems = (ctx: PaletteContext): PaletteItem[] => {
     const busy = isActiveActivity(ctx.view);
     const disconnected = ctx.view.connection !== 'connected';
+    const commandMeta = t('palette.meta.command');
     const items: PaletteItem[] = [
         {
-            key: 'command:settings',
-            title: 'Settings',
-            meta: 'Command',
-            icon: 'settings',
-            action: () => {ctx.actions.openSettings();},
+            key: 'command:annotate-page',
+            title: t('palette.command.annotatePage'),
+            meta: commandMeta,
+            searchText: 'annotate current page knowledge 标注 当前 页面',
+            icon: 'page',
+            disabled: busy || disconnected,
+            action: () => {ctx.actions.openAnnotate();},
+        },
+        {
+            key: 'command:teach-procedure',
+            title: t('palette.command.teachProcedure'),
+            meta: commandMeta,
+            searchText: 'teach procedure record 教学 流程 录制',
+            icon: 'procedure',
+            disabled: busy || disconnected,
+            action: () => {ctx.actions.openTeach();},
         },
     ];
     if (ctx.actions.newDraft) {
         items.push({
             key: 'command:new-automation',
-            title: 'New Automation',
-            meta: 'Command',
+            title: t('palette.command.newAutomation'),
+            meta: commandMeta,
+            searchText: 'new automation script draft 新建 自动化 脚本',
             icon: 'script',
             disabled: busy || disconnected,
             action: () => {ctx.actions.newDraft?.();},
@@ -183,8 +198,55 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
     if (ctx.actions.openExcelBatch) {
         items.push({
             key: 'command:excel-batch',
-            title: 'Excel Batch Fill',
-            meta: 'Command',
+            title: t('palette.command.excelBatch'),
+            meta: commandMeta,
+            searchText: 'excel batch form fill 批量 填表 表格',
+            icon: 'script',
+            disabled: disconnected,
+            action: () => {ctx.actions.openExcelBatch?.();},
+        });
+    }
+    items.push({
+        key: 'command:settings',
+        title: t('palette.command.settings'),
+        meta: commandMeta,
+        searchText: 'settings preferences model keybindings language 设置 模型 快捷键 语言',
+        icon: 'settings',
+        action: () => {ctx.actions.openSettings();},
+    });
+    return items;
+};
+
+const commandItems = (ctx: PaletteContext): PaletteItem[] => {
+    const busy = isActiveActivity(ctx.view);
+    const disconnected = ctx.view.connection !== 'connected';
+    const commandMeta = t('palette.meta.command');
+    const items: PaletteItem[] = [
+        {
+            key: 'command:settings',
+            title: t('palette.command.settings'),
+            meta: commandMeta,
+            searchText: 'settings preferences model keybindings language 设置 模型 快捷键 语言',
+            icon: 'settings',
+            action: () => {ctx.actions.openSettings();},
+        },
+    ];
+    if (ctx.actions.newDraft) {
+        items.push({
+            key: 'command:new-automation',
+            title: t('palette.command.newAutomation'),
+            meta: commandMeta,
+            searchText: 'new automation script draft 新建 自动化 脚本',
+            icon: 'script',
+            disabled: busy || disconnected,
+            action: () => {ctx.actions.newDraft?.();},
+        });
+    }
+    if (ctx.actions.openExcelBatch) {
+        items.push({
+            key: 'command:excel-batch',
+            title: t('palette.command.excelBatch'),
+            meta: commandMeta,
             searchText: 'excel batch form fill 批量 填表 表格',
             icon: 'script',
             disabled: disconnected,
@@ -195,29 +257,33 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
         items.push(
             {
                 key: 'command:go-to-definition',
-                title: 'Go to Definition',
+                title: t('palette.command.goToDefinition'),
                 meta: 'F12',
+                searchText: 'go to definition 跳转 定义',
                 icon: 'search',
                 action: () => {ctx.actions.goToDefinition?.();},
             },
             {
                 key: 'command:find-references',
-                title: 'Find References',
+                title: t('palette.command.findReferences'),
                 meta: 'Shift+F12',
+                searchText: 'find references 查找 引用',
                 icon: 'search',
                 action: () => {ctx.actions.findReferences?.();},
             },
             {
                 key: 'command:rename-symbol',
-                title: 'Rename Symbol',
+                title: t('palette.command.renameSymbol'),
                 meta: 'F2',
+                searchText: 'rename symbol 重命名 符号',
                 icon: 'script',
                 action: () => {ctx.actions.renameSymbol?.();},
             },
             {
                 key: 'command:expand-selection',
-                title: 'Expand Selection',
+                title: t('palette.command.expandSelection'),
                 meta: 'Alt+Shift+Right',
+                searchText: 'expand selection 扩大 选区',
                 icon: 'script',
                 action: () => {ctx.actions.expandSelection?.();},
             },
@@ -226,16 +292,18 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
     items.push(
         {
             key: 'command:teach-procedure',
-            title: 'Teach Procedure',
-            meta: 'Command',
+            title: t('palette.command.teachProcedure'),
+            meta: commandMeta,
+            searchText: 'teach procedure record 教学 流程 录制',
             icon: 'procedure',
             disabled: busy || disconnected,
             action: () => {ctx.actions.openTeach();},
         },
         {
             key: 'command:annotate-page',
-            title: 'Annotate Current Page',
-            meta: 'Command',
+            title: t('palette.command.annotatePage'),
+            meta: commandMeta,
+            searchText: 'annotate current page knowledge 标注 当前 页面',
             icon: 'page',
             disabled: busy || disconnected,
             action: () => {ctx.actions.openAnnotate();},
@@ -262,16 +330,16 @@ const MAX_PALETTE_ITEMS = 80;
  * so a large Chat history cannot make every Resource and Run unreachable until
  * the user already knows what to type. A typed query still searches the full
  * union and may naturally return one category only. */
-const interleavePaletteGroups = (groups: readonly PaletteItem[][]): PaletteItem[] => {
+const interleavePaletteGroups = (groups: readonly PaletteItem[][], limit = MAX_PALETTE_ITEMS): PaletteItem[] => {
     const items: PaletteItem[] = [];
-    for (let index = 0; items.length < MAX_PALETTE_ITEMS; index += 1) {
+    for (let index = 0; items.length < limit; index += 1) {
         let found = false;
         for (const group of groups) {
             if (index >= group.length) {continue;}
             const item = group[index];
             found = true;
             items.push(item);
-            if (items.length >= MAX_PALETTE_ITEMS) {break;}
+            if (items.length >= limit) {break;}
         }
         if (!found) {break;}
     }
@@ -289,7 +357,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
     const filter = window.document.createElement('input');
     filter.type = 'text';
     filter.className = 'rpa-palette-filter';
-    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? 'Type a command…' : t('palette.placeholder');
+    filter.placeholder = ctx.ui.paletteFilter.startsWith('>') ? t('palette.commandPlaceholder') : t('palette.placeholder');
     filter.dataset.rpaProductField = 'palette-filter';
     filter.value = ctx.ui.paletteFilter;
     filter.setAttribute('aria-label', t('palette.aria'));
@@ -297,13 +365,17 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
 
     const list = el('div', 'rpa-palette-list');
     list.setAttribute('role', 'listbox');
+    const noticeText = el('span', undefined, [t('palette.resourceUnavailable')]);
     const notice = el('div', 'rpa-palette-notice', [
         productIcon('warning'),
-        el('span', undefined, ['Resource index unavailable · showing last known items']),
+        noticeText,
     ]);
     notice.hidden = !ctx.view.libraryUnavailable;
     overlay.append(notice);
     overlay.append(list);
+
+    const quickCommandsHeading = el('div', 'rpa-palette-heading', [t('palette.group.commands')]);
+    quickCommandsHeading.dataset.rpaPaletteHeading = 'commands';
 
     type RowHandle = Readonly<{key: string; node: HTMLButtonElement; title: HTMLElement; meta: HTMLElement}>;
     const rowHandles = new Map<string, RowHandle>();
@@ -358,29 +430,23 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
         ctx.ui.paletteFilter = raw;
         const commandMode = raw.startsWith('>');
         const query = (commandMode ? raw.slice(1) : raw).trim();
-        filter.placeholder = commandMode ? 'Type a command…' : 'Search chats, resources, or runs…';
+        filter.placeholder = commandMode ? t('palette.commandPlaceholder') : t('palette.placeholder');
         const chats = chatItems(ctx);
         const resources = resourceItems(ctx);
         const runs = runItems(ctx);
-        const source = commandMode
-            ? commandItems(ctx)
-            : query
-                ? [...chats, ...resources, ...runs]
-                : interleavePaletteGroups([chats, resources, runs]);
-        let items = commandMode || query
-            ? source.filter((item) => fuzzyMatch(item, query)).slice(0, MAX_PALETTE_ITEMS)
-            : source;
+        const showDefaultQuickCommands = !commandMode && query.length === 0;
+        const quickCommands = showDefaultQuickCommands ? quickActionCommandItems(ctx) : [];
         const history = !commandMode && ctx.actions.loadMoreRuns && ctx.runHistory
             && (ctx.runHistory.hasMore || ctx.runHistory.loading || ctx.runHistory.error !== null)
             ? {
                 key: 'run-history:more',
                 title: ctx.runHistory.loading
-                    ? 'Loading older Runs…'
+                    ? t('palette.runs.loadingOlder')
                     : ctx.runHistory.error !== null
-                        ? 'Retry older Run history'
-                        : query.length > 0 ? 'Search older Runs' : 'Load older Runs',
-                meta: ctx.runHistory.error ?? 'More Run history is available',
-                searchText: 'older run history load more search',
+                        ? t('palette.runs.retryOlder')
+                        : query.length > 0 ? t('palette.runs.searchOlder') : t('palette.runs.loadOlder'),
+                meta: ctx.runHistory.error ?? t('palette.runs.moreAvailable'),
+                searchText: 'older run history load more search 更早 运行 历史',
                 icon: 'run' as const,
                 disabled: ctx.runHistory.loading,
                 action: () => {
@@ -392,10 +458,20 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
                 },
             } satisfies PaletteItem
             : null;
-        if (history) {
-            if (items.length >= MAX_PALETTE_ITEMS) {items = items.slice(0, MAX_PALETTE_ITEMS - 1);}
-            items = [...items, history];
+        let primaryItems: PaletteItem[];
+        if (commandMode) {
+            primaryItems = commandItems(ctx).filter((item) => fuzzyMatch(item, query)).slice(0, MAX_PALETTE_ITEMS);
+        } else if (query.length > 0) {
+            const budget = history ? MAX_PALETTE_ITEMS - 1 : MAX_PALETTE_ITEMS;
+            primaryItems = [...chats, ...resources, ...runs].filter((item) => fuzzyMatch(item, query)).slice(0, budget);
+        } else {
+            const reserved = quickCommands.length + (history ? 1 : 0);
+            primaryItems = interleavePaletteGroups([chats, resources, runs], Math.max(0, MAX_PALETTE_ITEMS - reserved));
         }
+        if (history) {
+            primaryItems = [...primaryItems, history];
+        }
+        const items = showDefaultQuickCommands ? [...primaryItems, ...quickCommands] : primaryItems;
         itemsByKey = new Map(items.map((item) => [item.key, item]));
         const liveKeys = new Set(items.map((item) => item.key));
         for (const [key, handle] of rowHandles) {
@@ -404,7 +480,7 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
                 rowHandles.delete(key);
             }
         }
-        rows = items.map((item, index) => {
+        const renderHandle = (item: PaletteItem): RowHandle => {
             let handle = rowHandles.get(item.key);
             if (!handle) {
                 handle = createRow(item);
@@ -415,17 +491,37 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
             handle.meta.textContent = item.meta;
             const iconHost = handle.node.querySelector('.rpa-palette-item-icon');
             if (iconHost) {iconHost.replaceChildren(productIcon(item.icon));}
-            const at = list.children.item(index);
-            if (at !== handle.node) {list.insertBefore(handle.node, at);}
             return handle;
+        };
+        const orderedNodes: HTMLElement[] = [];
+        rows = [];
+        for (const item of primaryItems) {
+            const handle = renderHandle(item);
+            rows.push(handle);
+            orderedNodes.push(handle.node);
+        }
+        if (showDefaultQuickCommands && quickCommands.length > 0) {
+            quickCommandsHeading.textContent = t('palette.group.commands');
+            orderedNodes.push(quickCommandsHeading);
+            for (const item of quickCommands) {
+                const handle = renderHandle(item);
+                rows.push(handle);
+                orderedNodes.push(handle.node);
+            }
+        } else {
+            quickCommandsHeading.remove();
+        }
+        orderedNodes.forEach((node, index) => {
+            const at = list.children.item(index);
+            if (at !== node) {list.insertBefore(node, at);}
         });
         let empty = list.querySelector<HTMLElement>('.rpa-palette-empty');
         if (rows.length === 0) {
             empty ??= el('div', 'rpa-palette-empty');
             empty.textContent = commandMode
-                ? 'No matching commands'
+                ? t('palette.empty.commands')
                 : ctx.view.libraryUnavailable
-                    ? 'Resources unavailable'
+                    ? t('palette.empty.resourcesUnavailable')
                     : t('palette.empty');
             if (!empty.isConnected) {list.append(empty);}
         } else {
@@ -453,10 +549,10 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
     });
 
     const paletteHint = el('div', 'rpa-palette-hint', [
-        filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command',
+        filter.value.startsWith('>') ? t('palette.hint.command') : t('palette.hint.default'),
     ]);
     filter.addEventListener('input', () => {
-        paletteHint.textContent = filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command';
+        paletteHint.textContent = filter.value.startsWith('>') ? t('palette.hint.command') : t('palette.hint.default');
     });
     overlay.append(paletteHint);
 
@@ -466,12 +562,15 @@ export const createPaletteView = (initialCtx: PaletteContext): PaletteView => {
 
     const update = (next: PaletteContext): void => {
         ctx = next;
+        overlay.setAttribute('aria-label', t('palette.aria'));
+        filter.setAttribute('aria-label', t('palette.aria'));
+        noticeText.textContent = t('palette.resourceUnavailable');
         notice.hidden = !ctx.view.libraryUnavailable;
         if (!filterIsActive() && filter.value !== ctx.ui.paletteFilter) {
             filter.value = ctx.ui.paletteFilter;
         }
-        filter.placeholder = filter.value.startsWith('>') ? 'Type a command…' : 'Search chats, resources, or runs…';
-        paletteHint.textContent = filter.value.startsWith('>') ? 'Esc closes Command Palette' : 'Type > to run a command';
+        filter.placeholder = filter.value.startsWith('>') ? t('palette.commandPlaceholder') : t('palette.placeholder');
+        paletteHint.textContent = filter.value.startsWith('>') ? t('palette.hint.command') : t('palette.hint.default');
         rebuild(false);
     };
     const focus = (): void => {

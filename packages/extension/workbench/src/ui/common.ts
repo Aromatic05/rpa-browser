@@ -162,7 +162,9 @@ export type ProductIconName =
     | 'chevron-right'
     | 'check'
     | 'warning'
-    | 'error';
+    | 'error'
+    | 'eye'
+    | 'eye-off';
 
 const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
     script: 'M4 3.5h6l2 2V12.5H4z M9.5 3.5v2.5H12 M6.2 8l-1.2 1 1.2 1 M9.8 8L11 9l-1.2 1',
@@ -192,6 +194,8 @@ const ICON_PATHS: Readonly<Record<ProductIconName, string>> = Object.freeze({
     check: 'M3.5 8.2l2.7 2.7 6.3-6.3',
     warning: 'M8 2.4L14 13H2z M8 5.5v3.8 M8 11.4v.2',
     error: 'M4 4l8 8 M12 4l-8 8',
+    eye: 'M1.8 8C3.2 5.4 5.4 4 8 4s4.8 1.4 6.2 4c-1.4 2.6-3.6 4-6.2 4S3.2 10.6 1.8 8z M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    'eye-off': 'M2.5 2.5l11 11 M6.5 4.2A6.5 6.5 0 0 1 8 4c2.6 0 4.8 1.4 6.2 4a9 9 0 0 1-2.1 2.6 M9.9 11.7A6.5 6.5 0 0 1 8 12c-2.6 0-4.8-1.4-6.2-4a9.2 9.2 0 0 1 2.4-2.8',
 });
 
 export const isValidAutomationName = (value: string): boolean =>

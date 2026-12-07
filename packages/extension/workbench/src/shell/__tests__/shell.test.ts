@@ -23,7 +23,7 @@ test('the right-docked workbench starts open and collapse returns to the launche
     try {
         assert.equal(fixture.panel.hidden, false, 'the product opens directly into the Workbench');
         assert.equal(fixture.launcher.hidden, true, 'launcher is only a collapsed-state affordance');
-        assert.equal(fixture.panel.style.width, '520px', 'default width leaves useful IDE space');
+        assert.equal(fixture.panel.style.width, '360px', 'responsive default width fits 1024px viewport cleanly');
 
         const collapse = fixture.shadow.querySelector('[data-rpa-product-action="collapse-panel"]') as HTMLButtonElement;
         assert.ok(collapse, 'collapse is a visible chrome control');

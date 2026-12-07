@@ -6,6 +6,9 @@ import type {
     BusinessObjectItem,
     EntityObjectSummary,
 } from '../state/product_ui.js';
+import {useAnnotatorLocale} from '../i18n.js';
+
+const {at} = useAnnotatorLocale();
 
 const props = defineProps<{
     entity: CanvasEntityDraft;
@@ -24,10 +27,12 @@ const emit = defineEmits<{
 }>();
 
 const stateLabel = (item: BusinessObjectItem): string => {
-    if (item.disposition === 'ignored') {return '不使用';}
-    if (item.validation === 'missing' || item.validation === 'multiple' || item.validation === 'invalid') {return '需要处理';}
-    if (item.validation === 'unique') {return '已定位';}
-    return item.origin === 'inferred' ? '已识别' : '已调整';
+    if (item.disposition === 'ignored') {return at('panel.stateIgnored');}
+    if (item.validation === 'missing' || item.validation === 'multiple' || item.validation === 'invalid') {
+        return at('panel.stateNeedsFix');
+    }
+    if (item.validation === 'unique') {return at('panel.stateVerified');}
+    return item.origin === 'inferred' ? at('panel.stateDetected') : at('panel.stateAdjusted');
 };
 
 const stateClass = (item: BusinessObjectItem): string => {
@@ -80,32 +85,32 @@ const onDragEnd = (event: PointerEvent): void => {
 </script>
 
 <template>
-    <section ref="panelRef" class="business-object-panel" :style="panelStyle" data-rpa-snapshot-ignore="true" role="dialog" aria-label="识别结果">
+    <section ref="panelRef" class="business-object-panel" :style="panelStyle" data-rpa-snapshot-ignore="true" role="dialog" :aria-label="at('panel.title')">
         <header>
             <div
                 class="panel-drag-handle"
-                title="拖动识别结果"
+                :title="at('panel.dragTitle')"
                 @pointerdown="onDragStart"
                 @pointermove="onDragMove"
                 @pointerup="onDragEnd"
                 @pointercancel="onDragEnd"
             >
-                <small>识别结果</small>
-                <strong>{{ entity.name || '当前区域' }}</strong>
+                <small>{{ at('panel.title') }}</small>
+                <strong>{{ entity.name || at('panel.currentArea') }}</strong>
             </div>
-            <button type="button" aria-label="关闭识别结果" @pointerdown.stop @click="emit('close')">×</button>
+            <button type="button" :aria-label="at('panel.closeAria')" @pointerdown.stop @click="emit('close')">×</button>
         </header>
 
-        <div class="object-summary" aria-label="识别结果统计">
-            <span v-if="summary.fields">查询条件 {{ summary.fields }}</span>
-            <span v-if="summary.queryActions">列表操作 {{ summary.queryActions }}</span>
-            <span v-if="summary.columns">表格列 {{ summary.columns }}</span>
-            <span v-if="summary.rowActions">行操作 {{ summary.rowActions }}</span>
-            <span v-if="summary.pagination">分页 {{ summary.pagination }}</span>
+        <div class="object-summary" :aria-label="at('panel.summaryAria')">
+            <span v-if="summary.fields">{{ at('panel.summaryFilters', {count: summary.fields}) }}</span>
+            <span v-if="summary.queryActions">{{ at('panel.summaryListActions', {count: summary.queryActions}) }}</span>
+            <span v-if="summary.columns">{{ at('panel.summaryColumns', {count: summary.columns}) }}</span>
+            <span v-if="summary.rowActions">{{ at('panel.summaryRowActions', {count: summary.rowActions}) }}</span>
+            <span v-if="summary.pagination">{{ at('panel.summaryPagination', {count: summary.pagination}) }}</span>
         </div>
 
         <div class="object-list">
-            <p v-if="items.length === 0" class="object-empty">没有识别到内容，可从下方手动添加。</p>
+            <p v-if="items.length === 0" class="object-empty">{{ at('panel.empty') }}</p>
             <article
                 v-for="item in items"
                 :key="item.annotationId"
@@ -135,7 +140,7 @@ const onDragEnd = (event: PointerEvent): void => {
                     class="object-reselect"
                     :disabled="busy"
                     @click="emit('reselect', item.annotationId)"
-                >重选位置</button>
+                >{{ at('panel.reselect') }}</button>
             </article>
         </div>
 
@@ -160,19 +165,20 @@ const onDragEnd = (event: PointerEvent): void => {
 .business-object-panel {
     position: fixed;
     right: 16px;
-    bottom: 70px;
+    bottom: 72px;
     z-index: 2147483646;
     width: min(400px, calc(100vw - 32px));
-    max-height: min(440px, calc(100vh - 100px));
+    max-height: min(440px, calc(100vh - 104px));
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: 10px;
     padding: 14px;
-    border: 1px solid rgba(100, 116, 139, .28);
-    border-radius: 16px;
-    background: rgba(255, 255, 255, .98);
-    box-shadow: 0 20px 60px rgba(15, 23, 42, .28);
-    color: #0f172a;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 12px;
+    background: var(--ann-bg-elevated, rgba(37, 37, 38, 0.97));
+    box-shadow: var(--ann-shadow, 0 20px 60px rgba(0, 0, 0, 0.52));
+    color: var(--ann-text, #e2e8f0);
+    font-family: var(--ann-font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
     pointer-events: auto;
     backdrop-filter: blur(18px);
 }
@@ -187,14 +193,15 @@ const onDragEnd = (event: PointerEvent): void => {
 .business-object-panel header small,
 .business-object-panel header span {
     display: block;
-    color: #64748b;
+    color: var(--ann-text-muted, #9d9d9d);
     font-size: 11px;
 }
 .business-object-panel header strong {
     display: block;
     overflow: hidden;
     margin: 2px 0;
-    font-size: 15px;
+    color: var(--ann-text, #e2e8f0);
+    font-size: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -202,26 +209,27 @@ const onDragEnd = (event: PointerEvent): void => {
     width: 28px;
     height: 28px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
-    color: #64748b;
+    color: var(--ann-text-muted, #9d9d9d);
     cursor: pointer;
 }
-.business-object-panel header button:hover { background: #f1f5f9; }
+.business-object-panel header button:hover { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
 .object-summary {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
 }
 .object-summary span {
-    padding: 4px 8px;
+    padding: 3px 8px;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #475569;
-    font-size: 10px;
-    font-weight: 700;
+    border: 1px solid var(--ann-border, #333333);
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-secondary, #cccccc);
+    font-size: 11px;
+    font-weight: 600;
 }
-.object-empty { margin: 12px 4px; color: #64748b; font-size: 11px; text-align: center; }
+.object-empty { margin: 12px 4px; color: var(--ann-text-muted, #9d9d9d); font-size: 12px; text-align: center; }
 .object-list {
     min-height: 80px;
     overflow: auto;
@@ -234,17 +242,20 @@ const onDragEnd = (event: PointerEvent): void => {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px;
-    border: 1px solid #e2e8f0;
-    border-radius: 11px;
+    border: 1px solid var(--ann-border, #333333);
+    border-radius: 8px;
     padding: 4px;
-    background: #fff;
+    background: var(--ann-bg-solid, #1e1e1e);
 }
 .object-item.selected {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
+    border-color: var(--ann-accent-bright, #3b82f6);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
 }
-.object-item.state-error { border-color: #fecaca; background: #fff7f7; }
-.object-item.state-ignored { opacity: .58; }
+.object-item.state-error {
+    border-color: var(--ann-danger-border, #7f2d2d);
+    background: rgba(90, 29, 29, 0.45);
+}
+.object-item.state-ignored { opacity: .55; }
 .object-main {
     min-width: 0;
     display: grid;
@@ -252,18 +263,18 @@ const onDragEnd = (event: PointerEvent): void => {
     gap: 9px;
     align-items: center;
     border: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 7px 8px;
     background: transparent;
     color: inherit;
     text-align: left;
     cursor: pointer;
 }
-.object-main:hover:not(:disabled) { background: #f8fafc; }
+.object-main:hover:not(:disabled) { background: var(--ann-bg-subtle, #2d2d30); }
 .object-role {
-    color: #475569;
-    font-size: 10px;
-    font-weight: 800;
+    color: var(--ann-text-muted, #9d9d9d);
+    font-size: 11px;
+    font-weight: 700;
 }
 .object-copy { min-width: 0; }
 .object-copy strong,
@@ -273,28 +284,28 @@ const onDragEnd = (event: PointerEvent): void => {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.object-copy strong { font-size: 12px; }
+.object-copy strong { font-size: 12px; color: var(--ann-text, #e2e8f0); }
 .object-main em {
-    color: #64748b;
+    color: var(--ann-text-muted, #9d9d9d);
     font-size: 10px;
     font-style: normal;
     font-weight: 700;
 }
-.state-error .object-main em { color: #dc2626; }
-.state-valid .object-main em { color: #15803d; }
+.state-error .object-main em { color: var(--ann-danger, #f14c4c); }
+.state-valid .object-main em { color: var(--ann-success, #4ade80); }
 .object-reselect {
     align-self: center;
-    min-height: 30px;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
+    min-height: 28px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 6px;
     padding: 0 9px;
-    background: #fff;
-    color: #334155;
-    font-size: 10px;
-    font-weight: 700;
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-secondary, #cccccc);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
 }
-.object-reselect:hover:not(:disabled) { background: #f8fafc; }
+.object-reselect:hover:not(:disabled) { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
 .business-object-panel footer {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -303,19 +314,22 @@ const onDragEnd = (event: PointerEvent): void => {
 }
 .business-object-panel footer button {
     min-height: 54px;
-    border: 1px solid #bfdbfe;
-    border-radius: 11px;
+    border: 1px solid rgba(59, 130, 246, 0.36);
+    border-radius: 8px;
     padding: 8px 10px;
-    background: #eff6ff;
-    color: #1e3a8a;
+    background: var(--ann-accent-soft, rgba(14, 99, 156, 0.24));
+    color: var(--ann-text, #e2e8f0);
     text-align: left;
     cursor: pointer;
 }
-.business-object-panel footer button:hover:not(:disabled) { background: #dbeafe; }
+.business-object-panel footer button:hover:not(:disabled) {
+    background: rgba(14, 99, 156, 0.40);
+    border-color: rgba(59, 130, 246, 0.62);
+}
 .business-object-panel footer strong,
 .business-object-panel footer small { display: block; }
-.business-object-panel footer strong { font-size: 11px; }
-.business-object-panel footer small { margin-top: 3px; color: #475569; font-size: 10px; }
+.business-object-panel footer strong { font-size: 11px; color: #93c5fd; }
+.business-object-panel footer small { margin-top: 3px; color: var(--ann-text-secondary, #cccccc); font-size: 10px; }
 .business-object-panel button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 560px) {
     .object-main { grid-template-columns: 62px minmax(0, 1fr); }
@@ -326,7 +340,7 @@ const onDragEnd = (event: PointerEvent): void => {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--ann-accent-bright, #3b82f6);
     outline-offset: 2px;
 }
 </style>

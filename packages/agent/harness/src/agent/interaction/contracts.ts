@@ -280,33 +280,34 @@ const validateRecoveryOptions = (options: unknown): ReadonlyArray<ProductRecover
         throw new InteractionValidationError('recovery options must be a non-empty array');
     }
     return Object.freeze(options.map((option, index) => {
+        const idx = String(index);
         if (option === null || typeof option !== 'object' || Array.isArray(option)) {
-            throw new InteractionValidationError(`recovery option ${index} must be an object`);
+            throw new InteractionValidationError(`recovery option ${idx} must be an object`);
         }
         const record = option as Record<string, unknown>;
-        const id = assertNonEmptyString(record.id, `option[${index}].id`);
+        const id = assertNonEmptyString(record.id, `option[${idx}].id`);
         const kind = assertOptionalEnum(
             record.kind,
-            `option[${index}].kind`,
+            `option[${idx}].kind`,
             ['retry', 'repair', 'rollback', 'rewind', 'terminate'] as const,
         );
         if (kind === undefined) {
-            throw new InteractionValidationError(`option[${index}].kind is required`);
+            throw new InteractionValidationError(`option[${idx}].kind is required`);
         }
         if (typeof record.eligible !== 'boolean') {
-            throw new InteractionValidationError(`option[${index}].eligible must be a boolean`);
+            throw new InteractionValidationError(`option[${idx}].eligible must be a boolean`);
         }
-        const label = assertNonEmptyString(record.label, `option[${index}].label`);
+        const label = assertNonEmptyString(record.label, `option[${idx}].label`);
         const block = record.block;
         let sanitizedBlock: ProductRecoveryOption['block'];
         if (block !== undefined) {
             if (block === null || typeof block !== 'object' || Array.isArray(block)) {
-                throw new InteractionValidationError(`option[${index}].block must be an object`);
+                throw new InteractionValidationError(`option[${idx}].block must be an object`);
             }
             const blockRecord = block as Record<string, unknown>;
             sanitizedBlock = Object.freeze({
-                code: assertNonEmptyString(blockRecord.code, `option[${index}].block.code`),
-                message: assertNonEmptyString(blockRecord.message, `option[${index}].block.message`),
+                code: assertNonEmptyString(blockRecord.code, `option[${idx}].block.code`),
+                message: assertNonEmptyString(blockRecord.message, `option[${idx}].block.message`),
             });
         }
         return Object.freeze({
@@ -383,10 +384,17 @@ export const MODEL_REQUESTED_INTERACTION_KINDS: readonly InteractionKind[] = [
 
 export type ModelRequestedInteraction = Exclude<InteractionPayload, {kind: 'approval'}>;
 
+const ALLOWED_MODEL_INTERACTION_KEYS: Readonly<Record<ModelRequestedInteraction['kind'], ReadonlySet<string>>> = Object.freeze({
+    clarification: new Set(['kind', 'question', 'schema']),
+    recovery_decision: new Set(['kind', 'failureSummary', 'options']),
+    takeover: new Set(['kind', 'reason', 'scope', 'guidanceModes', 'teachKind']),
+});
+
 /**
  * Validates a model-requested interaction against the full payload contract and
- * then rejects `approval` at the product/governance boundary. The generic
- * `validateInteractionPayload` stays intact for the SessionManager.
+ * then rejects `approval` and any unexpected/cross-kind fields at the
+ * product/governance boundary. The generic `validateInteractionPayload` stays
+ * intact for the SessionManager.
  */
 export const validateModelRequestedInteraction = (value: unknown): ModelRequestedInteraction => {
     const payload = validateInteractionPayload(value);
@@ -394,6 +402,15 @@ export const validateModelRequestedInteraction = (value: unknown): ModelRequeste
         throw new InteractionValidationError(
             'the model cannot request an approval; approval is generated only from an objectively detected Program commit barrier',
         );
+    }
+    const allowed = ALLOWED_MODEL_INTERACTION_KEYS[payload.kind];
+    const record = value as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+        if (record[key] !== undefined && !allowed.has(key)) {
+            throw new InteractionValidationError(
+                `unexpected field "${key}" for ${payload.kind} interaction request`,
+            );
+        }
     }
     return payload;
 };
@@ -414,14 +431,14 @@ export const checkClarificationAnswer = (
         case 'text': {
             if (typeof value !== 'string') {return {ok: false, error: `${schema.field} must be text`};}
             if (schema.maxLength !== undefined && value.length > schema.maxLength) {
-                return {ok: false, error: `${schema.field} must be at most ${schema.maxLength} characters`};
+                return {ok: false, error: `${schema.field} must be at most ${String(schema.maxLength)} characters`};
             }
             return {ok: true, value};
         }
         case 'number': {
             if (typeof value !== 'number' || !Number.isFinite(value)) {return {ok: false, error: `${schema.field} must be a number`};}
-            if (schema.min !== undefined && value < schema.min) {return {ok: false, error: `${schema.field} must be at least ${schema.min}`};}
-            if (schema.max !== undefined && value > schema.max) {return {ok: false, error: `${schema.field} must be at most ${schema.max}`};}
+            if (schema.min !== undefined && value < schema.min) {return {ok: false, error: `${schema.field} must be at least ${String(schema.min)}`};}
+            if (schema.max !== undefined && value > schema.max) {return {ok: false, error: `${schema.field} must be at most ${String(schema.max)}`};}
             return {ok: true, value};
         }
         case 'date': {

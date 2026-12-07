@@ -1,3 +1,4 @@
+import {t, type MessageKey} from '../i18n/index.js';
 import {chromeLocalStorage} from './chromeStorage.js';
 export type WorkbenchKeybindingCommandId =
     | 'workbench.quickOpen'
@@ -22,27 +23,29 @@ export type WorkbenchKeybindingCategory = 'Workbench' | 'Editor' | 'Run / Debug'
 export type WorkbenchKeybindingDefinition = Readonly<{
     id: WorkbenchKeybindingCommandId;
     label: string;
+    labelKey: MessageKey;
     category: WorkbenchKeybindingCategory;
+    categoryKey: MessageKey;
     defaultBinding: string;
 }>;
 
 export const WORKBENCH_KEYBINDING_DEFINITIONS: readonly WorkbenchKeybindingDefinition[] = Object.freeze([
-    {id: 'workbench.quickOpen', label: 'Quick Open', category: 'Workbench', defaultBinding: 'Mod+P'},
-    {id: 'workbench.commandPalette', label: 'Command Palette', category: 'Workbench', defaultBinding: 'Mod+Shift+P'},
-    {id: 'workbench.previousDocument', label: 'Previous document', category: 'Workbench', defaultBinding: ''},
-    {id: 'workbench.closeDocument', label: 'Close document', category: 'Workbench', defaultBinding: ''},
-    {id: 'workbench.openScript', label: 'Open Script', category: 'Workbench', defaultBinding: ''},
-    {id: 'workbench.openChat', label: 'Open Chat', category: 'Workbench', defaultBinding: ''},
-    {id: 'editor.save', label: 'Save', category: 'Editor', defaultBinding: 'Mod+S'},
-    {id: 'editor.rename', label: 'Rename symbol', category: 'Editor', defaultBinding: 'F2'},
-    {id: 'editor.toggleBreakpoint', label: 'Toggle breakpoint', category: 'Editor', defaultBinding: 'F9'},
-    {id: 'editor.goToDefinition', label: 'Go to definition', category: 'Editor', defaultBinding: 'F12'},
-    {id: 'editor.findReferences', label: 'Find references', category: 'Editor', defaultBinding: 'Shift+F12'},
-    {id: 'debug.runContinue', label: 'Run / Continue', category: 'Run / Debug', defaultBinding: 'F5'},
-    {id: 'debug.stop', label: 'Stop', category: 'Run / Debug', defaultBinding: 'Shift+F5'},
-    {id: 'debug.stepOver', label: 'Step Over', category: 'Run / Debug', defaultBinding: 'F10'},
-    {id: 'debug.stepInto', label: 'Step Into', category: 'Run / Debug', defaultBinding: 'F11'},
-    {id: 'debug.stepOut', label: 'Step Out', category: 'Run / Debug', defaultBinding: 'Shift+F11'},
+    {id: 'workbench.quickOpen', label: 'Quick Open', labelKey: 'settings.keybindings.cmd.quickOpen', category: 'Workbench', categoryKey: 'settings.keybindings.category.workbench', defaultBinding: 'Mod+P'},
+    {id: 'workbench.commandPalette', label: 'Command Palette', labelKey: 'settings.keybindings.cmd.commandPalette', category: 'Workbench', categoryKey: 'settings.keybindings.category.workbench', defaultBinding: 'Mod+Shift+P'},
+    {id: 'workbench.previousDocument', label: 'Previous document', labelKey: 'settings.keybindings.cmd.previousDocument', category: 'Workbench', categoryKey: 'settings.keybindings.category.workbench', defaultBinding: ''},
+    {id: 'workbench.closeDocument', label: 'Close document', labelKey: 'settings.keybindings.cmd.closeDocument', category: 'Workbench', categoryKey: 'settings.keybindings.category.workbench', defaultBinding: ''},
+    {id: 'workbench.openScript', label: 'Open Script', labelKey: 'settings.keybindings.cmd.openScript', category: 'Workbench', categoryKey: 'settings.keybindings.category.workbench', defaultBinding: ''},
+    {id: 'workbench.openChat', label: 'Open Chat', labelKey: 'settings.keybindings.cmd.openChat', category: 'Workbench', categoryKey: 'settings.keybindings.category.workbench', defaultBinding: ''},
+    {id: 'editor.save', label: 'Save', labelKey: 'settings.keybindings.cmd.save', category: 'Editor', categoryKey: 'settings.keybindings.category.editor', defaultBinding: 'Mod+S'},
+    {id: 'editor.rename', label: 'Rename symbol', labelKey: 'settings.keybindings.cmd.rename', category: 'Editor', categoryKey: 'settings.keybindings.category.editor', defaultBinding: 'F2'},
+    {id: 'editor.toggleBreakpoint', label: 'Toggle breakpoint', labelKey: 'settings.keybindings.cmd.toggleBreakpoint', category: 'Editor', categoryKey: 'settings.keybindings.category.editor', defaultBinding: 'F9'},
+    {id: 'editor.goToDefinition', label: 'Go to definition', labelKey: 'settings.keybindings.cmd.goToDefinition', category: 'Editor', categoryKey: 'settings.keybindings.category.editor', defaultBinding: 'F12'},
+    {id: 'editor.findReferences', label: 'Find references', labelKey: 'settings.keybindings.cmd.findReferences', category: 'Editor', categoryKey: 'settings.keybindings.category.editor', defaultBinding: 'Shift+F12'},
+    {id: 'debug.runContinue', label: 'Run / Continue', labelKey: 'settings.keybindings.cmd.runContinue', category: 'Run / Debug', categoryKey: 'settings.keybindings.category.runDebug', defaultBinding: 'F5'},
+    {id: 'debug.stop', label: 'Stop', labelKey: 'settings.keybindings.cmd.stop', category: 'Run / Debug', categoryKey: 'settings.keybindings.category.runDebug', defaultBinding: 'Shift+F5'},
+    {id: 'debug.stepOver', label: 'Step Over', labelKey: 'settings.keybindings.cmd.stepOver', category: 'Run / Debug', categoryKey: 'settings.keybindings.category.runDebug', defaultBinding: 'F10'},
+    {id: 'debug.stepInto', label: 'Step Into', labelKey: 'settings.keybindings.cmd.stepInto', category: 'Run / Debug', categoryKey: 'settings.keybindings.category.runDebug', defaultBinding: 'F11'},
+    {id: 'debug.stepOut', label: 'Step Out', labelKey: 'settings.keybindings.cmd.stepOut', category: 'Run / Debug', categoryKey: 'settings.keybindings.category.runDebug', defaultBinding: 'Shift+F11'},
 ]);
 
 const DEFINITION_BY_ID = new Map(WORKBENCH_KEYBINDING_DEFINITIONS.map((definition) => [definition.id, definition]));
@@ -156,7 +159,7 @@ export const findKeybindingConflict = (
     WORKBENCH_KEYBINDING_DEFINITIONS.find((definition) => definition.id !== commandId && bindings[definition.id] === binding) ?? null;
 
 export const formatKeybinding = (binding: string): string => binding.length === 0
-    ? 'Unassigned'
+    ? t('settings.keybindings.unassigned')
     : binding.replace('Mod', 'Ctrl/Cmd').replaceAll('+', ' + ');
 
 export const keybindingDefinition = (id: WorkbenchKeybindingCommandId): WorkbenchKeybindingDefinition => {
@@ -213,11 +216,17 @@ export const createWorkbenchKeybindingController = (
         binding: string,
     ): WorkbenchKeybindingSetResult => {
         if (isBrowserReservedKeybinding(binding)) {
-            return {ok: false, error: `${formatKeybinding(binding)} is reserved by the browser.`};
+            return {ok: false, error: t('settings.keybindings.error.reserved', {binding: formatKeybinding(binding)})};
         }
         const conflict = findKeybindingConflict(resolveKeybindings(overrides), commandId, binding);
         if (conflict) {
-            return {ok: false, error: `${formatKeybinding(binding)} is already assigned to ${conflict.label}.`};
+            return {
+                ok: false,
+                error: t('settings.keybindings.error.conflict', {
+                    binding: formatKeybinding(binding),
+                    label: t(conflict.labelKey),
+                }),
+            };
         }
         const definition = keybindingDefinition(commandId);
         mutate((current) => {

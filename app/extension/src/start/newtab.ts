@@ -8,7 +8,7 @@ import { createProductMessageClient } from '../shared/product_transport.js';
 import { createProductController } from '../content/product_controller.js';
 import { createWorkbenchProgramDocuments } from '../content/workbench_program_documents.js';
 import { createWorkbenchDocuments } from '../content/workbench_documents.js';
-import { mountProductUI } from "@rpa/ex-workbench/shell";
+import { mountProductUI, type ProductUIHandle } from "@rpa/ex-workbench/shell";
 import { workbenchPages } from '../workbenchPages.js';
 import {getBrowserRpaLanguageService} from '@rpa/ex-workbench/editor';
 import {createChromeWorkbenchPresentationStore} from "@rpa/ex-workbench/shell";
@@ -66,12 +66,14 @@ const boundReplyFrom = (value: unknown): BoundReply | undefined => {
 };
 
 const searchInput = document.getElementById('startUrl') as HTMLInputElement | null;
+const subtitle = document.getElementById('startSubtitle');
 const hint = document.getElementById('startHint');
 const worldMain = document.querySelector<HTMLElement>('.newtab-world');
 const localeStore = createChromeWorkbenchLocaleStore();
 
 const applyNewTabLocale = (): void => {
     document.title = t('newtab.title');
+    if (subtitle) {subtitle.textContent = t('newtab.subtitle');}
     if (worldMain) {worldMain.setAttribute('aria-label', t('newtab.worldAria'));}
     if (searchInput) {
         searchInput.placeholder = t('newtab.searchPlaceholder');
@@ -285,7 +287,16 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
     const modelStatus = client.modelStatus?.bind(client);
     const configureModel = client.configureModel?.bind(client);
     const testModel = client.testModel?.bind(client);
-    const ui = mountProductUI({
+    let disposed = false;
+    let ui: ProductUIHandle | null = null;
+    const refreshWorkbench = (): void => {
+        if (disposed || !workbenchDocuments || !ui) {return;}
+        const activeUi = ui;
+        void workbenchDocuments.snapshot().then((snapshot) => {
+            if (!disposed) {activeUi.setWorkbenchSnapshot(snapshot);}
+        }).catch(() => undefined);
+    };
+    const mountedUi = mountProductUI({
         view: controller.getView(),
         commands: controller.commands,
         pages: workbenchPages,
@@ -308,21 +319,20 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         ...(modelStatus && configureModel ? {
             modelSettings: {
                 read: async () => await modelStatus(),
-                save: async (input) => await configureModel(input),
+                save: async (input) => {
+                    const status = await configureModel(input);
+                    void controller.refresh().catch(() => undefined);
+                    refreshWorkbench();
+                    return status;
+                },
                 ...(testModel ? {test: async (input) => await testModel(input)} : {}),
             },
         } : {}),
     });
+    ui = mountedUi;
 
-    let disposed = false;
-    const refreshWorkbench = (): void => {
-        if (disposed || !workbenchDocuments) {return;}
-        void workbenchDocuments.snapshot().then((snapshot) => {
-            if (!disposed) {ui.setWorkbenchSnapshot(snapshot);}
-        }).catch(() => undefined);
-    };
     const unsubscribe = controller.subscribe((view) => {
-        ui.setView(view);
+        mountedUi.setView(view);
         refreshWorkbench();
     });
     controller.start();
@@ -338,7 +348,7 @@ const mountWorkbench = async (session: SessionConfig, options: WorkbenchMountOpt
         if (heartbeatTimer !== null) {window.clearInterval(heartbeatTimer);}
         unsubscribe();
         controller.stop();
-        ui.unmount();
+        mountedUi.unmount();
     };
 };
 

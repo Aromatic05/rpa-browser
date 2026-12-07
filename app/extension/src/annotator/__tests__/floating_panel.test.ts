@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {placeFloatingPanel} from '../layout/floating_panel.js';
+import {placeFloatingDock, placeFloatingPanel} from '../layout/floating_panel.js';
 
 const panelRect = (position: {left: number; top: number}, width = 300, height = 240) => ({
     x: position.left,
@@ -35,10 +35,37 @@ test('floating editor stays inside a small viewport even when overlap is unavoid
     assert.ok(position.top >= 12 && position.top <= 228);
 });
 
-test('floating editor defaults to the top right without a target', () => {
+test('floating editor defaults to bottom-center without a target so top headers stay unobstructed', () => {
     assert.deepEqual(placeFloatingPanel({
         target: null,
         viewport: {width: 1000, height: 700},
         panel: {width: 300, height: 240},
-    }), {left: 688, top: 12});
+    }), {left: 350, top: 448});
+});
+
+test('placeFloatingDock defaults to bottom-center with 16px margin and never covers top-left headers', () => {
+    const pos = placeFloatingDock({
+        viewport: {width: 1280, height: 720},
+        panel: {width: 480, height: 48},
+    });
+    assert.deepEqual(pos, {left: 400, top: 656});
+    const topLeftHeader = {x: 0, y: 0, width: 420, height: 64};
+    assert.equal(overlaps(panelRect(pos, 480, 48), topLeftHeader), false);
+});
+
+test('placeFloatingDock clamps drag offsets safely within viewport bounds', () => {
+    assert.deepEqual(placeFloatingDock({
+        viewport: {width: 1280, height: 720},
+        panel: {width: 400, height: 48},
+        offset: {x: -1000, y: -1000},
+    }), {left: 16, top: 16});
+    assert.deepEqual(placeFloatingDock({
+        viewport: {width: 1280, height: 720},
+        panel: {width: 400, height: 48},
+        offset: {x: 1000, y: 1000},
+    }), {left: 864, top: 656});
+    assert.deepEqual(placeFloatingDock({
+        viewport: {width: 320, height: 100},
+        panel: {width: 400, height: 48},
+    }), {left: 16, top: 36});
 });

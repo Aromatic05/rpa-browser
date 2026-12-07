@@ -56,47 +56,95 @@ const buildModel = (config: OpenAICompatibleModelConfig): Model<'openai-completi
     maxTokens: config.maxTokens ?? 8_192,
 });
 
+const isDeepSeekFlashOfficial = (model: Model<'openai-completions'>): boolean => {
+    if (model.id !== 'deepseek-flash') {return false;}
+    try {
+        return new URL(model.baseUrl).hostname === 'api.deepseek.com';
+    } catch {
+        return false;
+    }
+};
+
+const encodeToolName = (name: string): string => name.replaceAll('.', '__');
+
+const hasDottedToolInContext = (context: Parameters<StreamFn>[1]): boolean =>
+    (context.tools?.some((tool) => tool.name.includes('.')) ?? false)
+    || context.messages.some((message) =>
+        (message.role === 'assistant'
+            && message.content.some((block) => block.type === 'toolCall' && block.name.includes('.')))
+        || (message.role === 'toolResult' && message.toolName.includes('.')));
+
 const buildStreamFn = (): StreamFn => (resolvedModel, context, options) => {
     const model = resolvedModel as Model<'openai-completions'>;
-    if (model.id !== 'deepseek-flash' || new URL(model.baseUrl).hostname !== 'api.deepseek.com') {
-        return streamOpenAICompletions(model, context, options);
+    const disableThinking = isDeepSeekFlashOfficial(model);
+    const effectiveOptions = disableThinking
+        ? {
+            ...options,
+            onPayload: async (payload: unknown, target: Model<Api>) => {
+                const body: unknown = await options?.onPayload?.(payload, target) ?? payload;
+                return {...(body as object), thinking: {type: 'disabled'}};
+            },
+        }
+        : options;
+
+    if (!hasDottedToolInContext(context)) {
+        return streamOpenAICompletions(model, context, effectiveOptions);
     }
-    // Only translate the protocol names. DSL code and the runner's governance hooks use canonical names.
-    const encode = (name: string): string => name.replaceAll('.', '__');
+
+    // Only translate the protocol names for OpenAI-compatible function calling
+    // (which restricts function names to [a-zA-Z0-9_-]). DSL code and the
+    // runner's governance hooks continue using canonical dotted names.
     const names = new Map<string, string>();
     const tools = Array.from(new Map(context.tools?.map((tool) => [tool.name, tool])).values());
     for (const tool of tools) {
-        const alias = encode(tool.name);
-        if (names.has(alias)) {throw new Error('Duplicate DeepSeek tool alias: ' + alias);}
+        const alias = encodeToolName(tool.name);
+        if (names.has(alias)) {throw new Error(`Duplicate encoded tool alias: ${alias}`);}
         names.set(alias, tool.name);
     }
+    for (const message of context.messages) {
+        if (message.role === 'assistant') {
+            for (const block of message.content) {
+                if (block.type === 'toolCall' && block.name.includes('.')) {
+                    const alias = encodeToolName(block.name);
+                    if (!names.has(alias)) {names.set(alias, block.name);}
+                }
+            }
+        } else if (message.role === 'toolResult' && message.toolName.includes('.')) {
+            const alias = encodeToolName(message.toolName);
+            if (!names.has(alias)) {names.set(alias, message.toolName);}
+        }
+    }
+
     const rename = (message: AssistantMessage, convert: (name: string) => string): AssistantMessage => ({
         ...message,
         content: message.content.map((block) => block.type === 'toolCall' ? {...block, name: convert(block.name)} : block),
     });
     const decode = (name: string): string => names.get(name) ?? name;
+    const hasAdvertisedDottedTools = tools.some((tool) => tool.name.includes('.'));
+    const systemPrompt = hasAdvertisedDottedTools
+        ? `${context.systemPrompt ? `${context.systemPrompt}\n` : ''}Function names in the API use double underscores for dots. Use the advertised function names in tool calls. Keep dotted names inside DSL programs.`
+        : context.systemPrompt;
+
     const source = streamOpenAICompletions(model, {
         ...context,
-        systemPrompt: (context.systemPrompt ?? '') + '\nFunction names in the API use double underscores for dots. Use the advertised function names in tool calls. Keep dotted names inside DSL programs.',
-        tools: tools.map((tool) => ({...tool, name: encode(tool.name)})),
+        ...(systemPrompt === undefined ? {} : {systemPrompt}),
+        ...(context.tools === undefined ? {} : {tools: tools.map((tool) => ({...tool, name: encodeToolName(tool.name)}))}),
         messages: context.messages.map((message) => message.role === 'assistant'
-            ? rename(message, encode)
-            : message.role === 'toolResult' ? {...message, toolName: encode(message.toolName)} : message),
-    }, {
-        ...options,
-        onPayload: async (payload, target) => {
-            const body: unknown = await options?.onPayload?.(payload, target) ?? payload;
-            return {...(body as object), thinking: {type: 'disabled'}};
-        },
-    });
+            ? rename(message, encodeToolName)
+            : message.role === 'toolResult' ? {...message, toolName: encodeToolName(message.toolName)} : message),
+    }, effectiveOptions);
     const output = createAssistantMessageEventStream();
     void (async () => {
-        for await (const event of source) {
-            if (event.type === 'done') {output.push({...event, message: rename(event.message, decode)});}
-            else if (event.type === 'error') {output.push({...event, error: rename(event.error, decode)});}
-            else if (event.type === 'toolcall_end') {
-                output.push({...event, partial: rename(event.partial, decode), toolCall: {...event.toolCall, name: decode(event.toolCall.name)}});
-            } else {output.push({...event, partial: rename(event.partial, decode)});}
+        try {
+            for await (const event of source) {
+                if (event.type === 'done') {output.push({...event, message: rename(event.message, decode)});}
+                else if (event.type === 'error') {output.push({...event, error: rename(event.error, decode)});}
+                else if (event.type === 'toolcall_end') {
+                    output.push({...event, partial: rename(event.partial, decode), toolCall: {...event.toolCall, name: decode(event.toolCall.name)}});
+                } else {output.push({...event, partial: rename(event.partial, decode)});}
+            }
+        } finally {
+            output.end();
         }
     })();
     return output;

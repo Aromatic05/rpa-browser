@@ -101,7 +101,9 @@ const lastToolResult = (messages: readonly unknown[]): WireToolResult | null => 
                 : [];
             const matched = toolCalls.find((call) => call.id === message.tool_call_id);
             if (matched && typeof matched.function?.name === 'string') {
-                toolName = matched.function.name;
+                // Production OpenAI-compatible runtime encodes dotted tool names (`a.b` -> `a__b`)
+                // on the wire; decode back to canonical tool names for test script matching.
+                toolName = matched.function.name.replaceAll('__', '.');
                 break;
             }
         }
@@ -229,13 +231,22 @@ export const startClosedBetaFauxModel = async (
             }
             sseOpen(res);
             if ('tool' in step) {
+                const advertisedNames = new Set(
+                    (Array.isArray(body.tools) ? body.tools : [])
+                        .map((entry) => (entry as {function?: {name?: unknown}})?.function?.name)
+                        .filter((name): name is string => typeof name === 'string'),
+                );
+                const encodedToolName = step.tool.name.replaceAll('.', '__');
+                const wireToolName = advertisedNames.has(encodedToolName)
+                    ? encodedToolName
+                    : step.tool.name;
                 sseWrite(res, completionChunk({role: 'assistant', content: ''}, null));
                 sseWrite(res, completionChunk({
                     tool_calls: [{
                         index: 0,
                         id: `call_${step.tool.name.replaceAll('.', '_')}_${requestCount}`,
                         type: 'function',
-                        function: {name: step.tool.name, arguments: JSON.stringify(step.tool.args)},
+                        function: {name: wireToolName, arguments: JSON.stringify(step.tool.args)},
                     }],
                 }, null));
                 sseWrite(res, completionChunk({}, 'stop'));

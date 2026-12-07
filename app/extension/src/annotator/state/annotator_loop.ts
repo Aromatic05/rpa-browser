@@ -1,6 +1,7 @@
 import type { AnnotatorClient } from '../protocol/annotator_client.js';
 import type { SessionStore, SessionDraftKey } from './session_store.js';
 import { composeKey } from './session_store.js';
+import { at } from '../i18n.js';
 import {
     checkCompleted,
     draftEdited,
@@ -23,13 +24,13 @@ const errorMessage = (error: unknown): string => {
         : '';
     const message = error instanceof Error ? error.message : String(error);
     if (code === 'ERR_TIMEOUT' || code === 'TIMEOUT' || /timeout/i.test(message)) {
-        return '本地 RPA 服务没有响应。请确认运行窗口仍然开启，然后重试。';
+        return at('error.timeout');
     }
     if (code === 'ERR_CONNECT' || /connect failed/i.test(message)) {
-        return '无法连接到本地 RPA 服务。';
+        return at('error.connectFailed');
     }
     if (code === 'ERR_CONFLICT') {
-        return '规则已被其他编辑器修改。请重新打开规则并合并更改。';
+        return at('error.conflict');
     }
     return message;
 };
@@ -45,7 +46,7 @@ export const runCheckLoop = async (
         const reply = await ensureClient(client).check({ canvasDraft: state.canvasDraft });
         return checkCompleted(state, { results: reply.results, stale: reply.stale });
     } catch (error) {
-        return failed(state, `检查失败：${errorMessage(error)}`);
+        return failed(state, at('error.checkFailed', {message: errorMessage(error)}));
     }
 };
 
@@ -87,7 +88,7 @@ export const runSaveLoop = async (
         }
         return next;
     } catch (error) {
-        return failed(state, `保存失败：${errorMessage(error)}`);
+        return failed(state, at('error.saveFailed', {message: errorMessage(error)}));
     }
 };
 
@@ -96,7 +97,7 @@ export const runRecognizeLoop = async (
     client: AnnotatorClient | null,
 ): Promise<AnnotatorState> => {
     if (!state.canvasDraft || state.canvasDraft.entities.length !== 1) {
-        return failed(state, '识别失败：请先选择并确认实体区域。');
+        return failed(state, at('error.recognizeNoEntity'));
     }
     try {
         const reply = await ensureClient(client).recognize({ canvasDraft: state.canvasDraft });
@@ -117,7 +118,7 @@ export const runRecognizeLoop = async (
             visualBindings: reply.visualTargetRefs,
         };
     } catch (error) {
-        return failed(state, `识别失败：${errorMessage(error)}`);
+        return failed(state, at('error.recognizeFailed', {message: errorMessage(error)}));
     }
 };
 

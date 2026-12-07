@@ -3,7 +3,7 @@
  * nodes are keyed by document id, drag state survives background refreshes,
  * and the active tab is revealed only when the active identity changes.
  */
-import {t, translatePhrase as uiText} from '../i18n/index.js';
+import {t} from '../i18n/index.js';
 import type {WorkbenchDocument, WorkbenchDocumentsState} from './documents.js';
 import {el, productIcon, type ProductIconName} from '../ui/common.js';
 import {showContextMenu} from '../ui/contextMenu.js';
@@ -71,8 +71,8 @@ const chromeButton = (
     node.className = 'rpa-symbol-button rpa-chrome-action';
     node.append(productIcon(iconName));
     node.dataset.rpaProductAction = dataAction;
-    node.setAttribute('aria-label', uiText(ariaLabel));
-    node.setAttribute('title', uiText(ariaLabel));
+    node.setAttribute('aria-label', ariaLabel);
+    node.setAttribute('title', ariaLabel);
     node.addEventListener('click', onClick);
     return node;
 };
@@ -86,7 +86,7 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
     const bar = el('div', 'rpa-tabs');
     const scroller = el('div', 'rpa-tabs-scroll');
     scroller.setAttribute('role', 'group');
-    scroller.setAttribute('aria-label', uiText('Workbench documents'));
+    scroller.setAttribute('aria-label', t('workbench.documentsAria'));
     scroller.addEventListener('wheel', (event: WheelEvent) => {
         if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.deltaY === 0) {return;}
         event.preventDefault();
@@ -218,8 +218,8 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
             const active = ctx.documents.activeId === id;
             root.classList.toggle('rpa-tab--active', active);
             const visibleLabel = tabLabel(current);
-            activate.setAttribute('aria-label', uiText(`Open ${visibleLabel}`));
-            activate.setAttribute('title', uiText(visibleLabel));
+            activate.setAttribute('aria-label', t('workbench.tab.openLabel', {label: visibleLabel}));
+            activate.setAttribute('title', visibleLabel);
             if (active) {activate.setAttribute('aria-current', 'page');}
             else {activate.removeAttribute('aria-current');}
             const runDiscriminator = current.kind === 'run' && current.runId
@@ -240,35 +240,39 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
 
             const hasDirty = (current.kind === 'script' && current.dirty)
                 || (current.kind === 'resource' && current.dirty === true);
-            if (hasDirty && !dirty) {
-                dirty = el('span', 'rpa-tab-dirty');
-                dirty.setAttribute('aria-label', uiText('Unsaved changes'));
-                activate.append(dirty);
-            } else if (!hasDirty && dirty) {
+            if (hasDirty) {
+                if (!dirty) {
+                    dirty = el('span', 'rpa-tab-dirty');
+                    activate.append(dirty);
+                }
+                dirty.setAttribute('aria-label', t('common.unsavedChanges'));
+            } else if (dirty) {
                 dirty.remove();
                 dirty = null;
             }
 
             const attention = current.kind === 'run' && ctx.runAttention(id);
-            if (attention && !runDot) {
-                runDot = el('span', 'rpa-tab-run-dot');
-                runDot.setAttribute('aria-label', uiText('Running'));
-                activate.append(runDot);
-            } else if (!attention && runDot) {
+            if (attention) {
+                if (!runDot) {
+                    runDot = el('span', 'rpa-tab-run-dot');
+                    activate.append(runDot);
+                }
+                runDot.setAttribute('aria-label', t('common.running'));
+            } else if (runDot) {
                 runDot.remove();
                 runDot = null;
             }
 
             if (pin) {
                 pin.classList.toggle('rpa-tab-pin--active', current.pinned);
-                pin.setAttribute('aria-label', uiText(current.pinned ? 'Unpin tab' : 'Pin tab'));
+                pin.setAttribute('aria-label', current.pinned ? t('workbench.tab.unpinAria', {label: visibleLabel}) : t('workbench.tab.pinAria', {label: visibleLabel}));
                 pin.setAttribute('aria-pressed', current.pinned ? 'true' : 'false');
             }
             if (current.pinned) {removeClose();}
             else {
                 ensureClose();
                 const close = closeEnd?.querySelector<HTMLButtonElement>('.rpa-tab-close');
-                close?.setAttribute('aria-label', uiText(`Close ${tabLabel(current)}`));
+                close?.setAttribute('aria-label', t('workbench.tab.closeAria', {label: visibleLabel}));
             }
         };
 
@@ -278,6 +282,7 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
 
     const update = (next: TabBarContext): void => {
         ctx = next;
+        scroller.setAttribute('aria-label', t('workbench.documentsAria'));
         paletteBtn.setAttribute('aria-label', t('workbench.quickOpen'));
         paletteBtn.setAttribute('title', t('workbench.quickOpen'));
         settingsBtn.setAttribute('aria-label', t('workbench.settings'));

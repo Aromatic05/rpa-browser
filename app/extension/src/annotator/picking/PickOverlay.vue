@@ -2,6 +2,9 @@
 import {computed} from 'vue';
 import type {EntityKind, PickCandidate, PickPurpose} from '../types.js';
 import {candidateDisplayName} from '../state/product_ui.js';
+import {useAnnotatorLocale} from '../i18n.js';
+
+const {at} = useAnnotatorLocale();
 
 const props = defineProps<{
     candidate: PickCandidate | null;
@@ -23,20 +26,30 @@ const canOuter = computed(() => props.candidateIndex < props.candidateChainLengt
 const canInner = computed(() => props.candidateIndex > 0);
 const displayName = computed(() => candidateDisplayName(props.candidate, props.purpose));
 const candidatePosition = computed(() => {
-    if (props.candidateChainLength <= 0 || props.candidateIndex < 0) {return ''}
+    if (props.candidateChainLength <= 0 || props.candidateIndex < 0) {return '';}
     return `${props.candidateIndex + 1} / ${props.candidateChainLength}`;
 });
 const objectType = computed(() => {
-    if (props.purpose === 'entity') {return '业务区域';}
+    if (props.purpose === 'entity') {return at('role.businessArea');}
     if (props.intentLabel) {return props.intentLabel;}
     switch (props.candidate?.level) {
-        case 'field': return '字段';
-        case 'control': return '操作';
-        case 'row': return '数据行';
+        case 'field': return at('role.field');
+        case 'control': return at('role.action');
+        case 'row': return at('role.dataRow');
         case 'group':
-        case 'region': return '区域';
-        default: return '页面对象';
+        case 'region': return at('role.area');
+        default: return at('role.pageObject');
     }
+});
+const overlayCaption = computed(() => {
+    if (props.purpose === 'entity') {return at('pick.overlayScopeTitle');}
+    if (props.intentLabel) {return at('pick.overlayAddingTitle', {target: props.intentLabel});}
+    return at('pick.overlayObjectTitle');
+});
+const confirmLabel = computed(() => {
+    if (props.purpose === 'entity') {return at('pick.confirmScope');}
+    if (props.intentLabel) {return at('pick.confirmAdd');}
+    return at('pick.confirmObject');
 });
 const dockSide = computed<'top' | 'bottom'>(() => {
     const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight;
@@ -55,7 +68,7 @@ const dockSide = computed<'top' | 'bottom'>(() => {
         <div class="scope-summary">
             <span class="scope-dot" aria-hidden="true"></span>
             <div>
-                <small>{{ purpose === 'entity' ? '当前选择范围' : (intentLabel ? `正在${intentLabel}` : '当前页面对象') }}</small>
+                <small>{{ overlayCaption }}</small>
                 <strong>{{ displayName }}</strong>
             </div>
             <em>{{ objectType }}<template v-if="candidatePosition"> · {{ candidatePosition }}</template></em>
@@ -65,25 +78,25 @@ const dockSide = computed<'top' | 'bottom'>(() => {
             <button
                 type="button"
                 :disabled="!canInner"
-                aria-label="缩小选择范围"
+                :aria-label="at('pick.narrowAria')"
                 @click.stop="emit('navigate', 'inner')"
             >
-                ↓ 缩小范围
+                {{ at('pick.narrowButton') }}
             </button>
             <button
                 type="button"
                 :disabled="!canOuter"
-                aria-label="扩大选择范围"
+                :aria-label="at('pick.expandAria')"
                 @click.stop="emit('navigate', 'outer')"
             >
-                ↑ 扩大范围
+                {{ at('pick.expandButton') }}
             </button>
         </div>
 
         <div class="scope-confirmation-actions">
-            <button type="button" class="scope-cancel" @click.stop="emit('cancel')">退出</button>
+            <button type="button" class="scope-cancel" @click.stop="emit('cancel')">{{ at('pick.cancel') }}</button>
             <button type="button" class="scope-confirm annotator-pick-confirm" @click.stop="emit('confirm')">
-                {{ purpose === 'entity' ? '确认范围' : (intentLabel ? '确认添加' : '确认对象') }}
+                {{ confirmLabel }}
             </button>
         </div>
     </section>
@@ -95,18 +108,18 @@ const dockSide = computed<'top' | 'bottom'>(() => {
     left: 50%;
     transform: translateX(-50%);
     width: min(620px, calc(100vw - 24px));
-    min-height: 58px;
+    min-height: 56px;
     display: flex;
     gap: 10px;
     align-items: center;
     padding: 9px 10px 9px 12px;
-    border: 1px solid rgba(100, 116, 139, .28);
-    border-radius: 14px;
-    background: rgba(255, 255, 255, .94);
-    box-shadow: 0 14px 36px rgba(15, 23, 42, .20), 0 2px 8px rgba(15, 23, 42, .08);
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 12px;
+    background: var(--ann-bg, rgba(30, 30, 30, 0.96));
+    box-shadow: var(--ann-shadow, 0 14px 36px rgba(0, 0, 0, 0.48));
     backdrop-filter: blur(14px) saturate(1.2);
-    color: #0f172a;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ann-text, #e2e8f0);
+    font-family: var(--ann-font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
     pointer-events: auto;
     z-index: 4;
 }
@@ -119,13 +132,21 @@ const dockSide = computed<'top' | 'bottom'>(() => {
     align-items: center;
     gap: 9px;
 }
-.scope-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); }
+.scope-dot {
+    width: 9px;
+    height: 9px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--ann-accent-bright, #3b82f6);
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.24);
+}
 .scope-summary > div { min-width: 0; }
-.scope-summary small { display: block; color: #64748b; font-size: 11px; line-height: 1.2; }
+.scope-summary small { display: block; color: var(--ann-text-muted, #9d9d9d); font-size: 11px; line-height: 1.2; }
 .scope-summary strong {
     display: block;
     overflow: hidden;
     margin-top: 2px;
+    color: var(--ann-text, #e2e8f0);
     font-size: 12px;
     line-height: 1.25;
     text-overflow: ellipsis;
@@ -133,52 +154,66 @@ const dockSide = computed<'top' | 'bottom'>(() => {
 }
 .scope-summary em {
     flex: 0 0 auto;
-    padding: 4px 7px;
+    padding: 4px 8px;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #475569;
-    font-size: 9px;
+    border: 1px solid var(--ann-border, #333333);
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-secondary, #cccccc);
+    font-size: 10px;
     font-style: normal;
-    font-weight: 700;
+    font-weight: 600;
 }
 .scope-layer-actions {
     display: flex;
     align-items: center;
     gap: 4px;
     padding: 3px;
-    border-radius: 10px;
-    background: #f1f5f9;
+    border: 1px solid var(--ann-border, #333333);
+    border-radius: 8px;
+    background: var(--ann-bg-elevated, #252526);
 }
 .scope-layer-actions button {
-    height: 32px;
+    height: 30px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 0 10px;
     background: transparent;
-    color: #334155;
-    font-size: 10px;
-    font-weight: 700;
+    color: var(--ann-text-secondary, #cccccc);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
 }
-.scope-layer-actions button:hover:not(:disabled) { background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .10); }
-.scope-layer-actions button:disabled { opacity: .3; cursor: default; }
+.scope-layer-actions button:hover:not(:disabled) {
+    background: var(--ann-bg-hover, #3a3d41);
+    color: var(--ann-text, #e2e8f0);
+}
+.scope-layer-actions button:disabled { opacity: .35; cursor: default; }
 .scope-confirmation-actions {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
 }
 .scope-confirmation-actions button {
-    height: 34px;
-    border-radius: 9px;
+    height: 32px;
+    border-radius: 6px;
     padding: 0 12px;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
 }
-.scope-cancel { border: 1px solid #dbe3ee; background: #fff; color: #475569; }
-.scope-confirm { border: 1px solid #2563eb; background: #2563eb; color: #fff; box-shadow: 0 5px 12px rgba(37, 99, 235, .20); }
-.scope-cancel:hover { background: #f8fafc; }
-.scope-confirm:hover { background: #1d4ed8; }
+.scope-cancel {
+    border: 1px solid var(--ann-border-strong, #454545);
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-secondary, #cccccc);
+}
+.scope-confirm {
+    border: 1px solid var(--ann-accent, #0e639c);
+    background: var(--ann-accent, #0e639c);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(14, 99, 156, 0.36);
+}
+.scope-cancel:hover { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
+.scope-confirm:hover { background: var(--ann-accent-hover, #1177bb); border-color: var(--ann-accent-hover, #1177bb); }
 @media (max-width: 720px) {
     .scope-confirmation { flex-wrap: wrap; }
     .scope-summary { flex-basis: calc(100% - 120px); }
@@ -189,7 +224,7 @@ const dockSide = computed<'top' | 'bottom'>(() => {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--ann-accent-bright, #3b82f6);
     outline-offset: 2px;
 }
 </style>

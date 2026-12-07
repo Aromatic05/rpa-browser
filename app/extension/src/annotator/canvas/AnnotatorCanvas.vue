@@ -201,8 +201,8 @@ const onSelect = (annotationId: string): void => {
                 :key="`line-${entry.annotationId}`"
                 :data-annotation-id="entry.annotationId"
                 :points="entry.points"
-                :stroke="entry.annotationId === selectedAnnotationId ? '#0f172a' : entry.color"
-                :stroke-width="entry.annotationId === selectedAnnotationId ? 2.5 : 1.5"
+                :stroke="entry.annotationId === selectedAnnotationId ? '#38bdf8' : entry.color"
+                :stroke-width="entry.annotationId === selectedAnnotationId ? 2.5 : 1.75"
                 :stroke-dasharray="entry.dashed ? '6 4' : ''"
                 marker-end="url(#rpa-annotator-arrow)"
                 fill="none"
@@ -232,10 +232,10 @@ const onSelect = (annotationId: string): void => {
                     :y="box.renderRect.y"
                     :width="box.renderRect.width"
                     :height="box.renderRect.height"
-                    :stroke="box.annotationId === selectedAnnotationId ? '#0f172a' : box.color"
-                    :stroke-width="box.kind === 'entity' ? 3 : (box.annotationId === selectedAnnotationId ? 3 : 1.75)"
+                    :stroke="box.annotationId === selectedAnnotationId ? '#38bdf8' : box.color"
+                    :stroke-width="box.kind === 'entity' ? 3 : (box.annotationId === selectedAnnotationId ? 3 : 2)"
                     :stroke-dasharray="box.dashed ? '7 5' : ''"
-                    :fill="box.kind === 'entity' && box.isFirstOfGroup ? 'rgba(37, 99, 235, 0.08)' : 'transparent'"
+                    :fill="box.kind === 'entity' && box.isFirstOfGroup ? 'rgba(59, 130, 246, 0.10)' : 'transparent'"
                     :rx="box.kind === 'entity' ? 8 : 4"
                     :class="{ignored: box.disposition === 'ignored'}"
                 />
@@ -253,9 +253,9 @@ const onSelect = (annotationId: string): void => {
                     v-if="box.isFirstOfGroup && box.matchCount > 1"
                     :x="box.renderRect.x + 4"
                     :y="box.renderRect.y + 14"
-                    fill="#0f172a"
+                    fill="#f8fafc"
                     font-size="12"
-                    font-weight="600"
+                    font-weight="700"
                     class="annotator-count"
                 >x{{ box.matchCount }}</text>
             </g>
@@ -303,6 +303,14 @@ const onSelect = (annotationId: string): void => {
 }
 .annotator-canvas :deep(.annotator-line) {
     vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 1.5px rgba(15, 23, 42, 0.55));
+}
+.annotator-canvas :deep(.annotator-status-glyph),
+.annotator-canvas :deep(.annotator-count) {
+    paint-order: stroke;
+    stroke: rgba(15, 23, 42, 0.9);
+    stroke-width: 3px;
+    stroke-linejoin: round;
 }
 .annotator-dim {
     pointer-events: none;

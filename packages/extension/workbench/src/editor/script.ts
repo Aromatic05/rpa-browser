@@ -3,6 +3,7 @@
  * document is a persistent view: the editor instance (and therefore the
  * textarea) is created once per Script document and only updated in place, so
  * cursor, selection, scroll and undo survive streaming/rerender/tab/collapse. */
+import {t} from '../i18n/index.js';
 import {el, isValidAutomationName, productIcon} from "../ui/common";
 import {createSourceEditor, type SourceEditorCommand, type SourceEditorDiagnostic, type SourceEditorHandle} from "../shell/sourceEditor";
 import {type ProgramDiagnostic, type ProgramDocumentState} from "../shell/programDocument";
@@ -312,6 +313,7 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
                 diagnostics: editorDiagnostics(script?.analysis?.diagnostics ?? []),
                 field: 'script-source',
                 ariaLabel: 'Automation source',
+                placeholder: t('editor.scriptPlaceholder'),
                 actions: [],
                 keybindings: next.keybindings,
                 ...(next.scriptDebug.currentLine === undefined ? {} : {currentLine: next.scriptDebug.currentLine}),
@@ -368,6 +370,7 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
         }
         editor.setCurrentLine(next.scriptDebug.currentLine ?? null);
         editor.setKeybindings(next.keybindings);
+        editor.setPlaceholder(t('editor.scriptPlaceholder'));
         editor.setBreakpoints(
             next.scriptDebug.breakpointLines,
             next.scriptDebug.disabledBreakpointLines,

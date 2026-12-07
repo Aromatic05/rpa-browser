@@ -9,6 +9,7 @@ import {PageSnapshotSessionStore} from '@rpa/executor/session';
 import {createWorkspaceProgramExecutor} from '@rpa/service/binding';
 import type {AgentProgramExecutor} from '@rpa/harness/execution';
 import {createProgramFirstAgentRunner, requestInteractionTool, requestInteractionSchema} from '@rpa/harness/execution';
+import {InteractionValidationError, validateModelRequestedInteraction} from '@rpa/harness/interaction';
 import {createSessionManager} from '@rpa/harness/session';
 import {createInMemorySessionStorage} from '@rpa/harness/session';
 import {completeRunStepsDeps} from '../../../helpers/run_steps_workspace';
@@ -483,70 +484,142 @@ type JsonSchemaNode = {
     items?: JsonSchemaNode;
     properties?: Record<string, JsonSchemaNode>;
     oneOf?: JsonSchemaNode[];
+    anyOf?: JsonSchemaNode[];
+    allOf?: JsonSchemaNode[];
 };
 
 const advertisedSchema = JSON.parse(JSON.stringify(requestInteractionSchema)) as JsonSchemaNode;
-const branches = advertisedSchema.oneOf ?? [];
-const branchByKind = (kind: string): JsonSchemaNode | undefined =>
-    branches.find((branch) => branch.properties?.kind?.const === kind);
 
-test('the advertised tool schema exposes exactly the three allowed kinds and never approval', () => {
+test('the advertised tool schema is OpenAI-compatible flat object exposing the three allowed kinds and never approval', () => {
     assert.equal(advertisedSchema.type, 'object');
-    assert.ok(advertisedSchema.required?.includes('kind'), 'kind is the discriminator');
-    assert.equal(branches.length, 3, 'exactly three request kinds are advertised');
-    const discriminatorKinds = branches.map((branch) => branch.properties?.kind?.const).sort();
-    assert.deepEqual(discriminatorKinds, ['clarification', 'recovery_decision', 'takeover']);
+    assert.equal(advertisedSchema.additionalProperties, false, 'top-level object must be closed');
+    assert.deepEqual(advertisedSchema.required, ['kind'], 'kind is the required discriminator');
+    assert.ok(advertisedSchema.properties, 'OpenAI-compatible tool schema must have top-level properties');
+    assert.equal(advertisedSchema.oneOf, undefined, 'top-level oneOf breaks OpenAI-compatible providers/proxies');
+    assert.equal(advertisedSchema.anyOf, undefined, 'top-level anyOf breaks OpenAI-compatible providers/proxies');
+    assert.equal(advertisedSchema.allOf, undefined, 'top-level allOf breaks OpenAI-compatible providers/proxies');
+    assert.equal(advertisedSchema.properties?.kind?.type, 'string');
+    assert.deepEqual(
+        [...(advertisedSchema.properties?.kind?.enum ?? [])].sort(),
+        ['clarification', 'recovery_decision', 'takeover'],
+    );
     assert.equal(JSON.stringify(advertisedSchema).includes('approval'), false, 'approval is structurally absent');
     assert.equal(requestInteractionTool.parameters !== undefined, true);
 });
 
-test('the advertised schema closes every branch and omits session/run/internal ids', () => {
-    assert.equal(branches.length, 3);
-    for (const branch of branches) {
-        assert.equal(branch.additionalProperties, false, 'a closed branch cannot smuggle internal ids');
-    }
+test('the advertised schema closes nested objects and omits session/run/internal ids', () => {
+    assert.equal(advertisedSchema.additionalProperties, false, 'a closed schema cannot smuggle internal ids');
+    assert.equal(advertisedSchema.properties?.schema?.additionalProperties, false);
+    assert.equal(advertisedSchema.properties?.options?.items?.additionalProperties, false);
+    assert.equal(advertisedSchema.properties?.options?.items?.properties?.block?.additionalProperties, false);
     const serialized = JSON.stringify(advertisedSchema);
     for (const forbidden of ['sessionId', 'runId', 'continuationId', 'revision', 'internal', 'evidence', 'programIndex']) {
         assert.equal(serialized.includes(`"${forbidden}"`), false, `no ${forbidden} field is model-facing`);
     }
 });
 
-test('the advertised schema exposes required nested shapes for each allowed kind', () => {
-    const clarification = branchByKind('clarification');
-    assert.ok(clarification);
-    assert.deepEqual([...clarification!.required ?? []].sort(), ['kind', 'question', 'schema']);
-    assert.equal(clarification!.properties?.question?.type, 'string');
-    assert.equal(clarification!.properties?.question?.minLength, 1);
-    const schemaNode = clarification!.properties?.schema;
+test('the advertised schema exposes required nested shapes and typed defaults without bare empty schemas', () => {
+    const props = advertisedSchema.properties;
+    assert.ok(props);
+    assert.equal(props.question?.type, 'string');
+    assert.equal(props.question?.minLength, 1);
+    const schemaNode = props.schema;
     assert.ok(schemaNode, 'the clarification schema sub-object is advertised');
-    assert.deepEqual([...schemaNode!.required ?? []].sort(), ['field', 'type']);
-    assert.deepEqual(schemaNode!.properties?.type?.enum, ['text', 'number', 'date', 'select']);
-    assert.ok(schemaNode!.properties?.allowed, 'allowed values are advertised for select');
-    assert.ok(schemaNode!.properties?.min && schemaNode!.properties?.max, 'numeric bounds are advertised');
-    assert.ok(schemaNode!.properties?.maxLength, 'max text length is advertised');
-    assert.ok(schemaNode!.properties?.default, 'a default value slot is advertised');
-    assert.ok(schemaNode!.properties?.safeOnTimeout, 'safe-on-timeout is advertised');
+    assert.deepEqual([...(schemaNode.required ?? [])].sort(), ['field', 'type']);
+    assert.equal(schemaNode.properties?.type?.type, 'string');
+    assert.deepEqual(schemaNode.properties?.type?.enum, ['text', 'number', 'date', 'select']);
+    assert.ok(schemaNode.properties?.allowed, 'allowed values are advertised for select');
+    assert.ok(schemaNode.properties?.min && schemaNode.properties?.max, 'numeric bounds are advertised');
+    assert.ok(schemaNode.properties?.maxLength, 'max text length is advertised');
+    const defaultNode = schemaNode.properties?.default;
+    assert.ok(defaultNode, 'a default value slot is advertised');
+    assert.ok(
+        (defaultNode.anyOf?.length ?? 0) > 0 && defaultNode.anyOf!.every((branch) => typeof branch.type === 'string'),
+        'default value schema avoids bare {} and types every branch',
+    );
+    assert.ok(schemaNode.properties?.safeOnTimeout, 'safe-on-timeout is advertised');
 
-    const recovery = branchByKind('recovery_decision');
-    assert.ok(recovery);
-    assert.deepEqual([...recovery!.required ?? []].sort(), ['failureSummary', 'kind', 'options']);
-    const options = recovery!.properties?.options;
+    assert.equal(props.failureSummary?.type, 'string');
+    const options = props.options;
     assert.equal(options?.type, 'array');
     assert.ok((options?.minItems ?? 0) >= 1, 'options must be non-empty');
     const optionItem = options?.items;
     assert.ok(optionItem);
-    assert.deepEqual([...optionItem!.required ?? []].sort(), ['eligible', 'id', 'kind', 'label']);
-    assert.deepEqual(optionItem!.properties?.kind?.enum, ['retry', 'repair', 'rollback', 'rewind', 'terminate']);
-    assert.ok(optionItem!.properties?.block, 'the sanitized block reason is advertised');
-    assert.deepEqual([...optionItem!.properties!.block!.required ?? []].sort(), ['code', 'message']);
+    assert.deepEqual([...(optionItem.required ?? [])].sort(), ['eligible', 'id', 'kind', 'label']);
+    assert.equal(optionItem.properties?.kind?.type, 'string');
+    assert.deepEqual(optionItem.properties?.kind?.enum, ['retry', 'repair', 'rollback', 'rewind', 'terminate']);
+    assert.ok(optionItem.properties?.block, 'the sanitized block reason is advertised');
+    assert.deepEqual([...(optionItem.properties?.block?.required ?? [])].sort(), ['code', 'message']);
 
-    const takeover = branchByKind('takeover');
-    assert.ok(takeover);
-    assert.deepEqual([...takeover!.required ?? []].sort(), ['guidanceModes', 'kind', 'reason']);
-    assert.equal(takeover!.properties?.reason?.type, 'string');
-    const guidance = takeover!.properties?.guidanceModes;
+    assert.equal(props.reason?.type, 'string');
+    const guidance = props.guidanceModes;
     assert.equal(guidance?.type, 'array');
+    assert.equal(guidance?.items?.type, 'string');
     assert.deepEqual(guidance?.items?.enum, ['manual', 'teach', 'annotate']);
-    assert.deepEqual(takeover!.properties?.scope?.enum, ['workspace', 'tab']);
-    assert.deepEqual(takeover!.properties?.teachKind?.enum, ['procedure', 'recovery', 'demonstration']);
+    assert.equal(props.scope?.type, 'string');
+    assert.deepEqual(props.scope?.enum, ['workspace', 'tab']);
+    assert.equal(props.teachKind?.type, 'string');
+    assert.deepEqual(props.teachKind?.enum, ['procedure', 'recovery', 'demonstration']);
+});
+
+test('runtime validator strictly validates all three interaction kinds and rejects cross-kind or unknown fields', () => {
+    const clarification = validateModelRequestedInteraction({
+        kind: 'clarification',
+        question: 'Which environment?',
+        schema: {field: 'env', type: 'select', allowed: ['staging', 'prod'], default: 'staging'},
+    });
+    assert.equal(clarification.kind, 'clarification');
+
+    const recovery = validateModelRequestedInteraction({
+        kind: 'recovery_decision',
+        failureSummary: 'Export timed out',
+        options: [{id: 'retry-1', kind: 'retry', label: 'Retry export', eligible: true}],
+    });
+    assert.equal(recovery.kind, 'recovery_decision');
+
+    const takeover = validateModelRequestedInteraction({
+        kind: 'takeover',
+        reason: 'Complete MFA verification',
+        scope: 'tab',
+        guidanceModes: ['manual'],
+    });
+    assert.equal(takeover.kind, 'takeover');
+
+    assert.throws(
+        () => validateModelRequestedInteraction({kind: 'approval', actionName: 'browser.click', summary: 'x', risk: 'irreversible'}),
+        InteractionValidationError,
+        'approval must remain rejected at runtime',
+    );
+    assert.throws(
+        () => validateModelRequestedInteraction({
+            kind: 'clarification',
+            question: 'Which environment?',
+            schema: {field: 'env', type: 'text'},
+            reason: 'cross-kind field should be rejected',
+        }),
+        InteractionValidationError,
+        'cross-kind fields must be rejected at runtime',
+    );
+    assert.throws(
+        () => validateModelRequestedInteraction({
+            kind: 'takeover',
+            reason: 'Complete MFA',
+            guidanceModes: ['manual'],
+            sessionId: 'smuggled-session-id',
+        }),
+        InteractionValidationError,
+        'unknown/internal fields must be rejected at runtime',
+    );
+    assert.throws(
+        () => validateModelRequestedInteraction({kind: 'clarification', question: 'Missing schema'}),
+        InteractionValidationError,
+    );
+    assert.throws(
+        () => validateModelRequestedInteraction({kind: 'recovery_decision', failureSummary: 'No options', options: []}),
+        InteractionValidationError,
+    );
+    assert.throws(
+        () => validateModelRequestedInteraction({kind: 'takeover', reason: 'Missing modes'}),
+        InteractionValidationError,
+    );
 });

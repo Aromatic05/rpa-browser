@@ -12,7 +12,7 @@
       overflow: hidden;
       background: #121212;
       color: #cccccc;
-      font-family: "JetBrainsMono Nerd Font Mono", "CaskaydiaCove Nerd Font Mono", "FiraCode Nerd Font Mono", "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+      font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
     }
     .newtab-world {
       position: fixed;
@@ -29,6 +29,22 @@
       width: min(560px, calc(100% - 32px));
       min-width: 0;
     }
+    .newtab-brand {
+      margin: 0 0 6px;
+      color: #e6e6e6;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-align: center;
+    }
+    .newtab-subtitle {
+      margin: 0 0 18px;
+      color: #888888;
+      font-size: 13px;
+      line-height: 1.45;
+      text-align: center;
+    }
+    .newtab-subtitle:empty { display: none; }
     .newtab-search {
       width: 100%;
       height: 44px;
@@ -38,16 +54,16 @@
       outline: none;
       background: #1e1e1e;
       color: #e8e8e8;
-      font: 13px/1.4 inherit;
+      font: 14px/1.4 inherit;
       box-shadow: 0 9px 30px rgba(0,0,0,.22);
     }
     .newtab-search:hover { border-color: #555; }
     .newtab-search:focus { border-color: #007fd4; box-shadow: 0 0 0 1px #007fd4, 0 12px 34px rgba(0,0,0,.30); }
-    .newtab-search::placeholder { color: #777; }
+    .newtab-search::placeholder { color: #8e8e8e; }
     .newtab-hint {
       margin-top: 9px;
-      color: #606060;
-      font-size: 11px;
+      color: #777777;
+      font-size: 12px;
       text-align: center;
       opacity: 1;
     }
@@ -60,6 +76,8 @@
 <body>
   <main class="newtab-world" aria-label="Browser start page">
     <div class="newtab-search-wrap">
+      <h1 id="startHeading" class="newtab-brand">RPA Browser</h1>
+      <p id="startSubtitle" class="newtab-subtitle"></p>
       <input id="startUrl" class="newtab-search" autocomplete="off" autofocus spellcheck="false" placeholder="Search or enter address" aria-label="Search or enter address" />
       <div id="startHint" class="newtab-hint"></div>
     </div>

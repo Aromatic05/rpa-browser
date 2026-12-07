@@ -624,3 +624,24 @@ test('a late cross-Automation Reveal completion cannot replace source edited aft
         fixture.cleanup();
     }
 });
+
+test('empty Script editor displays a non-intrusive placeholder that disappears when typing', async () => {
+    const service = memoryProgramService();
+    const fixture = mount(idleView(), {programDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const placeholderNode = fixture.shadow.querySelector<HTMLElement>('.cm-placeholder');
+        assert.ok(placeholderNode, 'empty Script editor renders CodeMirror placeholder');
+        assert.match(placeholderNode.textContent, /Build mode/u);
+
+        const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(editor.value, '', 'placeholder does not pollute document value');
+        editor.value = 'output ok = true\n';
+        editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
+        assert.equal(fixture.shadow.querySelector('.cm-placeholder'), null, 'placeholder disappears once source has text');
+    } finally {
+        fixture.cleanup();
+    }
+});
