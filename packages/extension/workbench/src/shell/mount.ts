@@ -483,6 +483,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         const viewport = typeof window.innerWidth === 'number' ? window.innerWidth : WORKBENCH_DEFAULT_WIDTH;
         const effective = viewport < 640 ? Math.min(state.width, Math.max(WORKBENCH_MIN_WIDTH, viewport)) : state.width;
         panel.style.width = `${String(effective)}px`;
+        document.documentElement.style.setProperty('--rpa-workbench-right-inset', state.collapsed ? '0px' : `${String(effective)}px`);
     };
 
     const authoringLocked = (): boolean =>
@@ -1887,7 +1888,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     ...(commands.openExcelBatch ? {
                         openExcelBatch: () => {
                             state.paletteOpen = false;
-                            renderGlobalOverlay();
+                            collapsePanel();
                             commands.openExcelBatch?.();
                         },
                     } : {}),
@@ -2396,6 +2397,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         state.menuOpen = false;
         panel.hidden = true;
         launcher.hidden = false;
+        document.documentElement.style.setProperty('--rpa-workbench-right-inset', '0px');
         renderLauncher();
     };
 

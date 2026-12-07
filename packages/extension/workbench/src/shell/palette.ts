@@ -182,7 +182,7 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
     if (ctx.actions.openExcelBatch) {
         items.push({
             key: 'command:excel-batch',
-            title: 'Excel 批量填写',
+            title: 'Excel Batch Fill',
             meta: 'Command',
             searchText: 'excel batch form fill 批量 填表 表格',
             icon: 'script',

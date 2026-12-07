@@ -16,13 +16,14 @@
     }
     .newtab-world {
       position: fixed;
-      inset: 0 520px 0 0;
+      inset: 0 var(--rpa-workbench-right-inset, 0px) 0 0;
       display: grid;
       place-items: center;
       padding: 0;
       background:
         radial-gradient(circle at 42% 42%, rgba(255,255,255,.018), transparent 36%),
         #121212;
+      transition: right .14s ease;
     }
     .newtab-search-wrap {
       width: min(560px, calc(100% - 32px));
@@ -52,7 +53,6 @@
     }
     .newtab-hint:empty { display: none; }
     @media (max-width: 720px) {
-      .newtab-world { right: 360px; }
       .newtab-search-wrap { width: calc(100% - 20px); }
     }
   </style>
