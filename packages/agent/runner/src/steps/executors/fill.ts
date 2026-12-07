@@ -3,6 +3,7 @@ import type { Step, StepResult } from '@rpa/script/steps';
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
+import {recordedActionTarget} from '../helpers/recorded_action_target';
 import {executeAtomicFill} from '@rpa/snapshot/control';
 
 export const executeBrowserFill = async (
@@ -12,10 +13,8 @@ export const executeBrowserFill = async (
     context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
     const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
-    const result = await executeAtomicFill(binding.page, {
-        nodeId: step.args.nodeId ?? step.resolve?.hint?.target?.nodeId,
-        selector: step.args.selector ?? step.resolve?.hint?.locator?.direct?.query,
-    }, step.args.value, {
+    const target = recordedActionTarget(step, context);
+    const result = await executeAtomicFill(binding.page, target, step.args.value, {
         timeoutMs: deps.config.waitPolicy.visibleTimeoutMs,
     });
     if (!result.ok) {
@@ -34,7 +33,7 @@ export const executeBrowserFill = async (
             nodeId: result.nodeId,
             controlRef: result.controlRef,
             captureRevision: result.captureRevision,
-            resolver: 'snapshot-v2-canonical-locator',
+            resolver: result.replayFallback ? 'recorded-target-fallback' : 'snapshot-v2-canonical-locator',
         },
     };
 };

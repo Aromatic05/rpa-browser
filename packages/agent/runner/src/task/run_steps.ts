@@ -108,8 +108,10 @@ const executeOne = async (
     entityRulesResolver?: DslEntityRulesResolver,
     resolveResolver?: DslResolveResolver,
     runtimeTabId?: RuntimeTabId,
+    recordingReplay?: boolean,
 ): Promise<ExecStepResult> => await executeStepWithRuntimeContracts(step, workspaceName, deps, {
     runtimeTabId,
+    recordingReplay,
     runLocalStepResults,
     stepResolves,
     checkpointProvider,
@@ -284,6 +286,7 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
                 checkpointRuntime.entityRulesResolver,
                 checkpointRuntime.resolveResolver,
                 req.runtimeTabId,
+                req.recordingReplay,
             );
 
             await writeStepEvent(resolvedDeps.stepSinks, {
@@ -299,7 +302,12 @@ export const runSteps = async (req: RunStepsRequest, deps: RunStepsDeps): Promis
 
             let finalResult = result;
             let nextStatus: RunStatus | undefined;
-            if (!result.ok) {
+            const details = result.error?.details;
+            const unsafeReplayRecovery = req.recordingReplay
+                && details !== null && typeof details === 'object'
+                && 'resolution' in details && (details.resolution === 'recorded-frame'
+                    || (result.error?.code === 'ERR_AMBIGUOUS' && details.resolution === 'recorded-target-fallback'));
+            if (!result.ok && !unsafeReplayRecovery) {
                 const checkpointAttempts = new Map<string, number>();
                 let failedResult = result;
                 while (!failedResult.ok) {
@@ -411,6 +419,7 @@ export const runStepList = async (
     deps: RunStepsDeps,
     opts?: {
         runtimeTabId?: RuntimeTabId;
+        recordingReplay?: boolean;
         stopOnError?: boolean;
         runId?: string;
         stepResolves?: Record<string, StepResolve>;
@@ -427,6 +436,7 @@ export const runStepList = async (
             runId: opts?.runId || crypto.randomUUID(),
             workspaceName,
             runtimeTabId: opts?.runtimeTabId,
+            recordingReplay: opts?.recordingReplay,
             stepsQueue: queue,
             resultPipe: pipe,
             signalChannel: signals,

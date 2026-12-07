@@ -339,6 +339,7 @@ export const replayRecording = async (req: ReplayRequest): Promise<ReplayResult>
             stopOnError: true,
             stepResolves: req.stepResolves,
             runtimeTabId,
+            recordingReplay: true,
         });
         const items = pipe.items;
         const results = items.map((item) => ({ stepId: item.stepId, ok: item.ok, data: item.data, error: item.error }));

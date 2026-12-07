@@ -6,9 +6,11 @@ import {shouldMarkPageSessionDirtyByStep} from '../session';
 import type {ExecuteStepRuntimeOptions, RunStepsDeps} from '../runtime/contracts';
 import type {RuntimeTabId} from '@rpa/shared/tab';
 import {resolveStepEntityRulesExecution} from '@rpa/executor/rules';
+import {recordedFrameFailure} from '@rpa/snapshot/control';
 import {resolveStepArgsRefs} from './step_refs';
 
 const stepLogger = getLogger('step');
+const FRAME_ACTIONS = new Set(['browser.click', 'browser.fill', 'browser.type', 'browser.select_option', 'browser.press_key']);
 
 const markPageSessionDirtyAfterStep = async (
     deps: RunStepsDeps,
@@ -97,10 +99,16 @@ export const executeStepWithRuntimeContracts = async (
     }
 
     const fn = executors[step.name];
+    const hint = runtimeStep.step.resolve?.hint;
+    if ((hint?.raw?.framePath !== undefined || (options.recordingReplay && hint?.locator?.scope?.kind === 'iframe'))
+        && !FRAME_ACTIONS.has(step.name)) {
+        return {stepId: step.id, ok: false, error: recordedFrameFailure('unsupported')};
+    }
     const mayMutatePage = shouldMarkPageSessionDirtyByStep(runtimeStep.step.name, runtimeStep.step.args);
     try {
         return await fn(runtimeStep.step, deps, workspaceName, {
             runtimeTabId: options.runtimeTabId,
+            recordingReplay: options.recordingReplay,
             checkpointProvider: options.checkpointProvider,
             entityRulesProvider: options.entityRulesProvider,
             entityRulesResolver: options.entityRulesResolver,

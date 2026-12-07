@@ -140,6 +140,7 @@ export type ResolveHint = {
         };
     };
     raw?: {
+        framePath?: ReadonlyArray<{id: string; origin: string}> | null;
         selector?: string;
         locatorCandidates?: Array<{
             kind: string;

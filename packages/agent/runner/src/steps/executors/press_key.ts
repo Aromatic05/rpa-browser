@@ -2,6 +2,7 @@ import type { Step, StepResult } from '@rpa/script/steps';
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
+import {recordedActionTarget} from '../helpers/recorded_action_target';
 import {executeAtomicPressKey} from '@rpa/snapshot/control';
 
 export const executeBrowserPressKey = async (
@@ -11,11 +12,8 @@ export const executeBrowserPressKey = async (
     context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
     const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
-    const target = {
-        nodeId: step.args.nodeId ?? step.resolve?.hint?.target?.nodeId,
-        selector: step.args.selector ?? step.resolve?.hint?.locator?.direct?.query,
-    };
-    const hasTarget = Boolean(target.nodeId || target.selector);
+    const target = recordedActionTarget(step, context);
+    const hasTarget = Boolean(target.nodeId || target.selector || target.framePath !== undefined);
     const result = await executeAtomicPressKey(
         binding.page,
         hasTarget ? target : undefined,
@@ -44,7 +42,7 @@ export const executeBrowserPressKey = async (
             nodeId: result.nodeId || undefined,
             controlRef: result.controlRef,
             captureRevision: result.captureRevision || undefined,
-            resolver: hasTarget ? 'snapshot-v2-canonical-locator' : 'page-keyboard',
+            resolver: result.replayFallback ? 'recorded-target-fallback' : hasTarget ? 'snapshot-v2-canonical-locator' : 'page-keyboard',
         },
     };
 };

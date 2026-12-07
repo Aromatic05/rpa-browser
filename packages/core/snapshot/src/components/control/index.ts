@@ -5,3 +5,5 @@ export * from './capture/browser';
 export * from './action/select_option';
 export * from './action/target';
 export * from './action/atomic';
+export * from './action/recorded_fallback';
+export * from './action/recorded_frame';

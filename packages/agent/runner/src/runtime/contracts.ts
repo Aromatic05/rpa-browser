@@ -108,6 +108,7 @@ export type RunStepsDeps = RunStepsHostDeps & {
 
 export type RunStepsExecutionContext = {
     runtimeTabId?: RuntimeTabId;
+    recordingReplay?: boolean;
     checkpointProvider?: CheckpointProvider;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
     entityRulesResolver?: DslEntityRulesResolver;
@@ -125,6 +126,7 @@ export type RunLocalStepResults = Record<
 
 export type ExecuteStepRuntimeOptions = {
     runtimeTabId?: RuntimeTabId;
+    recordingReplay?: boolean;
     runLocalStepResults?: RunLocalStepResults;
     entityRulesProvider?: WorkspaceEntityRulesProvider;
     stepResolves?: Record<string, StepResolve>;
@@ -137,6 +139,7 @@ export type RunStepsRequest = {
     runId: string;
     workspaceName: string;
     runtimeTabId?: RuntimeTabId;
+    recordingReplay?: boolean;
     stepsQueue: StepsQueue;
     resultPipe: ResultPipe;
     signalChannel: SignalChannel;

@@ -2,7 +2,8 @@ import type { Step, StepResult } from '@rpa/script/steps';
 import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contracts';
 import { awaitPageBoundBinding } from '../../runtime/binding';
 import { pickDelayMs, waitForHumanDelay } from '../helpers/delay';
-import {executeAtomicClick} from '@rpa/snapshot/control';
+import {recordedActionTarget} from '../helpers/recorded_action_target';
+import {executeAtomicClick, type AtomicActionSuccess} from '@rpa/snapshot/control';
 
 export const executeBrowserClick = async (
     step: Step<'browser.click'>,
@@ -11,8 +12,8 @@ export const executeBrowserClick = async (
     context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
     const binding = await awaitPageBoundBinding(deps, workspaceName, context?.runtimeTabId);
-    const target = targetFromStep(step);
-    if (!target.nodeId && !target.selector) {
+    const target = recordedActionTarget(step, context);
+    if (!target.nodeId && !target.selector && target.framePath === undefined) {
         return failed(step.id, 'ERR_BAD_ARGS', 'browser.click requires an exact nodeId or selector', undefined, 'not_started');
     }
 
@@ -43,19 +44,14 @@ export const executeBrowserClick = async (
     return success(step.id, result);
 };
 
-const targetFromStep = (step: Step<'browser.click'>) => ({
-    nodeId: step.args.nodeId ?? step.resolve?.hint?.target?.nodeId,
-    selector: step.args.selector ?? step.resolve?.hint?.locator?.direct?.query,
-});
-
-const success = (stepId: string, result: { nodeId: string; controlRef?: string; captureRevision: number }): StepResult => ({
+const success = (stepId: string, result: AtomicActionSuccess): StepResult => ({
     stepId,
     ok: true,
     data: {
         nodeId: result.nodeId,
         controlRef: result.controlRef,
         captureRevision: result.captureRevision,
-        resolver: 'snapshot-v2-canonical-locator',
+        resolver: result.replayFallback ? 'recorded-target-fallback' : 'snapshot-v2-canonical-locator',
     },
 });
 

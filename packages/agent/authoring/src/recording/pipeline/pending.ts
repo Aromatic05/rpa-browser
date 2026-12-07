@@ -31,7 +31,8 @@ export const isFillLikeEvent = (event: RecorderEvent): boolean => {
         && typeof event.value === 'string';
 };
 
-export const fillEventKey = (tabName: string, selector: string): string => `${tabName}::${selector}`;
+export const fillEventKey = (tabName: string, selector: string, framePath?: RecorderEvent['framePath']): string =>
+    JSON.stringify([tabName, framePath ?? [], selector]);
 
 export const queuePendingFillEvent = (
     state: RecordingState,
@@ -47,7 +48,7 @@ export const queuePendingFillEvent = (
         pending = new Map();
         state.pendingFillEvents.set(recordingToken, pending);
     }
-    const key = fillEventKey(tabName, selector);
+    const key = fillEventKey(tabName, selector, event.framePath);
     const existing = pending.get(key);
     pending.set(key, {
         event: {...event, selector},
