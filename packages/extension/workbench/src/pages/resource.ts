@@ -6,7 +6,7 @@
  * created once and updated in place, so cursor/selection/scroll survive the
  * normal refresh cycle without losing the editor model.
  */
-import {uiText} from "../ui/ui_locale";
+import {translatePhrase as uiText} from "../i18n/index.js";
 import {
     el,
     isMutationDisabled,

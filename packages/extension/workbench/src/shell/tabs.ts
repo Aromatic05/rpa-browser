@@ -3,7 +3,7 @@
  * nodes are keyed by document id, drag state survives background refreshes,
  * and the active tab is revealed only when the active identity changes.
  */
-import {uiText} from '../ui/ui_locale.js';
+import {t, translatePhrase as uiText} from '../i18n/index.js';
 import type {WorkbenchDocument, WorkbenchDocumentsState} from './documents.js';
 import {el, productIcon, type ProductIconName} from '../ui/common.js';
 import {showContextMenu} from '../ui/contextMenu.js';
@@ -37,8 +37,8 @@ export type TabBarView = Readonly<{
 
 const tabLabel = (document: WorkbenchDocument): string => {
     switch (document.kind) {
-        case 'script': return `${uiText('Script')} · ${document.automationName ?? 'Untitled'}`;
-        case 'chat': return uiText('Chat');
+        case 'script': return `${t('workbench.tab.script')} · ${document.automationName ?? t('workbench.tab.untitled')}`;
+        case 'chat': return t('workbench.tab.chat');
         case 'run': return document.title.replace(/^Run:\s*/u, '');
         case 'resource': return document.title;
     }
@@ -95,11 +95,10 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
     bar.append(scroller);
 
     const chrome = el('div', 'rpa-tabs-chrome');
-    chrome.append(
-        chromeButton('search', 'Quick Open', 'open-palette', () => {ctx.actions.openPalette();}),
-        chromeButton('settings', 'Workbench settings', 'workbench-menu', () => {ctx.actions.toggleMenu();}),
-        chromeButton('collapse', 'Collapse sidebar', 'collapse-panel', () => {ctx.actions.collapse();}),
-    );
+    const paletteBtn = chromeButton('search', t('workbench.quickOpen'), 'open-palette', () => {ctx.actions.openPalette();});
+    const settingsBtn = chromeButton('settings', t('workbench.settings'), 'workbench-menu', () => {ctx.actions.toggleMenu();});
+    const collapseBtn = chromeButton('collapse', t('workbench.collapse'), 'collapse-panel', () => {ctx.actions.collapse();});
+    chrome.append(paletteBtn, settingsBtn, collapseBtn);
     bar.append(chrome);
 
     const documentFor = (id: string): WorkbenchDocument | undefined =>
@@ -204,13 +203,13 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
             if (!current) {return;}
             const otherClosable = ctx.documents.documents.some((entry) => entry.id !== id && !entry.pinned);
             showContextMenu(root, event, [
-                {label: 'Open', action: () => {ctx.actions.activate(id);}},
-                {label: 'Copy Name', action: () => {void copyText(tabLabel(current));}},
+                {label: t('common.open'), action: () => {ctx.actions.activate(id);}},
+                {label: t('workbench.tab.copyName'), action: () => {void copyText(tabLabel(current));}},
                 ...((current.kind === 'run' || current.kind === 'resource')
-                    ? [{label: current.pinned ? 'Unpin' : 'Pin', action: () => {ctx.actions.togglePin(id);}}]
+                    ? [{label: current.pinned ? t('workbench.tab.unpin') : t('workbench.tab.pin'), action: () => {ctx.actions.togglePin(id);}}]
                     : []),
-                ...(!current.pinned ? [{label: 'Close', action: () => {ctx.actions.close(id);}}] : []),
-                {label: 'Close Others', action: () => {ctx.actions.closeOthers(id);}, disabled: !otherClosable},
+                ...(!current.pinned ? [{label: t('workbench.tab.close'), action: () => {ctx.actions.close(id);}}] : []),
+                {label: t('workbench.tab.closeOthers'), action: () => {ctx.actions.closeOthers(id);}, disabled: !otherClosable},
             ]);
         });
 
@@ -279,6 +278,12 @@ export const createTabBarView = (initialCtx: TabBarContext): TabBarView => {
 
     const update = (next: TabBarContext): void => {
         ctx = next;
+        paletteBtn.setAttribute('aria-label', t('workbench.quickOpen'));
+        paletteBtn.setAttribute('title', t('workbench.quickOpen'));
+        settingsBtn.setAttribute('aria-label', t('workbench.settings'));
+        settingsBtn.setAttribute('title', t('workbench.settings'));
+        collapseBtn.setAttribute('aria-label', t('workbench.collapse'));
+        collapseBtn.setAttribute('title', t('workbench.collapse'));
         const liveIds = new Set(next.documents.documents.map((document) => document.id));
         for (const [id, handle] of handles) {
             if (!liveIds.has(id)) {

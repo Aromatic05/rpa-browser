@@ -84,6 +84,7 @@ export type MountOptions = {
     keybindings?: ProductUIOptions['keybindings'];
     pageContextLabel?: string;
     modelSettings?: ProductUIOptions['modelSettings'];
+    locale?: ProductUIOptions['locale'];
     initialModelSettingsOpen?: boolean;
     autoOpenModelSettingsWhenUnconfigured?: boolean;
     trustedInteractionSurface?: boolean;
@@ -213,6 +214,7 @@ export const mount = (view: WorkspaceProductView, opts: MountOptions = {}): Moun
             pageContextLabel: opts.pageContextLabel,
             languageService: opts.languageService,
             modelSettings: opts.modelSettings,
+            locale: opts.locale,
             initialModelSettingsOpen: opts.initialModelSettingsOpen,
             autoOpenModelSettingsWhenUnconfigured: opts.autoOpenModelSettingsWhenUnconfigured,
             trustedInteractionSurface: opts.trustedInteractionSurface,

@@ -149,6 +149,10 @@ export const startClosedBetaSession = async (
             // by `dev:headless`. Do not let an ambient developer setting switch
             // this harness into CDP mode with different profile semantics.
             RPA_BROWSER_MODE: 'extension',
+            RPA_BROWSER_LANG: 'en-US',
+            LANG: 'en_US.UTF-8',
+            LC_ALL: 'en_US.UTF-8',
+            LANGUAGE: 'en_US:en',
             RPA_HEADLESS: 'true',
             RPA_CONTROL_EVAL: '1',
             RPA_CONTROL_ENDPOINT: endpoint,

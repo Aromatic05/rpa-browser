@@ -10,7 +10,7 @@
  * content in place while preserving ToolCall disclosure, and the shell keeps
  * the scroll container untouched so the user is never yanked to the top.
  */
-import { uiText } from "../ui/ui_locale";
+import { t, translatePhrase as uiText } from "../i18n/index.js";
 import { button, el, emptyState, productIcon, statusLine, stopButton, taskControlTransition } from "../ui/common";
 import type { ProductIconName } from "../ui/common";
 import {copyText} from "../ui/clipboard";
@@ -276,15 +276,15 @@ const renderEmptyChat = (ctx: DocumentContext): HTMLElement => {
     if (ctx.view.modelConfigured === false) {
         const card = el('div', 'rpa-chat-setup-card');
         card.append(
-            el('p', 'rpa-chat-setup-title', ['Connect a model to get started']),
-            el('p', 'rpa-chat-setup-copy', ['Choose an OpenAI-compatible provider and enter your API key once. Keys are stored locally in a private file.']),
-            button('Configure Model & API Key', () => {ctx.actions.openSettings();}, 'primary', {
+            el('p', 'rpa-chat-setup-title', [t('chat.empty.setupTitle')]),
+            el('p', 'rpa-chat-setup-copy', [t('chat.empty.setupCopy')]),
+            button(t('chat.empty.setupAction'), () => {ctx.actions.openSettings();}, 'primary', {
                 dataAction: 'chat-empty-configure-model',
             }),
         );
         empty.append(card);
     } else {
-        empty.append(emptyState('Ask or tell the agent what to do on this page.'));
+        empty.append(emptyState(t('chat.empty.ready')));
     }
     return empty;
 };
@@ -708,7 +708,7 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
         root.append(el('div', 'rpa-chat-mutation-error', [ctx.chatMutations.errors.join(' ')]));
     }
     if (state.status === 'loading') {
-        root.append(emptyState('Loading the conversation…'));
+        root.append(emptyState(t('chat.loading')));
         return;
     }
     if (state.status === 'error') {
@@ -754,8 +754,8 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
     }
     if (ctx.chatNewActivity) {
         const row = el('div', 'rpa-chat-new-activity-row');
-        row.append(button('↓ New activity', () => {ctx.actions.followChat();}, 'ghost', {
-            ariaLabel: 'New activity. Jump to latest.',
+        row.append(button(t('chat.newActivity'), () => {ctx.actions.followChat();}, 'ghost', {
+            ariaLabel: t('chat.newActivityAria'),
             dataAction: 'new-activity',
             className: 'rpa-chat-new-activity',
         }));

@@ -5,6 +5,7 @@
  * and updated in place: the textarea node, its draft, focus and caret survive
  * streaming, document switches, mode changes, collapse and overlay cycles.
  */
+import {t} from '../i18n/index.js';
 import type { CommandPort, WorkspaceProductView } from "../contracts/product";
 import { isActiveActivity } from './projection.js';
 import type {WorkbenchActiveTurn} from './workbenchDocuments.js';
@@ -58,8 +59,8 @@ type SendGuard = {ok: true} | {ok: false; reason: string};
 
 const sendGuard = (ctx: ComposerContext): SendGuard => {
     if (ctx.busy === true) {return {ok: false, reason: 'Busy'};}
-    if (ctx.view.connection !== 'connected') {return {ok: false, reason: 'Disconnected'};}
-    if (ctx.mode !== 'run' && ctx.view.modelConfigured === false) {return {ok: false, reason: 'Model not configured'};}
+    if (ctx.view.connection !== 'connected') {return {ok: false, reason: t('common.disconnected')};}
+    if (ctx.mode !== 'run' && ctx.view.modelConfigured === false) {return {ok: false, reason: t('composer.reason.modelNotConfigured')};}
     if (ctx.view.startFault !== undefined) {return {ok: false, reason: 'Unavailable'};}
     if (ctx.mode === 'agent' && ctx.chatTurnMachine?.active === true) {return {ok: false, reason: ctx.chatTurnMachine.label};}
     if (isActiveActivity(ctx.view)) {return {ok: false, reason: 'Workspace busy'};}
@@ -87,11 +88,14 @@ const amendGuard = (ctx: ComposerContext): SendGuard => {
     return {ok: true};
 };
 
+const modeLabel = (mode: ComposerMode): string =>
+    mode === 'agent' ? t('composer.mode.agent') : mode === 'build' ? t('composer.mode.build') : t('composer.mode.run');
+
 const placeholderFor = (ctx: ComposerContext): string => {
-    if (ctx.mode === 'build') {return 'Describe the change to make…';}
+    if (ctx.mode === 'build') {return t('composer.placeholder.build');}
     if (ctx.mode === 'run') {return '';}
-    if (canAmendCurrentTurn(ctx)) {return 'Add instructions to the running turn…';}
-    return 'Ask or tell the agent what to do…';
+    if (canAmendCurrentTurn(ctx)) {return t('composer.placeholder.agentRunning');}
+    return t('composer.placeholder.agent');
 };
 
 const modeButton = (mode: ComposerMode, label: string): HTMLButtonElement => {
@@ -128,7 +132,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     modes.setAttribute('aria-label', 'Interaction mode');
     const modeButtons: Array<{mode: ComposerMode; node: HTMLButtonElement}> = [];
     for (const mode of ['agent', 'build', 'run'] as const) {
-        const node = modeButton(mode, mode === 'agent' ? 'Agent' : mode === 'build' ? 'Build' : 'Run');
+        const node = modeButton(mode, modeLabel(mode));
         node.addEventListener('click', () => {ctx.setMode(mode);});
         modeButtons.push({mode, node});
         modes.append(node);
@@ -283,9 +287,12 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
         textarea.hidden = ctx.mode === 'run';
         textarea.setAttribute('aria-hidden', ctx.mode === 'run' ? 'true' : 'false');
         for (const {mode, node} of modeButtons) {
+            node.textContent = modeLabel(mode);
             node.classList.toggle('rpa-composer-mode--active', ctx.mode === mode);
             node.setAttribute('aria-pressed', ctx.mode === mode ? 'true' : 'false');
         }
+        attachmentButton.setAttribute('aria-label', t('composer.action.attach'));
+        attachmentButton.title = t('composer.action.attach');
     };
 
     const syncContext = (): void => {
@@ -348,10 +355,12 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
         const show = ctx.view.modelConfigured === false && ctx.mode !== 'run';
         if (show) {
             if (!settingsNotice) {
-                settingsNotice = el('button', 'rpa-composer-notice', ['Model not configured · Open Settings']);
+                settingsNotice = el('button', 'rpa-composer-notice', [t('composer.notice.modelNotConfigured')]);
                 settingsNotice.dataset.rpaProductAction = 'model-settings';
                 settingsNotice.addEventListener('click', () => {ctx.openSettings();});
                 wrap.append(settingsNotice);
+            } else {
+                settingsNotice.textContent = t('composer.notice.modelNotConfigured');
             }
         } else if (settingsNotice) {
             settingsNotice.remove();

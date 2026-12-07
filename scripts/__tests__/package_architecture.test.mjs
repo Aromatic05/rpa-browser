@@ -378,11 +378,12 @@ test('Extension Workbench production subdomains follow the declared internal DAG
     const workbenchRoot = path.join(packageDirectory('ex-workbench'), 'src');
     const allowed = Object.freeze({
         contracts: [],
-        ui: ['contracts'],
-        shell: ['contracts', 'ui'],
-        editor: ['contracts', 'shell', 'ui'],
-        pages: ['contracts', 'shell', 'ui'],
-        public: ['contracts', 'editor', 'pages', 'shell', 'ui'],
+        i18n: [],
+        ui: ['contracts', 'i18n'],
+        shell: ['contracts', 'i18n', 'ui'],
+        editor: ['contracts', 'i18n', 'shell', 'ui'],
+        pages: ['contracts', 'i18n', 'shell', 'ui'],
+        public: ['contracts', 'editor', 'i18n', 'pages', 'shell', 'ui'],
     });
     const domainOf = (filePath) => path.relative(workbenchRoot, filePath).split(path.sep)[0];
     for (const filePath of walkSourceFiles(workbenchRoot)) {

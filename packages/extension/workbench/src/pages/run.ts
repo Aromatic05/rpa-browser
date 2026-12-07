@@ -12,7 +12,7 @@
  * Each bound Run owns a persistent view root; streaming events re-render the
  * content in place so scroll position and expanded branches are preserved.
  */
-import { uiText } from "../ui/ui_locale";
+import { translatePhrase as uiText } from "../i18n/index.js";
 import {
     button,
     card,

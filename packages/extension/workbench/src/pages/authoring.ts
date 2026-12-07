@@ -6,7 +6,7 @@
  * Teach/Annotate surfaces.
  */
 import type { TeachKind } from "../contracts/product";
-import { uiText } from "../ui/ui_locale";
+import { translatePhrase as uiText } from "../i18n/index.js";
 import {
     button,
     card,

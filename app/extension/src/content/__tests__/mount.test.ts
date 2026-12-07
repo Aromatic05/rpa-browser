@@ -303,6 +303,9 @@ const setupDom = (): { dom: JSDOM; shadowFor: (host: HTMLElement) => ShadowRoot;
         HTMLOptionElement: dom.window.HTMLOptionElement,
         chrome: {
             ...(existingChrome ?? {}),
+            i18n: {
+                getUILanguage: () => 'en-US',
+            },
             storage: {
                 ...(existingChromeStorage ?? {}),
                 local: {
