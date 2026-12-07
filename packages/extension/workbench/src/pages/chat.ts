@@ -17,7 +17,7 @@ import {copyText} from "../ui/clipboard";
 import {readableAttachmentSize} from "../shell/attachments";
 import {compactActivityTimeLabel} from "../shell/projection.js";
 import { renderInteractionCard } from './interactions.js';
-import { renderMarkdownInto } from './markdown.js';
+import { renderMarkdownInto, stripModelThinkingTags } from './markdown.js';
 import {workbenchToolRenderers} from './toolRenderers.js';
 import type {InteractionRequest} from "../contracts/product";
 import type { ChatBlock } from './chatProjection.js';
@@ -115,6 +115,59 @@ const appendStreamingCaret = (container: HTMLElement): void => {
     container.append(caret);
 };
 
+const normalizeFailureMatch = (value: string): string => value.replace(/\s+/gu, ' ').trim().toLowerCase();
+
+const isFailureReasonShownInText = (
+    bodyText: string,
+    rawBodyText: string,
+    errorMessage: string,
+    rawErrorMessage: string,
+    errorCode: string,
+): boolean => {
+    if (bodyText.trim().length === 0) {return false;}
+    const normalizedBody = normalizeFailureMatch(bodyText);
+    const normalizedRawBody = normalizeFailureMatch(rawBodyText);
+    if (errorMessage.length > 0) {
+        const needle = normalizeFailureMatch(errorMessage);
+        const rawNeedle = normalizeFailureMatch(rawErrorMessage);
+        return normalizedBody.includes(needle)
+            || normalizedRawBody.includes(needle)
+            || (rawNeedle.length > 0 && (normalizedBody.includes(rawNeedle) || normalizedRawBody.includes(rawNeedle)));
+    }
+    if (errorCode.length > 0) {
+        const codeNeedle = normalizeFailureMatch(errorCode);
+        return normalizedBody.includes(codeNeedle) || normalizedRawBody.includes(codeNeedle);
+    }
+    return true;
+};
+
+const renderFailureReason = (errorMessage: string, errorCode: string): HTMLElement => {
+    const banner = el('div', 'rpa-chat-failure-reason');
+    banner.setAttribute('role', 'status');
+    banner.append(
+        productIcon('error'),
+        el('span', 'rpa-chat-failure-reason-label', [t('chat.failureReasonLabel')]),
+    );
+    if (errorMessage.length > 0) {
+        banner.append(el('span', 'rpa-chat-failure-reason-text', [errorMessage]));
+    }
+    const showCode = errorCode.length > 0
+        && (errorMessage.length === 0 || !errorMessage.toLowerCase().includes(errorCode.toLowerCase()));
+    if (showCode) {
+        banner.append(el('code', 'rpa-chat-failure-reason-code', [errorCode]));
+    }
+    return banner;
+};
+
+const formatFailureReasonCopy = (errorMessage: string, errorCode: string): string => {
+    const detail = errorMessage.length > 0
+        ? (errorCode.length > 0 && !errorMessage.toLowerCase().includes(errorCode.toLowerCase())
+            ? `${errorMessage} (${errorCode})`
+            : errorMessage)
+        : errorCode;
+    return detail.length > 0 ? `${t('chat.failureReasonLabel')}: ${detail}` : '';
+};
+
 const renderBlock = (block: ChatBlock): HTMLElement => {
     switch (block.kind) {
         case 'user_message': {
@@ -125,7 +178,7 @@ const renderBlock = (block: ChatBlock): HTMLElement => {
         case 'assistant_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--assistant');
             const text = el('div', 'rpa-chat-text rpa-chat-text--markdown');
-            renderMarkdownInto(text, block.text);
+            renderMarkdownInto(text, stripModelThinkingTags(block.text, {streaming: block.streaming}));
             if (block.streaming) {
                 appendStreamingCaret(text);
             }
@@ -416,36 +469,68 @@ const renderWorkbenchBlock = (
             // transcript itself establishes speaker order; avoid a repeated
             // "Assistant" heading on every block.
             const failed = block.status === 'failed';
+            const streaming = block.status === 'streaming';
             const node = el('div', `rpa-chat-block rpa-chat-block--assistant${failed ? ' rpa-chat-block--failed' : ''}`);
-            const rawTextValue = block.text || (failed ? (block.error?.message ?? t('chat.turnInterrupted')) : '');
-            const textValue = uiText(rawTextValue);
-            const text = el('div', failed ? 'rpa-chat-text' : 'rpa-chat-text rpa-chat-text--markdown');
-            if (failed) {
-                text.textContent = textValue;
-            } else {
-                renderMarkdownInto(text, textValue);
+            const sanitizedText = stripModelThinkingTags(block.text, {streaming});
+            const rawErrorMessage = block.error?.message.trim() ?? '';
+            const errorMessage = rawErrorMessage.length > 0 ? uiText(rawErrorMessage) : '';
+            const errorCode = block.error?.code.trim() ?? '';
+            const hasErrorDetail = errorMessage.length > 0 || errorCode.length > 0;
+            const hasBodyText = sanitizedText.trim().length > 0;
+
+            const showFailureReason = failed
+                && hasErrorDetail
+                && !isFailureReasonShownInText(
+                    hasBodyText ? uiText(sanitizedText) : '',
+                    sanitizedText,
+                    errorMessage,
+                    rawErrorMessage,
+                    errorCode,
+                );
+
+            const bodyTextValue = hasBodyText
+                ? uiText(sanitizedText)
+                : failed && !showFailureReason
+                    ? t('chat.turnInterrupted')
+                    : '';
+
+            if (bodyTextValue.length > 0 || !failed) {
+                const text = el('div', 'rpa-chat-text rpa-chat-text--markdown');
+                renderMarkdownInto(text, bodyTextValue);
+                if (streaming) {
+                    appendStreamingCaret(text);
+                }
+                if (failed) {
+                    text.setAttribute('role', 'status');
+                }
+                node.append(text);
             }
-            if (block.status === 'streaming') {
-                appendStreamingCaret(text);
+
+            let failureReasonCopy = '';
+            if (showFailureReason) {
+                node.append(renderFailureReason(errorMessage, errorCode));
+                failureReasonCopy = formatFailureReasonCopy(errorMessage, errorCode);
             }
-            if (failed) {
-                text.setAttribute('role', 'status');
-            }
+
+            const copyPayload = [bodyTextValue, failureReasonCopy].filter((part) => part.length > 0).join('\n\n');
             const actions = [
-                {label: 'Copy', icon: 'copy' as const, action: `copy-assistant:${block.blockId}`, run: () => {void copyText(textValue);}},
-                ...(turnId && block.status !== 'streaming' && ctx.activeChatTurn === undefined ? [
+                {label: 'Copy', icon: 'copy' as const, action: `copy-assistant:${block.blockId}`, run: () => {void copyText(copyPayload);}},
+                ...(turnId && !streaming && ctx.activeChatTurn === undefined ? [
                     {label: 'Regenerate', icon: 'restart' as const, action: `regenerate-assistant:${block.blockId}`, run: () => {ctx.actions.regenerateChatTurn(turnId);}, disabled: ctx.chatMutations.pending('regenerate')},
                     {label: 'Branch', icon: 'branch' as const, action: `branch-assistant:${block.blockId}`, run: () => {ctx.actions.branchChatTurn(turnId);}, disabled: ctx.chatMutations.pending('branch')},
                 ] : []),
             ];
-            node.append(text, messageActions(actions));
-            if (failed && block.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED') {
+            node.append(messageActions(actions));
+
+            const isModelRequestError = errorCode === 'ERR_AGENT_MODEL_REQUEST_FAILED';
+            const retryPrompt = failedPrompt?.trim() ?? '';
+            const canRetry = retryPrompt.length > 0 || turnId !== undefined;
+            if (failed && (isModelRequestError || canRetry)) {
                 const recoveryRow = el('div', 'rpa-chat-recovery-actions');
-                const retryPrompt = failedPrompt?.trim() ?? '';
                 const retryDisabled = ctx.activeChatTurn !== undefined
                     || ctx.view.connection !== 'connected'
                     || ctx.view.modelConfigured === false
-                    || (!retryPrompt && !turnId);
+                    || !canRetry;
                 const retry = button(t('chat.retryAction'), () => {
                     if (retryPrompt) {
                         ctx.actions.retryChatPrompt(retryPrompt);
@@ -453,17 +538,20 @@ const renderWorkbenchBlock = (
                         ctx.actions.regenerateChatTurn(turnId);
                     }
                 }, 'primary', {
-                    dataAction: 'retry-chat-model-error',
+                    dataAction: isModelRequestError ? 'retry-chat-model-error' : 'retry-chat-turn',
                     className: 'rpa-chat-recovery-action',
                     disabled: retryDisabled,
                 });
                 retry.prepend(productIcon('restart'));
-                const recovery = button(t('chat.modelSettingsRecovery'), () => {ctx.actions.openSettings();}, 'ghost', {
-                    dataAction: 'open-model-settings-from-chat',
-                    className: 'rpa-chat-recovery-action',
-                });
-                recovery.prepend(productIcon('settings'));
-                recoveryRow.append(retry, recovery);
+                recoveryRow.append(retry);
+                if (isModelRequestError) {
+                    const recovery = button(t('chat.modelSettingsRecovery'), () => {ctx.actions.openSettings();}, 'ghost', {
+                        dataAction: 'open-model-settings-from-chat',
+                        className: 'rpa-chat-recovery-action',
+                    });
+                    recovery.prepend(productIcon('settings'));
+                    recoveryRow.append(recovery);
+                }
                 node.append(recoveryRow);
             }
             return node;

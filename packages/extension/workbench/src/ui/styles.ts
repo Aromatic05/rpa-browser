@@ -2374,6 +2374,45 @@ const ideWorkbenchStyles = `
     background: rgba(241, 76, 76, 0.08);
 }
 .rpa-chat-block--failed .rpa-chat-text { color: #f2dede; }
+.rpa-chat-failure-reason {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 6px 8px;
+    border: 1px solid rgba(241, 76, 76, 0.28);
+    border-radius: 4px;
+    background: rgba(241, 76, 76, 0.12);
+    color: #f6d5d5;
+    font-size: 12px;
+    line-height: 1.45;
+}
+.rpa-chat-failure-reason:first-child { margin-top: 0; }
+.rpa-chat-failure-reason > .rpa-symbol {
+    flex: 0 0 auto;
+    align-self: center;
+    color: #f48771;
+}
+.rpa-chat-failure-reason-label {
+    flex: 0 0 auto;
+    color: #ff9e9e;
+    font-weight: 600;
+}
+.rpa-chat-failure-reason-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: #f6d5d5;
+}
+.rpa-chat-failure-reason-code {
+    padding: 1px 5px;
+    border: 1px solid rgba(241, 76, 76, 0.34);
+    border-radius: 3px;
+    background: rgba(24, 24, 24, 0.55);
+    color: #ffb4a6;
+    font-family: var(--rpa-font-mono);
+    font-size: 11px;
+}
 .rpa-chat-recovery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .rpa-chat-recovery-action { margin-top: 0; }
 .rpa-chat-attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
