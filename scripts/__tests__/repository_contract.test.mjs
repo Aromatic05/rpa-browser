@@ -125,6 +125,12 @@ test('current markdown relative links resolve to existing files', () => {
 
 test('current documentation exact repository paths resolve to existing files or directories', () => {
     const prefixes = ['app/', 'packages/', 'docs/', 'scripts/'];
+    const gitignoredPaths = new Set(
+        readFileSync(path.join(root, '.gitignore'), 'utf8')
+            .split(/\r?\n/u)
+            .map((line) => line.trim().replace(/\/$/u, ''))
+            .filter((line) => line.length > 0 && !line.startsWith('#')),
+    );
     for (const file of currentDocumentationFiles()) {
         const source = readFileSync(file, 'utf8');
         for (const match of source.matchAll(/`([^`\n]+)`/gu)) {
@@ -132,6 +138,7 @@ test('current documentation exact repository paths resolve to existing files or 
             if (!prefixes.some((prefix) => candidate.startsWith(prefix))) {continue;}
             if (/[\s*{}<>|\[\]]/u.test(candidate)) {continue;}
             const normalized = candidate.replace(/\/$/u, '');
+            if (gitignoredPaths.has(normalized)) {continue;}
             assert.equal(
                 existsSync(path.join(root, normalized)),
                 true,
