@@ -503,6 +503,9 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                 if (typeof chromeTabNo === 'number') {
                     const tabState = state.getTabState(chromeTabNo);
                     const bindingName = tabState?.bindingName;
+                    if (bindingName && isRecord(action) && ['record.start', 'checkpoint.record.start', 'play.start'].includes(String(action.type))) {
+                        await sendAction({v: 1, id: crypto.randomUUID(), type: 'tab.setActive', workspaceName: options.sessionWorkspaceName, payload: {tabName: bindingName, source: 'extension.user-action'}});
+                    }
                     if (bindingName && isRecord(action) && shouldAttachWorkspaceFromSender(action)) {
                         const mapped = state.getBindingWorkspaceTab(bindingName);
                         action.workspaceName = mapped?.workspaceName ?? options.sessionWorkspaceName;

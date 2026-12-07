@@ -33,5 +33,6 @@ export type {
     EntityRuleExportRowAction,
 } from '../artifact/entity_rule_exports';
 export {entityRulesArtifactRevision, workflowArtifactRevision} from '../artifact/revision';
+export {requireArtifactName} from '../artifact/name';
 export type {RecordedTabRef, WorkflowRecording} from '../artifact/recording';
 export type {WorkflowArtifact, WorkflowArtifactKind} from '../artifact/contracts';
