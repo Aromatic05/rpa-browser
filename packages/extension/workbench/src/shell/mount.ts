@@ -1884,6 +1884,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         loadModelSettings(true);
                         renderGlobalOverlay();
                     },
+                    ...(commands.openExcelBatch ? {
+                        openExcelBatch: () => {
+                            state.paletteOpen = false;
+                            renderGlobalOverlay();
+                            commands.openExcelBatch?.();
+                        },
+                    } : {}),
                     newDraft: programDocuments.available
                         ? () => {
                               state.paletteOpen = false;

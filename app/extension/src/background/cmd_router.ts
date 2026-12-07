@@ -186,6 +186,17 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
     };
 
     const handleMessage = (message: unknown, sender: chrome.runtime.MessageSender, sendResponse: (payload?: unknown) => void) => {
+        if (isRecord(message) && message.type === 'rpa.excel.pending' && sender.id === chrome.runtime.id && sender.tab?.id !== undefined) {
+            const key = 'rpa.excel.pending.' + String(sender.tab.id);
+            const operation = message.operation;
+            const job = operation === 'clear'
+                ? chrome.storage.session.remove(key)
+                : operation === 'save' && typeof message.value === 'string'
+                    ? chrome.storage.session.set({[key]: message.value})
+                    : chrome.storage.session.get(key).then((record) => record[key] as unknown);
+            void job.then((value) => {sendResponse({ok: true, value});}).catch(() => {sendResponse({ok: false});});
+            return true;
+        }
         if (!isRecord(message) || typeof message.type !== 'string') {return;}
         const typedMessage = message as TypedRuntimeMessage;
 
@@ -462,7 +473,11 @@ export const createCmdRouter = (options: CmdRouterOptions): CmdRouter => {
                     workspaceName: options.sessionWorkspaceName,
                     payload: productRequest,
                     at: Date.now(),
-                }, request.verb === 'buildPropose' ? {timeoutMs: 120_000} : undefined);
+                }, request.verb === 'buildPropose'
+                    ? {timeoutMs: 120_000}
+                    : request.verb === 'planExcel'
+                        ? {timeoutMs: 55_000}
+                        : undefined);
                 sendResponse(productReplyFromAction(reply));
             })().catch((error: unknown) => {
                 log.error('product command transport failed', error);

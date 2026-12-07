@@ -10,10 +10,12 @@ import type {GuidanceMode, TeachKind} from '@rpa/harness/interaction';
 import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import type {ChatAttachmentPayload} from '@rpa/workbench/chat';
 import type {DslBreakpoint} from '@rpa/executor/debug';
+import type {ExcelRequest} from '../excel_plan';
 
 export type ProductCommand =
     | {verb: 'workspaceView'}
     | {verb: 'modelStatus'}
+    | {verb: 'planExcel'; input: ExcelRequest}
     | {verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: ThinkingLevel}
     | {verb: 'listTasks'}
     | {verb: 'startTask'; prompt: string; tabName?: string}

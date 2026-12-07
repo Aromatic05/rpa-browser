@@ -43,6 +43,7 @@ import {
     type StructuredTeachSnapshot,
 } from './product_controller.js';
 import {renderWorkbenchDeveloperSurface} from './workbench_developer_surface.js';
+import {openExcelBatch} from './excel_batch.js';
 
 export type ProductMountOptions = {
     workspaceName: string;
@@ -419,7 +420,10 @@ export const mountProductFromContent = (options: ProductMountOptions): ProductMo
         const workbenchDocuments = controller.workbench ? createWorkbenchDocuments(controller.workbench) : undefined;
         const uiHandle: ProductUIHandle = mountProductUIImpl({
             view: controller.getView(),
-            commands: controller.commands,
+            commands: {
+                ...controller.commands,
+                openExcelBatch,
+            },
             pages: workbenchPages,
             ...(controller.workbench ? {programDocuments: createWorkbenchProgramDocuments(controller.workbench, {
                 onProgramSaved: () => controller.refreshLibrary(),

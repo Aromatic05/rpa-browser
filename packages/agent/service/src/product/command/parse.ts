@@ -3,6 +3,7 @@ import type {ThinkingLevel} from '@earendil-works/pi-agent-core';
 import {normalizeChatAttachments, type ChatAttachmentPayload} from '@rpa/workbench/chat';
 import {compileDslBreakpoint, type DslBreakpoint} from '@rpa/executor/debug';
 import {productError} from '../fault';
+import {parseExcelRequest} from '../excel_plan';
 import type {ProductCommand, ProductCommandEnvelope, WorkbenchProductCommand} from './contracts';
 
 const GUIDANCE_MODES = new Set<string>(['manual', 'teach', 'annotate']);
@@ -15,6 +16,7 @@ const THINKING_LEVELS = new Set<ThinkingLevel>(['off', 'minimal', 'low', 'medium
 const PRODUCT_COMMAND_FIELDS: Record<ProductCommand['verb'], ReadonlySet<string>> = {
     workspaceView: new Set(['verb']),
     modelStatus: new Set(['verb']),
+    planExcel: new Set(['verb', 'input']),
     configureModel: new Set(['verb', 'provider', 'model', 'baseUrl', 'apiKey', 'thinkingLevel']),
     listTasks: new Set(['verb']),
     startTask: new Set(['verb', 'prompt', 'tabName']),
@@ -384,6 +386,11 @@ export const parseProductCommand = (value: unknown): ProductCommandEnvelope => {
             return {verb: 'workspaceView'};
         case 'modelStatus':
             return {verb: 'modelStatus'};
+        case 'planExcel': {
+            const input = parseExcelRequest(record.input);
+            if (!input.ok) {reject('无效的 Excel 指令或表头');}
+            return {verb: 'planExcel', input: input.data};
+        }
         case 'configureModel': {
             const apiKey = optionalText(record, 'apiKey');
             const thinkingLevel = optionalThinkingLevel(record);

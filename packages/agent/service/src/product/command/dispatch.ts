@@ -93,6 +93,8 @@ export const dispatchProductCommand = async (
             return product.workspaceView();
         case 'modelStatus':
             return product.modelStatus();
+        case 'planExcel':
+            return await product.planExcel(parsed.input);
         case 'configureModel':
             return await product.configureModel({
                 provider: parsed.provider,

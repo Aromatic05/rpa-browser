@@ -11,6 +11,7 @@ import {createProductEventLog} from './events/log';
 import {createProductEventProjection} from './events/projection';
 import {librarySummaryFrom} from './library';
 import {decodeInteractionToken} from './token';
+import {planExcel, type ExcelPlan, type ExcelRequest} from './excel_plan';
 import type {
     AgentTaskView,
     ProductAnswerInput,
@@ -62,6 +63,7 @@ export type ProductTaskList = Readonly<{
 export type ProductController = Readonly<{
     workspaceView: () => WorkspaceProductView;
     modelStatus: () => ProductModelSetupStatus;
+    planExcel: (input: ExcelRequest) => Promise<ExcelPlan>;
     configureModel: (input: ProductConfigureModelInput) => Promise<ProductModelSetupStatus>;
     startTask: (input: ProductStartTaskInput) => AgentTaskView;
     taskView: (taskId: string) => AgentTaskView | null;
@@ -162,6 +164,7 @@ export const createProductController = (options: ProductControllerOptions): Prod
 
     return {
         workspaceView,
+        planExcel: (input) => planExcel(options.modelSettings, input),
         modelStatus: () => options.modelSettings?.status() ?? Object.freeze({
             configured: Boolean(options.defaults?.provider && options.defaults.model),
             credentialConfigured: false,

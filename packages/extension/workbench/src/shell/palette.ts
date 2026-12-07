@@ -19,6 +19,7 @@ export type PaletteActions = {
     openTeach(): void;
     openAnnotate(): void;
     openSettings(): void;
+    openExcelBatch?(): void;
     newDraft?(): void;
     goToDefinition?(): void;
     findReferences?(): void;
@@ -176,6 +177,17 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
             icon: 'script',
             disabled: busy || disconnected,
             action: () => {ctx.actions.newDraft?.();},
+        });
+    }
+    if (ctx.actions.openExcelBatch) {
+        items.push({
+            key: 'command:excel-batch',
+            title: 'Excel 批量填写',
+            meta: 'Command',
+            searchText: 'excel batch form fill 批量 填表 表格',
+            icon: 'script',
+            disabled: disconnected,
+            action: () => {ctx.actions.openExcelBatch?.();},
         });
     }
     if (ctx.actions.goToDefinition) {

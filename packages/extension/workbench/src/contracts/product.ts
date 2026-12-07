@@ -329,4 +329,6 @@ export type CommandPort = {
     /** Opens the extension-owned surface that re-reads and resolves the
      * authoritative high-risk interaction. No interaction payload crosses this intent. */
     openInteractionConfirmation(): void;
+    /** Opens the content-side Excel batch form filling drawer on the active page. */
+    openExcelBatch?(): void;
 };

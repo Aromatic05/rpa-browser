@@ -475,6 +475,7 @@ const preconditionFault = (code: string, message: string): ProductFault =>
 export interface ProductBackendClient {
     workspaceView(): Promise<BackendWorkspaceView>;
     modelStatus?(): Promise<BackendModelSetupStatus>;
+    planExcel?(input: Readonly<{instruction: string; headers: readonly string[]; fields: ReadonlyArray<Readonly<{name: string; required: boolean}>>}>): Promise<unknown>;
     configureModel?(input: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel}>): Promise<BackendModelSetupStatus>;
     listTasks(): Promise<BackendTaskList>;
     startTask(prompt: string): Promise<BackendTaskView>;
@@ -617,6 +618,7 @@ export const createProductHttpClient = (options: ProductHttpClientOptions): Prod
 export type ProductRequest =
     | { verb: 'workspaceView' }
     | { verb: 'modelStatus' }
+    | { verb: 'planExcel'; input: Readonly<{instruction: string; headers: readonly string[]; fields: ReadonlyArray<Readonly<{name: string; required: boolean}>>}> }
     | { verb: 'configureModel'; provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel?: BackendThinkingLevel }
     | { verb: 'listTasks' }
     | { verb: 'startTask'; prompt: string; tabName?: string }
@@ -766,6 +768,9 @@ export const dispatchProductRequest = async (client: ProductBackendClient, reque
         case 'modelStatus':
             if (!client.modelStatus) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Model settings are not available.', 'model'));}
             return await client.modelStatus();
+        case 'planExcel':
+            if (!client.planExcel) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Excel planning is not available.', 'model'));}
+            return await client.planExcel(body.input as Parameters<NonNullable<ProductBackendClient['planExcel']>>[0]);
         case 'configureModel':
             if (!client.configureModel) {throw new ProductFaultError(productClientFault('ERR_UNSUPPORTED', 'unsupported', 'Model settings are not available.', 'model'));}
             if (body.thinkingLevel !== undefined && (
@@ -952,6 +957,7 @@ export const createProductMessageClient = (): ProductBackendClient => {
     return {
         workspaceView: () => call({ verb: 'workspaceView' }) as Promise<BackendWorkspaceView>,
         modelStatus: () => call({verb: 'modelStatus'}) as Promise<BackendModelSetupStatus>,
+        planExcel: (input) => call({verb: 'planExcel', input}),
         configureModel: (input) => call({
             verb: 'configureModel',
             provider: input.provider,

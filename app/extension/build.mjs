@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createRequire } from 'node:module';
 import vue from '@vitejs/plugin-vue';
 import { build as viteBuild } from 'vite';
 import {buildIdToManifestVersion} from '../../scripts/extension_version.mjs';
@@ -94,6 +95,10 @@ const buildId = (process.env.RPA_EXTENSION_BUILD_ID || '').trim() || `direct-${D
 const manifestVersion = buildIdToManifestVersion(buildId);
 
 await mkdir(distDir, { recursive: true });
+await mkdir(path.join(distDir, 'product'), { recursive: true });
+const require = createRequire(import.meta.url);
+await copyFile(require.resolve('exceljs/dist/exceljs.min.js'), path.join(distDir, 'product', 'exceljs.min.js'));
+await copyFile(require.resolve('exceljs/LICENSE'), path.join(distDir, 'product', 'exceljs.LICENSE'));
 const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
 manifest.version = manifestVersion;
 manifest.version_name = buildId;
