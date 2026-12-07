@@ -68,7 +68,7 @@ const beginUserMessageEdit = (
     input.className = 'rpa-chat-message-editor';
     input.value = block.text;
     input.rows = Math.max(2, Math.min(10, block.text.split('\n').length + 1));
-    input.setAttribute('aria-label', 'Edit message');
+    input.setAttribute('aria-label', t('chat.editMessage'));
     const close = (): void => {
         // Poll updates preserve a node only while it owns an active editor.
         // Save/Cancel are explicit lifecycle transitions, so clear that marker
@@ -366,7 +366,12 @@ export const createChatDocumentView = (): DocumentView => {
     return {kind: 'chat', root, update};
 };
 
-const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, turnId?: string): HTMLElement => {
+const renderWorkbenchBlock = (
+    block: WorkbenchChatBlock,
+    ctx: DocumentContext,
+    turnId?: string,
+    failedPrompt?: string,
+): HTMLElement => {
     switch (block.kind) {
         case 'user_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--user');
@@ -400,8 +405,9 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
             // "Assistant" heading on every block.
             const failed = block.status === 'failed';
             const node = el('div', `rpa-chat-block rpa-chat-block--assistant${failed ? ' rpa-chat-block--failed' : ''}`);
-            const textValue = block.text || (failed ? (block.error?.message ?? 'This Agent turn was interrupted.') : '');
-            const text = el('div', 'rpa-chat-text', [uiText(textValue)]);
+            const rawTextValue = block.text || (failed ? (block.error?.message ?? t('chat.turnInterrupted')) : '');
+            const textValue = uiText(rawTextValue);
+            const text = el('div', 'rpa-chat-text', [textValue]);
             if (block.status === 'streaming') {
                 text.append(el('span', 'rpa-chat-caret'));
             }
@@ -417,12 +423,31 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
             ];
             node.append(text, messageActions(actions));
             if (failed && block.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED') {
-                const recovery = button('Model Settings', () => {ctx.actions.openSettings();}, 'ghost', {
+                const recoveryRow = el('div', 'rpa-chat-recovery-actions');
+                const retryPrompt = failedPrompt?.trim() ?? '';
+                const retryDisabled = ctx.activeChatTurn !== undefined
+                    || ctx.view.connection !== 'connected'
+                    || ctx.view.modelConfigured === false
+                    || (!retryPrompt && !turnId);
+                const retry = button(t('chat.retryAction'), () => {
+                    if (retryPrompt) {
+                        ctx.actions.retryChatPrompt(retryPrompt);
+                    } else if (turnId) {
+                        ctx.actions.regenerateChatTurn(turnId);
+                    }
+                }, 'primary', {
+                    dataAction: 'retry-chat-model-error',
+                    className: 'rpa-chat-recovery-action',
+                    disabled: retryDisabled,
+                });
+                retry.prepend(productIcon('restart'));
+                const recovery = button(t('chat.modelSettingsRecovery'), () => {ctx.actions.openSettings();}, 'ghost', {
                     dataAction: 'open-model-settings-from-chat',
                     className: 'rpa-chat-recovery-action',
                 });
                 recovery.prepend(productIcon('settings'));
-                node.append(recovery);
+                recoveryRow.append(retry, recovery);
+                node.append(recoveryRow);
             }
             return node;
         }
@@ -433,7 +458,7 @@ const renderWorkbenchBlock = (block: WorkbenchChatBlock, ctx: DocumentContext, t
             const summary = el('summary', 'rpa-chat-thinking-summary');
             summary.append(
                 productIcon('chevron-right'),
-                el('span', 'rpa-chat-thinking-title', ['Thinking']),
+                el('span', 'rpa-chat-thinking-title', [t('chat.thinking')]),
                 block.status === 'streaming' ? el('span', 'rpa-chat-tool-spinner') : productIcon('check'),
             );
             const text = el('div', 'rpa-chat-thinking-text', [block.text]);
@@ -570,7 +595,7 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
     header.dataset.rpaChatHeader = 'true';
     const select = window.document.createElement('select');
     select.className = 'rpa-chat-select';
-    select.setAttribute('aria-label', 'Conversation');
+    select.setAttribute('aria-label', t('chat.conversationAria'));
     const currentTitle = ctx.workbenchChat.status === 'ready' ? ctx.workbenchChat.chat.title : undefined;
     const renamePending = ctx.chatMutations.pending('rename');
     const archivePending = ctx.chatMutations.pending('archive');
@@ -579,10 +604,11 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
         const summary = ctx.chatSummaries?.find((candidate) => candidate.chatId === chatId);
         const current = chatId === ctx.chatId && currentTitle ? currentTitle.trim() : '';
         const summaryTitle = summary?.title.trim() ?? '';
+        const rawTitle = current || summaryTitle;
         return {
             chatId,
             summary,
-            title: current || summaryTitle || `Chat ${String(index + 1)}`,
+            title: rawTitle ? uiText(rawTitle) : t('chat.defaultNumbered', {index: index + 1}),
         };
     });
     const titleCounts = new Map<string, number>();
@@ -600,14 +626,14 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
     select.addEventListener('change', () => {ctx.actions.switchChat(select.value);});
 
     const create = button('+', () => {ctx.actions.createChat();}, 'ghost', {
-        ariaLabel: 'New Chat',
+        ariaLabel: t('chat.newChat'),
         dataAction: 'new-chat',
         className: 'rpa-chat-new',
     });
-    create.title = 'New Chat';
+    create.title = t('chat.newChat');
     const renameInput = window.document.createElement('input');
     renameInput.className = 'rpa-chat-rename-input';
-    renameInput.setAttribute('aria-label', 'Rename Chat');
+    renameInput.setAttribute('aria-label', t('chat.renameChat'));
     renameInput.hidden = true;
     const rename = button('✎', () => {
         if (currentTitle === undefined) {return;}
@@ -618,11 +644,12 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
         renameInput.focus({preventScroll: true});
         renameInput.select();
     }, 'ghost', {
-        ariaLabel: 'Rename Chat',
+        ariaLabel: t('chat.renameChat'),
         dataAction: 'rename-chat',
         className: 'rpa-chat-header-action',
         disabled: currentTitle === undefined || renamePending,
     });
+    rename.title = t('chat.renameChat');
     const closeRename = (): void => {
         renameInput.hidden = true;
         rename.hidden = false;
@@ -640,14 +667,14 @@ const renderChatHeader = (ctx: DocumentContext): HTMLElement => {
         }
     });
     const archive = button('×', () => {ctx.actions.archiveChat();}, 'ghost', {
-        ariaLabel: 'Archive Chat',
+        ariaLabel: t('chat.archiveChat'),
         dataAction: 'archive-chat',
         className: 'rpa-chat-header-action',
         disabled: ctx.chatIds.length <= 1 || ctx.activeChatTurn !== undefined || archivePending,
     });
     archive.title = ctx.activeChatTurn !== undefined
-        ? 'Stop the active turn before archiving this Chat'
-        : ctx.chatIds.length <= 1 ? 'Keep at least one Chat' : 'Archive Chat';
+        ? t('chat.archiveBlockedActive')
+        : ctx.chatIds.length <= 1 ? t('chat.archiveBlockedLast') : t('chat.archiveChat');
     header.append(select, renameInput, create, rename, archive);
     if (ctx.workbenchChat.status === 'ready') {
         const branches = ctx.workbenchChat.chat.branches ?? [];
@@ -724,14 +751,26 @@ const renderWorkbenchChat = (root: HTMLElement, ctx: DocumentContext): void => {
         const list = el('div', 'rpa-chat-transcript');
         list.setAttribute('role', 'log');
         list.setAttribute('aria-live', 'polite');
-        list.setAttribute('aria-label', uiText('Agent transcript'));
+        list.setAttribute('aria-label', t('chat.transcriptAria'));
         const turnByBlockId = new Map<string, string>();
+        const userMessageIdByAssistantId = new Map<string, string>();
         for (const turn of state.chat.turns ?? []) {
             turnByBlockId.set(turn.userMessageId, turn.turnId);
             turnByBlockId.set(turn.assistantMessageId, turn.turnId);
+            userMessageIdByAssistantId.set(turn.assistantMessageId, turn.userMessageId);
         }
+        const userTextByBlockId = new Map<string, string>();
         for (const block of state.chat.blocks) {
-            const rendered = renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId));
+            if (block.kind === 'user_message') {userTextByBlockId.set(block.blockId, block.text);}
+        }
+        let lastUserPrompt: string | undefined;
+        for (const block of state.chat.blocks) {
+            if (block.kind === 'user_message' && block.text.trim().length > 0) {
+                lastUserPrompt = block.text;
+            }
+            const linkedUserId = userMessageIdByAssistantId.get(block.blockId);
+            const failedPrompt = linkedUserId ? userTextByBlockId.get(linkedUserId) : lastUserPrompt;
+            const rendered = renderWorkbenchBlock(block, ctx, turnByBlockId.get(block.blockId), failedPrompt);
             rendered.dataset.rpaChatBlockId = block.blockId;
             list.append(rendered);
         }

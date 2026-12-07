@@ -102,6 +102,7 @@ export type WorkbenchActions = {
     selectChatBranch(branchId: string): void;
     editChatTurn(turnId: string, text: string): void;
     regenerateChatTurn(turnId: string): void;
+    retryChatPrompt(prompt: string): void;
     pauseChatTurn(): void;
     resumeChatTurn(): void;
     stopChatTurn(): void;

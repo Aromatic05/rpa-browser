@@ -1,4 +1,4 @@
-import {Annotation, EditorState, StateEffect, StateField, type Range} from '@codemirror/state';
+import {Annotation, Compartment, EditorState, StateEffect, StateField, type Range} from '@codemirror/state';
 import {
     Decoration,
     drawSelection,
@@ -8,6 +8,7 @@ import {
     hoverTooltip,
     keymap,
     lineNumbers,
+    placeholder as cmPlaceholder,
     type DecorationSet,
 } from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory} from '@codemirror/commands';
@@ -24,6 +25,7 @@ import {
     type CompletionContext,
     type CompletionResult,
 } from '@codemirror/autocomplete';
+import {t} from '../i18n/index.js';
 import {el, productIcon} from "../ui/common";
 import {showContextMenu} from "../ui/contextMenu";
 import type {FoldingRange, LanguageDiagnostic, LanguageSnapshot, RpaLanguageService} from "../contracts/language";
@@ -41,6 +43,7 @@ export type SourceEditorOptions = Readonly<{
     diagnostics?: readonly SourceEditorDiagnostic[];
     field: string;
     ariaLabel: string;
+    placeholder?: string;
     actions?: readonly HTMLElement[];
     currentLine?: number;
     breakpointLines?: readonly number[];
@@ -81,6 +84,7 @@ export type SourceEditorHandle = Readonly<{
     setBreakpoints: (lines: readonly number[], disabledLines?: readonly number[], conditions?: ReadonlyMap<number, string>) => void;
     setNotice: (message: string | null, tone?: 'error' | 'warning' | 'info') => void;
     setKeybindings: (keybindings: WorkbenchKeybindings) => void;
+    setPlaceholder: (text: string | null) => void;
     executeCommand: (command: SourceEditorCommand) => boolean;
     revealRange: (start: number, end: number) => void;
     destroy: () => void;
@@ -459,8 +463,9 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             button.className = 'rpa-editor-breadcrumb-item';
             button.dataset.rpaEditorBreadcrumbKind = item.kind;
             button.dataset.rpaProductAction = `editor-breadcrumb:${item.kind}:${String(index)}`;
-            button.textContent = item.label;
-            button.setAttribute('aria-label', `${item.label}, line ${String(item.range.start.row + 1)}`);
+            const localizedLabel = item.label === 'Program' ? t('editor.breadcrumb.program') : item.label;
+            button.textContent = localizedLabel;
+            button.setAttribute('aria-label', `${localizedLabel}, line ${String(item.range.start.row + 1)}`);
             button.addEventListener('click', () => {selectRange(item.range);});
             breadcrumb.append(button);
         });
@@ -622,6 +627,9 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         }, 320);
     }
 
+    const placeholderCompartment = new Compartment();
+    let currentPlaceholder: string | null = options.placeholder ?? null;
+
     const state = EditorState.create({
         doc: options.source,
         extensions: [
@@ -641,6 +649,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
             history({minDepth: 200}),
             autocompletion({override: [languageCompletionSource], activateOnTyping: false}),
             keymap.of([indentWithTab, ...completionKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap]),
+            placeholderCompartment.of(currentPlaceholder ? cmPlaceholder(currentPlaceholder) : []),
             syntaxField,
             uiField,
             symbolHover,
@@ -1230,6 +1239,15 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         updateUi();
     };
     const setKeybindings = (next: WorkbenchKeybindings): void => {keybindings = next;};
+    const setPlaceholder = (text: string | null): void => {
+        const normalized = text && text.length > 0 ? text : null;
+        if (normalized === currentPlaceholder) {return;}
+        currentPlaceholder = normalized;
+        view.dispatch({
+            effects: placeholderCompartment.reconfigure(normalized ? cmPlaceholder(normalized) : []),
+        });
+        renderBreadcrumb(view);
+    };
     const revealRange = (start: number, end: number): void => {
         view.focus();
         setSelectionRange(start, end);
@@ -1257,6 +1275,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         setBreakpoints,
         setNotice,
         setKeybindings,
+        setPlaceholder,
         executeCommand,
         revealRange,
         destroy,

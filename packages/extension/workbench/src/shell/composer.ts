@@ -5,7 +5,7 @@
  * and updated in place: the textarea node, its draft, focus and caret survive
  * streaming, document switches, mode changes, collapse and overlay cycles.
  */
-import {t} from '../i18n/index.js';
+import {t, translatePhrase as uiText} from '../i18n/index.js';
 import type { CommandPort, WorkspaceProductView } from "../contracts/product";
 import { isActiveActivity } from './projection.js';
 import type {WorkbenchActiveTurn} from './workbenchDocuments.js';
@@ -58,14 +58,14 @@ export const COMPOSER_FIELD = 'rpa-product-composer';
 type SendGuard = {ok: true} | {ok: false; reason: string};
 
 const sendGuard = (ctx: ComposerContext): SendGuard => {
-    if (ctx.busy === true) {return {ok: false, reason: 'Busy'};}
+    if (ctx.busy === true) {return {ok: false, reason: t('composer.reason.busy')};}
     if (ctx.view.connection !== 'connected') {return {ok: false, reason: t('common.disconnected')};}
     if (ctx.mode !== 'run' && ctx.view.modelConfigured === false) {return {ok: false, reason: t('composer.reason.modelNotConfigured')};}
-    if (ctx.view.startFault !== undefined) {return {ok: false, reason: 'Unavailable'};}
-    if (ctx.mode === 'agent' && ctx.chatTurnMachine?.active === true) {return {ok: false, reason: ctx.chatTurnMachine.label};}
-    if (isActiveActivity(ctx.view)) {return {ok: false, reason: 'Workspace busy'};}
+    if (ctx.view.startFault !== undefined) {return {ok: false, reason: t('composer.reason.unavailable')};}
+    if (ctx.mode === 'agent' && ctx.chatTurnMachine?.active === true) {return {ok: false, reason: uiText(ctx.chatTurnMachine.label)};}
+    if (isActiveActivity(ctx.view)) {return {ok: false, reason: t('composer.reason.workspaceBusy')};}
     if (ctx.mode !== 'run' && ctx.ui.composer.trim().length === 0 && (ctx.attachments?.length ?? 0) === 0) {
-        return {ok: false, reason: 'Empty'};
+        return {ok: false, reason: t('composer.reason.empty')};
     }
     return {ok: true};
 };
@@ -80,11 +80,11 @@ const canAmendCurrentTurn = (ctx: ComposerContext): boolean =>
     && ctx.amendInstruction !== undefined;
 
 const amendGuard = (ctx: ComposerContext): SendGuard => {
-    if (!canAmendCurrentTurn(ctx)) {return {ok: false, reason: 'Current turn cannot accept another instruction'};}
-    if (ctx.busy === true) {return {ok: false, reason: 'Busy'};}
-    if (ctx.view.connection !== 'connected') {return {ok: false, reason: 'Disconnected'};}
-    if ((ctx.attachments?.length ?? 0) > 0) {return {ok: false, reason: 'Additional instructions are text-only'};}
-    if (ctx.ui.composer.trim().length === 0) {return {ok: false, reason: 'Type an instruction'};}
+    if (!canAmendCurrentTurn(ctx)) {return {ok: false, reason: t('composer.reason.cannotAmend')};}
+    if (ctx.busy === true) {return {ok: false, reason: t('composer.reason.busy')};}
+    if (ctx.view.connection !== 'connected') {return {ok: false, reason: t('common.disconnected')};}
+    if ((ctx.attachments?.length ?? 0) > 0) {return {ok: false, reason: t('composer.reason.amendTextOnly')};}
+    if (ctx.ui.composer.trim().length === 0) {return {ok: false, reason: t('composer.reason.typeInstruction')};}
     return {ok: true};
 };
 
@@ -121,7 +121,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     textarea.className = 'rpa-composer-input';
     textarea.placeholder = placeholderFor(ctx);
     textarea.setAttribute('data-rpa-product-composer', 'true');
-    textarea.setAttribute('aria-label', 'Workbench composer');
+    textarea.setAttribute('aria-label', t('composer.aria'));
     textarea.value = ctx.ui.composer;
     textarea.rows = 1;
     textarea.spellcheck = false;
@@ -129,7 +129,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     const controls = el('div', 'rpa-composer-controls');
     const modes = el('div', 'rpa-composer-modes');
     modes.setAttribute('role', 'group');
-    modes.setAttribute('aria-label', 'Interaction mode');
+    modes.setAttribute('aria-label', t('composer.modeGroupAria'));
     const modeButtons: Array<{mode: ComposerMode; node: HTMLButtonElement}> = [];
     for (const mode of ['agent', 'build', 'run'] as const) {
         const node = modeButton(mode, modeLabel(mode));
@@ -148,7 +148,7 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     amendButton.className = 'rpa-symbol-button rpa-composer-amend';
     amendButton.dataset.rpaProductAction = 'amend-chat-turn';
     amendButton.append(productIcon('send'));
-    amendButton.setAttribute('aria-label', 'Add instruction to current turn');
+    amendButton.setAttribute('aria-label', t('composer.action.amendTitle'));
 
     const primaryActions = el('div', 'rpa-composer-primary-actions');
 
@@ -162,8 +162,8 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
     attachmentButton.type = 'button';
     attachmentButton.className = 'rpa-symbol-button rpa-composer-attach';
     attachmentButton.dataset.rpaProductAction = 'attach';
-    attachmentButton.setAttribute('aria-label', 'Attach text or image');
-    attachmentButton.title = 'Attach text or image';
+    attachmentButton.setAttribute('aria-label', t('composer.action.attach'));
+    attachmentButton.title = t('composer.action.attach');
     attachmentButton.append(productIcon('attachment'));
     attachmentButton.addEventListener('mousedown', (event) => {event.preventDefault();});
     attachmentButton.addEventListener('click', () => {
@@ -186,29 +186,30 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
         const amendment = amendGuard(ctx);
         amendButton.hidden = !canAmendCurrentTurn(ctx);
         amendButton.disabled = !amendment.ok;
-        amendButton.title = amendment.ok ? 'Add instruction to current turn' : amendment.reason;
+        amendButton.setAttribute('aria-label', t('composer.action.amendTitle'));
+        amendButton.title = amendment.ok ? t('composer.action.amendTitle') : amendment.reason;
         primaryButton.replaceChildren();
         if (machine?.primaryAction === 'stop') {
             primaryButton.append(productIcon('stop'));
             primaryButton.dataset.rpaProductAction = machine.state === 'stopping' ? 'stopping-chat-turn' : 'stop-chat-turn';
-            primaryButton.setAttribute('aria-label', machine.state === 'stopping' ? 'Stopping' : 'Stop');
-            primaryButton.title = machine.state === 'stopping' ? machine.label : 'Stop';
+            primaryButton.setAttribute('aria-label', machine.state === 'stopping' ? t('composer.action.stopping') : t('composer.action.stop'));
+            primaryButton.title = machine.state === 'stopping' ? uiText(machine.label) : t('composer.action.stop');
             primaryButton.disabled = machine.primaryDisabled;
         } else if (machine?.primaryAction === 'continue') {
             primaryButton.append(productIcon('continue'));
             primaryButton.dataset.rpaProductAction = machine.state === 'resuming' ? 'resuming-chat-turn' : 'resume-chat-turn';
-            primaryButton.setAttribute('aria-label', machine.state === 'resuming' ? 'Continuing' : 'Continue');
-            primaryButton.title = machine.state === 'resuming' ? machine.label : 'Continue';
+            primaryButton.setAttribute('aria-label', machine.state === 'resuming' ? t('composer.action.continuing') : t('composer.action.continue'));
+            primaryButton.title = machine.state === 'resuming' ? uiText(machine.label) : t('composer.action.continue');
             primaryButton.disabled = machine.primaryDisabled;
         } else {
             primaryButton.append(productIcon(ctx.mode === 'run' ? 'run' : 'send'));
             primaryButton.dataset.rpaProductAction = 'send';
-            primaryButton.setAttribute('aria-label', ctx.mode === 'run' ? 'Run current script' : 'Send');
-        const guard = sendGuard(ctx);
+            primaryButton.setAttribute('aria-label', ctx.mode === 'run' ? t('composer.action.runCurrentScript') : t('composer.action.send'));
+            const guard = sendGuard(ctx);
             primaryButton.disabled = !guard.ok;
             primaryButton.title = guard.ok
-            ? (ctx.mode === 'run' ? 'Run current script' : 'Send')
-            : guard.reason;
+                ? (ctx.mode === 'run' ? t('composer.action.runCurrentScript') : t('composer.action.send'))
+                : guard.reason;
         }
         textarea.style.height = 'auto';
         textarea.style.height = `${String(Math.min(128, Math.max(34, textarea.scrollHeight)))}px`;
@@ -286,6 +287,8 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
         wrap.dataset.rpaProductComposerRoot = ctx.mode;
         textarea.hidden = ctx.mode === 'run';
         textarea.setAttribute('aria-hidden', ctx.mode === 'run' ? 'true' : 'false');
+        textarea.setAttribute('aria-label', t('composer.aria'));
+        modes.setAttribute('aria-label', t('composer.modeGroupAria'));
         for (const {mode, node} of modeButtons) {
             node.textContent = modeLabel(mode);
             node.classList.toggle('rpa-composer-mode--active', ctx.mode === mode);
@@ -331,8 +334,8 @@ export const createComposer = (initial: ComposerContext): ComposerView => {
                 remove.type = 'button';
                 remove.className = 'rpa-symbol-button rpa-composer-attachment-remove';
                 remove.dataset.rpaProductAction = `remove-attachment:${attachment.attachmentId}`;
-                remove.setAttribute('aria-label', `Remove ${attachment.name}`);
-                remove.title = `Remove ${attachment.name}`;
+                remove.setAttribute('aria-label', t('composer.action.removeAttachment', {name: attachment.name}));
+                remove.title = t('composer.action.removeAttachment', {name: attachment.name});
                 remove.append(productIcon('close'));
                 remove.addEventListener('click', () => {ctx.removeAttachment?.(attachment.attachmentId);});
                 chip.append(remove);

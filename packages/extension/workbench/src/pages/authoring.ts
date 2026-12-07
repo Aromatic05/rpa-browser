@@ -6,7 +6,7 @@
  * Teach/Annotate surfaces.
  */
 import type { TeachKind } from "../contracts/product";
-import { translatePhrase as uiText } from "../i18n/index.js";
+import { t, translatePhrase as uiText } from "../i18n/index.js";
 import {
     button,
     card,
@@ -313,7 +313,7 @@ export const renderAnnotateOverlay = (root: HTMLElement, ctx: DocumentContext): 
     }
 
     const cardBody: Array<Node | string> = [
-        muted(uiText('Open the annotator canvas to label this page’s business objects into Page Knowledge.')),
+        muted(t('workbench.authoring.annotatePrompt')),
     ];
     if (fault) {
         cardBody.push(

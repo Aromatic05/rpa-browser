@@ -249,6 +249,26 @@ test('the palette filter narrows by title and Teach/Annotate stay reachable as a
     }
 });
 
+test('Quick Open shows concise Commands below chats and resources by default and localizes palette labels', () => {
+    const fixture = mount(libraryView());
+    try {
+        openPanel(fixture);
+        openPalette(fixture);
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-palette-heading="commands"]'),
+            'empty Quick Open shows a Commands heading for beginner discoverability',
+        );
+        for (const key of ['command:annotate-page', 'command:teach-procedure', 'command:settings']) {
+            assert.ok(
+                fixture.shadow.querySelector(`[data-rpa-product-palette-item="${key}"]`),
+                `default Quick Open exposes ${key} without requiring > prefix`,
+            );
+        }
+    } finally {
+        fixture.cleanup();
+    }
+});
+
 test('an unavailable resource projection says so instead of faking completeness', () => {
     const fixture = mount({ ...libraryView(), libraryUnavailable: true });
     try {

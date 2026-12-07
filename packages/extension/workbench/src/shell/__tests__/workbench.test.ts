@@ -510,7 +510,7 @@ test('Workbench host keeps private projection behind a closed ShadowRoot', () =>
     }
 });
 
-test('ordinary content Model Settings exposes only credential status and the trusted Settings route', async () => {
+test('ordinary content Model Settings exposes read-only model/host summary, credential status, and trusted Settings route', async () => {
     const fixture = mount(idleView(), {
         modelSettings: {
             read: async () => ({
@@ -531,9 +531,13 @@ test('ordinary content Model Settings exposes only credential status and the tru
         await flush();
         assert.match(fixture.shadow.textContent, /Credential configured/);
         assert.equal(fixture.shadow.querySelector('input[type="password"]'), null, 'content surface never creates a credential input');
+        assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="toggle-api-key-visibility"]'), null, 'content surface never renders API key eye toggle');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-model-thinking="true"]'), null, 'content surface does not inline-edit model config');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="apply-model-settings"]'), null, 'content surface has no configureModel path');
-        assert.equal(fixture.shadow.textContent.includes('private-model-id'), false, 'non-secret config is not projected into ordinary Settings');
+        const readonlySummary = fixture.shadow.querySelector<HTMLElement>('[data-rpa-settings-readonly-summary="true"]');
+        assert.ok(readonlySummary && !readonlySummary.hidden, 'readonly Settings shows configured model and host summary');
+        assert.match(readonlySummary.textContent, /private-model-id · private\.example/u);
+        assert.equal(readonlySummary.textContent.includes('/v1'), false, 'readonly summary displays hostname only, not full endpoint path');
         clickAction(fixture, 'open-model-settings');
         assert.ok(fixture.calls.some((call) => call.name === 'openModelSettings'));
     } finally {
@@ -4229,6 +4233,67 @@ test('stale Build transcript completions cannot write into another selected Chat
         assert.equal(select.value, 'chat-b');
         assert.match(bodyText(fixture), /B transcript/u);
         assert.doesNotMatch(bodyText(fixture), /A transcript|A committed transcript/u, 'Build transcript results keep their original Chat ownership');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('Chat renders Retry alongside Model Settings on model failure and re-submits the failed prompt', async () => {
+    const wb = memoryWorkbench();
+    const failedChat: WorkbenchChatDocument = {
+        chatId: 'chat-1',
+        title: 'Chat',
+        blocks: [
+            {kind: 'user_message', blockId: 'u-1', text: 'Summarize the orders table', createdAt: 1},
+            {
+                kind: 'assistant_message',
+                blockId: 'a-1',
+                text: '',
+                status: 'failed',
+                startedAt: 2,
+                error: {
+                    code: 'ERR_AGENT_MODEL_REQUEST_FAILED',
+                    message: 'Model authentication was rejected. Check the API key in Model Settings.',
+                },
+            },
+        ],
+    };
+    const appended: string[] = [];
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1', 'Chat', 2, 2)],
+            activeTurns: [],
+            runs: [],
+        }),
+        getChat: async () => failedChat,
+        appendUserMessage: async (_chatId, text) => {
+            appended.push(text);
+            return {
+                chat: {
+                    ...failedChat,
+                    blocks: [...failedChat.blocks, {kind: 'user_message', blockId: 'u-2', text, createdAt: 3}],
+                },
+                turnId: 'turn-retry',
+            };
+        },
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service});
+    try {
+        await flush();
+        openPanel(fixture);
+        const renameBtn = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="rename-chat"]');
+        assert.equal(renameBtn?.title, 'Rename Chat', 'Rename Chat icon button has a title tooltip');
+        const retryBtn = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="retry-chat-model-error"]');
+        const settingsBtn = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="open-model-settings-from-chat"]');
+        assert.ok(retryBtn, 'failed model turn renders Retry button');
+        assert.ok(settingsBtn, 'failed model turn renders Model Settings button');
+        retryBtn.click();
+        await flush();
+        assert.deepEqual(appended, ['Summarize the orders table'], 'Retry re-submits the failed user prompt');
     } finally {
         fixture.cleanup();
     }

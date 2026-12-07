@@ -145,6 +145,9 @@ type ModelTestResult = Readonly<{
     message: string;
     latencyMs: number;
 }>;
+type ModelSettingsNotice =
+    | Readonly<{kind: 'testedAndSaved'; latencyMs: number}>
+    | Readonly<{kind: 'saved'}>;
 type ScriptBreakpointState = Readonly<{enabled: boolean; condition?: string}>;
 import {
     getLocale,
@@ -284,6 +287,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     const scriptController = createScriptDocumentController(programDocuments);
     const resourceController = createResourceDocumentController(workbenchDocuments);
 
+    const responsiveDefaultWidth = (): number => {
+        const viewport = typeof window.innerWidth === 'number' && window.innerWidth > 0
+            ? window.innerWidth
+            : WORKBENCH_DEFAULT_WIDTH;
+        return clampWorkbenchWidth(Math.round(Math.min(480, Math.max(WORKBENCH_MIN_WIDTH, viewport * 0.34))));
+    };
+    let hasExplicitWidth = opts.initialWidth !== undefined;
+
     const state: {
         view: WorkspaceProductView;
         ui: UiState;
@@ -352,7 +363,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             baseUrl: string;
             thinkingLevel: ModelThinkingLevel;
             dirty: boolean;
-            notice: string | null;
+            firstStartOnboarding: boolean;
+            notice: ModelSettingsNotice | null;
             error: string | null;
         };
     } = {
@@ -361,7 +373,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         documents: createDocumentsState(),
         keybindingCapture: null,
         keybindingError: null,
-        width: clampWorkbenchWidth(opts.initialWidth ?? WORKBENCH_DEFAULT_WIDTH),
+        width: opts.initialWidth !== undefined ? clampWorkbenchWidth(opts.initialWidth) : responsiveDefaultWidth(),
         collapsed: false,
         composerMode: 'agent',
         paletteOpen: false,
@@ -416,6 +428,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             baseUrl: '',
             thinkingLevel: 'off',
             dirty: false,
+            firstStartOnboarding: false,
             notice: null,
             error: null,
         },
@@ -424,9 +437,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
     // Credential material exists only on an extension-owned surface that
     // supplies modelSettings.save. Ordinary content never receives or stores it.
     let trustedCredentialDraft = '';
+    let apiKeyVisible = false;
     let modelSettingsInputGeneration = 0;
     let trustedCredentialGeneration = 0;
     let autoModelSetupChecked = false;
+    let focusModelOnSettingsOpen = false;
     let unmounted = false;
     let unsubscribeLocaleStore: (() => void) | null = null;
 
@@ -1286,6 +1301,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 error: null,
             };
             trustedCredentialDraft = '';
+            apiKeyVisible = false;
+            if (status.configured) {
+                state.modelSettings.firstStartOnboarding = false;
+            }
             if (
                 !autoModelSetupChecked
                 && opts.autoOpenModelSettingsWhenUnconfigured === true
@@ -1297,6 +1316,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             ) {
                 autoModelSetupChecked = true;
                 captureOverlayReturnFocus();
+                state.modelSettings.firstStartOnboarding = true;
+                focusModelOnSettingsOpen = true;
                 state.menuOpen = true;
             } else {
                 autoModelSetupChecked = true;
@@ -1313,7 +1334,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         submitted: Readonly<{provider: string; model: string; baseUrl: string; apiKey?: string; thinkingLevel: ModelThinkingLevel}>,
         inputGeneration: number,
         credentialGeneration: number,
-        successNotice: string | null,
+        successNotice: ModelSettingsNotice | null,
     ): void => {
         const service = opts.modelSettings;
         if (!service?.save) {return;}
@@ -1341,6 +1362,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     baseUrl: savedBaseUrl,
                     thinkingLevel: status.thinkingLevel ?? submitted.thinkingLevel,
                     dirty: false,
+                    firstStartOnboarding: status.configured ? false : latest.firstStartOnboarding,
                     notice: successNotice,
                     error: null,
                 };
@@ -1356,11 +1378,18 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     invocationHealth: status.invocationHealth,
                     lastFailureKind: status.lastFailureKind ?? null,
                     dirty: true,
+                    firstStartOnboarding: status.configured ? false : latest.firstStartOnboarding,
                     notice: null,
                     error: null,
                 };
             }
-            if (trustedCredentialGeneration === credentialGeneration) {trustedCredentialDraft = '';}
+            if (trustedCredentialGeneration === credentialGeneration) {
+                trustedCredentialDraft = '';
+                apiKeyVisible = false;
+            }
+            state.view = {...state.view, modelConfigured: status.configured};
+            renderBody();
+            renderComposerHost();
             renderGlobalOverlay();
         }).catch((error: unknown) => {
             const latest = state.modelSettings;
@@ -1391,7 +1420,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             ...(credentialDraft ? {apiKey: credentialDraft} : {}),
             thinkingLevel: settings.thinkingLevel,
         };
-        submitModelSave(submitted, inputGeneration, credentialGeneration, null);
+        submitModelSave(submitted, inputGeneration, credentialGeneration, {kind: 'saved'});
     };
 
     const testAndSaveModelSettings = (): void => {
@@ -1426,10 +1455,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 renderGlobalOverlay();
                 return;
             }
-            const verifiedNotice = result.latencyMs > 0
-                ? t('settings.model.verifiedSavedLatency', {ms: result.latencyMs})
-                : t('settings.model.verifiedSaved');
-            submitModelSave(submitted, inputGeneration, credentialGeneration, verifiedNotice);
+            submitModelSave(submitted, inputGeneration, credentialGeneration, {
+                kind: 'testedAndSaved',
+                latencyMs: result.latencyMs,
+            });
         }).catch((error: unknown) => {
             const latest = state.modelSettings;
             latest.testing = false;
@@ -1545,12 +1574,37 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         tabBarView.update(context);
     };
 
+    const formatReadonlyModelSummary = (model: string, baseUrl: string): string => {
+        const parts: string[] = [];
+        const trimmedModel = model.trim();
+        if (trimmedModel) {parts.push(trimmedModel);}
+        const trimmedBase = baseUrl.trim();
+        if (trimmedBase) {
+            try {
+                const parsed = new URL(trimmedBase);
+                parts.push(parsed.host || trimmedBase);
+            } catch {
+                parts.push(trimmedBase);
+            }
+        }
+        return parts.join(' · ');
+    };
+
+    const formatModelNotice = (notice: ModelSettingsNotice | null): string => {
+        if (!notice) {return '';}
+        if (notice.kind === 'saved') {return t('settings.model.saved');}
+        return notice.latencyMs > 0
+            ? t('settings.model.verifiedSavedLatency', {ms: notice.latencyMs})
+            : t('settings.model.verifiedSaved');
+    };
+
     const createSettingsView = (): SettingsView => {
         const menu = el('div', 'rpa-menu');
         menu.dataset.rpaProductMenu = 'true';
         menu.setAttribute('role', 'dialog');
         menu.setAttribute('aria-modal', 'true');
         menu.setAttribute('aria-label', t('settings.title'));
+        const stickyTop = el('div', 'rpa-settings-sticky-top');
         const heading = el('div', 'rpa-settings-heading');
         const settingsTitle = el('span', 'rpa-settings-title', [t('settings.title')]);
         heading.append(productIcon('settings'), settingsTitle);
@@ -1561,11 +1615,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         close.setAttribute('aria-label', t('settings.closeAria'));
         close.addEventListener('click', () => {
             state.menuOpen = false;
+            apiKeyVisible = false;
             renderGlobalOverlay();
             restoreOverlayReturnFocus();
         });
         heading.append(close);
-        menu.append(heading);
         const search = document.createElement('input');
         search.type = 'search';
         search.className = 'rpa-settings-search';
@@ -1575,7 +1629,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         search.autocomplete = 'off';
         search.spellcheck = false;
         search.value = state.settingsQuery;
-        menu.append(search);
+        stickyTop.append(heading, search);
+        menu.append(stickyTop);
 
         const languageSection = el('section', 'rpa-settings-section');
         languageSection.dataset.rpaSettingsSearch = 'language locale i18n interface 语言 中文 简体中文 english';
@@ -1622,14 +1677,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         for (const definition of WORKBENCH_KEYBINDING_DEFINITIONS) {
             const row = el('div', 'rpa-settings-keybinding-row');
             const copy = el('div', 'rpa-settings-toggle-copy');
-            const labelNode = el('span', 'rpa-settings-label', [uiText(definition.label)]);
-            const categoryNode = el('span', 'rpa-settings-description', [uiText(definition.category)]);
+            const initialLabel = t(definition.labelKey);
+            const labelNode = el('span', 'rpa-settings-label', [initialLabel]);
+            const categoryNode = el('span', 'rpa-settings-description', [t(definition.categoryKey)]);
             copy.append(labelNode, categoryNode);
             const capture = document.createElement('button');
             capture.type = 'button';
             capture.className = 'rpa-settings-keybinding';
             capture.dataset.rpaProductKeybinding = definition.id;
-            capture.setAttribute('aria-label', t('settings.keybindings.changeAria', {label: uiText(definition.label)}));
+            capture.setAttribute('aria-label', t('settings.keybindings.changeAria', {label: initialLabel}));
             capture.addEventListener('click', () => {
                 state.keybindingCapture = definition.id;
                 state.keybindingError = null;
@@ -1642,7 +1698,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             reset.type = 'button';
             reset.className = 'rpa-symbol-button rpa-settings-keybinding-reset';
             reset.dataset.rpaProductAction = `reset-keybinding:${definition.id}`;
-            reset.setAttribute('aria-label', t('settings.keybindings.resetAria', {label: uiText(definition.label)}));
+            reset.setAttribute('aria-label', t('settings.keybindings.resetAria', {label: initialLabel}));
             reset.setAttribute('title', t('settings.keybindings.resetTitle', {binding: formatKeybinding(definition.defaultBinding)}));
             reset.append(productIcon('restart'));
             reset.addEventListener('click', () => {
@@ -1708,7 +1764,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         let modelVariant: ModelVariant | null = null;
         let modelStatusMessageNode: HTMLElement | null = null;
         let readonlySecurityNote: HTMLElement | null = null;
+        let readonlyModelSummary: HTMLElement | null = null;
         let openModelSettingsBtn: HTMLButtonElement | null = null;
+        let onboardingBanner: HTMLElement | null = null;
         let introHintNode: HTMLElement | null = null;
         let presetLabelNode: HTMLElement | null = null;
         let presetSelect: HTMLSelectElement | null = null;
@@ -1719,6 +1777,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         let baseUrlInput: HTMLInputElement | null = null;
         let credentialLabelNode: HTMLElement | null = null;
         let credentialInput: HTMLInputElement | null = null;
+        let credentialVisibilityToggle: HTMLButtonElement | null = null;
         let advancedSummaryNode: HTMLElement | null = null;
         let thinkingLabelNode: HTMLElement | null = null;
         let thinkingSelect: HTMLSelectElement | null = null;
@@ -1726,10 +1785,22 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         let testAndSaveButton: HTMLButtonElement | null = null;
         let applyButton: HTMLButtonElement | null = null;
         let modelNotice: HTMLElement | null = null;
+        let modelNoticeText: HTMLElement | null = null;
+        let startChattingButton: HTMLButtonElement | null = null;
         let modelError: HTMLElement | null = null;
 
         const inputIsActive = (input: HTMLElement): boolean => {
             return (input.getRootNode() as Document | ShadowRoot).activeElement === input;
+        };
+
+        const syncApiKeyVisibility = (): void => {
+            if (!credentialInput || !credentialVisibilityToggle) {return;}
+            credentialInput.type = apiKeyVisible ? 'text' : 'password';
+            const toggleLabel = apiKeyVisible ? t('settings.model.hideApiKey') : t('settings.model.showApiKey');
+            credentialVisibilityToggle.replaceChildren(productIcon(apiKeyVisible ? 'eye-off' : 'eye'));
+            credentialVisibilityToggle.setAttribute('aria-label', toggleLabel);
+            credentialVisibilityToggle.setAttribute('title', toggleLabel);
+            credentialVisibilityToggle.setAttribute('aria-pressed', apiKeyVisible ? 'true' : 'false');
         };
 
         const syncModelActionButtons = (): void => {
@@ -1757,13 +1828,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             kind: 'text' | 'password',
             placeholder: string,
             onInput: (value: string) => void,
-        ): Readonly<{wrap: HTMLElement; labelNode: HTMLElement; input: HTMLInputElement}> => {
+            options?: Readonly<{mono?: boolean; passwordToggle?: boolean}>,
+        ): Readonly<{wrap: HTMLElement; labelNode: HTMLElement; input: HTMLInputElement; visibilityToggle?: HTMLButtonElement}> => {
             const wrap = el('label', 'rpa-settings-field');
             const labelNode = el('span', 'rpa-settings-label', [label]);
             wrap.append(labelNode);
             const input = document.createElement('input');
             input.type = kind;
-            input.className = 'rpa-settings-input';
+            input.className = options?.mono === true ? 'rpa-settings-input rpa-settings-input--mono' : 'rpa-settings-input';
             input.placeholder = placeholder;
             input.autocomplete = kind === 'password' ? 'new-password' : 'off';
             input.spellcheck = false;
@@ -1775,6 +1847,26 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 state.modelSettings.notice = null;
                 syncModelActionButtons();
             });
+            if (kind === 'password' && options?.passwordToggle === true) {
+                const passwordWrap = el('div', 'rpa-settings-password-wrap');
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.className = 'rpa-symbol-button rpa-settings-password-toggle';
+                toggle.dataset.rpaProductAction = 'toggle-api-key-visibility';
+                toggle.setAttribute('aria-label', t('settings.model.showApiKey'));
+                toggle.setAttribute('title', t('settings.model.showApiKey'));
+                toggle.setAttribute('aria-pressed', 'false');
+                toggle.append(productIcon('eye'));
+                toggle.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    apiKeyVisible = !apiKeyVisible;
+                    syncApiKeyVisibility();
+                });
+                passwordWrap.append(input, toggle);
+                wrap.append(passwordWrap);
+                return Object.freeze({wrap, labelNode, input, visibilityToggle: toggle});
+            }
             wrap.append(input);
             return Object.freeze({wrap, labelNode, input});
         };
@@ -1783,7 +1875,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             modelVariant = variant;
             modelStatusMessageNode = null;
             readonlySecurityNote = null;
+            readonlyModelSummary = null;
             openModelSettingsBtn = null;
+            onboardingBanner = null;
             introHintNode = null;
             presetLabelNode = null;
             presetSelect = null;
@@ -1794,6 +1888,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             baseUrlInput = null;
             credentialLabelNode = null;
             credentialInput = null;
+            credentialVisibilityToggle = null;
             advancedSummaryNode = null;
             thinkingLabelNode = null;
             thinkingSelect = null;
@@ -1801,6 +1896,8 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             testAndSaveButton = null;
             applyButton = null;
             modelNotice = null;
+            modelNoticeText = null;
+            startChattingButton = null;
             modelError = null;
             modelContent.replaceChildren();
             if (variant === 'unavailable') {
@@ -1815,6 +1912,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             }
             if (variant === 'readonly') {
                 readonlySecurityNote = el('p', 'rpa-settings-hint', [t('settings.model.readonlyHint')]);
+                readonlyModelSummary = el('div', 'rpa-settings-readonly-summary');
+                readonlyModelSummary.dataset.rpaSettingsReadonlySummary = 'true';
+                readonlyModelSummary.hidden = true;
                 const footer = el('div', 'rpa-settings-inline-state');
                 credentialState = el('span', 'rpa-settings-credential-state');
                 openModelSettingsBtn = button(t('settings.model.openModelSettings'), () => {
@@ -1824,10 +1924,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     commands.openModelSettings();
                 }, 'ghost', {dataAction: 'open-model-settings'});
                 footer.append(credentialState, openModelSettingsBtn);
-                modelContent.append(readonlySecurityNote, footer);
+                modelContent.append(readonlySecurityNote, readonlyModelSummary, footer);
                 return;
             }
 
+            onboardingBanner = el('div', 'rpa-settings-onboarding-banner', [t('settings.model.firstStartBanner')]);
+            onboardingBanner.dataset.rpaSettingsOnboarding = 'true';
+            onboardingBanner.hidden = true;
             introHintNode = el('p', 'rpa-settings-hint', [t('settings.model.trustedHint')]);
             const presetRow = el('div', 'rpa-settings-preset-row');
             presetLabelNode = el('span', 'rpa-settings-label', [t('settings.model.presetLabel')]);
@@ -1865,6 +1968,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 }
                 syncModelActionButtons();
                 renderGlobalOverlay();
+                if (chosen.id !== 'custom' && chosen.id !== 'ollama' && credentialInput?.value.length === 0) {
+                    const targetInput = credentialInput;
+                    queueMicrotask(() => {
+                        if (targetInput.isConnected && targetInput.value.length === 0) {
+                            targetInput.focus({preventScroll: true});
+                        }
+                    });
+                }
             });
             presetRow.append(preset);
             presetHint = el('p', 'rpa-settings-hint');
@@ -1872,15 +1983,15 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
 
             const modelField = field(t('settings.model.modelId'), 'text', t('settings.model.modelIdPlaceholder'), (value) => {
                 state.modelSettings.model = value;
-            });
+            }, {mono: true});
             const baseField = field(t('settings.model.baseUrl'), 'text', t('settings.model.baseUrlPlaceholder'), (value) => {
                 state.modelSettings.baseUrl = value;
                 state.modelSettings.presetId = detectModelPresetId(value);
                 if (presetSelect) {presetSelect.value = state.modelSettings.presetId;}
-            });
+            }, {mono: true});
             const credentialField = field(t('settings.model.apiKey'), 'password', 'sk-...', (value) => {
                 trustedCredentialDraft = value;
-            });
+            }, {mono: true, passwordToggle: true});
 
             const advancedDetails = document.createElement('details');
             advancedDetails.className = 'rpa-settings-advanced';
@@ -1934,10 +2045,27 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             actions.append(apply);
             footer.append(credentialState, actions);
             modelNotice = el('div', 'rpa-settings-notice');
+            modelNoticeText = el('span', 'rpa-settings-notice-text');
+            startChattingButton = document.createElement('button');
+            startChattingButton.type = 'button';
+            startChattingButton.className = 'rpa-settings-notice-action';
+            startChattingButton.dataset.rpaProductAction = 'start-chatting-from-settings';
+            startChattingButton.textContent = t('settings.model.startChatting');
+            startChattingButton.hidden = true;
+            startChattingButton.addEventListener('click', () => {
+                state.menuOpen = false;
+                apiKeyVisible = false;
+                state.overlayReturnFocus = null;
+                activateDocument(CHAT_DOCUMENT_ID);
+                renderGlobalOverlay();
+                queueMicrotask(() => {focusComposer();});
+            });
+            modelNotice.append(modelNoticeText, startChattingButton);
             modelNotice.hidden = true;
             modelError = el('div', 'rpa-settings-error');
             modelError.hidden = true;
             modelContent.append(
+                onboardingBanner,
                 introHintNode,
                 presetRow,
                 presetHint,
@@ -1956,6 +2084,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             baseUrlInput = baseField.input;
             credentialLabelNode = credentialField.labelNode;
             credentialInput = credentialField.input;
+            credentialVisibilityToggle = credentialField.visibilityToggle ?? null;
             advancedSummaryNode = advancedSummary;
             thinkingSelect = select;
             applyButton = apply;
@@ -2020,6 +2149,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                         : state.modelSettings.lastFailureKind === 'authentication'
                             ? t('settings.model.invocation.authRejected')
                             : t('settings.model.invocation.failed');
+            const healthSummaryText = state.modelSettings.credentialHealth === 'missing'
+                && state.modelSettings.invocationHealth === 'unknown'
+                ? credentialText
+                : `${credentialText} · ${invocationText}`;
 
             if (variant === 'unavailable' && modelStatusMessageNode) {
                 modelStatusMessageNode.textContent = t('settings.model.unavailable');
@@ -2027,9 +2160,20 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 modelStatusMessageNode.textContent = t('settings.model.loading');
             } else if (variant === 'readonly' && credentialState) {
                 if (readonlySecurityNote) {readonlySecurityNote.textContent = t('settings.model.readonlyHint');}
+                if (readonlyModelSummary) {
+                    const summary = state.modelSettings.configured
+                        ? formatReadonlyModelSummary(state.modelSettings.model, state.modelSettings.baseUrl)
+                        : '';
+                    readonlyModelSummary.textContent = summary ? t('settings.model.readonlyCurrent', {summary}) : '';
+                    readonlyModelSummary.hidden = summary.length === 0;
+                }
                 if (openModelSettingsBtn) {openModelSettingsBtn.textContent = t('settings.model.openModelSettings');}
-                credentialState.textContent = `${credentialText} · ${invocationText}`;
-            } else if (variant === 'trusted' && modelInput && baseUrlInput && thinkingSelect && credentialInput && credentialState && applyButton && modelNotice && modelError) {
+                credentialState.textContent = healthSummaryText;
+            } else if (variant === 'trusted' && modelInput && baseUrlInput && thinkingSelect && credentialInput && credentialState && applyButton && modelNotice && modelNoticeText && startChattingButton && modelError) {
+                if (onboardingBanner) {
+                    onboardingBanner.textContent = t('settings.model.firstStartBanner');
+                    onboardingBanner.hidden = !state.modelSettings.firstStartOnboarding || state.modelSettings.configured;
+                }
                 if (introHintNode) {introHintNode.textContent = t('settings.model.trustedHint');}
                 if (presetLabelNode) {presetLabelNode.textContent = t('settings.model.presetLabel');}
                 if (presetSelect) {
@@ -2044,6 +2188,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 if (baseUrlLabelNode) {baseUrlLabelNode.textContent = t('settings.model.baseUrl');}
                 baseUrlInput.placeholder = t('settings.model.baseUrlPlaceholder');
                 if (credentialLabelNode) {credentialLabelNode.textContent = t('settings.model.apiKey');}
+                syncApiKeyVisibility();
                 if (advancedSummaryNode) {advancedSummaryNode.textContent = t('settings.model.advanced');}
                 if (thinkingLabelNode) {thinkingLabelNode.textContent = t('settings.model.thinking');}
                 for (const option of Array.from(thinkingSelect.options)) {
@@ -2066,11 +2211,14 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     presetHint.textContent = helperText;
                     presetHint.hidden = helperText.length === 0;
                 }
-                credentialState.textContent = `${credentialText} · ${invocationText}`;
+                credentialState.textContent = healthSummaryText;
                 syncModelActionButtons();
-                modelNotice.textContent = state.modelSettings.notice ?? '';
+                const noticeText = formatModelNotice(state.modelSettings.notice);
+                modelNoticeText.textContent = noticeText;
+                startChattingButton.textContent = t('settings.model.startChatting');
+                startChattingButton.hidden = state.modelSettings.notice === null || !state.modelSettings.configured;
                 modelNotice.hidden = state.modelSettings.notice === null;
-                modelError.textContent = state.modelSettings.error ?? '';
+                modelError.textContent = state.modelSettings.error ? uiText(state.modelSettings.error) : '';
                 modelError.hidden = state.modelSettings.error === null;
             }
 
@@ -2079,9 +2227,9 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             for (const definition of WORKBENCH_KEYBINDING_DEFINITIONS) {
                 const row = keybindingRows.get(definition.id);
                 if (!row) {continue;}
-                const localizedLabel = uiText(definition.label);
+                const localizedLabel = t(definition.labelKey);
                 row.label.textContent = localizedLabel;
-                row.category.textContent = uiText(definition.category);
+                row.category.textContent = t(definition.categoryKey);
                 const capturing = state.keybindingCapture === definition.id;
                 row.capture.classList.toggle('rpa-settings-keybinding--capture', capturing);
                 const displayBinding = formatKeybinding(resolvedBindings[definition.id]);
@@ -2109,8 +2257,24 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         };
 
         const focus = (): void => {
+            const focusModel = focusModelOnSettingsOpen;
+            focusModelOnSettingsOpen = false;
             queueMicrotask(() => {
                 if (!menu.isConnected) {return;}
+                if (focusModel) {
+                    if (typeof section.scrollIntoView === 'function') {
+                        section.scrollIntoView({block: 'nearest'});
+                    }
+                    const presetAlreadyFilled = Boolean(state.modelSettings.model.trim() && state.modelSettings.baseUrl.trim());
+                    if (presetAlreadyFilled && credentialInput?.isConnected) {
+                        credentialInput.focus({preventScroll: true});
+                        return;
+                    }
+                    if (presetSelect?.isConnected) {
+                        presetSelect.focus({preventScroll: true});
+                        return;
+                    }
+                }
                 search.focus({preventScroll: true});
                 search.setSelectionRange(search.value.length, search.value.length);
             });
@@ -2219,6 +2383,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!state.menuOpen) {
             state.keybindingCapture = null;
             state.keybindingError = null;
+            apiKeyVisible = false;
         }
         if (!state.paletteOpen && !state.menuOpen && !state.resourceClosePrompt) {
             globalOverlayHost.replaceChildren();
@@ -3578,6 +3743,16 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                 if (chatController.selectedChatId() !== chatId) {return;}
             }));
         },
+        retryChatPrompt: (prompt) => {
+            const text = prompt.trim();
+            if (!text || activeChatTurn() !== undefined) {return;}
+            if (workbenchDocuments) {
+                appendToChat(text);
+                activateDocument(CHAT_DOCUMENT_ID);
+                return;
+            }
+            commands.startTask(text);
+        },
         pauseChatTurn: () => {
             const turn = activeChatTurn();
             if (!workbenchDocuments || turn?.state !== 'running' || currentChatControlBusy() !== null) {return;}
@@ -3958,9 +4133,13 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             return;
         }
         dragging = false;
+        hasExplicitWidth = true;
         mutatePresentation((preferences) => rememberPresentationWidth(preferences, state.width));
     };
     const onWindowResize = (): void => {
+        if (!hasExplicitWidth) {
+            state.width = responsiveDefaultWidth();
+        }
         applyPanelWidth();
     };
     window.addEventListener('pointermove', onPointerMove);
@@ -4189,7 +4368,10 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
         if (!opts.presentation) {return;}
         void presentation.load().then(({preferences, hydrated}) => {
             if (!hydrated) {return;}
-            state.width = preferences.width;
+            if (preferences.width !== WORKBENCH_DEFAULT_WIDTH) {
+                state.width = preferences.width;
+                hasExplicitWidth = true;
+            }
             state.composerMode = preferences.composerMode;
             state.composerDrafts = new Map(Object.entries(preferences.drafts));
             state.composerAttachmentDrafts = new Map(
