@@ -56,6 +56,7 @@ const createHarness = async (options: {
     initial: WorldView;
     advancePerEffect?: number;
     driftAtPin?: {atPin: number; view: WorldView};
+    useDefaultBarrierOn?: boolean;
 }) => {
     const calls = options.executorCalls;
     const resolvedIds = options.resolvedIds ?? [];
@@ -100,6 +101,7 @@ const createHarness = async (options: {
         workspaceName: 'ws-cas',
         deps,
         runWorkspaceExecution: async (_actionType, run) => await run(),
+        ...(options.useDefaultBarrierOn ? {} : {barrierOn: ['unknown', 'compensatable', 'irreversible'] as const}),
         credentialResolver: countingResolver(resolvedIds, createMemoryCredentialResolver({
             'env:FIRST': 'alpha',
             'env:SECOND': 'beta',
@@ -364,4 +366,37 @@ test('two clicks resolved at the same observed revision each execute once withou
         {name: 'browser.click', args: {nodeId: 'approve'}},
         {name: 'browser.click', args: {nodeId: 'submit'}},
     ], 'each click executes exactly once');
+});
+
+test('default risk-tiered barrierOn runs unannotated fill and click straight through without per-step barriers', async () => {
+    const executorCalls: StubCall[] = [];
+    const first = await buildView({pageEpoch: 'epoch-a', captureRevision: 1});
+    const harness = await createHarness({executorCalls, initial: first, useDefaultBarrierOn: true});
+
+    const start = await harness.executor({
+        source: [
+            'fill input.user with input.username',
+            'fill input.pass with input.password',
+            'click input.login',
+            'output ok = input.ok',
+        ].join('\n'),
+        input: {
+            user: envelope('buyer', {pageEpoch: 'epoch-a', captureRevision: 1}),
+            pass: envelope('approve', {pageEpoch: 'epoch-a', captureRevision: 1}),
+            login: envelope('submit', {pageEpoch: 'epoch-a', captureRevision: 1}),
+            username: 'standard_user',
+            password: 'secret',
+            ok: true,
+        },
+    });
+
+    assert.equal(start.summary.status, 'completed', JSON.stringify(start.summary));
+    assert.equal(start.debug, undefined, 'unannotated fill/click must not pause at a barrier by default');
+    assert.deepEqual(JSON.parse(start.summary.text ?? '{}'), {ok: true});
+    assert.deepEqual(executorCalls, [
+        {name: 'browser.fill', args: {nodeId: 'buyer', value: 'standard_user'}},
+        {name: 'browser.fill', args: {nodeId: 'approve', value: 'secret'}},
+        {name: 'browser.click', args: {nodeId: 'submit'}},
+    ]);
+    assert.equal(start.summary.effects?.length, 3);
 });

@@ -93,6 +93,7 @@ const createHarness = async (options: {
         workspaceName: 'ws-cas',
         deps,
         runWorkspaceExecution: async (_actionType, run) => await run(),
+        barrierOn: ['unknown', 'compensatable', 'irreversible'],
         credentialResolver: countingResolver(resolvedIds, createMemoryCredentialResolver({})),
         worldViewSource: {
             pin: async () => {

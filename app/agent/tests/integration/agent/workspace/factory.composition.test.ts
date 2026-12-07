@@ -216,6 +216,7 @@ const buildCredentialExecutorOptions = async (options: CredentialExecutorOptions
         workspaceName: 'ws-factory-cred',
         deps,
         runWorkspaceExecution: async <T>(_actionType: string, run: () => Promise<T>): Promise<T> => await run(),
+        barrierOn: ['unknown', 'compensatable', 'irreversible'] as const,
         credentialResolver: options.credentialResolver,
         worldViewSource: {pin: async () => worldView},
     };

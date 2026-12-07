@@ -54,7 +54,7 @@ const createHarness = (): Harness => {
             ok: true,
             data: step.name === 'browser.create_tab'
                 ? { tabName: 'created-by-executor' }
-                : { name: step.name },
+                : { name: step.name, args: step.args },
         };
     };
     const pluginHost = {
@@ -63,6 +63,9 @@ const createHarness = (): Harness => {
             'browser.get_page_info': execute,
             'browser.list_tabs': execute,
             'browser.create_tab': execute,
+            'browser.snapshot': execute,
+            'browser.capture_resolve': execute,
+            'browser.entity': execute,
         }),
     } as any;
     const runStepsDeps = completeRunStepsDeps({
@@ -209,4 +212,138 @@ test('workspace tool handler set exposes the supported browser entrypoints', () 
     ]) {
         assert.equal(typeof harness.handlers[name], 'function', `missing handler: ${name}`);
     }
+});
+
+test('concurrent read-only MCP tools serialize cleanly in FIFO order without workspace lock conflicts', async () => {
+    const order: string[] = [];
+    const pages = new Map<string, Page>();
+    const tabs = createWorkspaceTabs({
+        awaitPageBinding: async (tabName) => {
+            const page = pages.get(tabName);
+            if (!page) {throw new Error(`page binding missing: ${tabName}`);}
+            return page;
+        },
+        createPageBinding: async (tabName, input) => {
+            const page = createStubPage(input?.startUrl || `about:blank#${tabName}`);
+            pages.set(tabName, page);
+            return page;
+        },
+    });
+    const workspace = {
+        name: 'test-ws-fifo',
+        tabs,
+        state: 'idle',
+        executionOwner: null,
+        executionLease: null,
+    } as unknown as RuntimeWorkspace;
+    workspace.tabs.createTab({ tabName: 'main' });
+    workspace.tabs.bindPage('main', createStubPage('https://example.com'));
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const execute = async (step: StepUnion) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const label = step.name === 'browser.capture_resolve'
+            ? `resolve:${String((step.args as {selector?: string}).selector ?? '')}`
+            : step.name;
+        order.push(`start:${label}`);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        order.push(`end:${label}`);
+        inFlight -= 1;
+        return { stepId: step.id, ok: true, data: { label } };
+    };
+    const handlers = createWorkspaceToolHandlers({
+        workspace,
+        runStepsDeps: completeRunStepsDeps({
+            pluginHost: {
+                getExecutors: () => ({
+                    'browser.capture_resolve': execute,
+                    'browser.snapshot': execute,
+                    'browser.entity': execute,
+                }),
+            } as any,
+            workspace: () => workspace,
+        }),
+        runWorkspaceExecution: async (actionType, run) => await runWorkspaceExecution(workspace, actionType, run),
+        awaitTabPage: async (tabName, timeoutMs) => await tabs.awaitTabPage(tabName, timeoutMs),
+    });
+
+    const results = await Promise.all([
+        handlers['browser.capture_resolve']({ selector: '#field-1' }),
+        handlers['browser.capture_resolve']({ selector: '#field-2' }),
+        handlers['browser.capture_resolve']({ selector: '#field-3' }),
+        handlers['browser.snapshot']({}),
+        handlers['browser.entity']({ op: 'list' }),
+        handlers['browser.capture_resolve']({ selector: '#field-4' }),
+    ]);
+
+    assert.equal(maxInFlight, 1, 'read-only tools must never overlap inside runWorkspaceExecution');
+    assert.ok(results.every((result) => result.ok), `all concurrent reads must succeed: ${JSON.stringify(results)}`);
+    assert.deepEqual(order, [
+        'start:resolve:#field-1', 'end:resolve:#field-1',
+        'start:resolve:#field-2', 'end:resolve:#field-2',
+        'start:resolve:#field-3', 'end:resolve:#field-3',
+        'start:browser.snapshot', 'end:browser.snapshot',
+        'start:browser.entity', 'end:browser.entity',
+        'start:resolve:#field-4', 'end:resolve:#field-4',
+    ]);
+});
+
+test('a throwing read-only MCP call releases its FIFO queue slot for subsequent reads', async () => {
+    const pages = new Map<string, Page>();
+    const tabs = createWorkspaceTabs({
+        awaitPageBinding: async (tabName) => {
+            const page = pages.get(tabName);
+            if (!page) {throw new Error(`page binding missing: ${tabName}`);}
+            return page;
+        },
+        createPageBinding: async (tabName) => {
+            const page = createStubPage(`about:blank#${tabName}`);
+            pages.set(tabName, page);
+            return page;
+        },
+    });
+    const workspace = {
+        name: 'test-ws-fifo-err',
+        tabs,
+        state: 'idle',
+        executionOwner: null,
+        executionLease: null,
+    } as unknown as RuntimeWorkspace;
+    workspace.tabs.createTab({ tabName: 'main' });
+    workspace.tabs.bindPage('main', createStubPage('https://example.com'));
+
+    const handlers = createWorkspaceToolHandlers({
+        workspace,
+        runStepsDeps: completeRunStepsDeps({
+            pluginHost: {
+                getExecutors: () => ({
+                    'browser.capture_resolve': async (step: StepUnion) => {
+                        const selector = (step.args as {selector?: string}).selector;
+                        await new Promise((resolve) => setTimeout(resolve, 5));
+                        if (selector === '#boom') {
+                            throw new Error('simulated failure');
+                        }
+                        return { stepId: step.id, ok: true, data: { selector } };
+                    },
+                }),
+            } as any,
+            workspace: () => workspace,
+        }),
+        runWorkspaceExecution: async (actionType, run) => await runWorkspaceExecution(workspace, actionType, run),
+        awaitTabPage: async (tabName, timeoutMs) => await tabs.awaitTabPage(tabName, timeoutMs),
+    });
+
+    const [first, second, third] = await Promise.allSettled([
+        handlers['browser.capture_resolve']({ selector: '#ok-1' }),
+        handlers['browser.capture_resolve']({ selector: '#boom' }),
+        handlers['browser.capture_resolve']({ selector: '#ok-2' }),
+    ]);
+
+    assert.equal(first.status, 'fulfilled');
+    assert.equal(first.status === 'fulfilled' && first.value.ok, true);
+    assert.equal(second.status === 'fulfilled' ? second.value.ok : false, false);
+    assert.equal(third.status, 'fulfilled');
+    assert.equal(third.status === 'fulfilled' && third.value.ok, true);
 });
