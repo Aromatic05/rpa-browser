@@ -1,5 +1,6 @@
-import test from 'node:test';
+import test, {afterEach, beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
+import {setAnnotatorLocalePreference} from '../i18n.js';
 import {
     annotationVisualState,
     deriveCanvasPresentation,
@@ -20,6 +21,14 @@ import {
 } from '../state/product_ui.js';
 import type {AnnotationBox} from '../layout/annotation_boxes.js';
 import type {CanvasEntityDraft, PickCandidate} from '../types.js';
+
+beforeEach(() => {
+    setAnnotatorLocalePreference('zh-CN');
+});
+
+afterEach(() => {
+    setAnnotatorLocalePreference('auto');
+});
 
 const entity = (): CanvasEntityDraft => ({
     id: 'e0',
@@ -325,4 +334,32 @@ test('showsBusinessEffectEditor scopes safety to mutating actions and form field
     assert.equal(showsBusinessEffectEditor({...table, kind: 'dialog'}, 'field'), false);
     assert.equal(showsBusinessEffectEditor({...table, kind: 'panel'}, 'field'), false);
     assert.equal(showsBusinessEffectEditor(null, 'action'), false);
+});
+
+test('product_ui localized labels switch cleanly to English when annotator locale is en', () => {
+    setAnnotatorLocalePreference('en');
+    const items = listEntityBusinessObjects(entity());
+    assert.deepEqual(items.map((item) => item.roleLabel), [
+        'Filter field',
+        'List action',
+        'Table column',
+        'Table column',
+        'Row action',
+        'Pagination',
+    ]);
+    assert.equal(items.at(-1)?.name, 'Next page');
+    assert.deepEqual(businessObjectAddOptions(entity()).map((item) => [item.label, item.shortLabel]), [
+        ['Add filter field', 'Filter field'],
+        ['Add list action', 'List action'],
+    ]);
+    assert.equal(
+        recognitionGuideMessage(entity()),
+        'Recognition complete. Select a primary key column and review any missing items.',
+    );
+    assert.equal(
+        checkIssueMessage(true, null, null),
+        'Page content has changed. Re-recognize before saving.',
+    );
+    assert.equal(businessEffectChoices()[0].label, 'Not sure');
+    assert.equal(candidateDisplayName(null, 'entity'), 'Business area');
 });

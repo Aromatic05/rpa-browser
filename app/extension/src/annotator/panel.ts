@@ -5,6 +5,17 @@ import type {
     AnnotatorSessionState,
     AnnotatorTarget,
 } from './contracts.js';
+import {
+    at,
+    detectAnnotatorBrowserLocale,
+    getAnnotatorLocale,
+    getAnnotatorLocalePreference,
+    initAnnotatorLocaleSync,
+    subscribeAnnotatorLocale,
+    type AnnotatorLocale,
+    type AnnotatorMessageKey,
+    type AnnotatorTranslationVars,
+} from './i18n.js';
 
 export type CreateAnnotatorPanelInput = {
     document: Document;
@@ -13,32 +24,57 @@ export type CreateAnnotatorPanelInput = {
 
 type SemanticKind = AnnotatorSemanticInput['kind'];
 
+const PAGE_KINDS: ReadonlyArray<readonly [string, AnnotatorMessageKey]> = [
+    ['form', 'devPanel.pageKind.form'],
+    ['table', 'devPanel.pageKind.table'],
+    ['dialog', 'devPanel.pageKind.dialog'],
+    ['list', 'devPanel.pageKind.list'],
+    ['panel', 'devPanel.pageKind.panel'],
+    ['toolbar', 'devPanel.pageKind.toolbar'],
+    ['kv', 'devPanel.pageKind.kv'],
+];
+
+const resolvePanelLocale = (document: Document): AnnotatorLocale => {
+    if (getAnnotatorLocalePreference() !== 'auto') {
+        return getAnnotatorLocale();
+    }
+    const chromeHost = (globalThis as unknown as {
+        chrome?: {i18n?: {getUILanguage?: () => string}};
+    }).chrome;
+    const chromeLang = chromeHost?.i18n?.getUILanguage?.();
+    if (chromeLang) {
+        return detectAnnotatorBrowserLocale(chromeLang);
+    }
+    const docLang = document.defaultView?.navigator.language;
+    return detectAnnotatorBrowserLocale(docLang);
+};
+
 export const createAnnotatorPanel = (input: CreateAnnotatorPanelInput): HTMLElement => {
     const document = input.document;
     const root = document.createElement('div');
     root.setAttribute('data-rpa-annotator-panel', 'true');
 
-    const profile = textInput(document, 'Profile name');
+    const t = (key: AnnotatorMessageKey, vars?: AnnotatorTranslationVars): string =>
+        at(key, vars, resolvePanelLocale(document));
+
+    const profile = textInput(document, t('devPanel.profilePlaceholder'));
     profile.setAttribute('data-annotator-profile', 'true');
-    const pageKind = select(document, [
-        ['form', 'Form'], ['table', 'Table'], ['dialog', 'Dialog'], ['list', 'List'],
-        ['panel', 'Panel'], ['toolbar', 'Toolbar'], ['kv', 'Key/value'],
-    ]);
+    const pageKind = select(document, PAGE_KINDS.map(([value, key]) => [value, t(key)]));
     pageKind.setAttribute('data-annotator-page-kind', 'true');
-    const urlPattern = textInput(document, 'URL pattern (optional)');
+    const urlPattern = textInput(document, t('devPanel.urlPatternPlaceholder'));
     urlPattern.setAttribute('data-annotator-url-pattern', 'true');
 
     const target = document.createElement('select');
     target.setAttribute('data-annotator-target', 'true');
     const semanticKind = document.createElement('select');
     semanticKind.setAttribute('data-annotator-semantic-kind', 'true');
-    const semanticValue = textInput(document, 'Business value');
+    const semanticValue = textInput(document, t('devPanel.businessValuePlaceholder'));
     semanticValue.setAttribute('data-annotator-semantic-value', 'true');
-    const displayName = textInput(document, 'Display name / text (optional)');
+    const displayName = textInput(document, t('devPanel.displayNamePlaceholder'));
     displayName.setAttribute('data-annotator-display-name', 'true');
 
     const draft = document.createElement('textarea');
-    draft.setAttribute('aria-label', 'entity_rules draft');
+    draft.setAttribute('aria-label', t('devPanel.draftAriaLabel'));
     draft.setAttribute('data-annotator-draft', 'true');
     draft.style.minHeight = '180px';
 
@@ -54,70 +90,94 @@ export const createAnnotatorPanel = (input: CreateAnnotatorPanelInput): HTMLElem
     diagnostics.className = 'list';
     diagnostics.setAttribute('data-annotator-diagnostics', 'true');
 
+    const openBtn = button(document, t('devPanel.action.open'), async () => {
+        await input.session.open(profile.value.trim() || undefined);
+    }, true);
+    const inspectBtn = button(document, t('devPanel.action.inspectPage'), async () => {
+        await input.session.open();
+    });
+    const pickBtn = button(document, t('devPanel.action.pick'), () => {
+        input.session.startPicking();
+    });
+    const recognizeBtn = button(document, t('devPanel.action.recognize'), async () => {
+        await input.session.recognize();
+    });
+    const visualizeBtn = button(document, t('devPanel.action.visualize'), async () => {
+        await input.session.visualize();
+    });
+
     const inspectActions = row(document);
-    inspectActions.append(
-        button(document, 'Open', async () => {
-            await input.session.open(profile.value.trim() || undefined);
-        }, true),
-        button(document, 'Inspect page', async () => {
-            await input.session.open();
-        }),
-        button(document, 'Pick', () => {
-            input.session.startPicking();
-        }),
-        button(document, 'Recognize', async () => {
-            await input.session.recognize();
-        }),
-        button(document, 'Visualize', async () => {
-            await input.session.visualize();
-        }),
-    );
+    inspectActions.append(openBtn, inspectBtn, pickBtn, recognizeBtn, visualizeBtn);
+
+    const applyBtn = button(document, t('devPanel.action.applyAnnotation'), async () => {
+        const current = editorDraft(draft.value, profile.value, pageKind.value, urlPattern.value, t);
+        const selectedTarget = currentTarget(input.session.getState(), target.value);
+        if (!selectedTarget) {throw new Error(t('devPanel.error.selectTargetFirst'));}
+        await input.session.apply({
+            draft: current,
+            targetId: selectedTarget.id,
+            semantic: semanticInput(
+                semanticKind.value as SemanticKind,
+                semanticValue.value,
+                displayName.value,
+                pageKind.value,
+                selectedTarget,
+                t,
+            ),
+        });
+    }, true);
+    const checkBtn = button(document, t('devPanel.action.check'), async () => {
+        const value = editorDraft(draft.value, profile.value, pageKind.value, urlPattern.value, t);
+        input.session.setDraft(value);
+        await input.session.check(value);
+    });
+    const saveBtn = button(document, t('devPanel.action.save'), async () => {
+        const value = editorDraft(draft.value, profile.value, pageKind.value, urlPattern.value, t);
+        input.session.setDraft(value);
+        await input.session.save(value);
+    }, true);
 
     const applyActions = row(document);
-    applyActions.append(
-        button(document, 'Apply annotation', async () => {
-            const current = editorDraft(draft.value, profile.value, pageKind.value, urlPattern.value);
-            const selectedTarget = currentTarget(input.session.getState(), target.value);
-            if (!selectedTarget) {throw new Error('select a canonical target first');}
-            await input.session.apply({
-                draft: current,
-                targetId: selectedTarget.id,
-                semantic: semanticInput(
-                    semanticKind.value as SemanticKind,
-                    semanticValue.value,
-                    displayName.value,
-                    pageKind.value,
-                    selectedTarget,
-                ),
-            });
-        }, true),
-        button(document, 'Check', async () => {
-            const value = editorDraft(draft.value, profile.value, pageKind.value, urlPattern.value);
-            input.session.setDraft(value);
-            await input.session.check(value);
-        }),
-        button(document, 'Save', async () => {
-            const value = editorDraft(draft.value, profile.value, pageKind.value, urlPattern.value);
-            input.session.setDraft(value);
-            await input.session.save(value);
-        }, true),
-    );
+    applyActions.append(applyBtn, checkBtn, saveBtn);
 
     const advanced = document.createElement('details');
     const advancedSummary = document.createElement('summary');
-    advancedSummary.textContent = 'Advanced JSON';
+    advancedSummary.textContent = t('devPanel.section.advancedJson');
     advanced.append(advancedSummary, draft);
 
-    root.append(
-        section(document, 'Profile and page', profile, pageKind, urlPattern, inspectActions),
-        section(document, 'Canonical target', selectionSummary, target, semanticKind, semanticValue, displayName, applyActions),
-        section(document, 'Bindings', bindings),
-        section(document, 'Validation', summary, diagnostics),
-        advanced,
-    );
+    const profileSection = section(document, t('devPanel.section.profileAndPage'), profile, pageKind, urlPattern, inspectActions);
+    const targetSection = section(document, t('devPanel.section.canonicalTarget'), selectionSummary, target, semanticKind, semanticValue, displayName, applyActions);
+    const bindingsSection = section(document, t('devPanel.section.bindings'), bindings);
+    const validationSection = section(document, t('devPanel.section.validation'), summary, diagnostics);
+
+    root.append(profileSection.root, targetSection.root, bindingsSection.root, validationSection.root, advanced);
 
     let lastDraftJson = '';
     let currentState = input.session.getState();
+
+    const applyStaticCopy = (): void => {
+        profile.placeholder = t('devPanel.profilePlaceholder');
+        urlPattern.placeholder = t('devPanel.urlPatternPlaceholder');
+        displayName.placeholder = t('devPanel.displayNamePlaceholder');
+        draft.setAttribute('aria-label', t('devPanel.draftAriaLabel'));
+        for (let i = 0; i < PAGE_KINDS.length; i += 1) {
+            const opt = pageKind.options[i];
+            opt.textContent = t(PAGE_KINDS[i][1]);
+        }
+        openBtn.textContent = t('devPanel.action.open');
+        inspectBtn.textContent = t('devPanel.action.inspectPage');
+        pickBtn.textContent = t('devPanel.action.pick');
+        recognizeBtn.textContent = t('devPanel.action.recognize');
+        visualizeBtn.textContent = t('devPanel.action.visualize');
+        applyBtn.textContent = t('devPanel.action.applyAnnotation');
+        checkBtn.textContent = t('devPanel.action.check');
+        saveBtn.textContent = t('devPanel.action.save');
+        profileSection.title.textContent = t('devPanel.section.profileAndPage');
+        targetSection.title.textContent = t('devPanel.section.canonicalTarget');
+        bindingsSection.title.textContent = t('devPanel.section.bindings');
+        validationSection.title.textContent = t('devPanel.section.validation');
+        advancedSummary.textContent = t('devPanel.section.advancedJson');
+    };
 
     const render = (state: AnnotatorSessionState): void => {
         currentState = state;
@@ -137,10 +197,10 @@ export const createAnnotatorPanel = (input: CreateAnnotatorPanelInput): HTMLElem
             lastDraftJson = JSON.stringify(initial, null, 2);
             draft.value = lastDraftJson;
         }
-        renderTargets(document, target, state, target.value);
-        renderSemanticOptions(document, semanticKind, currentTarget(state, target.value), semanticKind.value as SemanticKind);
-        semanticValue.placeholder = semanticPlaceholder(semanticKind.value as SemanticKind);
-        selectionSummary.textContent = selectionText(state);
+        renderTargets(document, target, state, target.value, t);
+        renderSemanticOptions(document, semanticKind, currentTarget(state, target.value), semanticKind.value as SemanticKind, t);
+        semanticValue.placeholder = semanticPlaceholder(semanticKind.value as SemanticKind, t);
+        selectionSummary.textContent = selectionText(state, t);
         summary.textContent = stateSummary(state);
         renderBindings(document, bindings, state.draft, (ruleId) => {
             const next = removeRule(state.draft ?? editorDraft(
@@ -148,39 +208,51 @@ export const createAnnotatorPanel = (input: CreateAnnotatorPanelInput): HTMLElem
                 profile.value,
                 pageKind.value,
                 urlPattern.value,
+                t,
             ), ruleId);
             input.session.setDraft(next);
-        });
-        renderDiagnostics(document, diagnostics, state);
+        }, t);
+        renderDiagnostics(document, diagnostics, state, t);
         const busy = state.status === 'loading' || state.status === 'applying'
             || state.status === 'checking' || state.status === 'saving';
         for (const child of Array.from(root.getElementsByTagName('button'))) {child.disabled = busy;}
     };
 
     target.addEventListener('change', () => {
-        renderSemanticOptions(document, semanticKind, currentTarget(currentState, target.value), undefined);
-        semanticValue.placeholder = semanticPlaceholder(semanticKind.value as SemanticKind);
+        renderSemanticOptions(document, semanticKind, currentTarget(currentState, target.value), undefined, t);
+        semanticValue.placeholder = semanticPlaceholder(semanticKind.value as SemanticKind, t);
     });
     semanticKind.addEventListener('change', () => {
-        semanticValue.placeholder = semanticPlaceholder(semanticKind.value as SemanticKind);
+        semanticValue.placeholder = semanticPlaceholder(semanticKind.value as SemanticKind, t);
     });
     draft.addEventListener('input', () => {lastDraftJson = draft.value;});
+
+    if ((globalThis as unknown as {chrome?: {storage?: unknown}}).chrome?.storage) {
+        initAnnotatorLocaleSync();
+    }
+    subscribeAnnotatorLocale(() => {
+        applyStaticCopy();
+        render(currentState);
+    });
 
     input.session.subscribe(render);
     render(currentState);
     return root;
 };
 
+type Translator = (key: AnnotatorMessageKey, vars?: AnnotatorTranslationVars) => string;
+
 const renderTargets = (
     document: Document,
     element: HTMLSelectElement,
     state: AnnotatorSessionState,
     preferred: string,
+    t: Translator,
 ): void => {
     const targets = selectableTargets(state);
     element.replaceChildren();
     if (targets.length === 0) {
-        element.appendChild(option(document, '', 'Pick a page target first'));
+        element.appendChild(option(document, '', t('devPanel.pickTargetFirst')));
         return;
     }
     for (const target of targets) {
@@ -223,14 +295,15 @@ const renderSemanticOptions = (
     element: HTMLSelectElement,
     target: AnnotatorTarget | undefined,
     preferred: SemanticKind | undefined,
+    t: Translator,
 ): void => {
     const kinds = target ? semanticKinds(target) : [];
     element.replaceChildren();
     if (kinds.length === 0) {
-        element.appendChild(option(document, '', 'No supported annotation'));
+        element.appendChild(option(document, '', t('devPanel.noSupportedAnnotation')));
         return;
     }
-    for (const kind of kinds) {element.appendChild(option(document, kind, semanticLabel(kind)));}
+    for (const kind of kinds) {element.appendChild(option(document, kind, semanticLabel(kind, t)));}
     element.value = preferred && kinds.includes(preferred) ? preferred : kinds[0];
 };
 
@@ -239,19 +312,20 @@ const renderBindings = (
     root: HTMLElement,
     draft: AnnotatorDraft | undefined,
     remove: (ruleId: string) => void,
+    t: Translator,
 ): void => {
     root.replaceChildren();
     const items = draft?.annotation.bindings ?? [];
     if (items.length === 0) {
-        root.appendChild(hint(document, 'No annotations yet. Pick a target and apply business semantics.'));
+        root.appendChild(hint(document, t('devPanel.noAnnotationsYet')));
         return;
     }
     for (const binding of items) {
         const item = document.createElement('div');
         item.className = 'annotator-binding';
         const text = document.createElement('span');
-        text.textContent = `${String(binding.ruleId)}  ${bindingSummary(binding)}`;
-        const removeButton = button(document, 'Remove', () => {
+        text.textContent = `${String(binding.ruleId)}  ${bindingSummary(binding, t)}`;
+        const removeButton = button(document, t('devPanel.action.remove'), () => {
             remove(String(binding.ruleId));
         });
         item.append(text, removeButton);
@@ -263,11 +337,12 @@ const renderDiagnostics = (
     document: Document,
     root: HTMLElement,
     state: AnnotatorSessionState,
+    t: Translator,
 ): void => {
     root.replaceChildren();
     const diagnostics = state.validation?.diagnostics ?? state.projection?.diagnostics ?? [];
     if (diagnostics.length === 0) {
-        root.appendChild(hint(document, 'No diagnostics.'));
+        root.appendChild(hint(document, t('devPanel.noDiagnostics')));
         return;
     }
     for (const diagnostic of diagnostics.slice(0, 20)) {
@@ -284,8 +359,9 @@ const semanticInput = (
     rawDisplayName: string,
     pageKind: string,
     target: AnnotatorTarget,
+    t: Translator,
 ): AnnotatorSemanticInput => {
-    const value = required(rawValue, semanticPlaceholder(kind));
+    const value = required(rawValue, semanticPlaceholder(kind, t), t);
     const name = rawDisplayName.trim() || target.label;
     if (kind === 'entity') {
         return {
@@ -318,10 +394,11 @@ const editorDraft = (
     profileName: string,
     pageKind: string,
     urlPattern: string,
+    t: Translator,
 ): AnnotatorDraft => {
     const parsed = parseDraft(raw, profileName);
     const normalizedProfileName = profileName.trim() || parsed.profileName;
-    if (!normalizedProfileName) {throw new Error('profile name is required');}
+    if (!normalizedProfileName) {throw new Error(t('devPanel.error.profileRequired'));}
     return {
         ...parsed,
         profileName: normalizedProfileName,
@@ -378,12 +455,14 @@ const removeRule = (draft: AnnotatorDraft, ruleId: string): AnnotatorDraft => {
 const currentTarget = (state: AnnotatorSessionState, targetId: string): AnnotatorTarget | undefined =>
     state.projection?.targets.find((target) => target.id === targetId);
 
-const selectionText = (state: AnnotatorSessionState): string => {
+const selectionText = (state: AnnotatorSessionState, t: Translator): string => {
     const selection = state.projection?.selection;
-    if (!selection || selection.status === 'none') {return 'No confirmed selection.';}
-    if (selection.status === 'resolved') {return `Selected canonical node: ${selection.nodeId}`;}
-    if (selection.status === 'ambiguous') {return `Ambiguous selection: ${selection.candidateNodeIds.join(', ')}`;}
-    return 'Selection is stale. Pick the target again.';
+    if (!selection || selection.status === 'none') {return t('devPanel.selectionNone');}
+    if (selection.status === 'resolved') {return t('devPanel.selectionResolved', {nodeId: selection.nodeId});}
+    if (selection.status === 'ambiguous') {
+        return t('devPanel.selectionAmbiguous', {nodes: selection.candidateNodeIds.join(', ')});
+    }
+    return t('devPanel.selectionStale');
 };
 
 const stateSummary = (state: AnnotatorSessionState): string => {
@@ -396,28 +475,28 @@ const stateSummary = (state: AnnotatorSessionState): string => {
 const targetLabel = (target: AnnotatorTarget): string =>
     `${target.kind}${target.domain ? `/${target.domain}` : ''}: ${target.label ?? target.memberId ?? target.id}`;
 
-const semanticLabel = (kind: SemanticKind): string => ({
-    entity: 'Business entity',
-    field: 'Form field',
-    action: 'Form action',
-    column: 'Table column',
-    'primary-key': 'Table primary key',
-    'table-action': 'Table row action',
+const semanticLabel = (kind: SemanticKind, t: Translator): string => ({
+    entity: t('devPanel.semantic.entity'),
+    field: t('devPanel.semantic.field'),
+    action: t('devPanel.semantic.action'),
+    column: t('devPanel.semantic.column'),
+    'primary-key': t('devPanel.semantic.primary-key'),
+    'table-action': t('devPanel.semantic.table-action'),
 })[kind];
 
-const semanticPlaceholder = (kind: SemanticKind): string => ({
-    entity: 'businessTag, e.g. order.form',
-    field: 'fieldKey, e.g. buyer',
-    action: 'actionIntent, e.g. submit',
-    column: 'fieldKey, e.g. orderNo',
-    'primary-key': 'fieldKey, e.g. orderNo',
-    'table-action': 'actionIntent, e.g. approve',
+const semanticPlaceholder = (kind: SemanticKind, t: Translator): string => ({
+    entity: t('devPanel.placeholder.entity'),
+    field: t('devPanel.placeholder.field'),
+    action: t('devPanel.placeholder.action'),
+    column: t('devPanel.placeholder.column'),
+    'primary-key': t('devPanel.placeholder.primary-key'),
+    'table-action': t('devPanel.placeholder.table-action'),
 })[kind];
 
-const bindingSummary = (binding: Record<string, unknown>): string => [
+const bindingSummary = (binding: Record<string, unknown>, t: Translator): string => [
     binding.businessTag, binding.fieldKey, binding.actionIntent,
-    binding.primaryKey ? 'primary-key' : undefined,
-    Array.isArray(binding.columns) ? `${String(binding.columns.length)} columns` : undefined,
+    binding.primaryKey ? t('devPanel.bindingPrimaryKey') : undefined,
+    Array.isArray(binding.columns) ? t('devPanel.bindingColumns', {count: binding.columns.length}) : undefined,
 ].filter(Boolean).join(' · ');
 
 const emptyDraft = (profileName: string): AnnotatorDraft => ({
@@ -431,14 +510,18 @@ const isArtifactPart = (value: unknown, collection: 'rules' | 'bindings'): boole
     && (value as Record<string, unknown>).version === 2
     && Array.isArray((value as Record<string, unknown>)[collection]);
 
-const section = (document: Document, titleText: string, ...children: Node[]): HTMLElement => {
+const section = (
+    document: Document,
+    titleText: string,
+    ...children: Node[]
+): {root: HTMLElement; title: HTMLElement} => {
     const root = document.createElement('div');
     root.className = 'annotator-section';
     const title = document.createElement('div');
     title.className = 'title';
     title.textContent = titleText;
     root.append(title, ...children);
-    return root;
+    return {root, title};
 };
 
 const row = (document: Document): HTMLElement => {
@@ -491,9 +574,9 @@ const hint = (document: Document, text: string): HTMLElement => {
     return element;
 };
 
-const required = (value: string, field: string): string => {
+const required = (value: string, field: string, t: Translator): string => {
     const normalized = value.trim();
-    if (!normalized) {throw new Error(`${field} is required`);}
+    if (!normalized) {throw new Error(t('devPanel.error.fieldRequired', {field}));}
     return normalized;
 };
 

@@ -8,6 +8,9 @@ import EditCard from '../canvas/EditCard.vue';
 import {entityVisualId, paginationPageVisualId} from '../visual_ids.js';
 import {annotationVisualState, type BusinessObjectEditPatch} from '../state/product_ui.js';
 import {placeFloatingPanel} from '../layout/floating_panel.js';
+import {useAnnotatorLocale} from '../i18n.js';
+
+const {at} = useAnnotatorLocale();
 
 const props = defineProps<{
     boxes: AnnotationBox[];
@@ -260,7 +263,7 @@ const onReselect = (): void => {
             @pointercancel.stop="onLabelPointerUp"
         >
             <span class="annotator-label-name">{{ label.labelName }}</span>
-            <span v-if="label.primaryKey" class="annotator-primary-key-badge">主键</span>
+            <span v-if="label.primaryKey" class="annotator-primary-key-badge">{{ at('label.primaryKeyBadge') }}</span>
             <span
                 v-if="label.matchCount > 1"
                 class="annotator-label-count"
@@ -312,8 +315,8 @@ const onReselect = (): void => {
     padding: 4px 8px;
     border: 1.5px solid var(--annotation-color, #64748b);
     border-radius: 8px;
-    background: #ffffff;
-    color: #0f172a;
+    background: var(--ann-bg, rgba(30, 30, 30, 0.96));
+    color: var(--ann-text, #e2e8f0);
     font-size: 12px;
     overflow: hidden;
     white-space: nowrap;
@@ -321,37 +324,37 @@ const onReselect = (): void => {
     pointer-events: auto;
     touch-action: none;
     user-select: none;
-    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.40), 0 0 0 1px rgba(255, 255, 255, 0.14);
     text-align: left;
-    overflow: hidden;
 }
 .annotator-label[data-side="top"],
 .annotator-label[data-side="bottom"] {
     justify-content: center;
-    box-shadow: 0 3px 9px rgba(15, 23, 42, 0.14);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .annotator-label.selected {
-    border-color: #0f172a;
+    border-color: #38bdf8;
     border-style: solid !important;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(56, 189, 248, 0.45);
 }
-.annotator-label.state-inferred { opacity: .78; }
+.annotator-label.state-inferred { opacity: .88; }
 .annotator-label.state-error {
-    border-color: #dc2626;
-    background: #fff7f7;
-    color: #991b1b;
+    border-color: #f14c4c;
+    background: var(--ann-danger-bg, rgba(90, 29, 29, 0.94));
+    color: #fecaca;
 }
 .annotator-label.ignored {
     opacity: 0.55;
-    background: #f1f5f9;
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-muted, #9d9d9d);
 }
 .annotator-label-name {
     font-weight: 700;
 }
 .annotator-label-count {
     margin-left: auto;
-    background: #dbeafe;
-    color: #1d4ed8;
+    background: rgba(59, 130, 246, 0.28);
+    color: #93c5fd;
     border-radius: 999px;
     padding: 1px 6px;
     font-size: 11px;
@@ -361,20 +364,21 @@ const onReselect = (): void => {
     flex: 0 0 auto;
     border-radius: 999px;
     padding: 1px 6px;
-    background: #fef3c7;
-    color: #92400e;
-    font-size: 9px;
+    background: var(--ann-warning-bg, rgba(120, 53, 15, 0.48));
+    color: var(--ann-warning, #fbbf24);
+    font-size: 10px;
     font-weight: 800;
 }
 .annotator-edit-anchor {
     position: absolute;
     pointer-events: auto;
     z-index: 3;
-    border: 1px solid #cbd5e1;
-    border-radius: 14px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 12px;
     padding: 12px;
-    background: rgba(255, 255, 255, .98);
-    box-shadow: 0 18px 48px rgba(15, 23, 42, .26);
+    background: var(--ann-bg-elevated, rgba(37, 37, 38, 0.97));
+    color: var(--ann-text, #e2e8f0);
+    box-shadow: var(--ann-shadow, 0 18px 48px rgba(0, 0, 0, 0.52));
     backdrop-filter: blur(16px);
     max-height: calc(100vh - 24px);
     overflow: auto;

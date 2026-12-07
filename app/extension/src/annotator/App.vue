@@ -46,7 +46,7 @@ import {
 } from './layout/annotation_boxes.js';
 import {computeLabelPlacements, type LabelPlacement} from './layout/label_layout.js';
 import {projectViewportRect} from './layout/box_geometry.js';
-import {placeFloatingPanel} from './layout/floating_panel.js';
+import {placeFloatingDock, placeFloatingPanel} from './layout/floating_panel.js';
 import {createViewportScheduler} from './layout/viewport_tracker.js';
 import {
     candidatesForPurpose,
@@ -89,6 +89,9 @@ import {enrichInferredFieldNamesFromDom} from './state/dom_labels.js';
 import {enrichVisualBindingsFromDom} from './state/dom_geometry.js';
 import {annotationIdFromDomTarget, applyDomMarkers, clearDomMarkers} from './state/dom_markers.js';
 import {annotationIdBelowInteractionShield} from './state/dom_marker_hit_test.js';
+import {initAnnotatorLocaleSync, useAnnotatorLocale} from './i18n.js';
+
+const {at} = useAnnotatorLocale();
 
 const props = defineProps<{
     state: AnnotatorState;
@@ -146,8 +149,67 @@ const pendingEditorOffset = ref({x: 0, y: 0});
 const detailEditorDirty = ref(false);
 const coordinateProbe = ref<HTMLElement | null>(null);
 const overlaySpace = ref({x: 0, y: 0, scaleX: 1, scaleY: 1});
+const dockRef = ref<HTMLElement | null>(null);
+const dockOffset = ref<{x: number; y: number} | null>(null);
+const dockSize = ref({width: 520, height: 48});
+let dockDrag: {pointerId: number; x: number; y: number} | null = null;
 let pickerDetach: PickerDetach | null = null;
 let mutationObserver: MutationObserver | null = null;
+let stopLocaleSync: (() => void) | null = null;
+
+const floatingDockStyle = computed<CSSProperties>(() => {
+    if (!dockOffset.value) {return {};}
+    const pos = placeFloatingDock({
+        viewport: {width: viewport.value.width, height: viewport.value.height},
+        panel: dockSize.value,
+        offset: dockOffset.value,
+    });
+    return {
+        left: `${pos.left}px`,
+        top: `${pos.top}px`,
+        bottom: 'auto',
+        transform: 'none',
+    };
+});
+
+const onDockDragStart = (event: PointerEvent): void => {
+    if (event.button !== 0 || !dockRef.value) {return;}
+    const rect = dockRef.value.getBoundingClientRect();
+    dockSize.value = {
+        width: Math.max(200, Math.round(rect.width)),
+        height: Math.max(40, Math.round(rect.height)),
+    };
+    if (!dockOffset.value) {
+        const base = placeFloatingDock({
+            viewport: {width: viewport.value.width, height: viewport.value.height},
+            panel: dockSize.value,
+        });
+        dockOffset.value = {x: rect.left - base.left, y: rect.top - base.top};
+    }
+    dockDrag = {pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    event.preventDefault();
+};
+
+const onDockDragMove = (event: PointerEvent): void => {
+    if (!dockDrag || dockDrag.pointerId !== event.pointerId || !dockOffset.value) {return;}
+    const dx = event.clientX - dockDrag.x;
+    const dy = event.clientY - dockDrag.y;
+    if (dx === 0 && dy === 0) {return;}
+    dockDrag.x = event.clientX;
+    dockDrag.y = event.clientY;
+    dockOffset.value = {
+        x: dockOffset.value.x + dx,
+        y: dockOffset.value.y + dy,
+    };
+};
+
+const onDockDragEnd = (event: PointerEvent): void => {
+    if (!dockDrag || dockDrag.pointerId !== event.pointerId) {return;}
+    const handle = event.currentTarget as HTMLElement;
+    if (handle.hasPointerCapture(event.pointerId)) {handle.releasePointerCapture(event.pointerId);}
+    dockDrag = null;
+};
 
 const win = () => (typeof window !== 'undefined' ? window : null);
 
@@ -368,7 +430,9 @@ const hasLocalPendingChanges = computed(() =>
 );
 const hasUnsavedWork = computed(() => props.state.dirty || hasLocalPendingChanges.value);
 const dockCopy = computed(() =>
-    hasLocalPendingChanges.value ? '请先应用当前修改' : (currentEntity.value?.name || '识别结果'),
+    hasLocalPendingChanges.value
+        ? at('dock.applyPendingFirst')
+        : (currentEntity.value?.name || at('dock.recognizedResults')),
 );
 
 const cancelSettings = (): void => {
@@ -382,7 +446,7 @@ const toggleSettings = (): void => {
         return;
     }
     if (pendingAnnotationEdit.value || detailEditorDirty.value) {
-        showActionGuide('请先应用或取消当前修改。');
+        showActionGuide(at('dock.applyOrCancelPending'));
         return;
     }
     settingsNameValue.value = currentEntity.value?.name ?? '';
@@ -391,7 +455,7 @@ const toggleSettings = (): void => {
 
 const applySettings = (): void => {
     if (!props.state.canvasDraft || !currentEntity.value) {return;}
-    const name = settingsNameValue.value.trim() || '业务区域';
+    const name = settingsNameValue.value.trim() || at('settings.defaultAreaName');
     const nextDraft = updateEntity(
         props.state.canvasDraft,
         currentEntity.value.id,
@@ -404,9 +468,9 @@ const applySettings = (): void => {
 const entryChoiceMessage = computed(() => {
     const hasDraft = Boolean(recoverableSessionState.value?.canvasDraft);
     const hasSaved = props.state.availableProfiles.length > 0;
-    if (hasDraft && hasSaved) {return '发现未完成草稿和已有标注';}
-    if (hasDraft) {return '发现未完成草稿';}
-    return '发现已有标注';
+    if (hasDraft && hasSaved) {return at('entry.draftAndSaved');}
+    if (hasDraft) {return at('entry.draftOnly');}
+    return at('entry.savedOnly');
 });
 
 const startFreshAnnotation = async (): Promise<void> => {
@@ -440,7 +504,7 @@ const startFreshAnnotation = async (): Promise<void> => {
         enterEntityPickMode();
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        applyState(failed(props.state, `无法新建标注：${message}`));
+        applyState(failed(props.state, at('error.cannotStartFresh', {message})));
     } finally {
         entryChoiceBusy.value = false;
     }
@@ -485,7 +549,7 @@ const editSelectedProfile = async (): Promise<void> => {
         applyState(next);
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        applyState(failed(props.state, `无法打开已有标注：${message}`));
+        applyState(failed(props.state, at('error.cannotOpenSaved', {message})));
     } finally {
         entryChoiceBusy.value = false;
     }
@@ -493,12 +557,12 @@ const editSelectedProfile = async (): Promise<void> => {
 
 const requestExit = (): void => {
     if (hasLocalPendingChanges.value) {
-        showActionGuide('请先应用或取消当前修改。');
+        showActionGuide(at('dock.applyOrCancelPending'));
         return;
     }
     if (hasUnsavedWork.value) {
         exitConfirmOpen.value = true;
-        showActionGuide('未保存修改会保留为草稿。');
+        showActionGuide(at('dock.unsavedKeptAsDraft'));
         return;
     }
     emit('exit');
@@ -516,20 +580,20 @@ const confirmExit = async (): Promise<void> => {
             const snapshot = sessionStateSnapshot();
             const key = buildSessionKey(snapshot);
             if (!key || !snapshot.canvasDraft || !snapshot.pageIdentity || !props.sessionStore) {
-                throw new Error('草稿存储不可用');
+                throw new Error(at('error.draftStorageUnavailable'));
             }
             await props.sessionStore.saveDraft(key, snapshot.canvasDraft, snapshot.pageIdentity, snapshot.artifactRevision);
             const verified = await props.sessionStore.loadDraft(key, snapshot.pageIdentity);
             if (!verified
                 || stableJson(verified.draft) !== stableJson(snapshot.canvasDraft)
                 || verified.baseArtifactRevision !== snapshot.artifactRevision) {
-                throw new Error('草稿写入校验失败');
+                throw new Error(at('error.draftVerifyFailed'));
             }
         }
         emit('exit');
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        applyState(failed(props.state, `无法保留草稿：${message}`));
+        applyState(failed(props.state, at('error.cannotKeepDraft', {message})));
     }
 };
 
@@ -571,7 +635,7 @@ const annotatorDebugJson = computed(() => JSON.stringify({
     pickGuideVisible: pickGuideVisible.value,
 }));
 const pickIntentLabel = computed(() =>
-    currentAddOptions.value.find((option) => option.type === pickRequestedType.value)?.label.replace(/^添加/u, '') ?? null);
+    currentAddOptions.value.find((option) => option.type === pickRequestedType.value)?.shortLabel ?? null);
 
 const hasInternalObjects = computed(() => {
     const entity = currentEntity.value;
@@ -594,10 +658,10 @@ const canvasPresentation = computed(() => deriveCanvasPresentation(
 
 const isBusy = computed(() => operation.value !== null || props.state.mode === 'checking' || props.state.mode === 'saving');
 const busyLabel = computed(() => {
-    if (operation.value === 'recognize') {return '正在分析当前页面…';}
-    if (operation.value === 'check' || props.state.mode === 'checking') {return '正在检查标注…';}
-    if (operation.value === 'save' || props.state.mode === 'saving') {return '正在保存…';}
-    if (operation.value === 'pick') {return '正在识别所选对象…';}
+    if (operation.value === 'recognize') {return at('busy.recognize');}
+    if (operation.value === 'check' || props.state.mode === 'checking') {return at('busy.check');}
+    if (operation.value === 'save' || props.state.mode === 'saving') {return at('busy.save');}
+    if (operation.value === 'pick') {return at('busy.pick');}
     return '';
 });
 
@@ -658,7 +722,7 @@ const selectedAnnotation = computed<CanvasAnnotationDraft | null>(() => {
         return {
             id: annotationId,
             type: 'pagination',
-            name: '下一页',
+            name: at('role.nextPage'),
             businessKey: entity.pagination.actionIntent,
             target: entity.pagination.pageTarget,
             origin: entity.origin,
@@ -693,10 +757,10 @@ const blockingIssueRecovery = computed(() =>
     resolveCheckIssueRecovery(entities.value, blockingCheckIssue.value));
 
 const errorActionLabel = computed(() => {
-    if (productStage.value === 'scope') {return '重新选择范围';}
-    if (blockingIssueRecovery.value) {return '重新选择位置';}
-    if (blockingCheckIssue.value || productStage.value === 'recognize') {return '重新识别';}
-    return '重试';
+    if (productStage.value === 'scope') {return at('error.action.reselectScope');}
+    if (blockingIssueRecovery.value) {return at('error.action.reselectTarget');}
+    if (blockingCheckIssue.value || productStage.value === 'recognize') {return at('error.action.reRecognize');}
+    return at('error.action.retry');
 });
 
 const selectEntity = (entityId: string): void => {
@@ -848,7 +912,7 @@ const runCheckAndSave = async (): Promise<void> => {
 
 const requestSave = async (): Promise<void> => {
     if (hasLocalPendingChanges.value) {
-        showActionGuide('请先应用或取消当前修改。');
+        showActionGuide(at('dock.applyOrCancelPending'));
         return;
     }
     await runCheckAndSave();
@@ -897,7 +961,7 @@ const runRecognizeFromState = async (sourceState: AnnotatorState): Promise<void>
                 }));
                 showRecognitionGuide(recognizedEntity);
             } else {
-                showActionGuide('已重新识别，可使用撤销恢复。');
+                showActionGuide(at('guide.reRecognized'));
             }
         }
     } finally {
@@ -959,11 +1023,11 @@ const enterPickMode = (
     requestedType: BusinessObjectAddOption['type'] | null = null,
 ): void => {
     if (hasLocalPendingChanges.value) {
-        showActionGuide('请先应用或取消当前修改。');
+        showActionGuide(at('dock.applyOrCancelPending'));
         return;
     }
     if (!props.state.canvasDraft || !ensurePickTargetEntity()) {
-        applyState(failed(props.state, '请先选择并确认实体区域。'));
+        applyState(failed(props.state, at('error.selectEntityFirst')));
         return;
     }
     detailEditorDirty.value = false;
@@ -982,7 +1046,7 @@ const enterPickMode = (
 
 const enterEntityPickMode = (): void => {
     if (hasLocalPendingChanges.value) {
-        showActionGuide('请先应用或取消当前修改。');
+        showActionGuide(at('dock.applyOrCancelPending'));
         return;
     }
     pickPurpose.value = 'entity';
@@ -1001,7 +1065,7 @@ const enterEntityPickMode = (): void => {
 
 const toggleObjectPanel = (): void => {
     if (!objectPanelOpen.value && hasLocalPendingChanges.value) {
-        showActionGuide('请先应用或取消当前修改。');
+        showActionGuide(at('dock.applyOrCancelPending'));
         return;
     }
     objectPanelOpen.value = !objectPanelOpen.value;
@@ -1076,7 +1140,7 @@ const onHoverUpdate = (rect: PickRect | null, p: {x: number; y: number}): void =
 const onPickEvent = async (event: {fingerprint: PickFingerprint; pointer: {x: number; y: number}}): Promise<void> => {
     if (operation.value === 'pick') {return;}
     if (!props.client) {
-        applyState(failed(props.state, 'picker unavailable: no dispatch client'));
+        applyState(failed(props.state, at('error.pickerUnavailable')));
         return;
     }
     pickPointer.value = event.pointer;
@@ -1086,7 +1150,7 @@ const onPickEvent = async (event: {fingerprint: PickFingerprint; pointer: {x: nu
         result = await props.client.pick({fingerprint: event.fingerprint, purpose: pickPurpose.value});
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        applyState(failed(props.state, `pick failed: ${message}`));
+        applyState(failed(props.state, at('error.pickFailed', {message})));
         return;
     } finally {
         operation.value = null;
@@ -1100,14 +1164,16 @@ const onPickEvent = async (event: {fingerprint: PickFingerprint; pointer: {x: nu
         );
         if (candidates.length === 0) {
             pickCandidates.value = [];
-            pickError.value = `所选对象不能作为${pickIntentLabel.value || '当前业务对象'}，请重新点击。`;
+            pickError.value = at('error.invalidPickTarget', {
+                target: pickIntentLabel.value || at('error.invalidPickTargetFallback'),
+            });
             showPickGuide(6000);
             return;
         }
     }
     if (pickPurpose.value === 'entity' && candidates.length === 0) {
         exitPickMode();
-        applyState(failed(props.state, '没有识别到完整区域，请点击区域内的字段或表格后重试。'));
+        applyState(failed(props.state, at('error.noEntityDetected')));
         return;
     }
     pickError.value = null;
@@ -1121,7 +1187,7 @@ const onPickConfirm = async (): Promise<void> => {
     if (pickPurpose.value === 'entity') {
         if (!isConfirmableEntityCandidate(candidate)) {
             exitPickMode();
-            applyState(failed(props.state, '没有找到可保存的区域，请重新选择。'));
+            applyState(failed(props.state, at('error.noSaveableArea')));
             return;
         }
         try {
@@ -1158,12 +1224,12 @@ const onPickConfirm = async (): Promise<void> => {
     }
     const entityId = ensurePickTargetEntity();
     if (!entityId) {
-        applyState(failed(props.state, 'cannot confirm pick without an active entity'));
+        applyState(failed(props.state, at('error.noActiveEntity')));
         return;
     }
     const entity = entities.value.find((e) => e.id === entityId);
     if (!entity) {
-        applyState(failed(props.state, `entity not found: ${entityId}`));
+        applyState(failed(props.state, at('error.entityNotFound', {entityId})));
         return;
     }
     const plan = planAnnotationFromCandidate(
@@ -1352,7 +1418,7 @@ const onDeleteAnnotation = (annotationId: string): void => {
     applyState(draftEdited(props.state, nextDraft));
     detailEditorDirty.value = false;
     applyState(pickReceived(props.state, {annotationId: null, entityId}));
-    showActionGuide('已删除，可使用撤销恢复。');
+    showActionGuide(at('guide.deleted'));
 };
 
 const onIgnoreAnnotation = (annotationId: string): void => {
@@ -1363,7 +1429,7 @@ const onIgnoreAnnotation = (annotationId: string): void => {
     applyState(draftEdited(props.state, nextDraft));
     detailEditorDirty.value = false;
     applyState(pickReceived(props.state, {annotationId: null, entityId}));
-    showActionGuide('已设为不使用，可使用撤销恢复。');
+    showActionGuide(at('guide.ignored'));
 };
 
 const isHighlightOnlyMode = (): boolean => {
@@ -1416,7 +1482,7 @@ const onKeyDown = (event: KeyboardEvent): void => {
         case 'delete':
             if (props.state.currentAnnotationId) {
                 event.preventDefault();
-                showActionGuide('请在详情中确认删除。');
+                showActionGuide(at('guide.confirmDeleteInDetail'));
             }
             break;
         case 'save':
@@ -1426,7 +1492,7 @@ const onKeyDown = (event: KeyboardEvent): void => {
         case 'undo':
             event.preventDefault();
             if (hasLocalPendingChanges.value) {
-                showActionGuide('请先应用或取消当前修改。');
+                showActionGuide(at('dock.applyOrCancelPending'));
             } else {
                 applyUndo();
             }
@@ -1434,7 +1500,7 @@ const onKeyDown = (event: KeyboardEvent): void => {
         case 'redo':
             event.preventDefault();
             if (hasLocalPendingChanges.value) {
-                showActionGuide('请先应用或取消当前修改。');
+                showActionGuide(at('dock.applyOrCancelPending'));
             } else {
                 applyRedo();
             }
@@ -1514,9 +1580,7 @@ const onGlobalPointerDown = (event: PointerEvent): void => {
         settingsOpen.value &&
         !(insideDock && hasLocalPendingChanges.value) &&
         !eventPathHasClass(event, 'settings-popover') &&
-        !event.composedPath().some((node) =>
-            node instanceof Element && node.getAttribute('aria-label') === '设置',
-        )
+        !eventPathHasAction(event, 'settings')
     ) {
         cancelSettings();
     }
@@ -1575,6 +1639,7 @@ let entryPreparedFor: string | null = null;
 let entryPrepareRequest = 0;
 
 onMounted(() => {
+    stopLocaleSync = initAnnotatorLocaleSync();
     void nextTick().then(() => {
         refreshOverlaySpace();
         refreshViewport();
@@ -1606,6 +1671,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (stopLocaleSync) {
+        stopLocaleSync();
+        stopLocaleSync = null;
+    }
     scheduler.dispose();
     if (pickerDetach) {
         pickerDetach();
@@ -1689,6 +1758,7 @@ watch(
         entryDiscardConfirmOpen.value = false;
         recoverableSessionState.value = null;
         selectedProfileName.value = '';
+        dockOffset.value = null;
         exitPickMode();
     },
 );
@@ -1775,19 +1845,30 @@ watch(
 
         <div
             v-if="entryChoiceOpen && !pickMode"
+            ref="dockRef"
             class="floating-dock entry-choice-dock dock-bottom"
+            :style="floatingDockStyle"
             data-annotator-action="entry-choice"
         >
+            <span
+                class="dock-drag-handle"
+                :title="at('dock.dragToolbar')"
+                aria-hidden="true"
+                @pointerdown="onDockDragStart"
+                @pointermove="onDockDragMove"
+                @pointerup="onDockDragEnd"
+                @pointercancel="onDockDragEnd"
+            >⋮⋮</span>
             <template v-if="entryDiscardConfirmOpen">
-                <strong>舍弃未完成草稿？</strong>
-                <button type="button" data-annotator-action="keep-draft" :disabled="entryChoiceBusy" @click="cancelDiscardDraft">保留草稿</button>
+                <strong>{{ at('entry.discardConfirm') }}</strong>
+                <button type="button" data-annotator-action="keep-draft" :disabled="entryChoiceBusy" @click="cancelDiscardDraft">{{ at('entry.keepDraft') }}</button>
                 <button
                     type="button"
                     class="danger-inline"
                     data-annotator-action="confirm-discard-draft"
                     :disabled="entryChoiceBusy"
                     @click="startFreshAnnotation"
-                >舍弃并新建</button>
+                >{{ at('entry.discardAndNew') }}</button>
             </template>
             <template v-else>
                 <strong>{{ entryChoiceMessage }}</strong>
@@ -1797,9 +1878,9 @@ watch(
                     data-annotator-action="continue-draft"
                     :disabled="entryChoiceBusy"
                     @click="continueSessionDraft"
-                >继续草稿</button>
+                >{{ at('entry.continueDraft') }}</button>
                 <template v-if="state.availableProfiles.length">
-                    <select v-model="selectedProfileName" aria-label="选择已有标注" :disabled="entryChoiceBusy">
+                    <select v-model="selectedProfileName" :aria-label="at('entry.selectSaved')" :disabled="entryChoiceBusy">
                         <option
                             v-for="profile in state.availableProfiles"
                             :key="profile.profileName"
@@ -1811,7 +1892,7 @@ watch(
                         data-annotator-action="edit-existing"
                         :disabled="entryChoiceBusy || !selectedProfileName"
                         @click="editSelectedProfile"
-                    >编辑已有</button>
+                    >{{ at('entry.editExisting') }}</button>
                 </template>
                 <button
                     type="button"
@@ -1819,8 +1900,8 @@ watch(
                     data-annotator-action="start-fresh"
                     :disabled="entryChoiceBusy"
                     @click="requestFreshAnnotation"
-                >新建标注</button>
-                <button type="button" aria-label="关闭画布" :disabled="entryChoiceBusy" @click="emit('exit')">×</button>
+                >{{ at('entry.startFresh') }}</button>
+                <button type="button" :aria-label="at('dock.closeCanvas')" :disabled="entryChoiceBusy" @click="emit('exit')">×</button>
             </template>
         </div>
 
@@ -1840,30 +1921,41 @@ watch(
 
         <div
             v-if="(productStage === 'review' || productStage === 'edit') && !pickMode"
+            ref="dockRef"
             class="floating-dock edit-dock dock-bottom"
+            :style="floatingDockStyle"
         >
+            <span
+                class="dock-drag-handle"
+                :title="at('dock.dragToolbar')"
+                aria-hidden="true"
+                @pointerdown="onDockDragStart"
+                @pointermove="onDockDragMove"
+                @pointerup="onDockDragEnd"
+                @pointercancel="onDockDragEnd"
+            >⋮⋮</span>
             <div v-if="exitConfirmOpen" class="exit-confirm">
-                <span>有未保存修改，关闭画布后仍保留为草稿。</span>
-                <button type="button" @click="exitConfirmOpen = false">继续编辑</button>
-                <button type="button" class="exit-confirm-action" @click="confirmExit">关闭画布</button>
+                <span>{{ at('dock.exitConfirmNotice') }}</span>
+                <button type="button" @click="exitConfirmOpen = false">{{ at('dock.continueEditing') }}</button>
+                <button type="button" class="exit-confirm-action" @click="confirmExit">{{ at('dock.closeCanvas') }}</button>
             </div>
             <template v-else>
                 <span v-if="guideVisible" class="dock-guide">
                     <span class="dock-guide-copy">{{ guideMessage }}</span>
-                    <button type="button" aria-label="关闭提示" @click="dismissGuide">×</button>
+                    <button type="button" :aria-label="at('dock.dismissNotice')" @click="dismissGuide">×</button>
                 </span>
                 <strong v-else class="dock-copy">{{ dockCopy }}</strong>
                 <button
                     type="button"
-                    aria-label="撤销"
-                    title="撤销"
+                    :aria-label="at('dock.undo')"
+                    :title="at('dock.undo')"
                     :disabled="state.history.past.length === 0 || isBusy || hasLocalPendingChanges"
                     @click="applyUndo"
                 >↶</button>
                 <button
                     type="button"
-                    aria-label="重做"
-                    title="重做"
+                    :aria-label="at('dock.redo')"
+                    :title="at('dock.redo')"
                     :disabled="state.history.future.length === 0 || isBusy || hasLocalPendingChanges"
                     @click="applyRedo"
                 >↷</button>
@@ -1874,41 +1966,41 @@ watch(
                     :class="{active: objectPanelOpen}"
                     :disabled="isBusy"
                     @click="toggleObjectPanel"
-                >识别结果 {{ currentEntitySummary.total }}</button>
+                >{{ at('dock.recognizedCount', {count: currentEntitySummary.total}) }}</button>
                 <button
                     type="button"
                     data-annotator-action="adjust-range"
                     :disabled="isBusy"
                     @click="enterEntityPickMode"
-                >调整范围</button>
+                >{{ at('dock.adjustArea') }}</button>
                 <button
                     type="button"
                     class="dock-primary annotator-save-action"
                     data-annotator-action="save-rules"
                     :class="{saved: !state.dirty && Boolean(state.artifactRevision)}"
                     :disabled="isBusy || !state.profileName || (!state.dirty && !hasLocalPendingChanges)"
-                    :title="hasLocalPendingChanges ? '请先应用或取消当前修改' : '保存规则并退出'"
+                    :title="hasLocalPendingChanges ? at('dock.applyOrCancelPendingTitle') : at('dock.saveRulesAndExitTitle')"
                     @click="requestSave"
                 >
-                    <span v-if="operation === 'check'">检查中…</span>
-                    <span v-else-if="operation === 'save'">保存中…</span>
-                    <span v-else-if="hasLocalPendingChanges">先应用当前修改</span>
-                    <span v-else-if="!state.dirty && state.artifactRevision">✓ 已保存</span>
-                    <span v-else>保存并退出</span>
+                    <span v-if="operation === 'check'">{{ at('dock.checking') }}</span>
+                    <span v-else-if="operation === 'save'">{{ at('dock.saving') }}</span>
+                    <span v-else-if="hasLocalPendingChanges">{{ at('dock.applyChangesShort') }}</span>
+                    <span v-else-if="!state.dirty && state.artifactRevision">{{ at('dock.saved') }}</span>
+                    <span v-else>{{ at('dock.saveAndExit') }}</span>
                 </button>
                 <button
                     type="button"
                     data-annotator-action="settings"
-                    aria-label="设置"
-                    title="设置"
+                    :aria-label="at('dock.settings')"
+                    :title="at('dock.settings')"
                     :class="{active: settingsOpen}"
                     @click="toggleSettings"
                 >⚙</button>
                 <button
                     type="button"
                     data-annotator-action="exit"
-                    aria-label="关闭画布"
-                    title="关闭画布"
+                    :aria-label="at('dock.closeCanvas')"
+                    :title="at('dock.closeCanvas')"
                     @click="requestExit"
                 >×</button>
             </template>
@@ -1919,24 +2011,24 @@ watch(
             class="settings-popover dock-bottom"
         >
             <header>
-                <strong>区域设置</strong>
-                <button type="button" aria-label="关闭设置" @click="cancelSettings">×</button>
+                <strong>{{ at('settings.title') }}</strong>
+                <button type="button" :aria-label="at('settings.close')" @click="cancelSettings">×</button>
             </header>
             <label>
-                <span>业务区域名称</span>
-                <input v-model="settingsNameValue" type="text" placeholder="例如：订单查询列表" />
+                <span>{{ at('settings.areaNameLabel') }}</span>
+                <input v-model="settingsNameValue" type="text" :placeholder="at('settings.areaNamePlaceholder')" />
             </label>
             <div class="settings-actions">
-                <button type="button" class="quiet-action" @click="cancelSettings">取消</button>
-                <button type="button" class="dock-primary" :disabled="!settingsDirty || isBusy" @click="applySettings">应用</button>
+                <button type="button" class="quiet-action" @click="cancelSettings">{{ at('settings.cancel') }}</button>
+                <button type="button" class="dock-primary" :disabled="!settingsDirty || isBusy" @click="applySettings">{{ at('settings.apply') }}</button>
             </div>
             <button
                 type="button"
                 class="quiet-action"
                 :disabled="isBusy || settingsDirty"
-                :title="settingsDirty ? '请先应用或取消名称修改' : '重新分析当前区域'"
+                :title="settingsDirty ? at('settings.reRecognizeBlockedTitle') : at('settings.reRecognizeTitle')"
                 @click="runRecognize"
-            >重新识别</button>
+            >{{ at('settings.reRecognize') }}</button>
         </div>
 
         <div
@@ -1947,12 +2039,12 @@ watch(
             <template v-if="pickGuideVisible">
                 <span class="pick-guide-icon">⌖</span>
                 <div>
-                    <strong>{{ pickError || (pickPurpose === 'entity' ? '点击要自动化的区域' : `点击要添加的${pickIntentLabel || '页面对象'}`) }}</strong>
-                    <small>{{ pickPurpose === 'entity' ? '点击区域内任意内容后确认。' : '选择后可确认或调整范围。' }}</small>
+                    <strong>{{ pickError || (pickPurpose === 'entity' ? at('pick.guideEntityTitle') : at('pick.guideObjectTitle', {target: pickIntentLabel || at('role.pageObject')})) }}</strong>
+                    <small>{{ pickPurpose === 'entity' ? at('pick.guideEntityHint') : at('pick.guideObjectHint') }}</small>
                 </div>
-                <button type="button" data-annotator-action="hide-pick-guide" @click="hidePickGuide">隐藏</button>
+                <button type="button" data-annotator-action="hide-pick-guide" @click="hidePickGuide">{{ at('pick.hideGuide') }}</button>
             </template>
-            <button type="button" data-annotator-action="cancel-pick" @click="onPickCancel">退出选择</button>
+            <button type="button" data-annotator-action="cancel-pick" @click="onPickCancel">{{ at('pick.exitPick') }}</button>
         </div>
     </div>
 
@@ -2043,8 +2135,8 @@ watch(
     inset: 0;
     z-index: 2147483644;
     pointer-events: none;
-    color: #0f172a;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    color: var(--ann-text, #e2e8f0);
+    font-family: var(--ann-font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
 }
 .annotator-shell button,
 .annotator-shell input,
@@ -2063,36 +2155,59 @@ watch(
 .annotator-toast { pointer-events: auto; }
 .pick-guide { pointer-events: none; }
 .pick-guide button { pointer-events: auto; }
+.dock-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 30px;
+    border-radius: 6px;
+    color: var(--ann-text-muted, #9d9d9d);
+    font-size: 11px;
+    letter-spacing: -1px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    pointer-events: auto;
+}
+.dock-drag-handle:hover { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
+.dock-drag-handle:active { cursor: grabbing; }
 .exit-confirm {
     display: flex;
     align-items: center;
-    gap: 6px;
-    color: #7c2d12;
-    font-size: 10px;
-    font-weight: 700;
+    gap: 8px;
+    color: var(--ann-warning, #fbbf24);
+    font-size: 11px;
+    font-weight: 600;
     pointer-events: auto;
 }
 .exit-confirm span { padding: 0 6px; white-space: nowrap; }
 .exit-confirm button {
-    min-height: 32px;
-    border: 1px solid #fed7aa;
-    border-radius: 8px;
+    min-height: 30px;
+    border: 1px solid var(--ann-warning-border, #854d0e);
+    border-radius: 6px;
     padding: 0 10px;
-    background: #fff;
-    color: #9a3412;
-    font-size: 9px;
-    font-weight: 700;
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text, #e2e8f0);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
 }
-.exit-confirm .exit-confirm-action { background: #9a3412; border-color: #9a3412; color: #fff; }
+.exit-confirm button:hover { background: var(--ann-bg-hover, #3a3d41); }
+.exit-confirm .exit-confirm-action {
+    background: #b45309;
+    border-color: #d97706;
+    color: #ffffff;
+}
+.exit-confirm .exit-confirm-action:hover { background: #d97706; }
 .dock-guide {
     display: flex;
     align-items: center;
     gap: 6px;
-    max-width: 260px;
-    color: #334155;
+    max-width: 280px;
+    color: var(--ann-text-secondary, #cccccc);
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     white-space: nowrap;
 }
 .dock-guide-copy {
@@ -2107,129 +2222,162 @@ watch(
     border: 0;
     border-radius: 6px;
     background: transparent;
-    color: #64748b;
+    color: var(--ann-text-muted, #9d9d9d);
+    cursor: pointer;
 }
-.dock-guide button:hover { background: #f1f5f9; }
+.dock-guide button:hover { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
 .dock-primary {
-    min-height: 36px;
-    border: 1px solid #2563eb;
-    border-radius: 10px;
-    padding: 0 14px;
-    background: #2563eb;
-    box-shadow: 0 6px 14px rgba(37, 99, 235, .20);
-    color: #fff;
-    font-size: 10px;
-    font-weight: 750;
+    min-height: 34px;
+    border: 1px solid var(--ann-accent, #0e639c);
+    border-radius: 7px;
+    padding: 0 13px;
+    background: var(--ann-accent, #0e639c);
+    box-shadow: 0 4px 12px rgba(14, 99, 156, 0.34);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
 }
-.dock-primary:hover:not(:disabled) { background: #1d4ed8; }
+.dock-primary:hover:not(:disabled) {
+    background: var(--ann-accent-hover, #1177bb);
+    border-color: var(--ann-accent-hover, #1177bb);
+}
 .dock-primary:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .quiet-action {
-    min-height: 34px;
-    border: 1px solid #dbe3ee;
-    border-radius: 9px;
+    min-height: 32px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 6px;
     padding: 0 11px;
-    background: #fff;
-    color: #475569;
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-secondary, #cccccc);
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
 }
-.quiet-action:hover:not(:disabled) { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+.quiet-action:hover:not(:disabled) {
+    border-color: var(--ann-accent-bright, #3b82f6);
+    background: var(--ann-bg-hover, #3a3d41);
+    color: var(--ann-text, #e2e8f0);
+}
+.quiet-action:disabled { opacity: .45; cursor: default; }
 .floating-dock {
     position: fixed;
     left: 50%;
+    bottom: 16px;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: 5px;
-    max-width: calc(100vw - 28px);
-    padding: 6px;
-    border: 1px solid rgba(100, 116, 139, .26);
-    border-radius: 13px;
-    background: rgba(255, 255, 255, .94);
-    box-shadow: 0 12px 30px rgba(15, 23, 42, .17);
+    max-width: calc(100vw - 32px);
+    padding: 6px 8px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 12px;
+    background: var(--ann-bg, rgba(30, 30, 30, 0.96));
+    box-shadow: var(--ann-shadow, 0 12px 32px rgba(0, 0, 0, 0.48));
     backdrop-filter: blur(14px) saturate(1.2);
     z-index: 7;
-    pointer-events: none;
+    pointer-events: auto;
 }
-.floating-dock.dock-top { top: 62px; }
-.floating-dock.dock-bottom { bottom: 14px; }
+.floating-dock.dock-top { top: 62px; bottom: auto; }
+.floating-dock.dock-bottom { bottom: 16px; }
 .dock-copy {
     padding: 0 7px;
-    color: #334155;
-    font-size: 10px;
+    color: var(--ann-text, #e2e8f0);
+    font-size: 12px;
+    font-weight: 600;
     white-space: nowrap;
 }
 .floating-dock > button:not(.dock-primary) {
-    min-height: 34px;
+    min-height: 32px;
     border: 0;
-    border-radius: 9px;
+    border-radius: 7px;
     padding: 0 10px;
     background: transparent;
-    color: #475569;
-    font-size: 9px;
-    font-weight: 700;
+    color: var(--ann-text-secondary, #cccccc);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
     pointer-events: auto;
 }
+.floating-dock > button:not(.dock-primary).active {
+    background: var(--ann-accent-soft, rgba(14, 99, 156, 0.28));
+    color: #93c5fd;
+}
 .floating-dock > .dock-primary { pointer-events: auto; }
 .entry-choice-dock { gap: 7px; }
 .entry-choice-dock strong {
-    max-width: 220px;
+    max-width: 240px;
     overflow: hidden;
     padding: 0 6px;
-    color: #334155;
-    font-size: 11px;
+    color: var(--ann-text, #e2e8f0);
+    font-size: 12px;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 .entry-choice-dock select {
     max-width: 190px;
-    height: 34px;
-    border: 1px solid #cbd5e1;
-    border-radius: 9px;
+    height: 32px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 7px;
     padding: 0 9px;
-    background: #fff;
-    color: #0f172a;
+    background: var(--ann-bg-solid, #1e1e1e);
+    color: var(--ann-text, #e2e8f0);
     font-size: 11px;
     pointer-events: auto;
 }
-.entry-choice-dock .danger-inline { color: #b91c1c; background: #fef2f2; }
-.entry-choice-dock .danger-inline:hover:not(:disabled) { background: #fee2e2; color: #991b1b; }
+.entry-choice-dock .danger-inline {
+    color: #fca5a5;
+    background: var(--ann-danger-bg, rgba(90, 29, 29, 0.94));
+}
+.entry-choice-dock .danger-inline:hover:not(:disabled) {
+    background: rgba(127, 29, 29, 0.96);
+    color: #fee2e2;
+}
 .entry-choice-dock select:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--ann-accent-bright, #3b82f6);
     outline-offset: 2px;
 }
-.floating-dock > button:not(.dock-primary):hover:not(:disabled) { background: #f1f5f9; color: #0f172a; }
+.floating-dock > button:not(.dock-primary):hover:not(:disabled) {
+    background: var(--ann-bg-hover, #3a3d41);
+    color: var(--ann-text, #e2e8f0);
+}
 .floating-dock > button:disabled { opacity: .35; cursor: default; }
-.floating-dock > i { width: 1px; height: 22px; background: #e2e8f0; }
-.dock-primary.saved { border-color: #a7f3d0; background: #ecfdf5; box-shadow: none; color: #047857; }
+.floating-dock > i { width: 1px; height: 20px; background: var(--ann-border, #333333); }
+.dock-primary.saved {
+    border-color: var(--ann-success-border, #22543d);
+    background: var(--ann-success-bg, rgba(20, 83, 45, 0.45));
+    box-shadow: none;
+    color: var(--ann-success, #4ade80);
+}
 .settings-popover {
     position: fixed;
-    right: 14px;
-    bottom: 66px;
-    width: min(300px, calc(100vw - 24px));
+    right: 16px;
+    bottom: 72px;
+    width: min(300px, calc(100vw - 32px));
     display: grid;
     gap: 10px;
     padding: 12px;
-    border: 1px solid rgba(100, 116, 139, .25);
-    border-radius: 13px;
-    background: rgba(255, 255, 255, .97);
-    box-shadow: 0 16px 40px rgba(15, 23, 42, .18);
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 12px;
+    background: var(--ann-bg-elevated, rgba(37, 37, 38, 0.97));
+    color: var(--ann-text, #e2e8f0);
+    box-shadow: var(--ann-shadow, 0 16px 40px rgba(0, 0, 0, 0.50));
+    backdrop-filter: blur(14px);
     z-index: 9;
 }
 .pending-edit-anchor {
     position: fixed;
     z-index: 2147483646;
     padding: 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, .98);
-    box-shadow: 0 18px 48px rgba(15, 23, 42, .26);
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 12px;
+    background: var(--ann-bg-elevated, rgba(37, 37, 38, 0.97));
+    color: var(--ann-text, #e2e8f0);
+    box-shadow: var(--ann-shadow, 0 18px 48px rgba(0, 0, 0, 0.52));
     backdrop-filter: blur(16px);
     pointer-events: auto;
     max-height: calc(100vh - 24px);
@@ -2240,52 +2388,109 @@ watch(
     grid-template-columns: 1fr 1fr;
     gap: 7px;
 }
-.settings-popover .dock-primary { min-height: 34px; }
+.settings-popover .dock-primary { min-height: 32px; }
 .settings-popover header { display: flex; align-items: center; justify-content: space-between; }
-.settings-popover header strong { font-size: 11px; }
-.settings-popover header button { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
-.settings-popover header button:hover { background: #f1f5f9; }
+.settings-popover header strong { font-size: 12px; color: var(--ann-text, #e2e8f0); }
+.settings-popover header button {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ann-text-muted, #9d9d9d);
+    cursor: pointer;
+}
+.settings-popover header button:hover { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
 .settings-popover label { display: grid; gap: 5px; }
-.settings-popover label span { color: #475569; font-size: 11px; font-weight: 700; }
-.settings-popover input { height: 36px; border: 1px solid #cbd5e1; border-radius: 9px; padding: 0 9px; outline: none; font-size: 12px; }
-.settings-popover input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .10); }
+.settings-popover label span { color: var(--ann-text-secondary, #cccccc); font-size: 11px; font-weight: 600; }
+.settings-popover input {
+    height: 34px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 6px;
+    padding: 0 9px;
+    outline: none;
+    background: var(--ann-bg-solid, #1e1e1e);
+    color: var(--ann-text, #e2e8f0);
+    font-size: 12px;
+}
+.settings-popover input:focus {
+    border-color: var(--ann-accent-bright, #3b82f6);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
 .annotator-toast {
     position: fixed;
-    top: 62px;
+    bottom: 72px;
     left: 50%;
     transform: translateX(-50%);
-    width: min(430px, calc(100vw - 28px));
+    width: min(440px, calc(100vw - 32px));
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 9px 10px;
-    border: 1px solid #dbe3ee;
-    border-radius: 11px;
-    background: rgba(255, 255, 255, .96);
-    box-shadow: 0 10px 28px rgba(15, 23, 42, .14);
+    padding: 9px 12px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 10px;
+    background: var(--ann-bg-elevated, rgba(37, 37, 38, 0.97));
+    color: var(--ann-text, #e2e8f0);
+    box-shadow: var(--ann-shadow, 0 10px 28px rgba(0, 0, 0, 0.45));
+    backdrop-filter: blur(12px);
     z-index: 10;
 }
-.annotator-toast p { flex: 1; margin: 0; font-size: 11px; line-height: 1.4; }
-.annotator-toast button { border: 0; background: transparent; color: #2563eb; font-size: 11px; font-weight: 750; cursor: pointer; }
-.annotator-toast.error { border-color: #fecaca; background: rgba(255, 247, 247, .97); color: #991b1b; }
-.annotator-toast.error > span { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #fee2e2; font-size: 10px; font-weight: 800; }
-.busy-spinner { width: 15px; height: 15px; border: 2px solid #bfdbfe; border-top-color: #2563eb; border-radius: 50%; animation: rpa-spin .8s linear infinite; }
+.annotator-toast p { flex: 1; margin: 0; font-size: 12px; line-height: 1.4; }
+.annotator-toast button {
+    border: 0;
+    background: transparent;
+    color: #60a5fa;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.annotator-toast button:hover { color: #93c5fd; }
+.annotator-toast.error {
+    border-color: var(--ann-danger-border, #7f2d2d);
+    background: var(--ann-danger-bg, rgba(90, 29, 29, 0.94));
+    color: #fecaca;
+}
+.annotator-toast.error > span {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(241, 76, 76, 0.24);
+    color: #fca5a5;
+    font-size: 11px;
+    font-weight: 800;
+}
+.annotator-toast.error button { color: #fde68a; }
+.annotator-toast.error button:hover { color: #fef3c7; }
+.busy-spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid rgba(96, 165, 250, 0.28);
+    border-top-color: #60a5fa;
+    border-radius: 50%;
+    animation: rpa-spin .8s linear infinite;
+}
 @keyframes rpa-spin { to { transform: rotate(360deg); } }
 .pick-guide {
     position: fixed;
-    top: 12px;
-    left: 12px;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 8px;
-    max-width: min(430px, calc(100vw - 24px));
-    min-height: 42px;
-    padding: 7px 8px;
-    border: 1px solid rgba(100, 116, 139, .25);
+    gap: 10px;
+    max-width: min(480px, calc(100vw - 32px));
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--ann-border-strong, #454545);
     border-radius: 12px;
-    background: rgba(255, 255, 255, .92);
-    box-shadow: 0 9px 24px rgba(15, 23, 42, .15);
-    backdrop-filter: blur(12px);
+    background: var(--ann-bg, rgba(30, 30, 30, 0.96));
+    color: var(--ann-text, #e2e8f0);
+    box-shadow: var(--ann-shadow, 0 12px 32px rgba(0, 0, 0, 0.48));
+    backdrop-filter: blur(14px);
     z-index: 8;
 }
 .pick-guide.compact {
@@ -2297,14 +2502,45 @@ watch(
     backdrop-filter: none;
 }
 .pick-guide.compact button {
-    box-shadow: 0 5px 16px rgba(15, 23, 42, .14);
+    border: 1px solid var(--ann-border-strong, #454545);
+    background: var(--ann-bg, rgba(30, 30, 30, 0.96));
+    box-shadow: var(--ann-shadow, 0 8px 20px rgba(0, 0, 0, 0.44));
 }
-.pick-guide-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: #eff6ff; color: #2563eb; font-size: 13px; }
+.pick-guide-icon {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    background: var(--ann-accent-soft, rgba(14, 99, 156, 0.30));
+    color: #60a5fa;
+    font-size: 14px;
+}
 .pick-guide > div { min-width: 0; flex: 1; }
-.pick-guide strong { display: block; font-size: 12px; }
-.pick-guide small { display: block; overflow: hidden; margin-top: 1px; color: #64748b; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.pick-guide button { height: 32px; border: 0; border-radius: 8px; padding: 0 10px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 700; cursor: pointer; }
-.pick-guide button:hover { background: #e2e8f0; }
+.pick-guide strong { display: block; color: var(--ann-text, #e2e8f0); font-size: 12px; }
+.pick-guide small {
+    display: block;
+    overflow: hidden;
+    margin-top: 2px;
+    color: var(--ann-text-muted, #9d9d9d);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pick-guide button {
+    height: 30px;
+    border: 1px solid var(--ann-border-strong, #454545);
+    border-radius: 6px;
+    padding: 0 10px;
+    background: var(--ann-bg-subtle, #2d2d30);
+    color: var(--ann-text-secondary, #cccccc);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.pick-guide button:hover { background: var(--ann-bg-hover, #3a3d41); color: var(--ann-text, #e2e8f0); }
 @media (max-width: 680px) {
     .floating-dock { overflow-x: auto; justify-content: flex-start; }
 }
@@ -2315,7 +2551,7 @@ watch(
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--ann-accent-bright, #3b82f6);
     outline-offset: 2px;
 }
 </style>

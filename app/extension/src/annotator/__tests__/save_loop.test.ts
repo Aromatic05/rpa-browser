@@ -1,5 +1,6 @@
-import test from 'node:test';
+import test, {afterEach, beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
+import {setAnnotatorLocalePreference} from '../i18n.js';
 import {
     runCheckLoop,
     runSaveLoop,
@@ -67,6 +68,14 @@ const makeOpenResult = (overrides: Partial<AnnotatorOpenResult> = {}): Annotator
 });
 
 const page: PageIdentity = { workspaceName: 'ws-1', tabName: 'tab-1', url: 'http://test/page' };
+
+beforeEach(() => {
+    setAnnotatorLocalePreference('zh-CN');
+});
+
+afterEach(() => {
+    setAnnotatorLocalePreference('auto');
+});
 
 const openState = (): AnnotatorState => openLoaded(initialState(), makeOpenResult());
 

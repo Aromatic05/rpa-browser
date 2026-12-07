@@ -10,8 +10,30 @@ export type FloatingPanelPlacementInput = {
 
 export type FloatingPanelPosition = {left: number; top: number};
 
+export type FloatingDockPlacementInput = {
+    viewport: {width: number; height: number};
+    panel: {width: number; height: number};
+    margin?: number;
+    offset?: {x: number; y: number};
+};
+
 const clamp = (value: number, min: number, max: number): number =>
     Math.max(min, Math.min(value, max));
+
+export const placeFloatingDock = (
+    input: FloatingDockPlacementInput,
+): FloatingPanelPosition => {
+    const margin = input.margin ?? 16;
+    const maxLeft = Math.max(margin, input.viewport.width - input.panel.width - margin);
+    const maxTop = Math.max(margin, input.viewport.height - input.panel.height - margin);
+    const centeredLeft = clamp(Math.round((input.viewport.width - input.panel.width) / 2), margin, maxLeft);
+    const offsetX = input.offset?.x ?? 0;
+    const offsetY = input.offset?.y ?? 0;
+    return {
+        left: clamp(centeredLeft + offsetX, margin, maxLeft),
+        top: clamp(maxTop + offsetY, margin, maxTop),
+    };
+};
 
 const intersectionArea = (a: Rect, b: Rect): number => {
     const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
@@ -27,7 +49,11 @@ export const placeFloatingPanel = (
     const maxLeft = Math.max(margin, input.viewport.width - input.panel.width - margin);
     const maxTop = Math.max(margin, input.viewport.height - input.panel.height - margin);
     if (!input.target) {
-        return {left: maxLeft, top: margin};
+        return placeFloatingDock({
+            viewport: input.viewport,
+            panel: input.panel,
+            margin,
+        });
     }
 
     const target = input.target;
