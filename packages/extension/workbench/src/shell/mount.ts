@@ -2881,7 +2881,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const current = state.script;
             if (!current) {return;}
             const name = current.automationName ?? requestedName?.trim();
-            const request = scriptController.save(name || undefined);
+            const request = scriptController.save(name !== undefined && name.length > 0 ? name : undefined);
             if (request === null) {return;}
             renderAll();
             void request.then((outcome) => {
@@ -2953,7 +2953,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             const automationName = script.automationName;
             const startValidated = (): void => {
                 const current = state.script;
-                if (!current || current.source !== source || current.automationName !== automationName) {return;}
+                if (current?.source !== source || current.automationName !== automationName) {return;}
                 const analysis = current.analysis;
                 if (!analysis?.executable) {
                     renderAll();

@@ -45,7 +45,6 @@ const TEACH_KIND_OPTIONS: Array<{ value: TeachKind; label: string; hint: string;
 const renderAuthoringOperation = (
     root: HTMLElement,
     operation: NonNullable<NonNullable<DocumentContext['view']['authoring']>['teach']>['operation']
-        | NonNullable<NonNullable<DocumentContext['view']['authoring']>['annotate']>['operation']
         | undefined,
     pendingLabel: string,
 ): void => {

@@ -504,7 +504,7 @@ test('a Resource save conflict exposes a reachable Reload from disk recovery and
         assert.equal(editor.value, remoteSource, 'Reload reconciles the persistent editor to the external revision');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="resource:procedure:Ensure login"] .rpa-tab-dirty'), null);
         assert.equal(
-            (fixture.shadow.querySelector('[data-rpa-product-action="reload-resource"]') as HTMLButtonElement | null)?.hidden,
+            fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="reload-resource"]')?.hidden,
             true,
             'the conflict-only recovery action is hidden once reconciliation succeeds',
         );
@@ -615,7 +615,7 @@ test('Procedure Rename edits the visible title and never exposes the canonical r
         assert.equal(save?.getAttribute('aria-label'), 'Save rename');
         assert.equal(cancel?.getAttribute('aria-label'), 'Cancel rename');
 
-        cancel?.click();
+        cancel.click();
         assert.deepEqual(calls, [], 'inspecting/cancelling Rename never mutates the resource');
     } finally {
         fixture.cleanup();

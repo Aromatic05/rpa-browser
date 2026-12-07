@@ -110,7 +110,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const asAction = (value: unknown): Action | null =>
     isRecord(value) && typeof value.type === 'string' ? (value as unknown as Action) : null;
 
-const actionSucceeded = (action: Action | null): action is Action =>
+const actionSucceeded = (action: Action | null): boolean =>
     action !== null && !action.type.endsWith('.failed');
 
 const actionPayload = (action: Action | null): Record<string, unknown> | undefined =>

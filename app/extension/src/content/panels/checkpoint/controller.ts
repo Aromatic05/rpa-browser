@@ -381,7 +381,7 @@ export const createCheckpointRecorderController = (
                 rowTargetText,
                 input: isInputStep(step),
                 mapping: options.some((option) => option.value === view.mappings[step.stepId])
-                    ? view.mappings[step.stepId]!
+                    ? view.mappings[step.stepId]
                     : 'recorded',
                 options,
             };

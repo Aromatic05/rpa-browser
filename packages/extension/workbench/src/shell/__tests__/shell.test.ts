@@ -120,7 +120,7 @@ test('Annotate overlay renders an unsupported-page ProductFault instead of leavi
             }),
         });
 
-        const panelText = fixture.panel.textContent ?? '';
+        const panelText = fixture.panel.textContent;
         assert.match(panelText, /Annotator unavailable/u);
         assert.match(panelText, /Authoring tools are not available on this page\./u);
     } finally {
@@ -151,7 +151,7 @@ test('Annotate overlay renders a failed mutation ProductOperation without intern
     });
     try {
         openPanel(fixture);
-        const text = fixture.panel.textContent ?? '';
+        const text = fixture.panel.textContent;
         assert.match(text, /Action could not be completed/u);
         assert.match(text, /This product action is not valid in the current state\./u);
         assert.equal(text.includes('ERR_BAD_STATE'), false);

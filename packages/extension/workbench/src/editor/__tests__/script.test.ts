@@ -153,7 +153,7 @@ test('with a program document service Script is a continuous-validation editor w
         assert.equal(editor.value, 'prepare\nreport\n');
         const save = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-script"]');
         assert.equal(save?.getAttribute('aria-label'), 'Save Script');
-        assert.equal(save?.disabled, true, 'a clean named Script has no pending save');
+        assert.equal(save.disabled, true, 'a clean named Script has no pending save');
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="validate-script"]'), null);
 
         editor.value = 'prepare\nfor page in pages\nreport\n';
@@ -254,17 +254,17 @@ test('Untitled Script Ctrl/Cmd+S names and persists the current buffer through S
         await flush();
         const namedSave = fixture.shadow.querySelector<HTMLButtonElement>('[data-rpa-product-action="save-script"]');
         assert.equal(namedSave?.disabled, false, 'editing the newly named Script immediately enables ordinary Save');
-        namedSave?.click();
+        namedSave.click();
         await flush();
         assert.deepEqual(service.saved.at(-1), {name: 'invoice-draft', source: changedSource});
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-tab="script"] .rpa-tab-dirty'), null);
 
         editor.value = 'output draft = "temporary"\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
-        assert.equal(namedSave?.disabled, false);
+        assert.equal(namedSave.disabled, false);
         editor.value = changedSource;
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));
-        assert.equal(namedSave?.disabled, true, 'reverting exactly to the saved source disables the no-op Save again');
+        assert.equal(namedSave.disabled, true, 'reverting exactly to the saved source disables the no-op Save again');
     } finally {
         fixture.cleanup();
     }
@@ -463,7 +463,7 @@ test('Script Problems and inline diagnostics use only authoritative ProgramAnaly
         clickAction(fixture, 'editor-problems');
         assert.equal(fixture.shadow.querySelector('.rpa-editor-auxiliary-title')?.textContent, 'Problems · 0');
         assert.match(fixture.shadow.querySelector('.rpa-editor-auxiliary-body')?.textContent ?? '', /No problems in this buffer/u);
-        assert.equal(fixture.shadow.textContent?.includes('local Tree-sitter diagnostic'), false,
+        assert.equal(fixture.shadow.textContent.includes('local Tree-sitter diagnostic'), false,
             'Tree-sitter diagnostics do not participate in Script validity');
         assert.equal(probe.current().script?.analysis?.executable, true);
 
@@ -478,7 +478,7 @@ test('Script Problems and inline diagnostics use only authoritative ProgramAnaly
         assert.match(fixture.shadow.querySelector('.rpa-editor-auxiliary-body')?.textContent ?? '', /backend authoritative diagnostic/u);
         assert.match(fixture.shadow.querySelector('.rpa-editor-global-diagnostics')?.textContent ?? '', /backend authoritative diagnostic/u,
             'the same authoritative diagnostic is rendered inline');
-        assert.equal(fixture.shadow.textContent?.includes('local Tree-sitter diagnostic'), false);
+        assert.equal(fixture.shadow.textContent.includes('local Tree-sitter diagnostic'), false);
     } finally {
         fixture.cleanup();
     }

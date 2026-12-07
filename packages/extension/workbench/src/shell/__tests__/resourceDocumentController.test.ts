@@ -188,7 +188,6 @@ test('Resource rename applies a clean dependent refactor change to the already-o
 
     const latest = controller.get(dependentId);
     assert.equal(latest?.status, 'ready');
-    if (latest?.status !== 'ready') {throw new Error('expected ready dependent');}
     assert.equal(latest.document.draftSource, 'use checkpoint "procedure-renamed"');
     assert.equal(latest.document.persistedRevision, 'rev-dependent-2');
     assert.equal(latest.document.dirty, false);
@@ -229,7 +228,6 @@ test('Resource rename keeps a dirty dependent draft and projects the backend ext
 
     const latest = controller.get(dependentId);
     assert.equal(latest?.status, 'ready');
-    if (latest?.status !== 'ready') {throw new Error('expected ready dependent');}
     assert.equal(latest.document.draftSource, 'use checkpoint "source"\noutput local = true');
     assert.deepEqual(latest.document.saveConflict, {
         expectedRevision: 'rev-dependent-1',
@@ -267,7 +265,6 @@ test('Resource rename never overwrites a dependent edit that began while the ref
 
     const latest = controller.get(dependentId);
     assert.equal(latest?.status, 'ready');
-    if (latest?.status !== 'ready') {throw new Error('expected ready dependent');}
     assert.equal(latest.document.draftSource, 'use checkpoint "source"\noutput local = true');
     assert.equal(latest.document.dirty, true);
     assert.deepEqual(latest.document.saveConflict, {

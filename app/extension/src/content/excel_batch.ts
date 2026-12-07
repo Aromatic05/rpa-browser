@@ -68,7 +68,7 @@ async function pending(operation: 'get' | 'save' | 'clear', value?: string): Pro
     const result = await chrome.runtime.sendMessage<{type: string; operation: string; value?: string}, {ok: boolean; value?: string}>({
         type: 'rpa.excel.pending', operation, value,
     });
-    if (!result?.ok) {throw new Error('无法记录提交进度，请检查扩展后重试');}
+    if (!result.ok) {throw new Error('无法记录提交进度，请检查扩展后重试');}
     return result.value;
 }
 
@@ -322,7 +322,7 @@ export function openExcelBatch(): void {
                         },
                     },
                 });
-                if (!reply?.ok || !reply.data) {throw new Error(reply?.error?.message ?? '未能生成计划，请检查模型配置');}
+                if (!reply.ok || !reply.data) {throw new Error(reply.error?.message ?? '未能生成计划，请检查模型配置');}
                 if (stopped) {setStatus('已取消生成', 'info'); return;}
                 const lines: number[] = [];
                 for (let line = headerLine + 1; line <= sheet.rowCount; line++) {

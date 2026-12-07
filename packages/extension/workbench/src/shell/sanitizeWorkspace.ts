@@ -15,7 +15,6 @@ import type {
     ProcedureSummary,
     RecoverySummary,
     TaskHistoryEntry,
-    TeachKind,
     TeachView,
     WorkspaceActivityView,
     WorkspaceProductView,

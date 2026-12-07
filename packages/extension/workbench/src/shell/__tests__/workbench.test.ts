@@ -1996,7 +1996,6 @@ test('Developer surface receives the exact selected Formal Run instead of legacy
 
         const selected = selections.at(-1);
         assert.equal(selected?.kind, 'service_run');
-        if (selected?.kind !== 'service_run') {throw new Error('expected Formal Run developer selection');}
         assert.equal(selected.run.runId, 'run-1');
         assert.equal(selected.run.automation.name, 'Submit weekly report');
     } finally {
@@ -2184,8 +2183,8 @@ test('service Run Stop reports a safe-point request while the current operation 
         await flush();
         assert.match(bodyText(fixture), /Stopped/u);
     } finally {
-        const run = [...wb.runs.values()][0];
-        if (run) {pendingStop.resolve({ok: true, run: {...run, status: 'stopped'}});}
+        const run = [...wb.runs.values()].at(0);
+        if (run !== undefined) {pendingStop.resolve({ok: true, run: {...run, status: 'stopped'}});}
         fixture.cleanup();
     }
 });
@@ -2656,7 +2655,7 @@ test('duplicate legacy Chat titles stay distinguishable by recent activity witho
         openPanel(fixture);
 
         const select = fixture.shadow.querySelector('.rpa-chat-select') as HTMLSelectElement;
-        const optionLabels = Array.from(select.options).map((option) => option.textContent ?? '');
+        const optionLabels = Array.from(select.options).map((option) => option.textContent);
         assert.equal(optionLabels.length, 3);
         assert.ok(optionLabels.every((label) => label.startsWith('Chat · ')));
         assert.notEqual(optionLabels[0], optionLabels[1], 'duplicate persisted titles gain precise activity context');
@@ -3663,7 +3662,7 @@ test('service Run renders the compiler/runtime Program tree and current/skipped 
         const updatedProgram = fixture.shadow.querySelector('[data-rpa-product-block="run-program"]') as HTMLElement;
         assert.equal(updatedProgram.textContent.includes('Download invoice'), false, 'streaming preserves the collapsed branch');
         const selectedAfterStreaming = updatedProgram.querySelector('[aria-selected="true"]') as HTMLElement;
-        assert.match(selectedAfterStreaming.textContent ?? '', /For each vendor/,
+        assert.match(selectedAfterStreaming.textContent, /For each vendor/,
             'streaming preserves the user-selected Program node instead of following current');
         assert.equal(fixture.shadow.activeElement, selectedAfterStreaming,
             'streaming preserves keyboard focus on the selected Program node');

@@ -457,7 +457,7 @@ const captureRunFocus = (root: HTMLElement): RunFocusTarget | null => {
     const action = active.getAttribute('data-rpa-product-action');
     if (action) {return {kind: 'action', action};}
     if (active.classList.contains('rpa-run-entity-chip')) {
-        return {kind: 'entity', label: active.textContent ?? ''};
+        return {kind: 'entity', label: active.textContent};
     }
     return null;
 };
@@ -467,7 +467,7 @@ const restoreRunFocus = (
     target: RunFocusTarget | null,
 ): boolean => {
     if (!target) {return false;}
-    let node: HTMLElement | SVGElement | null = null;
+    let node: HTMLElement | SVGElement | null;
     if (target.kind === 'program') {
         const row = Array.from(root.querySelectorAll<HTMLElement>('[data-rpa-product-program-node]'))
             .find((candidate) => candidate.dataset.rpaProductProgramNode === target.nodeId) ?? null;
@@ -484,7 +484,7 @@ const restoreRunFocus = (
             .find((candidate) => candidate.dataset.rpaProductAction === target.action) ?? null;
     } else {
         node = Array.from(root.querySelectorAll<HTMLElement>('.rpa-run-entity-chip'))
-            .find((candidate) => (candidate.textContent ?? '') === target.label) ?? null;
+            .find((candidate) => candidate.textContent === target.label) ?? null;
     }
     if (!node) {return false;}
     node.focus({preventScroll: true});

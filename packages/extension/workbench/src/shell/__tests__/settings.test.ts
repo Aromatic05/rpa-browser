@@ -128,15 +128,15 @@ test('Model Settings distinguishes Agent connection from credential and provider
     });
     try {
         await flush();
-        assert.match(fixture.shadow.textContent ?? '', /Agent connection: Connected/u);
-        assert.match(fixture.shadow.textContent ?? '', /Credential rejected by provider · Authentication rejected/u);
+        assert.match(fixture.shadow.textContent, /Agent connection: Connected/u);
+        assert.match(fixture.shadow.textContent, /Credential rejected by provider · Authentication rejected/u);
 
         (fixture.shadow.querySelector('[data-rpa-product-action="workbench-menu"]') as HTMLButtonElement).click();
         (fixture.shadow.querySelector('[data-rpa-product-action="workbench-menu"]') as HTMLButtonElement).click();
         await flush();
 
         assert.equal(reads, 2, 'reopening Settings refreshes authoritative model health');
-        assert.match(fixture.shadow.textContent ?? '', /Credential accepted by provider · Provider invocation healthy/u);
+        assert.match(fixture.shadow.textContent, /Credential accepted by provider · Provider invocation healthy/u);
     } finally {
         fixture.cleanup();
     }
@@ -161,7 +161,7 @@ test('Model Settings reports process-local unknown health without claiming the p
     });
     try {
         await flush();
-        const text = fixture.shadow.textContent ?? '';
+        const text = fixture.shadow.textContent;
         assert.match(text, /Credential stored locally · verification status unknown · Provider status unknown/u);
         assert.doesNotMatch(text, /not yet (verified|checked)/u);
     } finally {
