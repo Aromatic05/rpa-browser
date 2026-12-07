@@ -63,11 +63,13 @@ const runStage = async (name, args, deadline) => {
 
     const started = Date.now();
     console.log(`[test-gate] ${name}`);
-    const child = spawn('pnpm', args, {
+    const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+    const child = spawn(pnpmCommand, args, {
         cwd: process.cwd(),
         env: process.env,
         stdio: 'inherit',
         detached: process.platform !== 'win32',
+        shell: process.platform === 'win32',
     });
 
     let timedOut = false;

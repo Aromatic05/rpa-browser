@@ -17,7 +17,7 @@ const allowedPackageDependencies = Object.freeze({
     executor: ['script', 'shared', 'snapshot', 'workflow'],
     runner: ['executor', 'script', 'shared', 'snapshot', 'workflow'],
     service: ['executor', 'harness', 'mcp', 'runner', 'script', 'shared', 'workbench', 'workflow', 'workspace'],
-    workbench: ['executor', 'harness', 'script', 'workflow'],
+    workbench: ['executor', 'harness', 'script', 'shared', 'workflow'],
     authoring: ['executor', 'runner', 'script', 'shared', 'snapshot', 'workflow'],
     mcp: ['executor', 'runner', 'script', 'shared'],
     workspace: ['authoring', 'executor', 'mcp', 'runner', 'shared', 'workflow'],

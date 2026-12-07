@@ -10,8 +10,8 @@ const rootPackage = JSON.parse(await readFile(new URL('../../../package.json', i
 const runtimeSource = await readFile(new URL('../src/dev.ts', import.meta.url), 'utf8').catch(() => '');
 
 test('dev and dev:cdp share the launcher development supervisor', () => {
-    assert.equal(rootPackage.scripts.dev, 'exec node --import ./app/launcher/node_modules/tsx/dist/loader.mjs app/launcher/src/dev.ts --mode=extension');
-    assert.equal(rootPackage.scripts['dev:cdp'], 'exec node --import ./app/launcher/node_modules/tsx/dist/loader.mjs app/launcher/src/dev.ts --mode=cdp');
+    assert.equal(rootPackage.scripts.dev, 'node --import ./app/launcher/node_modules/tsx/dist/loader.mjs app/launcher/src/dev.ts --mode=extension');
+    assert.equal(rootPackage.scripts['dev:cdp'], 'node --import ./app/launcher/node_modules/tsx/dist/loader.mjs app/launcher/src/dev.ts --mode=cdp');
     assert.equal(rootPackage.scripts.dev.includes('pnpm --filter ./app/launcher'), false, 'terminal signals must reach the launcher directly');
     assert.equal(rootPackage.scripts['dev:cdp'].includes('pnpm --filter ./app/launcher'), false, 'terminal signals must reach the launcher directly');
     assert.equal(rootPackage.scripts.dev.includes('/tsx/dist/cli.mjs'), false, 'tsx CLI must not sit between the terminal and launcher process');
@@ -39,5 +39,5 @@ test('operator shutdown is a clean supervisor-owned stop', () => {
 });
 
 test('product start is owned by the launcher application', () => {
-    assert.equal(rootPackage.scripts.start, 'exec pnpm --filter ./app/launcher start');
+    assert.equal(rootPackage.scripts.start, 'pnpm --filter ./app/launcher start');
 });

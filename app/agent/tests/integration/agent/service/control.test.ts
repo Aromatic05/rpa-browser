@@ -460,7 +460,7 @@ test('agent.product startTask without configured workspace defaults fails as bad
 test('agent.product authoring commands flow through the same reservation surface', async () => {
     const {control, input} = createHarness();
     const began = await control.handle(input('agent.product', {verb: 'beginAuthoring', activity: 'teach', teachKind: 'procedure'}));
-    assert.equal((began.reply.payload as any).reservation.owner, 'standalone_teach');
+    assert.equal((began.reply.payload as any).activity.kind, 'teach');
     const ended = await control.handle(input('agent.product', {verb: 'endAuthoring', outcome: 'discarded'}));
-    assert.equal((ended.reply.payload as any).reservation.owner, 'none');
+    assert.equal((ended.reply.payload as any).activity.kind, 'idle');
 });

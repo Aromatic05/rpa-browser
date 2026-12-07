@@ -94,6 +94,7 @@ const runCommand = async (args: string[]): Promise<void> => {
         const child = spawnManagedProcess(pnpmCommand, args, {
             cwd: root,
             stdio: 'inherit',
+            shell: process.platform === 'win32',
         });
         activeBuild = child;
         child.once('error', (error) => {
@@ -194,6 +195,7 @@ const main = async (): Promise<void> => {
         runnerWatch = spawnManagedProcess(esbuildCommand, runnerWatchArgs, {
             cwd: path.join(root, 'app', 'agent'),
             stdio: 'inherit',
+            shell: process.platform === 'win32',
         });
         monitorChild(runnerWatch, 'runner bundle watcher');
 
