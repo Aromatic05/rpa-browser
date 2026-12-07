@@ -7,6 +7,12 @@ export {
 export type {
     AgentModelRuntime,
 } from '../agent/model/runtime';
+export {
+    AgentModelOutputLimitError,
+    AgentModelRequestError,
+    sanitizeModelFailureSnippet,
+    throwIfAgentModelRequestFailed,
+} from '../agent/model/failure';
 export type {
     AgentModelFailureKind,
     AgentModelInvocationOutcome,
