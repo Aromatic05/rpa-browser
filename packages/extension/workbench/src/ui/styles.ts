@@ -1664,6 +1664,9 @@ const ideWorkbenchStyles = `
     color: #6e6e6e;
     font-family: var(--rpa-font-sans);
     font-style: italic;
+    white-space: pre-wrap;
+    display: inline-block;
+    max-width: 100%;
 }
 .rpa-editor-code-line { display: block; height: 20px; }
 .rpa-editor-code-line--current { background: rgba(0,122,204,.12); }
@@ -2313,7 +2316,7 @@ const ideWorkbenchStyles = `
 .rpa-composer-notice:hover { background: #2a2d2e; }
 
 /* Chat */
-.rpa-chat-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; min-height: 34px; padding-bottom: 8px; border-bottom: 1px solid #2b2b2b; background: var(--rpa-surface); }
+.rpa-chat-header { position: sticky; top: -12px; z-index: 5; display: flex; align-items: center; gap: 6px; min-height: 34px; margin-top: -12px; padding: 12px 0 8px; border-bottom: 1px solid #2b2b2b; background: var(--rpa-surface); }
 .rpa-chat-select { min-width: 0; max-width: 220px; height: 28px; padding: 2px 24px 2px 8px; border: 1px solid #3c3c3c; border-radius: 3px; background: #252526; color: #cccccc; font: inherit; font-size: 12px; }
 .rpa-chat-select:focus-visible { outline: 1px solid #007acc; outline-offset: 0; }
 .rpa-chat-rename-input { min-width: 0; max-width: 220px; height: 28px; padding: 2px 8px; border: 1px solid #007acc; border-radius: 3px; background: #1e1e1e; color: #cccccc; font: inherit; font-size: 12px; }
@@ -2339,7 +2342,7 @@ const ideWorkbenchStyles = `
     border-radius: 4px;
     background: rgba(241, 76, 76, 0.08);
 }
-.rpa-chat-block--failed .rpa-chat-text { color: #f4a8a8; }
+.rpa-chat-block--failed .rpa-chat-text { color: #f2dede; }
 .rpa-chat-recovery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .rpa-chat-recovery-action { margin-top: 0; }
 .rpa-chat-attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
