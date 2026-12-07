@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { BrowserContext, Page, Worker } from 'playwright';
 import {getLogger} from '@rpa/shared/logging';
 import { createContextManager } from './context';
+import {recoverDisabledMainExtension} from './extension_startup_recovery';
 import { createPageRegistry, type PageRegistry } from './registry';
 import {startActionServer, type ActionServer, type ActionServerHttpHandler} from '@rpa/shared/server';
 import type {ActionTransportTap} from '@rpa/shared/action';
@@ -151,13 +152,34 @@ const configureExtensionSession = async (
     context: BrowserContext,
     workspaceName: string,
     wsPort: number,
+    extensionPaths: string[],
 ): Promise<ExtensionRuntimeReady> => {
     const bootstrapPage = await context.newPage();
     await bootstrapPage.goto(`http://127.0.0.1:${String(wsPort)}/rpa-start?rpaRuntimeBootstrap=1`, {
         waitUntil: 'domcontentloaded',
         timeout: 10_000,
     });
-    let worker = await resolveExtensionServiceWorker(context);
+    let worker: Worker;
+    try {
+        worker = await resolveExtensionServiceWorker(context);
+    } catch (error) {
+        const recovered = await recoverDisabledMainExtension(context, extensionPaths[0] ?? '');
+        if (!recovered) {throw error;}
+        getLogger('infra').warn('[RPA:infra]', 'Re-enabled the disabled RPA Browser main extension');
+        worker = await resolveExtensionServiceWorker(context);
+        // A new tab opened while the extension was disabled keeps Chrome's
+        // built-in page even after re-enabling it. Navigate it explicitly.
+        if (!context.pages().some((page) => page.url().includes('/newtab.html'))) {
+            const startPage = context.pages().find((page) =>
+                /^chrome:\/\/(?:newtab|new-tab-page)\//u.test(page.url()));
+            if (startPage) {
+                const startUrl = new URL('/newtab.html', worker.url());
+                startUrl.searchParams.set('rpaWorkspaceName', workspaceName);
+                startUrl.searchParams.set('rpaWsPort', String(wsPort));
+                await startPage.goto(startUrl.href, {waitUntil: 'domcontentloaded', timeout: 10_000});
+            }
+        }
+    }
     let extensionPage = resolveExtensionPage(context, worker);
     const state = await readExtensionRuntimeState(extensionPage, worker.url());
 
@@ -386,6 +408,7 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                     context,
                     options.workspaceName,
                     wsPort,
+                    options.extensionPaths,
                 );
                 actionLog.info('[RPA:agent]', 'browser startup stage', {
                     workspaceName: options.workspaceName,
@@ -415,7 +438,7 @@ export const createWorkspaceBrowserSession = (options: CreateWorkspaceBrowserSes
                         getContext: async () => await contextManager.getContext(),
                         configureMainExtension: async (reloadContext) => {
                             if (wsPort === null) {throw new Error('workspace action websocket port is unavailable');}
-                            await configureExtensionSession(reloadContext, options.workspaceName, wsPort);
+                            await configureExtensionSession(reloadContext, options.workspaceName, wsPort, options.extensionPaths);
                         },
                         startUrl: () => {
                             if (wsPort === null) {return 'chrome://newtab/';}
