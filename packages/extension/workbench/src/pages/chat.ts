@@ -17,6 +17,7 @@ import {copyText} from "../ui/clipboard";
 import {readableAttachmentSize} from "../shell/attachments";
 import {compactActivityTimeLabel} from "../shell/projection.js";
 import { renderInteractionCard } from './interactions.js';
+import { renderMarkdownInto } from './markdown.js';
 import {workbenchToolRenderers} from './toolRenderers.js';
 import type {InteractionRequest} from "../contracts/product";
 import type { ChatBlock } from './chatProjection.js';
@@ -104,6 +105,16 @@ const beginUserMessageEdit = (
     input.setSelectionRange(input.value.length, input.value.length);
 };
 
+const appendStreamingCaret = (container: HTMLElement): void => {
+    const caret = el('span', 'rpa-chat-caret');
+    const lastChild = container.lastElementChild;
+    if (lastChild && (lastChild.classList.contains('rpa-md-p') || lastChild.classList.contains('rpa-md-h'))) {
+        lastChild.append(caret);
+        return;
+    }
+    container.append(caret);
+};
+
 const renderBlock = (block: ChatBlock): HTMLElement => {
     switch (block.kind) {
         case 'user_message': {
@@ -113,9 +124,10 @@ const renderBlock = (block: ChatBlock): HTMLElement => {
         }
         case 'assistant_message': {
             const node = el('div', 'rpa-chat-block rpa-chat-block--assistant');
-            const text = el('div', 'rpa-chat-text', [block.text]);
+            const text = el('div', 'rpa-chat-text rpa-chat-text--markdown');
+            renderMarkdownInto(text, block.text);
             if (block.streaming) {
-                text.append(el('span', 'rpa-chat-caret'));
+                appendStreamingCaret(text);
             }
             node.append(text);
             return node;
@@ -407,9 +419,14 @@ const renderWorkbenchBlock = (
             const node = el('div', `rpa-chat-block rpa-chat-block--assistant${failed ? ' rpa-chat-block--failed' : ''}`);
             const rawTextValue = block.text || (failed ? (block.error?.message ?? t('chat.turnInterrupted')) : '');
             const textValue = uiText(rawTextValue);
-            const text = el('div', 'rpa-chat-text', [textValue]);
+            const text = el('div', failed ? 'rpa-chat-text' : 'rpa-chat-text rpa-chat-text--markdown');
+            if (failed) {
+                text.textContent = textValue;
+            } else {
+                renderMarkdownInto(text, textValue);
+            }
             if (block.status === 'streaming') {
-                text.append(el('span', 'rpa-chat-caret'));
+                appendStreamingCaret(text);
             }
             if (failed) {
                 text.setAttribute('role', 'status');

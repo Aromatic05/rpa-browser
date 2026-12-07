@@ -61,6 +61,27 @@ await writeFile(
 );
 
 // 3. Deploy production-only third-party dependencies for Agent.
+// pnpm 11's `deploy --legacy` runs an internal production install that overwrites
+// the repository's `node_modules/.pnpm-workspace-state-v1.json` with
+// `production: true, dev: false`, causing subsequent workspace pnpm commands to
+// prompt to purge and reinstall `node_modules`. Preserve and restore workspace
+// metadata files around `pnpm deploy` so packaging never pollutes the repo.
+const workspaceMetadataFiles = [
+    path.join(root, 'node_modules', '.pnpm-workspace-state-v1.json'),
+    path.join(root, 'node_modules', '.modules.yaml'),
+];
+const metadataSnapshots = await Promise.all(
+    workspaceMetadataFiles.map(async (filePath) => {
+        try {
+            return {filePath, content: await readFile(filePath)};
+        } catch (error) {
+            if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+                return {filePath, content: null};
+            }
+            throw error;
+        }
+    }),
+);
 const deployTmp = await mkdtemp(path.join(os.tmpdir(), 'rpa-deploy-'));
 try {
     console.log('[package:offline] Deploying production node_modules...');
@@ -70,13 +91,24 @@ try {
         verbatimSymlinks: true,
     });
 } finally {
+    await Promise.all(
+        metadataSnapshots.map(async ({filePath, content}) => {
+            if (content === null) {
+                await rm(filePath, {force: true}).catch(() => undefined);
+            } else {
+                await writeFile(filePath, content);
+            }
+        }),
+    );
     await rm(deployTmp, {recursive: true, force: true}).catch(() => undefined);
 }
 
 // 4. Install offline Playwright Chromium directly into <bundle>/browsers/.
+// Full Chromium is required for `--load-extension` (`chromium.executablePath()`);
+// skip `chromium_headless_shell` (`--no-shell`) to avoid shipping ~250 MB of unused binaries.
 if (!skipBrowser) {
     console.log('[package:offline] Installing offline Chromium into bundle...');
-    run(pnpmCommand, ['--filter', './app/agent', 'exec', 'playwright', 'install', 'chromium'], {
+    run(pnpmCommand, ['--filter', './app/agent', 'exec', 'playwright', 'install', 'chromium', '--no-shell'], {
         env: {
             ...process.env,
             PLAYWRIGHT_BROWSERS_PATH: path.join(bundleDir, 'browsers'),

@@ -637,6 +637,7 @@ test('empty Script editor displays a non-intrusive placeholder that disappears w
         assert.match(placeholderNode.textContent, /Build mode/u);
 
         const editor = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') as HTMLTextAreaElement;
+        assert.equal(editor.classList.contains('cm-lineWrapping'), true, 'CodeMirror wraps placeholder and long lines cleanly');
         assert.equal(editor.value, '', 'placeholder does not pollute document value');
         editor.value = 'output ok = true\n';
         editor.dispatchEvent(new fixture.dom.window.Event('input', {bubbles: true}));

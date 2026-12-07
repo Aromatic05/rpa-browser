@@ -141,6 +141,7 @@ export type DocumentContext = {
         firstChangedLine: number;
         undoable: boolean;
     }> | null;
+    buildBusy: boolean;
     programDocuments: ProgramDocumentService;
     languageService?: Promise<RpaLanguageService>;
     scriptBusy: 'saving' | 'validating' | 'reloading' | null;

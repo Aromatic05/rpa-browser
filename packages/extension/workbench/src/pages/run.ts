@@ -12,7 +12,7 @@
  * Each bound Run owns a persistent view root; streaming events re-render the
  * content in place so scroll position and expanded branches are preserved.
  */
-import { translatePhrase as uiText } from "../i18n/index.js";
+import { t, translatePhrase as uiText, type MessageKey } from "../i18n/index.js";
 import {
     button,
     card,
@@ -41,20 +41,24 @@ import {
 import type { DocumentContext, DocumentView } from "../shell/context";
 import {runExecutionDiscriminator, runExecutionTitle} from '../shell/runIdentity.js';
 
-const legacyStatusMeta = (task: AgentTaskView): Readonly<{icon: ProductIconName; label: string; tone: string}> => {
-    if (task.status === 'completed') {return {icon: 'check', label: 'Completed', tone: 'success'};}
-    if (task.status === 'failed') {return {icon: 'error', label: 'Failed', tone: 'error'};}
-    if (task.status === 'cancelled') {return {icon: 'stop', label: 'Stopped', tone: 'muted'};}
-    if (task.status === 'interrupted') {return {icon: 'pause', label: 'Interrupted', tone: 'info'};}
-    if (task.status === 'paused') {return {icon: 'pause', label: 'Paused', tone: 'info'};}
-    if (task.status === 'waiting_for_user') {return {icon: 'pause', label: 'Waiting for you', tone: 'waiting'};}
-    return {icon: 'run', label: task.status === 'running' ? 'Running' : 'Preparing', tone: task.status === 'running' ? 'running' : 'info'};
+const legacyStatusMeta = (task: AgentTaskView): Readonly<{icon: ProductIconName; labelKey: MessageKey; tone: string}> => {
+    if (task.status === 'completed') {return {icon: 'check', labelKey: 'run.status.completed', tone: 'success'};}
+    if (task.status === 'failed') {return {icon: 'error', labelKey: 'run.status.failed', tone: 'error'};}
+    if (task.status === 'cancelled') {return {icon: 'stop', labelKey: 'run.status.stopped', tone: 'muted'};}
+    if (task.status === 'interrupted') {return {icon: 'pause', labelKey: 'run.status.interrupted', tone: 'info'};}
+    if (task.status === 'paused') {return {icon: 'pause', labelKey: 'run.status.paused', tone: 'info'};}
+    if (task.status === 'waiting_for_user') {return {icon: 'pause', labelKey: 'run.status.waiting', tone: 'waiting'};}
+    return {
+        icon: 'run',
+        labelKey: task.status === 'running' ? 'run.status.running' : 'run.status.preparing',
+        tone: task.status === 'running' ? 'running' : 'info',
+    };
 };
 
 const renderLegacyRunState = (task: AgentTaskView): HTMLElement => {
     const meta = legacyStatusMeta(task);
     const state = el('span', `rpa-run-state rpa-run-state--${meta.tone}`);
-    state.append(productIcon(meta.icon), el('span', undefined, [meta.label]));
+    state.append(productIcon(meta.icon), el('span', undefined, [t(meta.labelKey)]));
     return state;
 };
 
@@ -62,14 +66,14 @@ const renderLegacyTerminalView = (ctx: DocumentContext, task: AgentTaskView): HT
     const result = task.result;
     const outcome = task.status as TaskOutcome;
     const message = outcome === 'completed'
-        ? (result?.output ?? 'The run finished successfully.')
+        ? (result?.output ?? t('run.completed'))
         : outcome === 'failed'
             ? (task.error?.code === 'ERR_AGENT_MODEL_REQUEST_FAILED'
-                ? 'The model service could not complete this request. Check Model settings or service availability, then try again.'
-                : task.error?.message ?? result?.errorMessage ?? 'The run failed.')
+                ? t('run.failedModel')
+                : task.error?.message ?? result?.errorMessage ?? t('run.failed'))
             : outcome === 'cancelled'
-                ? 'This run was stopped.'
-                : 'The agent service restarted. This run is not resumable.';
+                ? t('run.stopped')
+                : t('run.interruptedRestart');
     const section = el('section', 'rpa-run-terminal-view');
     const lead = el('div', `rpa-run-terminal-message rpa-run-terminal-message--${outcome}`);
     lead.append(productIcon(outcome === 'completed' ? 'check' : outcome === 'failed' ? 'error' : 'stop'), el('span', undefined, [uiText(message)]));
@@ -83,7 +87,7 @@ const renderLegacyTerminalView = (ctx: DocumentContext, task: AgentTaskView): HT
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'rpa-run-inline-action';
-        retry.append(productIcon('restart'), document.createTextNode(' Retry'));
+        retry.append(productIcon('restart'), document.createTextNode(` ${t('common.retry')}`));
         retry.disabled = ctx.view.connection !== 'connected' || isActiveActivity(ctx.view);
         retry.dataset.rpaProductAction = 'retry-task';
         retry.addEventListener('click', () => {ctx.commands.retryTask(task.taskId);});
@@ -198,7 +202,7 @@ const renderRunContent = (root: HTMLElement, ctx: DocumentContext, task: AgentTa
     if (task.phase && !isTerminalStatus(task.status)) {
         const stage = el('div', 'rpa-run-stage');
         stage.dataset.rpaProductBlock = 'run-stage';
-        stage.append(muted(uiText(`Current stage: ${phaseLabel(task.phase)}`)));
+        stage.append(muted(t('run.currentStage', {stage: uiText(phaseLabel(task.phase))})));
         root.append(stage);
     }
 
@@ -234,7 +238,7 @@ export const createRunDocumentView = (): DocumentView => {
         if (!task) {
             const stale = el('div', 'rpa-card');
             stale.append(
-                muted(uiText('This run is no longer part of the workspace projection. Close the tab when you are done.')),
+                muted(t('run.staleProjection')),
             );
             root.append(stale);
             return;
@@ -246,15 +250,15 @@ export const createRunDocumentView = (): DocumentView => {
     return {kind: 'run', root, update};
 };
 
-const SERVICE_STATUS_META: Record<WorkbenchRunStatus, { glyph: string; label: string; tone: string; pulse: boolean }> = {
-    queued: { glyph: '●', label: 'Queued', tone: 'info', pulse: true },
-    running: { glyph: '●', label: 'Running', tone: 'running', pulse: true },
-    paused: { glyph: 'Ⅱ', label: 'Paused', tone: 'info', pulse: false },
-    waiting_for_user: { glyph: '●', label: 'Waiting for you', tone: 'waiting', pulse: true },
-    stopping: { glyph: '⊘', label: 'Stopping…', tone: 'muted', pulse: false },
-    completed: { glyph: '✓', label: 'Completed', tone: 'success', pulse: false },
-    failed: { glyph: '✗', label: 'Failed', tone: 'error', pulse: false },
-    stopped: { glyph: '⊘', label: 'Stopped', tone: 'muted', pulse: false },
+const SERVICE_STATUS_META: Record<WorkbenchRunStatus, { glyph: string; labelKey: MessageKey; tone: string; pulse: boolean }> = {
+    queued: { glyph: '●', labelKey: 'run.status.queued', tone: 'info', pulse: true },
+    running: { glyph: '●', labelKey: 'run.status.running', tone: 'running', pulse: true },
+    paused: { glyph: 'Ⅱ', labelKey: 'run.status.paused', tone: 'info', pulse: false },
+    waiting_for_user: { glyph: '●', labelKey: 'run.status.waiting', tone: 'waiting', pulse: true },
+    stopping: { glyph: '⊘', labelKey: 'run.status.stopping', tone: 'muted', pulse: false },
+    completed: { glyph: '✓', labelKey: 'run.status.completed', tone: 'success', pulse: false },
+    failed: { glyph: '✗', labelKey: 'run.status.failed', tone: 'error', pulse: false },
+    stopped: { glyph: '⊘', labelKey: 'run.status.stopped', tone: 'muted', pulse: false },
 };
 
 const currentSafePointBoundary = (run: WorkbenchAutomationRun): string | undefined => {
@@ -267,11 +271,15 @@ const safePointControlPendingLabel = (
     operation: 'pause' | 'stop',
     run: WorkbenchAutomationRun,
 ): string => {
-    const verb = operation === 'pause' ? 'Pause' : 'Stop';
     const boundary = currentSafePointBoundary(run);
+    if (operation === 'pause') {
+        return boundary
+            ? t('run.safePoint.pauseWithBoundary', {boundary})
+            : t('run.safePoint.pause');
+    }
     return boundary
-        ? `${verb} requested; waiting for “${boundary}” to reach the next safe point…`
-        : `${verb} requested; waiting for the next safe point…`;
+        ? t('run.safePoint.stopWithBoundary', {boundary})
+        : t('run.safePoint.stop');
 };
 
 const renderServiceRunInteraction = (ctx: DocumentContext, run: WorkbenchAutomationRun): HTMLElement | null => {
@@ -336,8 +344,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         pause.append(productIcon('pause'));
         pause.disabled = disconnected || mutationPending || run.controlRequest?.kind === 'pause';
         pause.dataset.rpaProductAction = 'pause-run';
-        pause.setAttribute('aria-label', 'Pause');
-        pause.setAttribute('title', 'Pause');
+        pause.setAttribute('aria-label', t('run.control.pause'));
+        pause.setAttribute('title', t('run.control.pause'));
         pause.addEventListener('click', () => {ctx.actions.pauseRun(run.runId);});
         actions.append(pause);
     }
@@ -348,8 +356,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         resume.append(productIcon('continue'));
         resume.disabled = disconnected || mutationPending;
         resume.dataset.rpaProductAction = 'resume-run';
-        resume.setAttribute('aria-label', 'Continue');
-        resume.setAttribute('title', `Continue (${formatKeybinding(ctx.keybindings['debug.runContinue'])})`);
+        resume.setAttribute('aria-label', t('run.control.continue'));
+        resume.setAttribute('title', `${t('run.control.continue')} (${formatKeybinding(ctx.keybindings['debug.runContinue'])})`);
         resume.addEventListener('click', () => {ctx.actions.resumeRun(run.runId);});
         actions.append(resume);
     }
@@ -360,8 +368,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stepOver.append(productIcon('step-over'));
         stepOver.disabled = disconnected || mutationPending;
         stepOver.dataset.rpaProductAction = 'step-over-run';
-        stepOver.setAttribute('aria-label', 'Step Over');
-        stepOver.setAttribute('title', `Step Over (${formatKeybinding(ctx.keybindings['debug.stepOver'])})`);
+        stepOver.setAttribute('aria-label', t('run.control.stepOver'));
+        stepOver.setAttribute('title', `${t('run.control.stepOver')} (${formatKeybinding(ctx.keybindings['debug.stepOver'])})`);
         stepOver.addEventListener('click', () => {ctx.actions.stepOverRun(run.runId);});
         actions.append(stepOver);
     }
@@ -372,8 +380,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stepInto.append(productIcon('step-into'));
         stepInto.disabled = disconnected || mutationPending;
         stepInto.dataset.rpaProductAction = 'step-into-run';
-        stepInto.setAttribute('aria-label', 'Step Into');
-        stepInto.setAttribute('title', `Step Into (${formatKeybinding(ctx.keybindings['debug.stepInto'])})`);
+        stepInto.setAttribute('aria-label', t('run.control.stepInto'));
+        stepInto.setAttribute('title', `${t('run.control.stepInto')} (${formatKeybinding(ctx.keybindings['debug.stepInto'])})`);
         stepInto.addEventListener('click', () => {ctx.actions.stepIntoRun(run.runId);});
         actions.append(stepInto);
     }
@@ -384,8 +392,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stepOut.append(productIcon('step-out'));
         stepOut.disabled = disconnected || mutationPending;
         stepOut.dataset.rpaProductAction = 'step-out-run';
-        stepOut.setAttribute('aria-label', 'Step Out');
-        stepOut.setAttribute('title', `Step Out (${formatKeybinding(ctx.keybindings['debug.stepOut'])})`);
+        stepOut.setAttribute('aria-label', t('run.control.stepOut'));
+        stepOut.setAttribute('title', `${t('run.control.stepOut')} (${formatKeybinding(ctx.keybindings['debug.stepOut'])})`);
         stepOut.addEventListener('click', () => {ctx.actions.stepOutRun(run.runId);});
         actions.append(stepOut);
     }
@@ -396,8 +404,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         restart.append(productIcon('restart'));
         restart.disabled = disconnected || mutationPending;
         restart.dataset.rpaProductAction = 'restart-run';
-        restart.setAttribute('aria-label', 'Restart');
-        restart.setAttribute('title', 'Restart from frozen Run');
+        restart.setAttribute('aria-label', t('run.control.restart'));
+        restart.setAttribute('title', t('run.control.restartTitle'));
         restart.addEventListener('click', () => {ctx.actions.restartRun(run.runId);});
         actions.append(restart);
     }
@@ -408,8 +416,8 @@ const renderServiceRunControls = (ctx: DocumentContext, run: WorkbenchAutomation
         stop.append(productIcon('stop'));
         stop.disabled = disconnected || mutationPending;
         stop.dataset.rpaProductAction = 'stop-run';
-        stop.setAttribute('aria-label', 'Stop');
-        stop.setAttribute('title', 'Stop');
+        stop.setAttribute('aria-label', t('run.control.stop'));
+        stop.setAttribute('title', t('run.control.stop'));
         stop.addEventListener('click', () => {ctx.actions.stopRun(run.runId);});
         actions.append(stop);
     }
@@ -504,7 +512,7 @@ const renderRunProgramTree = (
     if (!program || program.nodes.length === 0) {return null;}
     const section = el('div', 'rpa-run-program');
     section.dataset.rpaProductBlock = 'run-program';
-    section.append(cardTitle('Program'));
+    section.append(cardTitle(t('run.program.title')));
     const byId = new Map(program.nodes.map((node) => [node.id, node] as const));
     const currentId = run.currentNode?.id;
     const roots = program.nodes.filter((node) => node.parentId === undefined || !byId.has(node.parentId));
@@ -555,7 +563,7 @@ const renderRunProgramTree = (
             source.type = 'button';
             source.className = 'rpa-run-program-source';
             source.dataset.rpaProductAction = `run-source:${node.id}`;
-            source.textContent = uiText(`Line ${String(node.source.line)}`);
+            source.textContent = t('run.program.line', {line: node.source.line});
             source.setAttribute('aria-label', uiText(`Open ${node.label} in Script at line ${String(node.source.line)}`));
             source.addEventListener('click', (event) => {
                 event.stopPropagation();
@@ -592,7 +600,7 @@ const shortRevision = (revision: string): string => {
 };
 
 const runCompareLabel = (run: WorkbenchAutomationRun): string =>
-    `${runExecutionTitle(run)} · ${SERVICE_STATUS_META[run.status].label} · rev ${shortRevision(run.automation.revision)}`;
+    `${runExecutionTitle(run)} · ${t(SERVICE_STATUS_META[run.status].labelKey)} · rev ${shortRevision(run.automation.revision)}`;
 
 const runFailureTarget = (run: WorkbenchAutomationRun): string | undefined => {
     const failedNode = run.currentNode?.lifecycle === 'failed'
@@ -611,20 +619,20 @@ const runFailureTarget = (run: WorkbenchAutomationRun): string | undefined => {
  * backend code/message remain available in Developer mode for the selected
  * Formal Run and must not leak through Run or Compare documents. */
 const runFailureText = (run: WorkbenchAutomationRun): string => {
-    if (!run.failure) {return 'None';}
+    if (!run.failure) {return t('run.failure.none');}
     const target = runFailureTarget(run);
     return target
-        ? `The run could not complete “${target}”. Open Developer mode for technical details.`
-        : 'The run could not complete. Open Developer mode for technical details.';
+        ? t('run.failure.withTarget', {target})
+        : t('run.failure.generic');
 };
 
 const runProgramSummary = (run: WorkbenchAutomationRun): string => {
     const nodes = run.program?.nodes ?? [];
-    if (nodes.length === 0) {return 'Not reported';}
+    if (nodes.length === 0) {return t('run.compare.notReported');}
     const completed = nodes.filter((node) => node.lifecycle === 'completed').length;
     const failed = nodes.filter((node) => node.lifecycle === 'failed').length;
     const skipped = nodes.filter((node) => node.lifecycle === 'skipped').length;
-    return `${String(nodes.length)} nodes · ${String(completed)} completed · ${String(failed)} failed · ${String(skipped)} skipped`;
+    return t('run.program.summary', {total: nodes.length, completed, failed, skipped});
 };
 
 type RunCompareField = Readonly<{
@@ -665,23 +673,23 @@ const renderRunProgramComparison = (left: WorkbenchAutomationRun, right: Workben
     if (changed.length === 0) {return null;}
 
     const section = el('div', 'rpa-run-compare-program');
-    section.append(el('div', 'rpa-run-compare-subtitle', ['Program differences']));
+    section.append(el('div', 'rpa-run-compare-subtitle', [t('run.compare.programDiff')]));
     const header = el('div', 'rpa-run-compare-program-row rpa-run-compare-program-row--header');
     header.append(
-        el('span', undefined, ['Path']),
-        el('span', undefined, ['Current']),
-        el('span', undefined, ['Compared']),
+        el('span', undefined, [t('run.compare.path')]),
+        el('span', undefined, [t('run.compare.current')]),
+        el('span', undefined, [t('run.compare.compared')]),
     );
     section.append(header);
     for (const entry of changed) {
         const row = el('div', 'rpa-run-compare-program-row');
         const describe = (node: WorkbenchRunProgramNode | undefined): string => node
             ? `${node.label} · ${node.lifecycle}`
-            : 'Only in other Run';
+            : t('run.compare.onlyCompared');
         row.append(
             el('code', 'rpa-run-compare-path', [entry.path]),
-            el('span', undefined, [entry.leftNode ? describe(entry.leftNode) : 'Only in compared Run']),
-            el('span', undefined, [entry.rightNode ? describe(entry.rightNode) : 'Only in current Run']),
+            el('span', undefined, [entry.leftNode ? describe(entry.leftNode) : t('run.compare.onlyCompared')]),
+            el('span', undefined, [entry.rightNode ? describe(entry.rightNode) : t('run.compare.onlyCurrent')]),
         );
         section.append(row);
     }
@@ -694,33 +702,42 @@ const renderRunComparison = (left: WorkbenchAutomationRun, right: WorkbenchAutom
     const heading = el('div', 'rpa-run-compare-heading');
     heading.append(
         productIcon('branch'),
-        el('span', 'rpa-run-compare-title', ['Run comparison']),
+        el('span', 'rpa-run-compare-title', [t('run.compare.title')]),
     );
     section.append(heading);
     const columns = el('div', 'rpa-run-compare-column-head');
     columns.append(
         el('span', undefined, ['']),
-        el('span', undefined, ['Current']),
-        el('span', undefined, ['Compared']),
+        el('span', undefined, [t('run.compare.current')]),
+        el('span', undefined, [t('run.compare.compared')]),
     );
     section.append(columns);
     const fields: RunCompareField[] = [
         {
-            label: 'Execution',
+            label: t('run.compare.execution'),
             left: runExecutionDiscriminator(left),
             right: runExecutionDiscriminator(right),
         },
         {
-            label: 'Revision',
+            label: t('run.compare.revision'),
             left: `rev ${shortRevision(left.automation.revision)}`,
             right: `rev ${shortRevision(right.automation.revision)}`,
             leftTitle: left.automation.revision,
             rightTitle: right.automation.revision,
         },
-        {label: 'Status', left: SERVICE_STATUS_META[left.status].label, right: SERVICE_STATUS_META[right.status].label},
-        {label: 'Output', left: left.output ?? 'Not reported', right: right.output ?? 'Not reported', code: true},
-        {label: 'Failure', left: runFailureText(left), right: runFailureText(right)},
-        {label: 'Program', left: runProgramSummary(left), right: runProgramSummary(right)},
+        {
+            label: t('run.compare.status'),
+            left: t(SERVICE_STATUS_META[left.status].labelKey),
+            right: t(SERVICE_STATUS_META[right.status].labelKey),
+        },
+        {
+            label: t('run.compare.output'),
+            left: left.output ?? t('run.compare.notReported'),
+            right: right.output ?? t('run.compare.notReported'),
+            code: true,
+        },
+        {label: t('run.compare.failure'), left: runFailureText(left), right: runFailureText(right)},
+        {label: t('run.compare.program'), left: runProgramSummary(left), right: runProgramSummary(right)},
     ];
     for (const field of fields) {section.append(renderRunCompareField(field));}
     const program = renderRunProgramComparison(left, right);
@@ -759,13 +776,13 @@ const renderServiceRunTerminal = (ctx: DocumentContext, run: WorkbenchAutomation
     if (run.status === 'completed') {
         section.append(
             run.output !== undefined && run.output.length > 0
-                ? muted(uiText(`Output: ${run.output}`))
-                : muted(uiText('The run finished successfully.')),
+                ? muted(t('run.output', {output: run.output}))
+                : muted(t('run.completed')),
         );
     } else if (run.status === 'failed') {
-        section.append(muted(uiText(runFailureText(run))));
+        section.append(muted(runFailureText(run)));
     } else {
-        section.append(muted(uiText('This run was stopped.')));
+        section.append(muted(t('run.stopped')));
     }
     if (run.status === 'failed' && run.automation.name !== undefined && run.controls?.restart.supported !== true) {
         // Retry starts a NEW run from the pinned revision — never retryTask.
@@ -802,7 +819,7 @@ const renderServiceRunContent = (
     const meta = SERVICE_STATUS_META[run.status];
     const header = el('div', 'rpa-run-header');
     const titleNode = el('div', 'rpa-run-title', [title.replace(/^Run:\s*/u, '')]);
-    const state = el('div', `rpa-run-state rpa-run-state--${meta.tone}`, [meta.label]);
+    const state = el('div', `rpa-run-state rpa-run-state--${meta.tone}`, [t(meta.labelKey)]);
     const revision = el('span', 'rpa-run-revision', [`rev ${shortRevision(run.automation.revision)}`]);
     revision.title = run.automation.revision;
     const headerMeta = el('div', 'rpa-run-header-meta', [revision, state]);
@@ -813,16 +830,16 @@ const renderServiceRunContent = (
     const mutation = ctx.runMutations.get(run.runId);
     if (mutation?.pending) {
         const label = mutation.operation === 'pause' ? safePointControlPendingLabel('pause', run)
-            : mutation.operation === 'resume' ? 'Continuing…'
-            : mutation.operation === 'stepInto' ? 'Stepping into…'
-            : mutation.operation === 'stepOver' ? 'Stepping over…'
-            : mutation.operation === 'stepOut' ? 'Stepping out…'
-            : mutation.operation === 'approve' ? 'Approving…'
-            : mutation.operation === 'deny' ? 'Denying…'
-            : mutation.operation === 'restart' ? 'Restarting…'
+            : mutation.operation === 'resume' ? t('run.mutation.continuing')
+            : mutation.operation === 'stepInto' ? t('run.mutation.steppingInto')
+            : mutation.operation === 'stepOver' ? t('run.mutation.steppingOver')
+            : mutation.operation === 'stepOut' ? t('run.mutation.steppingOut')
+            : mutation.operation === 'approve' ? t('run.mutation.approving')
+            : mutation.operation === 'deny' ? t('run.mutation.denying')
+            : mutation.operation === 'restart' ? t('run.mutation.restarting')
             : mutation.operation === 'stop' ? safePointControlPendingLabel('stop', run)
-            : 'Retrying…';
-        root.append(el('div', 'rpa-run-mutation-state', [uiText(label)]));
+            : t('run.mutation.retrying');
+        root.append(el('div', 'rpa-run-mutation-state', [label]));
     } else if (run.controlRequest) {
         root.append(el('div', 'rpa-run-mutation-state', [
             safePointControlPendingLabel(run.controlRequest.kind, run),
@@ -845,13 +862,14 @@ const renderServiceRunContent = (
         compare.type = 'button';
         compare.className = `rpa-symbol-button${comparedRun ? ' rpa-symbol-button--active' : ''}`;
         compare.dataset.rpaProductAction = 'compare-run';
-        compare.setAttribute('aria-label', comparedRun ? 'Change compared Run' : 'Compare with another Run');
-        compare.setAttribute('title', comparedRun ? 'Change compared Run' : 'Compare with another Run');
+        const compareLabel = comparedRun ? t('run.compare.change') : t('run.compare.action');
+        compare.setAttribute('aria-label', compareLabel);
+        compare.setAttribute('title', compareLabel);
         compare.append(productIcon('branch'));
         compare.addEventListener('click', (event: MouseEvent) => {
             showContextMenu(compare, event, [
                 ...(comparedRun ? [{
-                    label: 'Stop comparing',
+                    label: t('run.compare.stop'),
                     action: () => {ctx.actions.setRunCompareTarget(run.runId, null);},
                 }] : []),
                 ...compareCandidates.map((candidate) => ({
@@ -890,15 +908,15 @@ const renderServiceRunContent = (
     if (run.location !== undefined && !isWorkbenchRunTerminal(run.status)) {
         const stage = el('div', 'rpa-run-stage');
         stage.dataset.rpaProductBlock = 'run-stage';
-        stage.append(muted(uiText(`Current location: ${run.location}`)));
+        stage.append(muted(t('run.currentLocation', {location: run.location})));
         root.append(stage);
     }
 
     if (run.progress) {
         const progress = run.progress.total !== undefined
-            ? `Progress: ${String(run.progress.completed)} of ${String(run.progress.total)}`
-            : `Steps completed: ${String(run.progress.completed)}`;
-        root.append(muted(uiText(progress)));
+            ? t('run.progressOf', {completed: run.progress.completed, total: run.progress.total})
+            : t('run.stepsCompleted', {completed: run.progress.completed});
+        root.append(muted(progress));
     }
 
     const action = renderServiceRunAction(ctx, run);
@@ -929,7 +947,7 @@ export const createServiceRunDocumentView = (): DocumentView => {
         if (!run) {
             const stale = el('div', 'rpa-card');
             stale.append(
-                muted(uiText('This run is no longer available. Close the tab when you are done.')),
+                muted(t('run.staleAvailable')),
             );
             root.append(stale);
             if (focusTarget && canRetainRunFocus(focusTarget)) {

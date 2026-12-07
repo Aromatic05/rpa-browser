@@ -89,6 +89,16 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
     buildReview.append(buildReviewHeader, buildDiff);
     root.append(buildReview);
 
+    const buildGenerating = el('div', 'rpa-build-generating');
+    buildGenerating.dataset.rpaBuildGenerating = 'true';
+    buildGenerating.setAttribute('role', 'status');
+    buildGenerating.setAttribute('aria-live', 'polite');
+    buildGenerating.hidden = true;
+    const buildGeneratingSpinner = el('span', 'rpa-chat-tool-spinner');
+    buildGeneratingSpinner.setAttribute('aria-hidden', 'true');
+    const buildGeneratingText = el('span', 'rpa-build-generating-text', [t('editor.buildGenerating')]);
+    buildGenerating.append(buildGeneratingSpinner, buildGeneratingText);
+
     buildDiffAction.addEventListener('click', () => {
         buildDiffExpanded = !buildDiffExpanded;
         buildDiff.hidden = !buildDiffExpanded;
@@ -362,7 +372,7 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
                     },
                 } : {}),
             });
-            editor.root.append(saveAs);
+            editor.root.append(buildGenerating, saveAs);
             root.append(editor.root);
         }
         if (editor.input.value !== source) {
@@ -371,6 +381,8 @@ export const createScriptDocumentView = (ctx: DocumentContext): DocumentView => 
         editor.setCurrentLine(next.scriptDebug.currentLine ?? null);
         editor.setKeybindings(next.keybindings);
         editor.setPlaceholder(t('editor.scriptPlaceholder'));
+        buildGenerating.hidden = !next.buildBusy;
+        buildGeneratingText.textContent = t('editor.buildGenerating');
         editor.setBreakpoints(
             next.scriptDebug.breakpointLines,
             next.scriptDebug.disabledBreakpointLines,

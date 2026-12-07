@@ -18,8 +18,63 @@ export type WorldViewDiffResult =
         }>;
     }>;
 
+type SnapshotProjection = SnapshotProjectionDiffResult['projection'];
+
+const normalizeComponentGeometryCaptureRevision = <
+    T extends {geometry: readonly {nodeId: string; records: readonly {captureRevision: number}[]}[]},
+>(
+    components: readonly T[],
+): T[] => components.map((component) => ({
+    ...component,
+    geometry: component.geometry.map((fragment) => ({
+        ...fragment,
+        records: fragment.records.map((record) => ({
+            ...record,
+            captureRevision: 0,
+        })),
+    })),
+}));
+
+/** Normalize capture-only revision stamps inside component geometry records so
+ * semantic diffing does not treat a read-only recapture as component drift. */
+const normalizeProjectionForSemanticDiff = (projection: SnapshotProjection): SnapshotProjection => ({
+    ...projection,
+    components: {
+        forms: normalizeComponentGeometryCaptureRevision(projection.components.forms),
+        tables: normalizeComponentGeometryCaptureRevision(projection.components.tables),
+    },
+});
+
+const restoreChangedComponents = (
+    diff: SnapshotProjectionDiffResult,
+    current: SnapshotProjection,
+): SnapshotProjectionDiffResult => {
+    if (diff.mode !== 'diff' || diff.projection.meta.changedComponentIds.length === 0) {
+        return diff;
+    }
+    const changed = new Set(diff.projection.meta.changedComponentIds);
+    return {
+        mode: 'diff',
+        projection: {
+            ...diff.projection,
+            components: {
+                forms: current.components.forms
+                    .filter((form) => changed.has(form.id))
+                    .map((form) => structuredClone(form)),
+                tables: current.components.tables
+                    .filter((table) => changed.has(table.id))
+                    .map((table) => structuredClone(table)),
+            },
+        },
+    };
+};
+
 export const isEmptyWorldViewDiff = (result: WorldViewDiffResult): boolean =>
     result.ok
+    && result.worldBefore.workspaceName === result.worldAfter.workspaceName
+    && result.worldBefore.tabName === result.worldAfter.tabName
+    && result.worldBefore.pageUrl === result.worldAfter.pageUrl
+    && result.worldBefore.revision.pageEpoch === result.worldAfter.revision.pageEpoch
     && result.diff.mode === 'diff'
     && result.diff.projection.meta.changedNodeCount === 0
     && result.diff.projection.meta.changedComponentIds.length === 0
@@ -48,10 +103,14 @@ export const diffWorldViews = (before: WorldView, after: WorldView): WorldViewDi
             },
         };
     }
+    const rawDiff = diffSnapshotProjection(
+        normalizeProjectionForSemanticDiff(current.projection),
+        normalizeProjectionForSemanticDiff(baseline.projection),
+    );
     return Object.freeze({
         ok: true as const,
         worldBefore: describeWorldView(before),
         worldAfter: describeWorldView(after),
-        diff: diffSnapshotProjection(current.projection, baseline.projection),
+        diff: restoreChangedComponents(rawDiff, current.projection),
     });
 };

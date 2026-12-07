@@ -119,6 +119,16 @@ const SUPPLEMENTAL_ZH_PHRASES: Readonly<Record<string, string>> = Object.freeze(
     'Annotation is active, but the canvas is closed': '标注活动进行中，但画布已关闭',
     'Reopen the canvas to continue editing this page.': '重新打开画布以继续编辑此页面。',
     'Closing now discards changes that have not been saved in the canvas.': '现在关闭将丢弃画布中尚未保存的更改。',
+    'Planning': '规划中',
+    'Observing': '观察中',
+    'Executing': '执行中',
+    'Recovering': '恢复中',
+    'Interacting': '等待交互',
+    'Confirmation required': '需要确认',
+    'Interaction required': '需要交互',
+    'Open Confirmation': '打开确认',
+    'Review the pending action and make the final decision in the extension.': '请在扩展中查看待确认操作并做出最终决定。',
+    'This Run interaction cannot be resolved from the current product surface.': '当前界面无法处理此运行交互。',
 });
 
 const PHRASE_MAP_ZH: ReadonlyMap<string, string> = (() => {

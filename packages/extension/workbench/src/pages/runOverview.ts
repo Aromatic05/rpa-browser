@@ -1,3 +1,4 @@
+import {t} from '../i18n/index.js';
 import {el, productIcon} from "../ui/common";
 import type {WorkbenchAutomationRun, WorkbenchRunProgramNode} from "../shell/workbenchDocuments";
 
@@ -82,9 +83,9 @@ export const renderRunProgramOverview = (options: RunOverviewOptions): HTMLEleme
     const skipped = nodes.filter((node) => node.lifecycle === 'skipped').length;
     summary.append(
         productIcon('branch'),
-        el('span', 'rpa-run-overview-title', ['Overview']),
+        el('span', 'rpa-run-overview-title', [t('run.overview.title')]),
         el('span', 'rpa-run-overview-count', [
-            `${String(nodes.length)} nodes · ${String(running)} running · ${String(failed)} failed · ${String(skipped)} skipped`,
+            t('run.overview.summary', {total: nodes.length, running, failed, skipped}),
         ]),
     );
     section.append(summary);
@@ -97,7 +98,7 @@ export const renderRunProgramOverview = (options: RunOverviewOptions): HTMLEleme
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
     svg.setAttribute('role', 'group');
-    svg.setAttribute('aria-label', 'Program overview graph');
+    svg.setAttribute('aria-label', t('run.overview.graphAria'));
 
     for (const entry of layout) {
         const parent = entry.node.parentId ? byId.get(entry.node.parentId) : undefined;
