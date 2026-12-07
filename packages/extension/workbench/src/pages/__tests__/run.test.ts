@@ -4,6 +4,7 @@ import {
     bodyText,
     clickAction,
     clickTab,
+    flush,
     idleView,
     libraryView,
     mount,
@@ -14,6 +15,7 @@ import {
     typeInto,
     waitingView,
 } from "../../shell/__tests__/harness";
+import { createMemoryWorkbenchLocaleStore, setLocale } from "../../i18n/index.js";
 import type { WorkspaceProductView } from "../../contracts/product";
 
 /** Start an automation run from the workbench, then deliver the running projection. */
@@ -216,5 +218,35 @@ test('a live Run tab keeps updating while the user watches another document', ()
         assert.match(bodyText(fixture), /Paused/);
     } finally {
         fixture.cleanup();
+    }
+});
+
+test('Run panel localizes status and stage labels in zh-CN and restores exact English in en', async () => {
+    const localeStore = createMemoryWorkbenchLocaleStore('en');
+    const fixture = mount(libraryView(), { locale: localeStore });
+    try {
+        await flush();
+        openPanel(fixture);
+        startRun(fixture);
+        await localeStore.write('zh-CN');
+        fixture.handle.setView(runningView({ status: 'running', phase: 'executing' }));
+        assert.match(bodyText(fixture), /运行中/u);
+        assert.match(bodyText(fixture), /当前阶段：执行中/u);
+
+        fixture.handle.setView(runningView({
+            status: 'completed',
+            result: { outcome: 'completed', effectsCount: 1, reportAvailable: false, saveEligible: false },
+        }));
+        assert.match(bodyText(fixture), /已完成/u);
+        assert.match(bodyText(fixture), /运行已成功完成。/u);
+
+        fixture.handle.setView(runningView({ status: 'failed' }));
+        assert.match(bodyText(fixture), /失败/u);
+
+        await localeStore.write('en');
+        assert.match(bodyText(fixture), /Failed/u);
+    } finally {
+        fixture.cleanup();
+        setLocale('en');
     }
 });

@@ -26,6 +26,8 @@ import type {
 } from '../workbenchDocuments.js';
 import type {ProgramDocumentState} from '../programDocument.js';
 import {EMPTY_WORKBENCH_PRESENTATION, type WorkbenchPresentationPreferences} from '../presentation.js';
+import {createMemoryWorkbenchLocaleStore, setLocale} from '../../i18n/index.js';
+import {productStyles} from '../../ui/styles.js';
 import {ProductFaultError, productFault} from '@rpa/shared/product';
 
 type ServiceCall = { name: string; args: unknown[] };
@@ -4297,4 +4299,178 @@ test('Chat renders Retry alongside Model Settings on model failure and re-submit
     } finally {
         fixture.cleanup();
     }
+});
+
+test('Script tab shows a non-intrusive Build generating indicator while buildBusy is true without remounting CodeMirror', async () => {
+    const wb = memoryWorkbench();
+    const localeStore = createMemoryWorkbenchLocaleStore('en');
+    const pendingProposal = deferred<Awaited<ReturnType<WorkbenchDocumentService['buildPropose']>>>();
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        buildPropose: (chatId, source, instruction, programName) => {
+            wb.calls.push({name: 'buildPropose', args: [chatId, source, instruction, programName]});
+            return pendingProposal.promise;
+        },
+    };
+    const programDocuments = {
+        available: true,
+        openProgram: (name: string) => Promise.resolve({automationName: name, source: '', savedSource: '', revision: 'rev-1', analysis: null}),
+        createDraft: () => ({source: '', savedSource: '', analysis: null}),
+        loadDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        updateDraft: (source: string) => Promise.resolve({source, savedSource: '', analysis: null}),
+        discardDraft: () => Promise.resolve({source: '', savedSource: '', analysis: null}),
+        validateProgram: () => Promise.resolve({sourceHash: 'sha256:test' as const, executable: true, diagnostics: []}),
+        saveProgram: (document: ProgramDocumentState) => Promise.resolve(document),
+    };
+    const fixture = mount(idleView(), {workbenchDocuments: service, programDocuments, locale: localeStore});
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        const editorBefore = fixture.shadow.querySelector('[data-rpa-product-field="script-source"]');
+        assert.ok(editorBefore, 'CodeMirror editor mounted');
+        const banner = fixture.shadow.querySelector<HTMLElement>('[data-rpa-build-generating="true"]');
+        assert.ok(banner, 'Build generating banner exists in Script document');
+        assert.equal(banner.hidden, true, 'banner is hidden while idle');
+
+        (fixture.shadow.querySelector('[data-rpa-product-mode="build"]') as HTMLButtonElement).click();
+        typeIntoComposer(fixture, 'Collect table rows');
+        clickAction(fixture, 'send');
+        await flush();
+
+        assert.equal(fixture.body.dataset.rpaProductDocument, 'script');
+        assert.equal(banner.hidden, false, 'banner becomes visible while buildBusy is true');
+        assert.match(banner.textContent, /Generating script for this page…/u);
+        assert.ok(banner.querySelector('.rpa-chat-tool-spinner'), 'banner includes a subtle spinner');
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') === editorBefore,
+            'entering buildBusy never remounts CodeMirror',
+        );
+
+        await localeStore.write('zh-CN');
+        assert.match(banner.textContent, /正在根据当前页面生成脚本…/u);
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') === editorBefore,
+            'switching locale during buildBusy never remounts CodeMirror',
+        );
+
+        pendingProposal.resolve({
+            proposalId: 'prop-gen',
+            chat: {chatId: 'chat-1', title: 'Chat', blocks: []},
+            source: 'output rows = []\n',
+            semanticChangeSummary: 'Added rows output.',
+            changed: true,
+        });
+        await flush();
+        await flush();
+
+        assert.equal(banner.hidden, true, 'banner hides immediately once buildBusy completes');
+        assert.ok(
+            fixture.shadow.querySelector('[data-rpa-product-field="script-source"]') === editorBefore,
+            'finishing buildBusy never remounts CodeMirror',
+        );
+    } finally {
+        fixture.cleanup();
+        setLocale('en');
+    }
+});
+
+test('service Run panel localizes Overview, status, node counts and frozen Script errors in zh-CN and en', async () => {
+    const wb = memoryWorkbench();
+    const localeStore = createMemoryWorkbenchLocaleStore('en');
+    const runId = 'run-i18n-1';
+    const rootNode = {
+        id: 'n-root',
+        parentId: undefined,
+        path: 'root',
+        kind: 'sequence' as const,
+        label: 'Invoice flow',
+        lifecycle: 'running' as const,
+        children: ['n-step'],
+    };
+    const stepNode = {
+        id: 'n-step',
+        parentId: 'n-root',
+        path: 'root/step',
+        kind: 'statement' as const,
+        label: 'Read rows',
+        lifecycle: 'completed' as const,
+        children: [],
+        source: {line: 2, column: 1, endLine: 2, endColumn: 12},
+    };
+    const currentRun: WorkbenchAutomationRun = {
+        runId,
+        automation: {id: 'auto-1', name: 'Invoice flow', revision: 'sha256:abcdef123456'},
+        status: 'running',
+        startedAt: 1000,
+        program: {nodes: [rootNode, stepNode]},
+        currentNode: rootNode,
+    };
+    const service: WorkbenchDocumentService = {
+        ...wb.service,
+        snapshot: async () => ({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: 'chat-1',
+            chats: [chatSummary('chat-1', 'Chat', 1, 0)],
+            activeTurns: [],
+            runs: [currentRun],
+        }),
+        getRun: async () => currentRun,
+        startRunSource: async () => ({
+            status: 'source_conflict' as const,
+            expectedSourceHash: 'sha256:abc' as const,
+            actualSourceHash: 'sha256:def' as const,
+        }),
+    };
+    const fixture = mount(idleView(), {
+        workbenchDocuments: service,
+        locale: localeStore,
+        programDocuments: {
+            available: true,
+            openProgram: async (name) => ({automationName: name, source: 'output ok = true\n', savedSource: 'output ok = true\n', revision: 'rev-1', analysis: null}),
+            createDraft: () => ({source: 'output ok = true\n', savedSource: '', analysis: {sourceHash: 'sha256:abc', executable: true, diagnostics: []}}),
+            loadDraft: async () => ({source: 'output ok = true\n', savedSource: '', analysis: {sourceHash: 'sha256:abc', executable: true, diagnostics: []}}),
+            updateDraft: async (source) => ({source, savedSource: '', analysis: {sourceHash: 'sha256:abc', executable: true, diagnostics: []}}),
+            discardDraft: async () => ({source: '', savedSource: '', analysis: null}),
+            validateProgram: async () => ({sourceHash: 'sha256:abc', executable: true, diagnostics: []}),
+            saveProgram: async (doc) => doc,
+        },
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+        clickTab(fixture, 'script');
+        clickAction(fixture, 'test-run');
+        await flush();
+        await flush();
+        assert.match(composerText(fixture), /The frozen Script changed before Run started\./u);
+
+        await localeStore.write('zh-CN');
+        assert.match(composerText(fixture), /运行启动前脚本快照已变更。/u);
+
+        clickTab(fixture, `run:${runId}`);
+        const zhText = bodyText(fixture);
+        assert.match(zhText, /总览/u);
+        assert.match(zhText, /2 个节点 · 1 运行中 · 0 失败 · 0 已跳过/u);
+        assert.match(zhText, /运行中/u);
+        assert.match(zhText, /第 2 行/u);
+
+        await localeStore.write('en');
+        const enText = bodyText(fixture);
+        assert.match(enText, /Overview/u);
+        assert.match(enText, /2 nodes · 1 running · 0 failed · 0 skipped/u);
+        assert.match(enText, /Running/u);
+        assert.match(enText, /Line 2/u);
+    } finally {
+        fixture.cleanup();
+        setLocale('en');
+    }
+});
+
+test('Teach and Annotate authoring overlays receive matching body padding styles', () => {
+    assert.match(
+        productStyles,
+        /\.rpa-body\[data-rpa-product-document='teach-overlay'\],\s*\.rpa-body\[data-rpa-product-document='annotate-overlay'\]\s*\{\s*padding:\s*12px 14px 18px;\s*\}/u,
+    );
 });

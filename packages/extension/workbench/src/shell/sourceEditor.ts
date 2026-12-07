@@ -635,6 +635,7 @@ export const createSourceEditor = (options: SourceEditorOptions): SourceEditorHa
         extensions: [
             EditorState.tabSize.of(4),
             EditorState.allowMultipleSelections.of(true),
+            EditorView.lineWrapping,
             drawSelection(),
             lineNumbers(),
             breakpointGutter,

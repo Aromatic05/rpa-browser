@@ -2563,6 +2563,7 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
             ...state.buildReview,
             undoable: state.script?.source === state.buildReview.appliedSource,
         },
+        buildBusy: state.buildBusy,
         programDocuments,
         ...(opts.languageService ? {languageService: opts.languageService} : {}),
         scriptBusy: state.scriptBusy,
@@ -3817,11 +3818,11 @@ export const mountProductUI = (opts: ProductUIOptions): ProductUIHandle => {
                     renderAll();
                 }).catch(() => undefined);
             } else if (result.status === 'not_found') {
-                state.runStartError = `Automation "${name}" no longer exists.`;
+                state.runStartError = t('run.error.automationNotFound', {name});
             } else if (result.status === 'preflight_rejected') {
                 state.runStartError = result.diagnostics[0]?.message ?? 'The Automation did not pass Run preflight.';
             } else {
-                state.runStartError = `Automation "${name}" changed since it was loaded. Refresh and try again.`;
+                state.runStartError = t('run.error.automationChanged', {name});
             }
             renderAll();
         }).catch(() => {
