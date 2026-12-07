@@ -79,6 +79,7 @@ const deriveState = (result: AgentRunResult): Exclude<SessionState, 'running'> =
     if (result.requestedInteraction) {return 'paused';}
     if (result.governance?.pendingApproval) {return 'paused';}
     if (result.governance?.stopReason) {return 'failed';}
+    if (result.terminalError) {return 'failed';}
     const programs = result.programs ?? [];
     const latestProgram = programs.at(-1);
     if (latestProgram?.status === 'paused') {return 'paused';}
@@ -97,6 +98,9 @@ const failureFromResult = (result: AgentRunResult): SessionSnapshot['error'] => 
             code: 'ERR_AGENT_GOVERNANCE_STOP',
             message: `agent stopped by governance: ${governanceReason}`,
         };
+    }
+    if (result.terminalError) {
+        return {code: result.terminalError.code, message: result.terminalError.message};
     }
     const latestProgram = (result.programs ?? []).at(-1);
     if (latestProgram?.error) {

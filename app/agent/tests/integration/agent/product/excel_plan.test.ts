@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {ProductFaultError} from '@rpa/shared/product';
 import {parseExcelRequest, parseProductCommand, planExcel} from '@rpa/service/product';
 
 test('parseExcelRequest and parseProductCommand validate strict planExcel payloads', () => {
@@ -19,13 +20,13 @@ test('parseExcelRequest and parseProductCommand validate strict planExcel payloa
     assert.equal(parseExcelRequest({instruction: 'ok', headers: ['a'], fields: [{name: 'x', required: true}], extra: 1}).ok, false);
 });
 
-test('planExcel fails closed when no model is configured', async () => {
+test('planExcel fails closed with ProductFaultError when no model is configured', async () => {
     await assert.rejects(
         () => planExcel(undefined, {
             instruction: '只试填',
             headers: ['编号'],
             fields: [{name: '编号', required: true}],
         }),
-        /请先在 RPA Workbench 设置中配置 AI 模型/,
+        (error: unknown) => error instanceof ProductFaultError && error.message.includes('请先在 RPA Workbench 设置中配置 AI 模型'),
     );
 });
