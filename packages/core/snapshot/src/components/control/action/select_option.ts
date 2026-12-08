@@ -15,6 +15,7 @@ import type {
 
 export type ExecuteSelectOptionOptions = RecordedTargetOptions & {
     timeoutMs?: number;
+    verifySelector?: string;
 };
 
 type SelectFailure = Extract<SelectOptionActionResult, {ok: false}>;
@@ -82,7 +83,14 @@ export const executeSelectOptionOnPage = async (
     const initial = target.snapshot;
     let control = target.control;
     const verify = async (controlRef: string): Promise<SelectOptionActionResult> => {
-        const result = await verifySelection(page, controlRef, request.kind, values, control, request.selector);
+        const result = await verifySelection(
+            page,
+            controlRef,
+            request.kind,
+            values,
+            control,
+            request.selector ?? options.verifySelector,
+        );
         return result.ok && target.replayFallback ? {...result, replayFallback: true} : result;
     };
 
@@ -209,6 +217,13 @@ const executeNativeSelect = async (
     return provisional(control);
 };
 
+const readOptionCheckedState = async (locator: Locator, timeoutMs?: number): Promise<boolean> =>
+    await locator.evaluate(
+        (el) => el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'true',
+        undefined,
+        { timeout: timeoutMs },
+    );
+
 const executeRadioGroup = async (
     page: Page,
     snapshot: ControlSnapshot,
@@ -221,8 +236,18 @@ const executeRadioGroup = async (
     }
     const matched = matchOptions(control.options, values);
     if (!matched.ok) {return matched.error;}
-    const target = await executableNode(page, snapshot, matched.options[0].nodeId);
+    const option = matched.options[0];
+    const target = await executableNode(page, snapshot, option.nodeId);
     if (!target.ok) {return target.error;}
+    if (option.semanticNodeId && option.semanticNodeId !== option.nodeId) {
+        const semanticTarget = await executableNode(page, snapshot, option.semanticNodeId);
+        if (!semanticTarget.ok) {return semanticTarget.error;}
+        const checked = await readOptionCheckedState(semanticTarget.locator, timeoutMs);
+        if (!checked) {
+            await target.locator.click({ timeout: timeoutMs });
+        }
+        return provisional(control);
+    }
     await target.locator.check({ timeout: timeoutMs });
     return provisional(control);
 };
@@ -237,16 +262,31 @@ const executeCheckboxGroup = async (
     const matched = matchOptions(control.options, values);
     if (!matched.ok) {return matched.error;}
     const selectedNodeIds = new Set(matched.options.map((option) => option.nodeId));
-    const targets: Array<{ option: ControlOption; locator: Locator; initialChecked: boolean }> = [];
+    const targets: Array<{
+        option: ControlOption;
+        locator: Locator;
+        semanticLocator?: Locator;
+        initialChecked: boolean;
+    }> = [];
 
     for (const option of control.options) {
         const target = await executableNode(page, snapshot, option.nodeId);
         if (!target.ok) {return target.error;}
+        let semanticLocator: Locator | undefined;
+        if (option.semanticNodeId && option.semanticNodeId !== option.nodeId) {
+            const semanticTarget = await executableNode(page, snapshot, option.semanticNodeId);
+            if (!semanticTarget.ok) {return semanticTarget.error;}
+            semanticLocator = semanticTarget.locator;
+        }
         try {
+            const initialChecked = semanticLocator
+                ? await readOptionCheckedState(semanticLocator, timeoutMs)
+                : await target.locator.isChecked({ timeout: timeoutMs });
             targets.push({
                 option,
                 locator: target.locator,
-                initialChecked: await target.locator.isChecked({ timeout: timeoutMs }),
+                semanticLocator,
+                initialChecked,
             });
         } catch (error) {
             return checkboxActionFailure('checkbox group preflight failed', error, {
@@ -257,27 +297,39 @@ const executeCheckboxGroup = async (
         }
     }
 
+    const setOptionChecked = async (
+        target: { locator: Locator; semanticLocator?: Locator },
+        desired: boolean,
+    ) => {
+        if (target.semanticLocator) {
+            const current = await readOptionCheckedState(target.semanticLocator, timeoutMs);
+            if (current !== desired) {
+                await target.locator.click({ timeout: timeoutMs });
+            }
+            return;
+        }
+        if (desired) {
+            await target.locator.check({ timeout: timeoutMs });
+        } else {
+            await target.locator.uncheck({ timeout: timeoutMs });
+        }
+    };
+
     try {
         for (const target of targets) {
             const shouldBeChecked = selectedNodeIds.has(target.option.nodeId);
             if (shouldBeChecked === target.initialChecked) {continue;}
-            if (shouldBeChecked) {
-                await target.locator.check({ timeout: timeoutMs });
-            } else {
-                await target.locator.uncheck({ timeout: timeoutMs });
-            }
+            await setOptionChecked(target, shouldBeChecked);
         }
     } catch (error) {
         const rollbackFailures: Array<{ nodeId: string; message: string }> = [];
         for (const target of targets) {
             try {
-                const checked = await target.locator.isChecked({ timeout: timeoutMs });
+                const checked = target.semanticLocator
+                    ? await readOptionCheckedState(target.semanticLocator, timeoutMs)
+                    : await target.locator.isChecked({ timeout: timeoutMs });
                 if (checked === target.initialChecked) {continue;}
-                if (target.initialChecked) {
-                    await target.locator.check({ timeout: timeoutMs });
-                } else {
-                    await target.locator.uncheck({ timeout: timeoutMs });
-                }
+                await setOptionChecked(target, target.initialChecked);
             } catch (rollbackError) {
                 rollbackFailures.push({
                     nodeId: target.option.nodeId,

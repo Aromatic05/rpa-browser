@@ -228,27 +228,34 @@ const collectChoiceGroups = (
     for (const members of groups.values()) {
         if (members.length < 2) {continue;}
         const rootNodeId = findSafeBoundary(observation, members[0], kind) ?? members[0];
-        const options = members.map((nodeId) => readOption(observation, nodeId));
+        const memberEntries = members.map((memberNodeId) => {
+            const triggerNodeId = resolveVisibleToggleTrigger(observation, locators, memberNodeId);
+            const option = readOption(observation, memberNodeId, triggerNodeId ?? memberNodeId);
+            return { memberNodeId, triggerNodeId, option };
+        });
+        const options = memberEntries.map((entry) => entry.option);
+        const optionNodeIds = options.map((option) => option.nodeId);
         const component = baseComponent(observation, locators, {
             kind,
             rootNodeId,
             ownerNodeId: rootNodeId,
             controlNodeId: members[0],
-            optionNodeIds: [...members],
-            memberNodeIds: [rootNodeId, ...members],
+            optionNodeIds,
+            memberNodeIds: unique([rootNodeId, ...members, ...optionNodeIds]),
             options,
             status: 'complete',
         });
         if (canExecute(component, locators, observation)) {component.capabilities.push('select_option');}
         add(controls, component);
-        for (const option of options) {
+        for (const { memberNodeId, triggerNodeId, option } of memberEntries) {
             const optionComponent = baseComponent(observation, locators, {
                 kind: 'option',
-                rootNodeId: option.nodeId,
+                rootNodeId: triggerNodeId ?? memberNodeId,
                 ownerNodeId: rootNodeId,
-                controlNodeId: option.nodeId,
+                controlNodeId: memberNodeId,
+                triggerNodeId,
                 optionNodeIds: [option.nodeId],
-                memberNodeIds: [option.nodeId],
+                memberNodeIds: unique([option.nodeId, memberNodeId]),
                 options: [option],
                 status: option.disabled ? 'partial' : 'complete',
             });
@@ -256,8 +263,9 @@ const collectChoiceGroups = (
                 optionComponent.capabilities.push('focus', 'click');
             }
             add(controls, optionComponent);
+            consumed.add(memberNodeId);
+            if (triggerNodeId) {consumed.add(triggerNodeId);}
         }
-        for (const member of members) {consumed.add(member);}
     }
 };
 
@@ -397,28 +405,59 @@ const collectAtomicControls = (
     controls: Record<string, ControlComponent>,
     consumed: Set<ObservationNodeId>,
 ) => {
-    for (const nodeId of orderedNodeIds(observation)) {
+    const ordered = orderedNodeIds(observation);
+    const toggleTriggers = new Map<ObservationNodeId, ObservationNodeId>();
+    const claimedTriggerNodes = new Set<ObservationNodeId>();
+    for (const nodeId of ordered) {
         if (consumed.has(nodeId)) {continue;}
+        if (observation.nodes[nodeId]?.tag !== 'input') {continue;}
+        const type = lower(observation.attributes[nodeId]?.type);
+        if (type !== 'checkbox' && type !== 'radio') {continue;}
+        const triggerNodeId = resolveVisibleToggleTrigger(observation, locators, nodeId);
+        if (triggerNodeId && !consumed.has(triggerNodeId)) {
+            toggleTriggers.set(nodeId, triggerNodeId);
+            claimedTriggerNodes.add(triggerNodeId);
+        }
+    }
+
+    for (const nodeId of ordered) {
+        if (consumed.has(nodeId) || claimedTriggerNodes.has(nodeId)) {continue;}
         const node = observation.nodes[nodeId];
         if (!node) {continue;}
         const role = resolveSemanticRole(observation, nodeId).value;
         const type = lower(observation.attributes[nodeId]?.type);
         let kind: ControlKind | undefined;
+        let isAriaToggle = false;
         if (node.tag === 'textarea') {kind = 'textarea';}
         else if (node.tag === 'input' && (type === 'hidden' || type === 'file')) {continue;}
         else if (node.tag === 'input' && ACTION_INPUT_TYPES.has(type)) {kind = 'button';}
         else if (node.tag === 'input' && DATE_TYPES.has(type)) {kind = 'date_like';}
         else if (node.tag === 'input') {kind = 'input';}
-        else if (node.tag === 'button' || role === 'button') {kind = 'button';}
-        else if ((node.tag === 'a' && typeof observation.attributes[nodeId]?.href === 'string') || role === 'link') {kind = 'link';}
+        else if (node.tag === 'button' || role === 'button') {
+            kind = 'button';
+            isAriaToggle = TOGGLE_ROLES.has(role);
+        } else if (TOGGLE_ROLES.has(role)) {
+            kind = 'button';
+            isAriaToggle = true;
+        } else if ((node.tag === 'a' && typeof observation.attributes[nodeId]?.href === 'string') || role === 'link') {kind = 'link';}
         if (!kind) {continue;}
+        const triggerNodeId = kind === 'input' && (type === 'checkbox' || type === 'radio')
+            ? toggleTriggers.get(nodeId)
+            : undefined;
+        const rootNodeId = triggerNodeId ?? nodeId;
         const component = baseComponent(observation, locators, {
-            kind, rootNodeId: nodeId, controlNodeId: nodeId,
-            optionNodeIds: [], memberNodeIds: [nodeId], options: [], status: 'complete',
+            kind,
+            rootNodeId,
+            controlNodeId: nodeId,
+            triggerNodeId,
+            optionNodeIds: [],
+            memberNodeIds: unique([rootNodeId, nodeId]),
+            options: [],
+            status: 'complete',
         });
         if (canExecute(component, locators, observation)) {
             component.capabilities.push('focus', 'click');
-            if (kind === 'input' && (type === 'checkbox' || type === 'radio')) {
+            if ((kind === 'input' && (type === 'checkbox' || type === 'radio')) || isAriaToggle) {
                 component.capabilities.push('toggle');
             } else if ((kind === 'textarea' || kind === 'date_like' || (kind === 'input' && FILLABLE_INPUT_TYPES.has(type)))
                 && !component.state.readonly) {
@@ -426,6 +465,8 @@ const collectAtomicControls = (
             }
         }
         add(controls, component);
+        consumed.add(nodeId);
+        if (triggerNodeId) {consumed.add(triggerNodeId);}
     }
 };
 
@@ -508,7 +549,8 @@ const readControlState = (
         focused: truthy(runtime?.focused),
         checked: grouped
             ? options.some((option) => option.selected)
-            : truthy(runtime?.checked) || truthy(runtime?.ariaChecked) || hasBooleanAttribute(attrs, 'checked'),
+            : truthy(runtime?.checked) || truthy(runtime?.ariaChecked)
+                || lower(attrs['aria-checked']) === 'true' || hasBooleanAttribute(attrs, 'checked'),
         selectedValues: options.filter((option) => option.selected).map((option) => option.value),
         selectedLabels: options.filter((option) => option.selected).map((option) => option.label),
     };
@@ -524,7 +566,8 @@ const readOption = (
     const attrs = observation.attributes[nodeId] ?? {};
     const runtime = observation.runtimeState[nodeId];
     const a11y = observation.accessibility[nodeId];
-    const text = readOptionText(observation, nodeId);
+    const text = readOptionText(observation, nodeId)
+        ?? (executionNodeId !== nodeId ? readOptionText(observation, executionNodeId) : undefined);
     const value = attrs.value ?? attrs['data-value'] ?? attrs['data-key'] ?? text ?? '';
     const label = attrs.label ?? a11y?.name ?? text ?? value;
     return {
@@ -679,8 +722,56 @@ const nearestAncestorWithClass = (
 
 const isNodeInteractable = (observation: PageObservation, nodeId: ObservationNodeId): boolean => {
     const activity = observation.activity[nodeId];
-    return activity.rendered && !activity.hiddenByStyle && !activity.inert
+    return Boolean(activity) && activity.rendered && !activity.hiddenByStyle && !activity.inert
         && activity.selfHasBox && activity.subtreeActive;
+};
+
+const isNodeDisabled = (observation: PageObservation, nodeId: ObservationNodeId): boolean => {
+    const runtime = observation.runtimeState[nodeId];
+    const a11y = observation.accessibility[nodeId];
+    const attrs = observation.attributes[nodeId] ?? {};
+    return truthy(runtime?.disabled) || truthy(a11y?.disabled)
+        || lower(attrs['aria-disabled']) === 'true' || hasBooleanAttribute(attrs, 'disabled');
+};
+
+const isToggleInputNode = (observation: PageObservation, nodeId: ObservationNodeId): boolean => {
+    if (observation.nodes[nodeId]?.tag !== 'input') {return false;}
+    const type = lower(observation.attributes[nodeId]?.type);
+    return type === 'checkbox' || type === 'radio';
+};
+
+const resolveVisibleToggleTrigger = (
+    observation: PageObservation,
+    locators: LocatorIndex,
+    inputNodeId: ObservationNodeId,
+): ObservationNodeId | undefined => {
+    const inputNode = observation.nodes[inputNodeId];
+    const inputActivity = observation.activity[inputNodeId];
+    if (!inputNode || !inputActivity) {return undefined;}
+    if (isNodeInteractable(observation, inputNodeId)) {return undefined;}
+    if (inputActivity.inert || isNodeDisabled(observation, inputNodeId)) {return undefined;}
+
+    let current = observation.parents[inputNodeId];
+    for (let depth = 0; current && depth < 4; depth += 1, current = observation.parents[current]) {
+        const node = observation.nodes[current];
+        if (!node) {break;}
+        if (node.scopeId !== inputNode.scopeId) {break;}
+        const activity = observation.activity[current];
+        if (!activity || !isNodeInteractable(observation, current) || activity.ariaExposed === false) {continue;}
+        if (isNodeDisabled(observation, current) || !hasResolvedLocator(locators, current)) {continue;}
+        const role = resolveSemanticRole(observation, current).value;
+        const classes = classTokens(observation.attributes[current]?.class);
+        const matchesWrapper = node.tag === 'label'
+            || TOGGLE_ROLES.has(role)
+            || classes.some((token) => TOGGLE_WRAPPER_CLASSES.has(token));
+        if (!matchesWrapper) {continue;}
+        const toggleInputs = descendantIds(observation, current)
+            .filter((candidateId) => isToggleInputNode(observation, candidateId));
+        if (toggleInputs.length === 1 && toggleInputs[0] === inputNodeId) {
+            return current;
+        }
+    }
+    return undefined;
 };
 
 const hasControlForNodeKind = (
@@ -823,4 +914,11 @@ const SAFE_GROUP_CLASSES = new Set([
     'form-item', 'ant-form-item', 'el-form-item',
     'radio-group', 'ant-radio-group', 'el-radio-group',
     'checkbox-group', 'ant-checkbox-group', 'el-checkbox-group',
+]);
+const TOGGLE_ROLES = new Set(['switch', 'checkbox', 'radio']);
+const TOGGLE_WRAPPER_CLASSES = new Set([
+    'el-switch', 'el-checkbox', 'el-radio',
+    'ant-switch', 'ant-checkbox-wrapper', 'ant-radio-wrapper',
+    'v-switch', 'v-checkbox', 'v-radio',
+    'MuiSwitch-root', 'MuiCheckbox-root', 'MuiRadio-root',
 ]);

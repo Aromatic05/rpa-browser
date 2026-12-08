@@ -1,4 +1,6 @@
 import type { Locator, Page } from 'playwright';
+import { resolveExecutableLocator } from '../../../indexes/locator/execute';
+import { captureLocatorExecutionSnapshot } from '../capture/browser';
 import { resolveAtomicActionTarget } from './target';
 import type { RecordedTargetOptions } from './recorded_fallback';
 import type { AtomicActionFailure, AtomicActionResult } from '../model/contracts';
@@ -141,9 +143,68 @@ export const executeAtomicSetChecked = async (
         requiredCapabilities: ['toggle'],
     });
     if (!resolved.ok) {return resolved.error;}
+    const control = resolved.target.control;
+    let semanticLocator: Locator | undefined;
+    if (control?.triggerNodeId && control.controlNodeId && control.triggerNodeId !== control.controlNodeId) {
+        const semanticNodeId = control.controlNodeId;
+        const locatorIds = resolved.target.snapshot.locators.byNodeId[semanticNodeId] ?? [];
+        if (locatorIds.length === 0) {
+            return {
+                ...failure('ERR_UNRESOLVED', 'toggle control node has no canonical locator', {
+                    nodeId: resolved.target.nodeId,
+                    controlNodeId: semanticNodeId,
+                }),
+                effectExecution: 'not_started',
+            };
+        }
+        if (locatorIds.length > 1) {
+            return {
+                ...failure('ERR_AMBIGUOUS', 'toggle control node has multiple canonical locators', {
+                    nodeId: resolved.target.nodeId,
+                    controlNodeId: semanticNodeId,
+                    locatorIds,
+                }),
+                effectExecution: 'not_started',
+            };
+        }
+        const executable = await resolveExecutableLocator(
+            page,
+            resolved.target.snapshot.observation,
+            resolved.target.snapshot.locators,
+            locatorIds[0],
+            { refresh: () => captureLocatorExecutionSnapshot(page) },
+        );
+        if (executable.status !== 'resolved') {
+            return {
+                ...failure(
+                    executable.status === 'stale'
+                        ? 'ERR_STALE'
+                        : executable.status === 'ambiguous'
+                            ? 'ERR_AMBIGUOUS'
+                            : 'ERR_UNRESOLVED',
+                    executable.message,
+                    { nodeId: resolved.target.nodeId, controlNodeId: semanticNodeId, locatorId: locatorIds[0] },
+                ),
+                effectExecution: 'not_started',
+            };
+        }
+        semanticLocator = executable.locator;
+    }
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
         await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
             await locator.waitFor({state: 'visible', timeout: options.timeoutMs});
+            if (semanticLocator) {
+                const before = await readCheckedState(semanticLocator, options.timeoutMs);
+                if (before !== checked) {
+                    await locator.click({ timeout: options.timeoutMs });
+                }
+                const actual = await readCheckedState(semanticLocator, options.timeoutMs);
+                if (actual !== checked) {
+                    throw assertionError('checked state does not match after action', {expected: checked, actual});
+                }
+                return;
+            }
             if (checked) {await locator.check({timeout: options.timeoutMs});}
             else {await locator.uncheck({timeout: options.timeoutMs});}
             const actual = await locator.isChecked({timeout: options.timeoutMs});
@@ -331,6 +392,13 @@ const clickAtVerifiedStablePoint = async (
 };
 
 const isTimeoutError = (error: unknown): boolean => /timeout/i.test(error instanceof Error ? error.message : String(error));
+
+const readCheckedState = async (locator: Locator, timeoutMs?: number): Promise<boolean> =>
+    await locator.evaluate(
+        (el) => el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'true',
+        undefined,
+        { timeout: timeoutMs },
+    );
 
 const readEditableValue = async (locator: Locator): Promise<string> => await locator.evaluate((node) => {
     if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) {
