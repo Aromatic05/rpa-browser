@@ -192,6 +192,14 @@ export type StepArgsMap = {
         role?: string;
         name?: string;
         limit?: number;
+        targets?: ReadonlyArray<{
+            key?: string;
+            nodeId?: string;
+            selector?: string;
+            text?: string;
+            role?: string;
+            name?: string;
+        }>;
     };
     'browser.get_content': { ref: string };
     'browser.read_console': { limit?: number };

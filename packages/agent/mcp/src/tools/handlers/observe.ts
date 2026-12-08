@@ -31,6 +31,7 @@ export const handleSnapshotWs = (deps: WorkspaceMcpToolDeps): McpToolHandler => 
         id: crypto.randomUUID(),
         name: 'browser.snapshot',
         args: {
+            mode: input.mode,
             refresh: input.refresh,
             contain: input.contain,
             depth: input.depth,
@@ -151,6 +152,7 @@ export const handleCaptureResolveWs = (deps: WorkspaceMcpToolDeps): McpToolHandl
             role: input.role,
             name: input.name,
             limit: input.limit,
+            targets: input.targets,
         },
         meta: { source: 'mcp' },
     });

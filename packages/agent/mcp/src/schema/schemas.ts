@@ -6,7 +6,7 @@ const coordSchema = z.object({
 });
 
 const ensureNodeIdOrSelector = (value: { nodeId?: string; selector?: string }) => {
-    return Boolean(value.nodeId || value.selector);
+    return Boolean(value.nodeId) || Boolean(value.selector);
 };
 
 const entityKindSchema = z.enum(['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv']);
@@ -271,6 +271,28 @@ export const browserTakeScreenshotInputSchema = z.object({
     inline: z.boolean().optional(),
 });
 
+const captureResolveTargetItemSchema = z
+    .object({
+        key: z.string().min(1).optional(),
+        nodeId: z.string().min(1).optional(),
+        selector: z.string().min(1).optional(),
+        text: z.string().min(1).optional(),
+        role: z.string().min(1).optional(),
+        name: z.string().min(1).optional(),
+    })
+    .strict()
+    .refine(
+        (value) =>
+            Boolean(value.nodeId)
+            || Boolean(value.selector)
+            || Boolean(value.text)
+            || Boolean(value.role)
+            || Boolean(value.name),
+        {
+            message: 'capture_resolve target requires nodeId, selector, text, role, or name',
+        },
+    );
+
 export const browserCaptureResolveInputSchema = z
     .object({
         tabName: z.string().optional(),
@@ -280,10 +302,20 @@ export const browserCaptureResolveInputSchema = z
         role: z.string().optional(),
         name: z.string().optional(),
         limit: z.number().int().min(1).max(20).optional(),
+        targets: z.array(captureResolveTargetItemSchema).min(1).max(20).optional(),
     })
-    .refine((value) => Boolean(value.nodeId || value.selector || value.text || value.role || value.name), {
-        message: 'capture_resolve requires nodeId, selector, text, role, or name',
-    });
+    .refine(
+        (value) =>
+            Boolean(value.nodeId)
+            || Boolean(value.selector)
+            || Boolean(value.text)
+            || Boolean(value.role)
+            || Boolean(value.name)
+            || Boolean(value.targets && value.targets.length > 0),
+        {
+            message: 'capture_resolve requires nodeId, selector, text, role, name, or targets',
+        },
+    );
 
 export const browserClickInputSchema = z
     .object({
@@ -375,10 +407,10 @@ export const browserDragAndDropInputSchema = z
         destSelector: z.string().optional(),
         destCoord: coordSchema.optional(),
     })
-    .refine((value) => Boolean(value.sourceNodeId || value.sourceSelector), {
+    .refine((value) => Boolean(value.sourceNodeId) || Boolean(value.sourceSelector), {
         message: 'drag_and_drop requires sourceNodeId or sourceSelector',
     })
-    .refine((value) => Boolean(value.destNodeId || value.destSelector || value.destCoord), {
+    .refine((value) => Boolean(value.destNodeId) || Boolean(value.destSelector) || Boolean(value.destCoord), {
         message: 'drag_and_drop requires destination target or destCoord',
     });
 
@@ -401,7 +433,10 @@ export const browserBatchInputSchema = z
     })
     .superRefine((value, ctx) => {
         value.actions.forEach((action, index) => {
-            const hasTarget = Boolean(action.nodeId || action.selector || action.label || action.op === 'click' && action.coord);
+            const hasTarget = Boolean(action.nodeId)
+                || Boolean(action.selector)
+                || Boolean(action.label)
+                || (action.op === 'click' && Boolean(action.coord));
             if (hasTarget) {return;}
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -545,281 +580,157 @@ export const toolInputJsonSchemas = {
             role: { type: 'string' },
             name: { type: 'string' },
             limit: { type: 'integer', minimum: 1, maximum: 20 },
+            targets: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 20,
+                items: {
+                    type: 'object',
+                    required: [],
+                    properties: {
+                        key: { type: 'string', minLength: 1 },
+                        nodeId: { type: 'string', minLength: 1 },
+                        selector: { type: 'string', minLength: 1 },
+                        text: { type: 'string', minLength: 1 },
+                        role: { type: 'string', minLength: 1 },
+                        name: { type: 'string', minLength: 1 },
+                    },
+                    additionalProperties: false,
+                },
+            },
         },
         additionalProperties: false,
     },
     'browser.entity': {
-        oneOf: [
-            {
-                type: 'object',
-                required: ['op'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['list'] },
-                    kind: {
-                        anyOf: [
-                            { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] },
-                            { type: 'array', items: { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] } },
-                        ],
-                    },
-                    businessTag: {
-                        anyOf: [
-                            { type: 'string' },
-                            { type: 'array', items: { type: 'string' } },
-                        ],
-                    },
-                    query: { type: 'string' },
-                },
-                additionalProperties: false,
+        type: 'object',
+        required: ['op'],
+        properties: {
+            tabName: { type: 'string' },
+            op: { type: 'string', enum: ['list', 'get', 'find', 'add', 'delete', 'rename'] },
+            nodeId: { type: 'string' },
+            kind: {
+                anyOf: [
+                    { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] },
+                    { type: 'array', items: { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] } },
+                ],
             },
-            {
-                type: 'object',
-                required: ['op', 'nodeId'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['get'] },
-                    nodeId: { type: 'string' },
-                },
-                additionalProperties: false,
+            name: { type: 'string' },
+            businessTag: {
+                anyOf: [
+                    { type: 'string' },
+                    { type: 'array', items: { type: 'string' } },
+                ],
             },
-            {
-                type: 'object',
-                required: ['op'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['find'] },
-                    kind: {
-                        anyOf: [
-                            { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] },
-                            { type: 'array', items: { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] } },
-                        ],
-                    },
-                    businessTag: {
-                        anyOf: [
-                            { type: 'string' },
-                            { type: 'array', items: { type: 'string' } },
-                        ],
-                    },
-                    query: { type: 'string' },
-                },
-                additionalProperties: false,
-            },
-            {
-                type: 'object',
-                required: ['op', 'nodeId', 'kind'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['add'] },
-                    nodeId: { type: 'string' },
-                    kind: { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] },
-                    name: { type: 'string' },
-                    businessTag: { type: 'string' },
-                },
-                additionalProperties: false,
-            },
-            {
-                type: 'object',
-                required: ['op', 'nodeId'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['delete'] },
-                    nodeId: { type: 'string' },
-                    kind: { type: 'string', enum: ['form', 'table', 'dialog', 'list', 'panel', 'toolbar', 'kv'] },
-                    businessTag: { type: 'string' },
-                },
-                additionalProperties: false,
-            },
-            {
-                type: 'object',
-                required: ['op', 'nodeId', 'name'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['rename'] },
-                    nodeId: { type: 'string' },
-                    name: { type: 'string' },
-                },
-                additionalProperties: false,
-            },
-        ],
+            query: { type: 'string' },
+        },
+        additionalProperties: false,
     },
     'browser.query': {
-        oneOf: [
-            {
-                type: 'object',
-                required: ['from'],
-                properties: {
-                    tabName: { type: 'string' },
-                    from: {
-                        anyOf: [
-                            { type: 'string', enum: ['snapshot', 'snapshot.latest'] },
-                            { type: 'object', required: ['nodeIds'], properties: { nodeIds: { type: 'array', items: { type: 'string' }, minItems: 1 } }, additionalProperties: false },
-                            {
-                                type: 'object',
-                                required: ['nodes'],
-                                properties: {
-                                    nodes: {
-                                        type: 'array',
-                                        minItems: 1,
-                                        items: {
-                                            oneOf: [
-                                                { type: 'object', required: ['id'], properties: { id: { type: 'string' } }, additionalProperties: false },
-                                                {
-                                                    type: 'object',
-                                                    required: ['handle'],
-                                                    properties: {
-                                                        handle: {
-                                                            type: 'object',
-                                                            required: ['nodeId'],
-                                                            properties: { nodeId: { type: 'string' } },
-                                                            additionalProperties: false,
-                                                        },
-                                                    },
-                                                    additionalProperties: false,
-                                                },
-                                            ],
+        type: 'object',
+        required: [],
+        properties: {
+            tabName: { type: 'string' },
+            from: {
+                anyOf: [
+                    { type: 'string', enum: ['snapshot', 'snapshot.latest'] },
+                    { type: 'object', required: ['nodeIds'], properties: { nodeIds: { type: 'array', items: { type: 'string' }, minItems: 1 } }, additionalProperties: false },
+                    {
+                        type: 'object',
+                        required: ['nodes'],
+                        properties: {
+                            nodes: {
+                                type: 'array',
+                                minItems: 1,
+                                items: {
+                                    type: 'object',
+                                    required: [],
+                                    properties: {
+                                        id: { type: 'string' },
+                                        handle: {
+                                            type: 'object',
+                                            required: ['nodeId'],
+                                            properties: { nodeId: { type: 'string' } },
+                                            additionalProperties: false,
                                         },
                                     },
+                                    additionalProperties: false,
                                 },
-                                additionalProperties: false,
-                            },
-                        ],
-                    },
-                    where: {
-                        type: 'object',
-                        required: [],
-                        properties: {
-                            role: { type: 'string' },
-                            tag: { type: 'string' },
-                            text: {
-                                type: 'object',
-                                required: [],
-                                properties: {
-                                    contains: { type: 'string' },
-                                },
-                                additionalProperties: false,
-                            },
-                            attrs: {
-                                type: 'object',
-                                additionalProperties: { type: 'string' },
                             },
                         },
                         additionalProperties: false,
                     },
-                    relation: { type: 'string', enum: ['child', 'descendant'] },
-                    limit: { type: 'integer', minimum: 1, maximum: 500 },
+                ],
+            },
+            where: {
+                type: 'object',
+                required: [],
+                properties: {
+                    role: { type: 'string' },
+                    tag: { type: 'string' },
+                    text: {
+                        type: 'object',
+                        required: [],
+                        properties: {
+                            contains: { type: 'string' },
+                        },
+                        additionalProperties: false,
+                    },
+                    attrs: {
+                        type: 'object',
+                        additionalProperties: { type: 'string' },
+                    },
                 },
                 additionalProperties: false,
             },
-            {
+            relation: { type: 'string', enum: ['child', 'descendant'] },
+            limit: { type: 'integer', minimum: 1, maximum: 500 },
+            op: { type: 'string', enum: ['entity', 'entity.target'] },
+            businessTag: { type: 'string' },
+            query: {
+                type: 'string',
+                enum: [
+                    'table.rowCount',
+                    'table.headers',
+                    'table.primaryKey',
+                    'table.columns',
+                    'table.currentRows',
+                    'table.hasNextPage',
+                    'table.nextPageTarget',
+                    'form.fields',
+                    'form.actions',
+                ],
+            },
+            target: {
                 type: 'object',
-                required: ['op', 'businessTag', 'query'],
+                required: ['kind'],
                 properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['entity'] },
-                    businessTag: { type: 'string' },
-                    query: {
+                    kind: {
                         type: 'string',
                         enum: [
-                            'table.rowCount',
-                            'table.headers',
-                            'table.primaryKey',
-                            'table.columns',
-                            'table.currentRows',
-                            'table.hasNextPage',
-                            'table.nextPageTarget',
-                            'form.fields',
-                            'form.actions',
+                            'entity.field',
+                            'entity.action',
+                            'form.field',
+                            'form.action',
+                            'table.row',
+                            'table.row_action',
                         ],
+                    },
+                    fieldKey: { type: 'string' },
+                    actionIntent: { type: 'string' },
+                    primaryKey: {
+                        type: 'object',
+                        required: ['fieldKey', 'value'],
+                        properties: {
+                            fieldKey: { type: 'string' },
+                            value: { type: 'string' },
+                        },
+                        additionalProperties: false,
                     },
                 },
                 additionalProperties: false,
             },
-            {
-                type: 'object',
-                required: ['op', 'businessTag', 'target'],
-                properties: {
-                    tabName: { type: 'string' },
-                    op: { type: 'string', enum: ['entity.target'] },
-                    businessTag: { type: 'string' },
-                    target: {
-                        oneOf: [
-                            {
-                                type: 'object',
-                                required: ['kind', 'fieldKey'],
-                                properties: {
-                                    kind: { type: 'string', enum: ['entity.field'] },
-                                    fieldKey: { type: 'string' },
-                                },
-                                additionalProperties: false,
-                            },
-                            {
-                                type: 'object',
-                                required: ['kind', 'actionIntent'],
-                                properties: {
-                                    kind: { type: 'string', enum: ['entity.action'] },
-                                    actionIntent: { type: 'string' },
-                                },
-                                additionalProperties: false,
-                            },
-                            {
-                                type: 'object',
-                                required: ['kind', 'fieldKey'],
-                                properties: {
-                                    kind: { type: 'string', enum: ['form.field'] },
-                                    fieldKey: { type: 'string' },
-                                },
-                                additionalProperties: false,
-                            },
-                            {
-                                type: 'object',
-                                required: ['kind', 'actionIntent'],
-                                properties: {
-                                    kind: { type: 'string', enum: ['form.action'] },
-                                    actionIntent: { type: 'string' },
-                                },
-                                additionalProperties: false,
-                            },
-                            {
-                                type: 'object',
-                                required: ['kind', 'primaryKey'],
-                                properties: {
-                                    kind: { type: 'string', enum: ['table.row'] },
-                                    primaryKey: {
-                                        type: 'object',
-                                        required: ['fieldKey', 'value'],
-                                        properties: {
-                                            fieldKey: { type: 'string' },
-                                            value: { type: 'string' },
-                                        },
-                                        additionalProperties: false,
-                                    },
-                                },
-                                additionalProperties: false,
-                            },
-                            {
-                                type: 'object',
-                                required: ['kind', 'primaryKey', 'actionIntent'],
-                                properties: {
-                                    kind: { type: 'string', enum: ['table.row_action'] },
-                                    primaryKey: {
-                                        type: 'object',
-                                        required: ['fieldKey', 'value'],
-                                        properties: {
-                                            fieldKey: { type: 'string' },
-                                            value: { type: 'string' },
-                                        },
-                                        additionalProperties: false,
-                                    },
-                                    actionIntent: { type: 'string' },
-                                },
-                                additionalProperties: false,
-                            },
-                        ],
-                    },
-                },
-                additionalProperties: false,
-            },
-        ],
+        },
+        additionalProperties: false,
     },
     'browser.get_content': {
         type: 'object',

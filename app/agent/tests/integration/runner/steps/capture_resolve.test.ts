@@ -496,3 +496,247 @@ test('capture_resolve resolves a 0x0 hidden checkbox input to its visible label 
     if (hiddenResult.ok) {return;}
     assert.equal(hiddenResult.error?.code, 'ERR_NOT_FOUND');
 });
+
+const createSelectableFormDeps = async () => {
+    const completeness = {dom: 'complete', a11y: 'complete', runtime: 'complete', geometry: 'complete'} as const;
+    const zeroBox = {hiddenByStyle: false, inert: false, selfHasBox: false, rendered: true};
+    const withGeometry = (
+        rawNode: RawCapturedNode,
+        rect: {x: number; y: number; width: number; height: number},
+    ): RawCapturedNode => ({
+        ...rawNode,
+        geometry: rect,
+    });
+    const raw: RawPageCapture = {
+        identity: {pageEpoch: 'selectable-form', captureRevision: 2},
+        metadata: {schemaVersion: 1, source: 'fixed-fixture', capturedAt: '2026-07-29T00:00:00.000Z'},
+        completeness,
+        scopes: [{id: 'main', kind: 'document', rootCaptureId: 'html', status: 'captured', completeness}],
+        nodes: [
+            node('html', 'html', undefined, ['body']),
+            node('body', 'body', 'html', ['form']),
+            node('form', 'form', 'body', ['native-select', 'custom-select-wrap', 'radio-group', 'checkbox-group', 'submit-btn']),
+            withGeometry(
+                node('native-select', 'select', 'form', ['native-opt-1'], {id: 'country-select', 'aria-label': 'Country'}),
+                {x: 10, y: 10, width: 160, height: 32},
+            ),
+            node('native-opt-1', 'option', 'native-select', [], {value: 'us'}, 'United States'),
+            withGeometry(
+                node('custom-select-wrap', 'div', 'form', ['custom-select-input'], {id: 'zone-select-wrap', class: 'el-select'}),
+                {x: 10, y: 50, width: 200, height: 32},
+            ),
+            withGeometry(
+                node('custom-select-input', 'input', 'custom-select-wrap', [], {
+                    id: 'zone-combobox',
+                    role: 'combobox',
+                    'aria-label': 'Activity zone',
+                    'aria-expanded': 'false',
+                    readonly: '',
+                }),
+                {x: 10, y: 50, width: 200, height: 32},
+            ),
+            node('radio-group', 'fieldset', 'form', ['radio-1', 'radio-2'], {id: 'resource-group'}),
+            withGeometry(
+                node('radio-1', 'input', 'radio-group', [], {id: 'res-sponsor', type: 'radio', name: 'resource', value: 'Sponsor'}),
+                {x: 10, y: 90, width: 16, height: 16},
+            ),
+            withGeometry(
+                node('radio-2', 'input', 'radio-group', [], {id: 'res-venue', type: 'radio', name: 'resource', value: 'Venue'}),
+                {x: 80, y: 90, width: 16, height: 16},
+            ),
+            node('checkbox-group', 'fieldset', 'form', ['cb-label-1', 'cb-label-2'], {id: 'type-group'}),
+            withGeometry(
+                node('cb-label-1', 'label', 'checkbox-group', ['cb-input-1', 'cb-text-1'], {id: 'cb-wrap-1', class: 'el-checkbox'}),
+                {x: 10, y: 130, width: 120, height: 24},
+            ),
+            withGeometry(
+                {
+                    ...node('cb-input-1', 'input', 'cb-label-1', [], {
+                        id: 'cb-hidden-1',
+                        type: 'checkbox',
+                        name: 'type',
+                        value: 'Online',
+                    }),
+                    activity: zeroBox,
+                },
+                {x: 10, y: 130, width: 0, height: 0},
+            ),
+            withGeometry(node('cb-text-1', 'span', 'cb-label-1', [], {}, 'Online'), {x: 30, y: 130, width: 80, height: 24}),
+            withGeometry(
+                node('cb-label-2', 'label', 'checkbox-group', ['cb-input-2', 'cb-text-2'], {id: 'cb-wrap-2', class: 'el-checkbox'}),
+                {x: 140, y: 130, width: 120, height: 24},
+            ),
+            withGeometry(
+                node('cb-input-2', 'input', 'cb-label-2', [], {
+                    id: 'cb-visible-2',
+                    type: 'checkbox',
+                    name: 'type',
+                    value: 'Offline',
+                }),
+                {x: 140, y: 130, width: 16, height: 16},
+            ),
+            withGeometry(node('cb-text-2', 'span', 'cb-label-2', [], {}, 'Offline'), {x: 160, y: 130, width: 80, height: 24}),
+            withGeometry(
+                node('submit-btn', 'button', 'form', [], {id: 'submit-form'}, 'Create'),
+                {x: 10, y: 180, width: 100, height: 32},
+            ),
+        ],
+        accessibility: [],
+        runtimeState: {},
+        diagnostics: [],
+    };
+    const observation = buildPageObservation(raw);
+    const relations = buildRelationIndex(observation);
+    const locators = buildLocatorIndex(observation);
+    const control = buildControlSnapshot({observation, relations, locators});
+    const capture: PageSnapshotCapture = {
+        control,
+        form: buildFormSnapshot({observation, relations, locators, controls: control.controls}),
+        table: buildTableSnapshot({observation, relations, locators, controls: control.controls}),
+    };
+    const page = {};
+    const deps = completeRunStepsDeps({pluginHost: {} as never}, {
+        workspaceName: 'ws-select',
+        tabName: 'tk-select',
+        page,
+    });
+    let ensureFreshCalls = 0;
+    const origEnsureFresh = deps.pageSession.ensureFresh.bind(deps.pageSession);
+    deps.pageSession.ensureFresh = async (input) => {
+        ensureFreshCalls += 1;
+        return await origEnsureFresh(input);
+    };
+    await origEnsureFresh({
+        pageKey: page as never,
+        pageUrl: 'about:blank',
+        capture: async () => capture,
+    });
+    return {
+        deps,
+        ids: observation.captureIdToNodeId,
+        getEnsureFreshCalls: () => ensureFreshCalls,
+    };
+};
+
+test('capture_resolve attaches controlKind for native_select, custom_select, radio_group, and checkbox_group', async () => {
+    const {deps, ids} = await createSelectableFormDeps();
+
+    const nativeRes = await executeBrowserCaptureResolve({
+        id: 'cr-native',
+        name: 'browser.capture_resolve',
+        args: {nodeId: ids['native-select']},
+    }, deps, 'ws-select');
+    assert.equal(nativeRes.ok, true);
+    if (!nativeRes.ok) {return;}
+    assert.equal((nativeRes.data as any).target.controlKind, 'native_select');
+
+    const customRes = await executeBrowserCaptureResolve({
+        id: 'cr-custom',
+        name: 'browser.capture_resolve',
+        args: {nodeId: ids['custom-select-input']},
+    }, deps, 'ws-select');
+    assert.equal(customRes.ok, true);
+    if (!customRes.ok) {return;}
+    assert.equal((customRes.data as any).target.controlKind, 'custom_select');
+
+    const radioRes = await executeBrowserCaptureResolve({
+        id: 'cr-radio',
+        name: 'browser.capture_resolve',
+        args: {nodeId: ids['radio-1']},
+    }, deps, 'ws-select');
+    assert.equal(radioRes.ok, true);
+    if (!radioRes.ok) {return;}
+    assert.equal((radioRes.data as any).target.controlKind, 'radio_group');
+
+    const hiddenCheckboxRes = await executeBrowserCaptureResolve({
+        id: 'cr-checkbox-hidden',
+        name: 'browser.capture_resolve',
+        args: {nodeId: ids['cb-input-1']},
+    }, deps, 'ws-select');
+    assert.equal(hiddenCheckboxRes.ok, true);
+    if (!hiddenCheckboxRes.ok) {return;}
+    const hiddenCheckboxData = hiddenCheckboxRes.data as any;
+    assert.equal(hiddenCheckboxData.target.nodeId, ids['cb-label-1']);
+    assert.equal(hiddenCheckboxData.target.controlKind, 'checkbox_group');
+    assert.equal(hiddenCheckboxData.warnings.includes('RESOLVED_HIDDEN_INPUT_TO_WRAPPER'), true);
+
+    const buttonRes = await executeBrowserCaptureResolve({
+        id: 'cr-button',
+        name: 'browser.capture_resolve',
+        args: {nodeId: ids['submit-btn']},
+    }, deps, 'ws-select');
+    assert.equal(buttonRes.ok, true);
+    if (!buttonRes.ok) {return;}
+    assert.equal(Object.hasOwn((buttonRes.data as any).target, 'controlKind'), false);
+});
+
+test('capture_resolve batch targets resolves multiple controls in a single page session check with partial-failure support', async () => {
+    const {deps, ids, getEnsureFreshCalls} = await createSelectableFormDeps();
+
+    const batchRes = await executeBrowserCaptureResolve({
+        id: 'cr-batch-partial',
+        name: 'browser.capture_resolve',
+        args: {
+            targets: [
+                {key: 'zone', role: 'combobox', name: 'Activity zone'},
+                {key: 'country', selector: '#country-select'},
+                {key: 'online', nodeId: ids['cb-input-1']},
+                {selector: '#submit-form'},
+                {key: 'missing', selector: '#does-not-exist'},
+            ],
+        },
+    }, deps, 'ws-select');
+
+    assert.equal(getEnsureFreshCalls(), 1, 'batch capture_resolve must call ensureFreshPageSession only once');
+    assert.equal(batchRes.ok, true);
+    if (!batchRes.ok) {return;}
+    const data = batchRes.data as any;
+    assert.equal(data.mode, 'batch');
+    assert.deepEqual(data.meta, {pageEpoch: 'selectable-form', captureRevision: 2});
+
+    assert.equal(data.targets.zone.ok, true);
+    assert.equal(data.targets.zone.target.nodeId, ids['custom-select-input']);
+    assert.equal(data.targets.zone.target.controlKind, 'custom_select');
+
+    assert.equal(data.targets.country.ok, true);
+    assert.equal(data.targets.country.target.nodeId, ids['native-select']);
+    assert.equal(data.targets.country.target.controlKind, 'native_select');
+
+    assert.equal(data.targets.online.ok, true);
+    assert.equal(data.targets.online.target.nodeId, ids['cb-label-1']);
+    assert.equal(data.targets.online.target.controlKind, 'checkbox_group');
+    assert.equal(data.targets.online.warnings.includes('RESOLVED_HIDDEN_INPUT_TO_WRAPPER'), true);
+
+    assert.equal(data.targets['3'].ok, true);
+    assert.equal(data.targets['3'].target.nodeId, ids['submit-btn']);
+    assert.equal(Object.hasOwn(data.targets['3'].target, 'controlKind'), false);
+
+    assert.equal(data.targets.missing.ok, false);
+    assert.equal(data.targets.missing.error.code, 'ERR_NOT_FOUND');
+
+    const allFailRes = await executeBrowserCaptureResolve({
+        id: 'cr-batch-all-fail',
+        name: 'browser.capture_resolve',
+        args: {
+            targets: [
+                {key: 'a', selector: '#missing-1'},
+                {key: 'b', selector: '#missing-2'},
+            ],
+        },
+    }, deps, 'ws-select');
+    assert.equal(allFailRes.ok, false);
+    if (allFailRes.ok) {return;}
+    assert.equal(allFailRes.error?.code, 'ERR_NOT_FOUND');
+    assert.equal((allFailRes.error?.details as any)?.mode, 'batch');
+    assert.equal((allFailRes.error?.details as any)?.targets?.a?.ok, false);
+    assert.equal((allFailRes.error?.details as any)?.targets?.b?.ok, false);
+
+    const emptyBatchRes = await executeBrowserCaptureResolve({
+        id: 'cr-batch-empty',
+        name: 'browser.capture_resolve',
+        args: {targets: []},
+    }, deps, 'ws-select');
+    assert.equal(emptyBatchRes.ok, false);
+    if (emptyBatchRes.ok) {return;}
+    assert.equal(emptyBatchRes.error?.code, 'ERR_BAD_ARGS');
+});

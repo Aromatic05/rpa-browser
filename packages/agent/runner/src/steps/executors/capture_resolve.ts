@@ -8,21 +8,116 @@ import {
 } from '../../session';
 import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
 import {type PageSnapshotSessionEntry} from '@rpa/executor/session';
-import type {ResolveHint, Step, StepResult} from '@rpa/script/steps';
+import type {ResolveHint, SelectOptionKind, Step, StepResult} from '@rpa/script/steps';
 
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
+
+const SELECTABLE_CONTROL_PRIORITY: readonly SelectOptionKind[] = [
+    'custom_select',
+    'native_select',
+    'radio_group',
+    'checkbox_group',
+];
+
+type CaptureResolveTarget = {
+    nodeId: string;
+    resolve: ReturnType<typeof buildPageSessionResolve>;
+    meta: {pageEpoch: string; captureRevision: number};
+    controlKind?: SelectOptionKind;
+};
 
 type CaptureResolveData = {
     resolve: ReturnType<typeof buildPageSessionResolve>;
     candidates: PageSessionResolveCandidate[];
     confidence: number;
     warnings: string[];
-    target: {
-        nodeId: string;
-        resolve: ReturnType<typeof buildPageSessionResolve>;
-        meta: {pageEpoch: string; captureRevision: number};
+    target: CaptureResolveTarget;
+};
+
+type CaptureResolveBatchItemResult =
+    | {
+        ok: true;
+        target: CaptureResolveTarget;
+        confidence: number;
+        warnings: string[];
+    }
+    | {
+        ok: false;
+        error: {code: string; message: string};
     };
+
+type CaptureResolveBatchData = {
+    mode: 'batch';
+    meta: {pageEpoch: string; captureRevision: number};
+    targets: Record<string, CaptureResolveBatchItemResult>;
+};
+
+const isSelectableControlKind = (kind: string): kind is SelectOptionKind =>
+    kind === 'custom_select'
+    || kind === 'native_select'
+    || kind === 'radio_group'
+    || kind === 'checkbox_group';
+
+const detectSelectableControlKind = (
+    entry: PageSnapshotSessionEntry,
+    nodeId: ObservationNodeId,
+    originalNodeIds: readonly ObservationNodeId[] = [],
+): SelectOptionKind | undefined => {
+    const controls = entry.capture.control.controls;
+    const candidateNodeIds = unique([nodeId, ...originalNodeIds]);
+    const kinds = new Set<SelectOptionKind>();
+    for (const candidateNodeId of candidateNodeIds) {
+        const controlIds = Object.hasOwn(controls.byNodeId, candidateNodeId)
+            ? controls.byNodeId[candidateNodeId]
+            : [];
+        for (const controlId of controlIds) {
+            if (!Object.hasOwn(controls.controls, controlId)) {continue;}
+            const kind = controls.controls[controlId].kind;
+            if (isSelectableControlKind(kind)) {
+                kinds.add(kind);
+            }
+        }
+    }
+    for (const preferred of SELECTABLE_CONTROL_PRIORITY) {
+        if (kinds.has(preferred)) {return preferred;}
+    }
+    return undefined;
+};
+
+const buildResolvedTargetPayload = (
+    entry: PageSnapshotSessionEntry,
+    matchedCandidates: readonly MatchedCandidate[],
+    rawSelector: string | undefined,
+): {
+    candidates: PageSessionResolveCandidate[];
+    resolve: ReturnType<typeof buildPageSessionResolve>;
+    warnings: string[];
+    target: CaptureResolveTarget;
+} => {
+    const candidates = matchedCandidates.map((item) => item.candidate);
+    const top = matchedCandidates[0];
+    const warnings: string[] = [];
+    if (candidates.length > 1) {warnings.push('AMBIGUOUS_TARGET');}
+    if (candidates[0].confidence < 0.8) {warnings.push('LOW_CONFIDENCE_TARGET');}
+    if (top.redirectedFromHiddenInput) {warnings.push(RESOLVED_HIDDEN_INPUT_TO_WRAPPER_WARNING);}
+    const resolve = buildPageSessionResolve({
+        entry,
+        candidate: candidates[0],
+        rawSelector: top.redirectedFromHiddenInput ? undefined : rawSelector,
+        warnings,
+    });
+    const controlKind = detectSelectableControlKind(entry, candidates[0].nodeId, top.originalNodeIds);
+    const target: CaptureResolveTarget = {
+        nodeId: candidates[0].nodeId,
+        resolve,
+        meta: {
+            pageEpoch: entry.identity.pageEpoch,
+            captureRevision: entry.identity.captureRevision,
+        },
+        ...(controlKind ? {controlKind} : {}),
+    };
+    return {candidates, resolve, warnings, target};
 };
 
 export const normalizeCaptureResolveLimit = (
@@ -34,7 +129,7 @@ export const normalizeCaptureResolveLimit = (
             ok: false,
             error: {
                 code: 'ERR_BAD_ARGS',
-                message: `browser.capture_resolve limit must be an integer between 1 and ${MAX_LIMIT}`,
+                message: `browser.capture_resolve limit must be an integer between 1 and ${String(MAX_LIMIT)}`,
             },
         };
     }
@@ -48,6 +143,90 @@ export const executeBrowserCaptureResolve = async (
     context?: RunStepsExecutionContext,
 ): Promise<StepResult> => {
     const args = step.args;
+    const normalizedLimit = normalizeCaptureResolveLimit(args.limit);
+    if (!normalizedLimit.ok) {return {stepId: step.id, ok: false, error: normalizedLimit.error};}
+
+    if (args.targets !== undefined) {
+        const batchTargets = args.targets;
+        if (batchTargets.length === 0 || batchTargets.length > MAX_LIMIT) {
+            return {
+                stepId: step.id,
+                ok: false,
+                error: {
+                    code: 'ERR_BAD_ARGS',
+                    message: `browser.capture_resolve targets must contain between 1 and ${String(MAX_LIMIT)} items`,
+                },
+            };
+        }
+        const {entry} = await ensureFreshPageSession(deps, workspaceName, {
+            tabName: context?.runtimeTabId,
+            entityRulesProvider: context?.entityRulesProvider,
+        });
+        const targets: Record<string, CaptureResolveBatchItemResult> = {};
+        let successCount = 0;
+        batchTargets.forEach((item, index) => {
+            const key = item.key ?? String(index);
+            if (!item.nodeId && !item.selector && !item.text && !item.role && !item.name) {
+                targets[key] = {
+                    ok: false,
+                    error: {
+                        code: 'ERR_BAD_ARGS',
+                        message: 'browser.capture_resolve target requires nodeId, selector, text, role, or name',
+                    },
+                };
+                return;
+            }
+            const strategy = selectStrategy(entry, item);
+            const matchedCandidates = buildMatchedCandidates(entry, strategy.match(), strategy.kind, true)
+                .slice(0, normalizedLimit.value);
+            if (matchedCandidates.length === 0) {
+                targets[key] = {
+                    ok: false,
+                    error: {
+                        code: 'ERR_NOT_FOUND',
+                        message: 'browser.capture_resolve target not found',
+                    },
+                };
+                return;
+            }
+            const resolved = buildResolvedTargetPayload(entry, matchedCandidates, item.selector);
+            successCount += 1;
+            targets[key] = {
+                ok: true,
+                target: resolved.target,
+                confidence: resolved.candidates[0].confidence,
+                warnings: resolved.warnings,
+            };
+        });
+        const meta = {
+            pageEpoch: entry.identity.pageEpoch,
+            captureRevision: entry.identity.captureRevision,
+        };
+        if (successCount === 0) {
+            return {
+                stepId: step.id,
+                ok: false,
+                error: {
+                    code: 'ERR_NOT_FOUND',
+                    message: 'browser.capture_resolve targets not found',
+                    details: {
+                        workspaceName,
+                        pageEpoch: meta.pageEpoch,
+                        captureRevision: meta.captureRevision,
+                        mode: 'batch',
+                        targets,
+                    },
+                },
+            };
+        }
+        const batchData: CaptureResolveBatchData = {
+            mode: 'batch',
+            meta,
+            targets,
+        };
+        return {stepId: step.id, ok: true, data: batchData};
+    }
+
     if (!args.nodeId && !args.selector && !args.text && !args.role && !args.name && !step.resolve) {
         return {
             stepId: step.id,
@@ -58,8 +237,6 @@ export const executeBrowserCaptureResolve = async (
             },
         };
     }
-    const normalizedLimit = normalizeCaptureResolveLimit(args.limit);
-    if (!normalizedLimit.ok) {return {stepId: step.id, ok: false, error: normalizedLimit.error};}
 
     const {entry} = await ensureFreshPageSession(deps, workspaceName, {
         tabName: context?.runtimeTabId,
@@ -78,31 +255,13 @@ export const executeBrowserCaptureResolve = async (
         };
     }
 
-    const candidates = matchedCandidates.map((item) => item.candidate);
-    const top = matchedCandidates[0];
-    const warnings: string[] = [];
-    if (candidates.length > 1) {warnings.push('AMBIGUOUS_TARGET');}
-    if (candidates[0].confidence < 0.8) {warnings.push('LOW_CONFIDENCE_TARGET');}
-    if (top.redirectedFromHiddenInput) {warnings.push(RESOLVED_HIDDEN_INPUT_TO_WRAPPER_WARNING);}
-    const resolve = buildPageSessionResolve({
-        entry,
-        candidate: candidates[0],
-        rawSelector: top.redirectedFromHiddenInput ? undefined : args.selector,
-        warnings,
-    });
+    const resolved = buildResolvedTargetPayload(entry, matchedCandidates, args.selector);
     const data: CaptureResolveData = {
-        resolve,
-        candidates: candidates.map((candidate) => ({...candidate, reason: [...candidate.reason]})),
-        confidence: candidates[0].confidence,
-        warnings,
-        target: {
-            nodeId: candidates[0].nodeId,
-            resolve,
-            meta: {
-                pageEpoch: entry.identity.pageEpoch,
-                captureRevision: entry.identity.captureRevision,
-            },
-        },
+        resolve: resolved.resolve,
+        candidates: resolved.candidates.map((candidate) => ({...candidate, reason: [...candidate.reason]})),
+        confidence: resolved.candidates[0].confidence,
+        warnings: resolved.warnings,
+        target: resolved.target,
     };
     return {stepId: step.id, ok: true, data};
 };
@@ -140,6 +299,7 @@ const captureResolveQuery = (
 
 type MatchedCandidate = {
     candidate: PageSessionResolveCandidate;
+    originalNodeIds: ObservationNodeId[];
     redirectedFromHiddenInput: boolean;
 };
 
@@ -160,26 +320,35 @@ const buildMatchedCandidates = (
     strategy: 'nodeId' | 'selector' | 'role+name' | 'text' | 'role' | 'name' | 'resolve',
     sortByConfidence: boolean,
 ): MatchedCandidate[] => {
-    const deduped = new Map<ObservationNodeId, {nodeId: ObservationNodeId; redirectedFromHiddenInput: boolean}>();
+    const deduped = new Map<ObservationNodeId, {
+        nodeId: ObservationNodeId;
+        originalNodeIds: ObservationNodeId[];
+        redirectedFromHiddenInput: boolean;
+    }>();
     for (const matchedNodeId of matchedNodeIds) {
         const wrapperNodeId = resolveVisibleHiddenInputWrapper(entry, matchedNodeId);
         const nodeId = wrapperNodeId ?? matchedNodeId;
         const redirectedFromHiddenInput = wrapperNodeId !== undefined;
         const existing = deduped.get(nodeId);
         if (!existing) {
-            deduped.set(nodeId, {nodeId, redirectedFromHiddenInput});
-        } else if (!redirectedFromHiddenInput && existing.redirectedFromHiddenInput) {
-            deduped.set(nodeId, {nodeId, redirectedFromHiddenInput: false});
+            deduped.set(nodeId, {nodeId, originalNodeIds: [matchedNodeId], redirectedFromHiddenInput});
+        } else {
+            if (!existing.originalNodeIds.includes(matchedNodeId)) {
+                existing.originalNodeIds.push(matchedNodeId);
+            }
+            if (!redirectedFromHiddenInput && existing.redirectedFromHiddenInput) {
+                existing.redirectedFromHiddenInput = false;
+            }
         }
     }
     const items = [...deduped.values()];
     const totalMatches = items.length;
-    const candidates = items.map(({nodeId, redirectedFromHiddenInput}) => {
+    const candidates = items.map(({nodeId, originalNodeIds, redirectedFromHiddenInput}) => {
         const candidate = buildCandidate(entry, nodeId, strategy, totalMatches);
         if (redirectedFromHiddenInput) {
             candidate.reason.push('resolved hidden 0x0 input to visible interactive wrapper');
         }
-        return {candidate, redirectedFromHiddenInput};
+        return {candidate, originalNodeIds, redirectedFromHiddenInput};
     });
     return sortByConfidence
         ? candidates.sort((left, right) => compareCandidates(left.candidate, right.candidate))
@@ -188,17 +357,19 @@ const buildMatchedCandidates = (
 
 const selectStrategy = (
     entry: PageSnapshotSessionEntry,
-    args: Step<'browser.capture_resolve'>['args'],
+    args: Pick<Step<'browser.capture_resolve'>['args'], 'nodeId' | 'selector' | 'text' | 'role' | 'name'>,
 ): {kind: 'nodeId' | 'selector' | 'role+name' | 'text' | 'role' | 'name'; match: () => ObservationNodeId[]} => {
     const all = () => orderedResolvableNodeIds(entry);
     if (args.nodeId) {
+        const targetNodeId = args.nodeId;
         return {
             kind: 'nodeId',
-            match: () => isResolvableNode(entry, args.nodeId!) ? [args.nodeId!] : [],
+            match: () => isResolvableNode(entry, targetNodeId) ? [targetNodeId] : [],
         };
     }
     if (args.selector) {
-        return {kind: 'selector', match: () => all().filter((nodeId) => selectorMatchesNode(entry, nodeId, args.selector!))};
+        const targetSelector = args.selector;
+        return {kind: 'selector', match: () => all().filter((nodeId) => selectorMatchesNode(entry, nodeId, targetSelector))};
     }
     if (args.role && args.name) {
         return {
@@ -406,7 +577,8 @@ const readNodeText = (entry: PageSnapshotSessionEntry, nodeId: ObservationNodeId
     const values: string[] = [];
     const stack = [nodeId];
     while (stack.length > 0) {
-        const current = stack.pop()!;
+        const current = stack.pop();
+        if (!current) {continue;}
         const text = normalizeText(observation.text[current]);
         if (text && !values.includes(text)) {values.push(text);}
         stack.push(...[...(observation.children[current] ?? [])].reverse());
@@ -416,7 +588,7 @@ const readNodeText = (entry: PageSnapshotSessionEntry, nodeId: ObservationNodeId
 
 const normalizeText = (value: string | undefined): string | undefined => {
     const normalized = value?.replace(/\s+/g, ' ').trim();
-    return normalized || undefined;
+    return normalized && normalized.length > 0 ? normalized : undefined;
 };
 const normalizeLower = (value: string | undefined): string => normalizeText(value)?.toLowerCase() ?? '';
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
