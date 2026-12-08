@@ -165,7 +165,7 @@ export const createAgentBrowserReadTools = (
         if (tool.name === 'browser.capture_resolve') {
             return {
                 ...tool,
-                description: 'Resolve an observed DOM/ARIA target into a stable StepResolve draft plus a runtime target envelope. For ordinary form controls without business annotations, call this after browser.snapshot using the observed nodeId/role/name and pass the returned target envelope {nodeId, resolve, meta:{pageEpoch,captureRevision}} into program input so effect targeting carries the observed world revision.',
+                description: 'Optional DOM/ARIA lookup into a StepResolve draft plus target envelope. When browser.snapshot already exposes [obs:...] nodeIds, pass those nodeId strings directly in agent.execute_program input without calling this tool (especially for multi-step programs, to avoid pinning stale captureRevisions). Use browser.capture_resolve only when searching by selector, text, role, or name (supports batch `targets` array).',
             };
         }
         return tool;
