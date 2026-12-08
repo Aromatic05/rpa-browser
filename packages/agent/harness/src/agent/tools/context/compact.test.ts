@@ -298,3 +298,45 @@ test('compactHistoricalBrowserSnapshots: independently compacts older large brow
     assert.equal(oldSummary.originalChars, oldShot.length);
     assert.equal(textOf(compacted[1]), latestShot);
 });
+
+test('compactHistoricalBrowserSnapshots: extracts metadata from compact-text browser.snapshot headers while keeping the latest intact', () => {
+    const bodyPadding = Array.from({length: 60}, (_, index) => `  button "Action ${String(index)}" [obs:btn-${String(index)}]`).join('\n');
+    const firstCompact = `[snapshot pageEpoch=epoch-10 rev=2 mode=interaction url="https://example.test/form?step=1&mode=edit" nodes=60/120]\n${bodyPadding}`;
+    const secondCompact = `[snapshot pageEpoch=epoch-10 rev=5 mode=interaction url="https://example.test/form?step=2" nodes=60/120 diff=true changed=4]\n${bodyPadding}`;
+    const latestCompact = `[snapshot pageEpoch=epoch-11 rev=1 mode=overview url="https://example.test/done" nodes=60/120]\n${bodyPadding}`;
+
+    assert.ok(firstCompact.length > COMPACTABLE_SNAPSHOT_MIN_CHARS);
+    assert.ok(secondCompact.length > COMPACTABLE_SNAPSHOT_MIN_CHARS);
+
+    const messages: AgentMessage[] = [
+        makeUserMessage('Submit the form.'),
+        makeToolResult('browser.snapshot', firstCompact, 'cs-1'),
+        makeToolResult('browser__snapshot', secondCompact, 'cs-2'),
+        makeToolResult('browser.snapshot', latestCompact, 'cs-3'),
+    ];
+
+    const compacted = compactHistoricalBrowserSnapshots(messages);
+    assert.equal(textOf(compacted[3]), latestCompact, 'latest compact snapshot must remain untouched');
+
+    const firstSummary = JSON.parse(textOf(compacted[1])) as Record<string, unknown>;
+    assert.equal(firstSummary.compacted, true);
+    assert.equal(firstSummary.tool, 'browser.snapshot');
+    assert.equal(firstSummary.originalChars, firstCompact.length);
+    assert.deepEqual(firstSummary.meta, {
+        url: 'https://example.test/form?step=1&mode=edit',
+        pageEpoch: 'epoch-10',
+        captureRevision: 2,
+        mode: 'interaction',
+    });
+
+    const secondSummary = JSON.parse(textOf(compacted[2])) as Record<string, unknown>;
+    assert.equal(secondSummary.compacted, true);
+    assert.equal(secondSummary.tool, 'browser.snapshot');
+    assert.equal(secondSummary.originalChars, secondCompact.length);
+    assert.deepEqual(secondSummary.meta, {
+        url: 'https://example.test/form?step=2',
+        pageEpoch: 'epoch-10',
+        captureRevision: 5,
+        mode: 'interaction',
+    });
+});

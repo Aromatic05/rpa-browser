@@ -1,4 +1,5 @@
 import type {AgentMessage} from '@earendil-works/pi-agent-core';
+import {parseCompactSnapshotHeader} from './snapshot_text';
 
 export const COMPACTABLE_SNAPSHOT_MIN_CHARS = 1500;
 
@@ -36,6 +37,9 @@ const extractTextContent = (content: unknown): string => {
 };
 
 const extractSnapshotMeta = (rawText: string): Record<string, unknown> => {
+    const compactMeta = parseCompactSnapshotHeader(rawText);
+    if (compactMeta) {return compactMeta;}
+
     let parsed: unknown;
     try {
         parsed = JSON.parse(rawText);

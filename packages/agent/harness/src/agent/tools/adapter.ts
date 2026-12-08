@@ -11,6 +11,10 @@ import {
     serializeAgentToolResult,
     type ToolResultSizePolicy,
 } from './context/limit';
+import {
+    DEFAULT_COMPACT_SNAPSHOT_MAX_CHARS,
+    formatCompactBrowserSnapshot,
+} from './context/snapshot_text';
 
 export type AgentToolsAdapterOptions = {
     resultSizePolicy?: ToolResultSizePolicy;
@@ -100,14 +104,43 @@ export const createAgentBrowserReadTools = (
         options,
     ).map((tool) => {
         if (tool.name === 'browser.snapshot') {
+            const snapshotHandler = handlers[tool.name] as AgentToolHandler | undefined;
+            const policyCap = options.resultSizePolicy?.['browser.snapshot']?.maxVisibleChars;
+            const compactCap = typeof policyCap === 'number' && Number.isFinite(policyCap)
+                ? Math.min(policyCap, DEFAULT_COMPACT_SNAPSHOT_MAX_CHARS)
+                : DEFAULT_COMPACT_SNAPSHOT_MAX_CHARS;
             return {
                 ...tool,
-                description: 'Inspect the active page. Defaults to interaction mode, which includes controls and their surrounding structure. For forms, locate textbox or combobox nodes by labels, aria-label or placeholder and use their nodeId with browser.capture_resolve. Use overview for page landmarks or contain to narrow to an observed region.',
-                execute: (callId, params, signal, onUpdate) => {
+                description: 'Inspect the active page as a compact semantic tree with [obs:...] nodeIds. Defaults to interaction mode, which includes controls, states, and surrounding structure. Observed obs:... nodeIds can be passed directly into agent.execute_program input (or resolved via browser.capture_resolve). Use overview for page landmarks, or contain/filter to narrow to a specific region.',
+                execute: async (callId, params, signal, onUpdate) => {
                     const input = params && typeof params === 'object' && !Array.isArray(params)
                         ? {mode: 'interaction', ...params}
                         : params;
-                    return tool.execute(callId, input, signal, onUpdate);
+                    if (snapshotHandler) {
+                        const rawResult = await snapshotHandler(input);
+                        if (!rawResult.ok) {throw toolError(tool.name, rawResult, options.resultSizePolicy);}
+                        const compactText = formatCompactBrowserSnapshot(rawResult, compactCap);
+                        if (compactText !== null) {
+                            return {
+                                content: [{type: 'text' as const, text: compactText}],
+                                details: rawResult,
+                            };
+                        }
+                        const content = serializeAgentToolResult(tool.name, rawResult, options.resultSizePolicy);
+                        return {
+                            content: [{type: 'text' as const, text: content.text}],
+                            details: rawResult,
+                        };
+                    }
+                    const result = await tool.execute(callId, input, signal, onUpdate);
+                    const compactText = formatCompactBrowserSnapshot(result.details, compactCap);
+                    if (compactText !== null) {
+                        return {
+                            ...result,
+                            content: [{type: 'text' as const, text: compactText}],
+                        };
+                    }
+                    return result;
                 },
             };
         }
