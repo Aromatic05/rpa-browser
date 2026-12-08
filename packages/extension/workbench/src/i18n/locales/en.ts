@@ -237,6 +237,7 @@ export const enMessages = {
     'chat.modelSettingsRecovery': 'Model Settings',
     'chat.retryAction': 'Retry',
     'chat.turnInterrupted': 'This Agent turn was interrupted.',
+    'chat.failureReasonLabel': 'Failure reason',
     'chat.error.modelAuth': 'Model authentication was rejected. Check the API key in Model Settings.',
     'chat.error.modelTransport': 'The model provider could not be reached. Check the provider endpoint and network connection.',
     'chat.error.modelProvider': 'The model request failed. Check Model Settings and try again.',

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     bodyText,
+    flush,
     idleView,
     keydown,
     mount,
@@ -12,6 +13,90 @@ import {
     typeInto,
 } from "../../shell/__tests__/harness";
 import type { AgentTaskView, InteractionRequest } from "../../contracts/product";
+import { createMemoryWorkbenchLocaleStore } from "../../i18n/index.js";
+import type { WorkbenchChatDocument, WorkbenchDocumentService } from "../../shell/workbenchDocuments";
+
+const stubWorkbenchService = (
+    chat: WorkbenchChatDocument,
+    hooks?: {
+        onAppend?: (text: string) => void;
+        onRegenerate?: (turnId: string) => void;
+    },
+): WorkbenchDocumentService => {
+    const unsupported = (): Promise<never> => Promise.reject(new Error('unused in chat test'));
+    return {
+        snapshot: async () => ({
+            workspace: 'ws-1',
+            modelConfigured: true,
+            defaultChatId: chat.chatId,
+            chats: [{
+                chatId: chat.chatId,
+                title: chat.title,
+                updatedAt: 100,
+                lastSeq: chat.blocks.length,
+                activeBranchId: 'main',
+                branchCount: 1,
+                turnCount: chat.turns?.length ?? 1,
+            }],
+            activeTurns: [],
+            runs: [],
+        }),
+        openChat: async () => chat,
+        createChat: async () => chat,
+        renameChat: async () => chat,
+        archiveChat: async () => true,
+        getChat: async () => chat,
+        chatEvents: async () => ({
+            chatId: chat.chatId,
+            afterSeq: chat.blocks.length,
+            lastSeq: chat.blocks.length,
+            title: chat.title,
+            updatedAt: 100,
+            activeBranchId: 'main',
+            status: 'unchanged',
+            branchUpserts: [],
+            turnUpserts: [],
+            blockUpserts: [],
+        }),
+        appendUserMessage: async (_chatId, text) => {
+            hooks?.onAppend?.(text);
+            return {chat, turnId: 'turn-retry'};
+        },
+        amendChatTurn: async () => ({ok: false, reason: 'no_active_turn'}),
+        regenerateAssistant: async (_chatId, turnId) => {
+            hooks?.onRegenerate?.(turnId);
+            return {chat, turnId: 'turn-regen'};
+        },
+        pauseChatTurn: async () => null,
+        resumeChatTurn: async () => null,
+        stopChatTurn: async () => null,
+        buildPropose: unsupported,
+        buildCommit: unsupported,
+        buildDiscard: unsupported,
+        openResource: unsupported,
+        updateResourceDraft: unsupported,
+        validateResource: unsupported,
+        saveResource: unsupported,
+        renameResource: unsupported,
+        reloadResource: unsupported,
+        closeResource: unsupported,
+        revealEntity: unsupported,
+        startRun: unsupported,
+        startRunSource: unsupported,
+        getRun: async () => null,
+        runHistory: async () => ({items: [], hasMore: false}),
+        runEvents: async () => [],
+        pauseRun: unsupported,
+        resumeRun: unsupported,
+        stepIntoRun: unsupported,
+        stepOverRun: unsupported,
+        stepOutRun: unsupported,
+        approveRun: unsupported,
+        denyRun: unsupported,
+        restartRun: unsupported,
+        stopRun: unsupported,
+    };
+};
 
 test('an empty Chat shows a minimal ready state, never a welcome page', () => {
     const fixture = mount(idleView());
@@ -329,6 +414,311 @@ test('a terminal task settles in place with an outcome notice, never a Result pa
         assert.equal(fixture.body.dataset.rpaProductDocument, 'chat');
         assert.match(bodyText(fixture), /Task completed/);
         assert.equal(fixture.shadow.querySelector('[data-rpa-product-action="stop"]'), null, 'no controls after settle');
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('failed assistant messages render structured Markdown safely and never swallow block.error.message', async () => {
+    const retriedPrompts: string[] = [];
+    const failedChat: WorkbenchChatDocument = {
+        chatId: 'chat-fail-md',
+        title: 'GitHub Check',
+        turns: [{turnId: 'turn-1', userMessageId: 'u-1', assistantMessageId: 'a-1'}],
+        blocks: [
+            {kind: 'user_message', blockId: 'u-1', text: 'Inspect GitHub repository PRs', createdAt: 1},
+            {
+                kind: 'assistant_message',
+                blockId: 'a-1',
+                text: [
+                    '## Failure Report',
+                    '',
+                    '| Check | Result |',
+                    '| --- | --- |',
+                    '| **Auth** | `ok` |',
+                    '| PR List | <script>evil()</script> |',
+                    '',
+                    '```json',
+                    '{"step": 3}',
+                    '```',
+                ].join('\n'),
+                status: 'failed',
+                startedAt: 2,
+                finishedAt: 3,
+                error: {
+                    code: 'ERR_MAX_RECOVERY_ATTEMPTS',
+                    message: 'Execution stopped after reaching max-recovery-attempts (3).',
+                },
+            },
+        ],
+    };
+
+    const fixture = mount(idleView(), {
+        workbenchDocuments: stubWorkbenchService(failedChat, {
+            onAppend: (prompt) => {retriedPrompts.push(prompt);},
+        }),
+        locale: createMemoryWorkbenchLocaleStore('en'),
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+
+        const failedBlock = fixture.shadow.querySelector('.rpa-chat-block--failed');
+        assert.ok(failedBlock, 'failed assistant block rendered');
+
+        const markdownBody = failedBlock.querySelector('.rpa-chat-text.rpa-chat-text--markdown');
+        assert.ok(markdownBody, 'failed assistant block renders Markdown container');
+        assert.equal(markdownBody.querySelector('h2.rpa-md-h')?.textContent, 'Failure Report');
+        assert.ok(markdownBody.querySelector('table.rpa-md-table'), 'renders markdown table instead of raw pipes');
+        assert.equal(markdownBody.querySelector('pre.rpa-md-pre > code')?.textContent, '{"step": 3}');
+        assert.equal(markdownBody.querySelector('script'), null, 'failed markdown must remain XSS-safe');
+        assert.equal(markdownBody.textContent.includes('| --- |'), false, 'no raw table separator');
+
+        const reasonBanner = failedBlock.querySelector('.rpa-chat-failure-reason');
+        assert.ok(reasonBanner, 'renders failure-reason footer when block.error.message is not already in text');
+        assert.equal(reasonBanner.querySelector('.rpa-chat-failure-reason-label')?.textContent, 'Failure reason');
+        assert.equal(
+            reasonBanner.querySelector('.rpa-chat-failure-reason-text')?.textContent,
+            'Execution stopped after reaching max-recovery-attempts (3).',
+        );
+        assert.equal(
+            reasonBanner.querySelector('.rpa-chat-failure-reason-code')?.textContent,
+            'ERR_MAX_RECOVERY_ATTEMPTS',
+        );
+
+        const retryBtn = failedBlock.querySelector<HTMLButtonElement>('[data-rpa-product-action="retry-chat-turn"]');
+        assert.ok(retryBtn, 'non-model failed turn shows Retry button');
+        assert.equal(
+            failedBlock.querySelector('[data-rpa-product-action="open-model-settings-from-chat"]'),
+            null,
+            'non-model failure does not show Model Settings button',
+        );
+        retryBtn.click();
+        await flush();
+        assert.deepEqual(retriedPrompts, ['Inspect GitHub repository PRs']);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('failed assistant failure-reason footer localizes in zh-CN and avoids duplicating an error already in text', async () => {
+    const zhChat: WorkbenchChatDocument = {
+        chatId: 'chat-fail-zh',
+        title: '治理停止',
+        blocks: [
+            {kind: 'user_message', blockId: 'u-1', text: '提交表单', createdAt: 1},
+            {
+                kind: 'assistant_message',
+                blockId: 'a-1',
+                text: '正在尝试点击提交按钮…',
+                status: 'failed',
+                startedAt: 2,
+                error: {
+                    code: 'ERR_GOVERNANCE_STOP',
+                    message: 'Reached max-recovery-attempts',
+                },
+            },
+            {
+                kind: 'assistant_message',
+                blockId: 'a-2',
+                text: '## 失败摘要\n\nReached max-recovery-attempts',
+                status: 'failed',
+                startedAt: 3,
+                error: {
+                    code: 'ERR_GOVERNANCE_STOP',
+                    message: 'Reached max-recovery-attempts',
+                },
+            },
+        ],
+    };
+
+    const fixture = mount(idleView(), {
+        workbenchDocuments: stubWorkbenchService(zhChat),
+        locale: createMemoryWorkbenchLocaleStore('zh-CN'),
+    });
+    try {
+        await flush();
+        openPanel(fixture);
+
+        const firstFailed = fixture.shadow.querySelector('[data-rpa-chat-block-id="a-1"]');
+        assert.ok(firstFailed, 'first failed block rendered');
+        const reason = firstFailed.querySelector('.rpa-chat-failure-reason');
+        assert.ok(reason, 'first failed block displays failure-reason footer');
+        assert.equal(reason.querySelector('.rpa-chat-failure-reason-label')?.textContent, '失败原因');
+        assert.equal(reason.querySelector('.rpa-chat-failure-reason-text')?.textContent, 'Reached max-recovery-attempts');
+
+        const secondFailed = fixture.shadow.querySelector('[data-rpa-chat-block-id="a-2"]');
+        assert.ok(secondFailed, 'second failed block rendered');
+        assert.equal(
+            secondFailed.querySelector('.rpa-chat-failure-reason'),
+            null,
+            'does not duplicate failure-reason footer when block.text already contains error message',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('assistant messages strip leaked thinking tags from DOM and Copy payload while keeping fenced code intact', async () => {
+    const copied: string[] = [];
+    const chat: WorkbenchChatDocument = {
+        chatId: 'chat-think',
+        title: 'SauceDemo',
+        blocks: [
+            {kind: 'user_message', blockId: 'u-1', text: 'Sort products high to low', createdAt: 1},
+            {
+                kind: 'assistant_message',
+                blockId: 'a-done',
+                text: [
+                    '<thinking>Now stage 2: select hilo in dropdown...</thinking>',
+                    'Sorted by **Price (high to low)**.',
+                    '',
+                    '```xml',
+                    '<thinking>example kept in code</thinking>',
+                    '```',
+                ].join('\n'),
+                status: 'complete',
+                startedAt: 2,
+                finishedAt: 3,
+            },
+            {
+                kind: 'assistant_message',
+                blockId: 'a-stream',
+                text: 'Checking cart.\n<think>inspecting badge count...',
+                status: 'streaming',
+                startedAt: 4,
+            },
+        ],
+    };
+
+    const fixture = mount(idleView(), {
+        workbenchDocuments: stubWorkbenchService(chat),
+        locale: createMemoryWorkbenchLocaleStore('en'),
+    });
+    try {
+        Object.defineProperty(fixture.dom.window.navigator, 'clipboard', {
+            configurable: true,
+            value: {
+                writeText: async (value: string): Promise<void> => {
+                    copied.push(value);
+                },
+            },
+        });
+        await flush();
+        openPanel(fixture);
+
+        const doneBlock = fixture.shadow.querySelector('[data-rpa-chat-block-id="a-done"]');
+        assert.ok(doneBlock, 'completed assistant block rendered');
+        const doneText = doneBlock.querySelector('.rpa-chat-text--markdown');
+        assert.ok(doneText, 'markdown body rendered');
+        assert.equal(doneText.textContent.includes('Now stage 2'), false, 'leaked thinking stripped from prose');
+        assert.equal(doneText.querySelector('strong')?.textContent, 'Price (high to low)');
+        assert.equal(
+            doneText.querySelector('pre.rpa-md-pre > code')?.textContent,
+            '<thinking>example kept in code</thinking>',
+            'fenced code block keeps literal thinking tag',
+        );
+
+        const copyBtn = doneBlock.querySelector<HTMLButtonElement>('[data-rpa-product-action="copy-assistant:a-done"]');
+        assert.ok(copyBtn, 'copy action exists');
+        copyBtn.click();
+        await flush();
+        assert.equal(copied.length, 1);
+        assert.equal(copied[0].includes('Now stage 2'), false, 'Copy excludes leaked thinking tags');
+        assert.match(copied[0], /Sorted by \*\*Price \(high to low\)\*\*\./u);
+        assert.match(copied[0], /<thinking>example kept in code<\/thinking>/u);
+
+        const streamBlock = fixture.shadow.querySelector('[data-rpa-chat-block-id="a-stream"]');
+        assert.ok(streamBlock, 'streaming assistant block rendered');
+        const streamText = streamBlock.querySelector('.rpa-chat-text--markdown');
+        assert.ok(streamText);
+        assert.match(streamText.textContent, /Checking cart\./u);
+        assert.equal(
+            streamText.textContent.includes('inspecting badge count'),
+            false,
+            'unclosed trailing think block hidden while streaming',
+        );
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('failed assistant with empty text renders failure-reason banner or interrupted fallback and regenerates via turnId', async () => {
+    const regeneratedTurns: string[] = [];
+    const copied: string[] = [];
+    const chat: WorkbenchChatDocument = {
+        chatId: 'chat-fail-empty',
+        title: 'Empty Failure',
+        turns: [{turnId: 'turn-only', userMessageId: 'u-missing', assistantMessageId: 'a-err'}],
+        blocks: [
+            {
+                kind: 'assistant_message',
+                blockId: 'a-err',
+                text: '<thinking>hidden only</thinking>',
+                status: 'failed',
+                startedAt: 1,
+                error: {
+                    code: 'ERR_TURN_TIMEOUT',
+                    message: 'Turn timed out waiting for page.',
+                },
+            },
+            {
+                kind: 'assistant_message',
+                blockId: 'a-interrupted',
+                text: '',
+                status: 'failed',
+                startedAt: 2,
+            },
+        ],
+    };
+
+    const fixture = mount(idleView(), {
+        workbenchDocuments: stubWorkbenchService(chat, {
+            onRegenerate: (turnId) => {regeneratedTurns.push(turnId);},
+        }),
+        locale: createMemoryWorkbenchLocaleStore('en'),
+    });
+    try {
+        Object.defineProperty(fixture.dom.window.navigator, 'clipboard', {
+            configurable: true,
+            value: {
+                writeText: async (value: string): Promise<void> => {
+                    copied.push(value);
+                },
+            },
+        });
+        await flush();
+        openPanel(fixture);
+
+        const errBlock = fixture.shadow.querySelector('[data-rpa-chat-block-id="a-err"]');
+        assert.ok(errBlock);
+        assert.equal(errBlock.querySelector('.rpa-chat-text'), null, 'no empty markdown body when only thinking + error');
+        const reason = errBlock.querySelector('.rpa-chat-failure-reason');
+        assert.ok(reason, 'renders failure-reason banner directly');
+        assert.equal(reason.querySelector('.rpa-chat-failure-reason-text')?.textContent, 'Turn timed out waiting for page.');
+        assert.equal(reason.querySelector('.rpa-chat-failure-reason-code')?.textContent, 'ERR_TURN_TIMEOUT');
+
+        const copyBtn = errBlock.querySelector<HTMLButtonElement>('[data-rpa-product-action="copy-assistant:a-err"]');
+        assert.ok(copyBtn);
+        copyBtn.click();
+        await flush();
+        assert.deepEqual(copied, ['Failure reason: Turn timed out waiting for page. (ERR_TURN_TIMEOUT)']);
+
+        const retryBtn = errBlock.querySelector<HTMLButtonElement>('[data-rpa-product-action="retry-chat-turn"]');
+        assert.ok(retryBtn, 'renders Retry when turnId is available even without failedPrompt');
+        retryBtn.click();
+        await flush();
+        assert.deepEqual(regeneratedTurns, ['turn-only']);
+
+        const interruptedBlock = fixture.shadow.querySelector('[data-rpa-chat-block-id="a-interrupted"]');
+        assert.ok(interruptedBlock);
+        assert.match(interruptedBlock.textContent, /This Agent turn was interrupted\./u);
+        assert.equal(interruptedBlock.querySelector('.rpa-chat-failure-reason'), null);
+        assert.equal(
+            interruptedBlock.querySelector('[data-rpa-product-action="retry-chat-turn"]'),
+            null,
+            'no Retry button when neither failedPrompt nor turnId is available',
+        );
     } finally {
         fixture.cleanup();
     }

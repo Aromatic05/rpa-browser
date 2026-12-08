@@ -10,6 +10,7 @@ import {
     type CheckpointRuntimeSnapshotImage,
 } from '@rpa/executor/language';
 import type {Checkpoint} from '@rpa/script/checkpoint';
+import type {EffectReversibility} from '@rpa/script/effects';
 import {compileDslSource, type StepExecutionPort} from '@rpa/executor/language';
 import {DslDebugAbortError} from '@rpa/executor/debug';
 import {createCredentialResolvingStepExecutor} from '@rpa/executor/language';
@@ -46,12 +47,15 @@ import {
 
 const runtimeImages = new WeakMap<DslDebugExecutionSession, CheckpointRuntimeSnapshotImage>();
 
+const DEFAULT_BARRIER_ON: readonly EffectReversibility[] = Object.freeze(['irreversible']);
+
 export type CreateWorkspaceProgramExecutorOptions = {
     workspaceName: string;
     deps: RunStepsDeps;
     runWorkspaceExecution: <T>(actionType: string, run: () => Promise<T>) => Promise<T>;
     credentialResolver?: CredentialResolver;
     worldViewSource?: WorldViewSource;
+    barrierOn?: readonly EffectReversibility[];
 };
 
 export type WorkspaceProgramExecutor = AgentProgramExecutor & {
@@ -281,7 +285,7 @@ export const createWorkspaceProgramExecutor = (
                 initialMode: program.debug?.initialMode ?? 'continue',
                 ...(program.debug?.breakpoints === undefined ? {} : {breakpoints: program.debug.breakpoints}),
                 breakOnFailure: true,
-                barrierOn: ['unknown', 'compensatable', 'irreversible'],
+                barrierOn: options.barrierOn ? [...options.barrierOn] : [...DEFAULT_BARRIER_ON],
                 barrierResumeMode: 'continue',
             },
             ...(observer ? {observer} : {}),

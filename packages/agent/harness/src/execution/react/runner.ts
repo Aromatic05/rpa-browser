@@ -28,6 +28,7 @@ import {
     createAgentContextAccountant,
     type RunnerContextBudget,
 } from '../../agent/tools/context/budget';
+import {compactHistoricalBrowserSnapshots} from '../../agent/tools/context/compact';
 import {measureProviderVisibleContext} from '../../agent/tools/context/measure';
 import type {AgentRunControl, AgentRunGovernanceOutcome, AgentRunRequest, AgentRunResult} from '../runtime/types';
 import {emitVisibleAgentActivity} from '../runtime/activity';
@@ -203,7 +204,8 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                 ? await deps.prepareNextTurnWithContext(context)
                 : undefined;
             const effective = next?.context ?? context.context;
-            accountant.recordTurn(effective.systemPrompt, effective.messages, effective.tools ?? []);
+            const compactedMessages = compactHistoricalBrowserSnapshots(effective.messages);
+            accountant.recordTurn(effective.systemPrompt, compactedMessages, effective.tools ?? []);
             const overflow = accountant.overflow();
             if (overflow) {
                 throw new AgentContextBudgetExceededError(
@@ -212,7 +214,7 @@ export const createReactAgentRunner = (deps: CreateReactAgentRunnerDeps): Govern
                     overflow.turn,
                 );
             }
-            return next;
+            return {...next, context: {...effective, messages: compactedMessages}};
         };
 
         const systemPrompt = request.systemPrompt ?? REACT_BASELINE_SYSTEM_PROMPT;

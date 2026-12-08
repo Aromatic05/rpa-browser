@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {JSDOM} from 'jsdom';
 
-import {renderMarkdownInto} from '../markdown.js';
+import {renderMarkdownInto, stripModelThinkingTags} from '../markdown.js';
 import {idleView, mount, openPanel, runningTask, runningView} from '../../shell/__tests__/harness';
 import type {AgentTaskView} from '../../contracts/product';
 
@@ -138,6 +138,88 @@ test('Chat renders assistant messages as safe Markdown while keeping user messag
         assert.equal(assistantText.querySelector('code.rpa-md-code')?.textContent, '42');
         assert.equal(assistantText.querySelector('script'), null, 'assistant markdown must never inject scripts');
         assert.match(assistantText.textContent, /<script>x<\/script>/u);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('stripModelThinkingTags removes thinking/think blocks (case-insensitive) while preserving fenced and inline code', () => {
+    const untouched = '  Plain prose without thinking tags.\n\n\nKeep exact spacing.';
+    assert.equal(stripModelThinkingTags(untouched), untouched);
+
+    const leaked = [
+        '<thinking>Now stage 2: select hilo and check prices...</thinking>',
+        'Sorted the catalog by price high to low.',
+        '<THINK>',
+        '```js',
+        'const internal = true;',
+        '```',
+        '</THINK>',
+        'Done!',
+    ].join('\n');
+    assert.equal(
+        stripModelThinkingTags(leaked),
+        'Sorted the catalog by price high to low.\nDone!',
+    );
+
+    const withCode = [
+        'Use `<thinking>example</thinking>` in prompts, or a fenced block:',
+        '',
+        '```xml',
+        '<thinking>keep inside fenced code</thinking>',
+        '<think>also keep inside fenced code</think>',
+        '```',
+        '',
+        '<Thinking>strip outside fenced code</Thinking>',
+        'Visible summary.',
+    ].join('\n');
+    assert.equal(
+        stripModelThinkingTags(withCode),
+        [
+            'Use `<thinking>example</thinking>` in prompts, or a fenced block:',
+            '',
+            '```xml',
+            '<thinking>keep inside fenced code</thinking>',
+            '<think>also keep inside fenced code</think>',
+            '```',
+            '',
+            'Visible summary.',
+        ].join('\n'),
+    );
+
+    assert.equal(
+        stripModelThinkingTags('Hello <think>quiet</think> world'),
+        'Hello world',
+    );
+});
+
+test('stripModelThinkingTags hides unclosed trailing thinking/think blocks only during streaming', () => {
+    const partial = 'Step 1 finished.\n<thinking>Now checking the checkout button...';
+    assert.equal(stripModelThinkingTags(partial, {streaming: true}), 'Step 1 finished.');
+    assert.equal(stripModelThinkingTags(partial, {streaming: false}), partial);
+    assert.equal(stripModelThinkingTags('<THINK>internal thoughts...', {streaming: true}), '');
+
+    const streamingFence = '```xml\n<thinking>literal code still streaming';
+    assert.equal(stripModelThinkingTags(streamingFence, {streaming: true}), streamingFence);
+});
+
+test('Chat timeline projection strips leaked thinking tags in assistant output', () => {
+    const task: AgentTaskView = runningTask({
+        status: 'running',
+        timeline: [
+            {kind: 'task_created', summary: 'Sort products', at: 1000},
+            {kind: 'assistant_output', text: '<thinking>stage 2: select hilo</thinking>\nSorted **High to Low**.\n<think>verifying next step', at: 1500},
+        ],
+    });
+    const fixture = mount({...idleView(), ...runningView(task)});
+    try {
+        openPanel(fixture);
+        const assistantText = fixture.shadow.querySelector('.rpa-chat-block--assistant .rpa-chat-text') as HTMLElement;
+        assert.ok(assistantText, 'assistant block rendered');
+        assert.equal(assistantText.querySelector('strong')?.textContent, 'High to Low');
+        assert.equal(assistantText.textContent.includes('stage 2'), false);
+        assert.equal(assistantText.textContent.includes('verifying next step'), false);
+        assert.equal(assistantText.textContent.includes('<thinking>'), false);
     } finally {
         fixture.cleanup();
     }

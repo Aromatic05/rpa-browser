@@ -28,6 +28,7 @@ import {
     createAgentContextAccountant,
     type RunnerContextBudget,
 } from '../../agent/tools/context/budget';
+import {compactHistoricalBrowserSnapshots} from '../../agent/tools/context/compact';
 import {measureProviderVisibleContext} from '../../agent/tools/context/measure';
 import {emitVisibleAgentActivity} from '../runtime/activity';
 import {createAgentPauseBoundary} from '../runtime/pause_boundary';
@@ -280,7 +281,8 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
             ? await deps.prepareNextTurnWithContext(context)
             : undefined;
         const effective = next?.context ?? context.context;
-        accountant.recordTurn(effective.systemPrompt, effective.messages, effective.tools ?? []);
+        const compactedMessages = compactHistoricalBrowserSnapshots(effective.messages);
+        accountant.recordTurn(effective.systemPrompt, compactedMessages, effective.tools ?? []);
         const overflow = accountant.overflow();
         if (overflow) {
             throw new AgentContextBudgetExceededError(
@@ -289,7 +291,7 @@ export const createRetainedControlLoop = (deps: RetainedControlLoopDeps): Retain
                 overflow.turn,
             );
         }
-        return next;
+        return {...next, context: {...effective, messages: compactedMessages}};
     };
 
     const ensureSession = async (request: AgentRunRequest, initialMessage: AgentMessage): Promise<PiAgentSession> => {

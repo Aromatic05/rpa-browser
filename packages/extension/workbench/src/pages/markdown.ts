@@ -11,6 +11,146 @@ const FENCE_CLOSE_RE = /^```\s*$/u;
 const UNORDERED_LIST_RE = /^\s*[-*]\s+(.*)$/u;
 const ORDERED_LIST_RE = /^\s*\d+\.\s+(.*)$/u;
 const TABLE_SEP_CELL_RE = /^:?-{2,}:?$/u;
+const THINK_OPEN_TEST_RE = /<(?:thinking|think)\s*>/iu;
+const THINK_OPEN_STICKY_RE = /<(thinking|think)\s*>/iuy;
+
+const findLineEnd = (text: string, start: number): number => {
+    const lf = text.indexOf('\n', start);
+    return lf === -1 ? text.length : lf;
+};
+
+const isFenceOpenLine = (line: string): boolean => FENCE_OPEN_RE.test(line.replace(/\r$/u, ''));
+const isFenceCloseLine = (line: string): boolean => FENCE_CLOSE_RE.test(line.replace(/\r$/u, ''));
+
+const findClosingThinkTag = (text: string, from: number, tagName: string): {start: number; end: number} | null => {
+    const target = `</${tagName}`;
+    const lower = text.toLowerCase();
+    let cursor = from;
+    while (cursor < text.length) {
+        const hit = lower.indexOf(target, cursor);
+        if (hit === -1) {return null;}
+        let after = hit + target.length;
+        while (after < text.length && (text[after] === ' ' || text[after] === '\t')) {
+            after += 1;
+        }
+        if (after < text.length && text[after] === '>') {
+            return {start: hit, end: after + 1};
+        }
+        cursor = hit + target.length;
+    }
+    return null;
+};
+
+/**
+ * Strip leaked model `<thinking>...</thinking>` and `<think>...</think>` blocks
+ * from assistant prose while preserving literal tags inside fenced code blocks
+ * and inline code spans. When `streaming` is true, an unclosed trailing
+ * `<thinking>`/`<think>` block is hidden until its closing tag arrives.
+ */
+export const stripModelThinkingTags = (
+    source: string,
+    options?: Readonly<{streaming?: boolean}>,
+): string => {
+    if (!THINK_OPEN_TEST_RE.test(source)) {
+        return source;
+    }
+
+    const streaming = options?.streaming === true;
+    const segments: {kind: 'prose' | 'code'; text: string}[] = [];
+    let proseBuf = '';
+    const flushProse = (): void => {
+        if (proseBuf.length > 0) {
+            segments.push({kind: 'prose', text: proseBuf});
+            proseBuf = '';
+        }
+    };
+
+    let stripped = false;
+    let index = 0;
+    let atLineStart = true;
+
+    while (index < source.length) {
+        if (atLineStart) {
+            const lineEnd = findLineEnd(source, index);
+            const line = source.slice(index, lineEnd);
+            if (isFenceOpenLine(line)) {
+                flushProse();
+                const fenceStart = index;
+                index = lineEnd < source.length ? lineEnd + 1 : lineEnd;
+                while (index < source.length) {
+                    const nextLineEnd = findLineEnd(source, index);
+                    const nextLine = source.slice(index, nextLineEnd);
+                    index = nextLineEnd < source.length ? nextLineEnd + 1 : nextLineEnd;
+                    if (isFenceCloseLine(nextLine)) {
+                        break;
+                    }
+                }
+                segments.push({kind: 'code', text: source.slice(fenceStart, index)});
+                atLineStart = true;
+                continue;
+            }
+        }
+
+        if (source[index] === '`') {
+            const lineEnd = findLineEnd(source, index);
+            const closeTick = source.indexOf('`', index + 1);
+            if (closeTick !== -1 && closeTick < lineEnd) {
+                proseBuf += source.slice(index, closeTick + 1);
+                index = closeTick + 1;
+                atLineStart = false;
+                continue;
+            }
+        }
+
+        if (source[index] === '<') {
+            THINK_OPEN_STICKY_RE.lastIndex = index;
+            const openMatch = THINK_OPEN_STICKY_RE.exec(source);
+            if (openMatch) {
+                const tagName = openMatch[1].toLowerCase();
+                const afterOpen = index + openMatch[0].length;
+                const closing = findClosingThinkTag(source, afterOpen, tagName);
+                if (closing !== null) {
+                    stripped = true;
+                    index = closing.end;
+                    if (atLineStart) {
+                        let probe = index;
+                        while (probe < source.length && (source[probe] === ' ' || source[probe] === '\t')) {
+                            probe += 1;
+                        }
+                        if (probe < source.length && source[probe] === '\r') {
+                            probe += 1;
+                        }
+                        if (probe < source.length && source[probe] === '\n') {
+                            index = probe + 1;
+                        }
+                    } else if (proseBuf.endsWith(' ') && source[index] === ' ') {
+                        index += 1;
+                    }
+                    continue;
+                }
+                if (streaming) {
+                    stripped = true;
+                    break;
+                }
+            }
+        }
+
+        const ch = source[index];
+        proseBuf += ch;
+        atLineStart = ch === '\n';
+        index += 1;
+    }
+
+    flushProse();
+    if (!stripped) {
+        return source;
+    }
+
+    const cleaned = segments
+        .map((segment) => (segment.kind === 'prose' ? segment.text.replace(/(?:\r?\n){3,}/gu, '\n\n') : segment.text))
+        .join('');
+    return cleaned.trim();
+};
 
 const splitTableRow = (line: string): string[] => {
     let trimmed = line.trim();

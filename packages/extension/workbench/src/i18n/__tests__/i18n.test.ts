@@ -57,12 +57,14 @@ test('t() formats parameters and subscribeLocale notifies on locale changes', ()
     try {
         setLocale('en');
         assert.equal(t('settings.model.verifiedSavedLatency', {ms: 42}), 'Connection verified and saved (42 ms).');
+        assert.equal(t('chat.failureReasonLabel'), 'Failure reason');
         assert.equal(translatePhrase('Open Model Settings'), 'Open Model Settings');
 
         setLocalePreference('zh-CN');
         assert.equal(getLocale(), 'zh-CN');
         assert.equal(getLocalePreference(), 'zh-CN');
         assert.equal(t('settings.model.verifiedSavedLatency', {ms: 42}), '连接测试通过并已保存（42 ms）。');
+        assert.equal(t('chat.failureReasonLabel'), '失败原因');
         assert.equal(translatePhrase('Open Model Settings'), '打开模型设置');
         assert.ok(observed.includes('zh-CN'));
     } finally {

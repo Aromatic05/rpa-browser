@@ -305,3 +305,194 @@ test('capture_resolve accepts limit up to 20 and rejects larger values', async (
     if (badResult.ok) {return;}
     assert.equal(badResult.error?.code, 'ERR_BAD_ARGS');
 });
+
+const createHiddenInputDeps = async () => {
+    const completeness = {dom: 'complete', a11y: 'complete', runtime: 'complete', geometry: 'complete'} as const;
+    const zeroBox = {hiddenByStyle: false, inert: false, selfHasBox: false, rendered: true};
+    const hiddenStyle = {hiddenByStyle: true, inert: false, selfHasBox: false, rendered: false};
+    const withGeometry = (
+        rawNode: RawCapturedNode,
+        rect: {x: number; y: number; width: number; height: number},
+    ): RawCapturedNode => ({
+        ...rawNode,
+        geometry: rect,
+    });
+    const raw: RawPageCapture = {
+        identity: {pageEpoch: 'hidden-inputs', captureRevision: 1},
+        metadata: {schemaVersion: 1, source: 'fixed-fixture', capturedAt: '2026-07-29T00:00:00.000Z'},
+        completeness,
+        scopes: [{id: 'main', kind: 'document', rootCaptureId: 'html', status: 'captured', completeness}],
+        nodes: [
+            node('html', 'html', undefined, ['body']),
+            node('body', 'body', 'html', ['switch-wrap', 'checkbox-label', 'hidden-section']),
+            withGeometry(
+                node('switch-wrap', 'div', 'body', ['switch-input', 'switch-core'], {
+                    id: 'delivery-switch',
+                    class: 'el-switch',
+                    role: 'switch',
+                    'aria-checked': 'false',
+                }),
+                {x: 10, y: 20, width: 40, height: 20},
+            ),
+            withGeometry(
+                {
+                    ...node('switch-input', 'input', 'switch-wrap', [], {
+                        id: 'delivery-switch-input',
+                        class: 'el-switch__input',
+                        type: 'checkbox',
+                        role: 'switch',
+                        'aria-label': 'Instant delivery',
+                    }),
+                    activity: zeroBox,
+                },
+                {x: 10, y: 20, width: 0, height: 0},
+            ),
+            withGeometry(
+                node('switch-core', 'span', 'switch-wrap', [], {class: 'el-switch__core'}),
+                {x: 10, y: 20, width: 40, height: 20},
+            ),
+            withGeometry(
+                node('checkbox-label', 'label', 'body', ['checkbox-span', 'checkbox-text'], {
+                    id: 'online-checkbox',
+                    class: 'el-checkbox',
+                }),
+                {x: 10, y: 60, width: 140, height: 24},
+            ),
+            withGeometry(
+                node('checkbox-span', 'span', 'checkbox-label', ['checkbox-input', 'checkbox-inner'], {
+                    class: 'el-checkbox__input',
+                }),
+                {x: 10, y: 64, width: 14, height: 14},
+            ),
+            withGeometry(
+                {
+                    ...node('checkbox-input', 'input', 'checkbox-span', [], {
+                        id: 'online-checkbox-original',
+                        class: 'el-checkbox__original',
+                        type: 'checkbox',
+                        value: 'Online activities',
+                    }),
+                    activity: zeroBox,
+                },
+                {x: 10, y: 64, width: 0, height: 0},
+            ),
+            withGeometry(
+                node('checkbox-inner', 'span', 'checkbox-span', [], {class: 'el-checkbox__inner'}),
+                {x: 10, y: 64, width: 14, height: 14},
+            ),
+            withGeometry(
+                node('checkbox-text', 'span', 'checkbox-label', [], {class: 'el-checkbox__label'}, 'Online activities'),
+                {x: 30, y: 60, width: 120, height: 24},
+            ),
+            {
+                ...node('hidden-section', 'div', 'body', ['hidden-checkbox']),
+                activity: hiddenStyle,
+            },
+            {
+                ...node('hidden-checkbox', 'input', 'hidden-section', [], {
+                    id: 'truly-hidden-checkbox',
+                    type: 'checkbox',
+                }),
+                activity: hiddenStyle,
+            },
+        ],
+        accessibility: [],
+        runtimeState: {},
+        diagnostics: [],
+    };
+    const observation = buildPageObservation(raw);
+    const relations = buildRelationIndex(observation);
+    const locators = buildLocatorIndex(observation);
+    const control = buildControlSnapshot({observation, relations, locators});
+    const capture: PageSnapshotCapture = {
+        control,
+        form: buildFormSnapshot({observation, relations, locators, controls: control.controls}),
+        table: buildTableSnapshot({observation, relations, locators, controls: control.controls}),
+    };
+    const page = {};
+    const deps = completeRunStepsDeps({pluginHost: {} as never}, {
+        workspaceName: 'ws-hidden',
+        tabName: 'tk-hidden',
+        page,
+    });
+    await deps.pageSession.ensureFresh({
+        pageKey: page as never,
+        pageUrl: 'about:blank',
+        capture: async () => capture,
+    });
+    return {
+        deps,
+        ids: observation.captureIdToNodeId,
+    };
+};
+
+test('capture_resolve resolves a 0x0 hidden switch input inside a visible wrapper without failing requireVisible', async () => {
+    const {deps, ids} = await createHiddenInputDeps();
+
+    const byNodeId = await executeBrowserCaptureResolve({
+        id: 'cr-hidden-switch-node',
+        name: 'browser.capture_resolve',
+        args: {nodeId: ids['switch-input']},
+    }, deps, 'ws-hidden');
+    assert.equal(byNodeId.ok, true, JSON.stringify(byNodeId.error ?? null));
+    if (!byNodeId.ok) {return;}
+    const nodeData = byNodeId.data as any;
+    assert.equal(nodeData.target.nodeId, ids['switch-wrap']);
+    assert.equal(nodeData.resolve.hint.target.nodeId, ids['switch-wrap']);
+    assert.equal(nodeData.resolve.policy.requireVisible, true);
+    assert.deepEqual(nodeData.resolve.hint.target.bbox, {x: 10, y: 20, width: 40, height: 20});
+    assert.equal(nodeData.warnings.includes('RESOLVED_HIDDEN_INPUT_TO_WRAPPER'), true);
+
+    const bySelector = await executeBrowserCaptureResolve({
+        id: 'cr-hidden-switch-selector',
+        name: 'browser.capture_resolve',
+        args: {selector: '#delivery-switch-input'},
+    }, deps, 'ws-hidden');
+    assert.equal(bySelector.ok, true, JSON.stringify(bySelector.error ?? null));
+    if (!bySelector.ok) {return;}
+    const selectorData = bySelector.data as any;
+    assert.equal(selectorData.target.nodeId, ids['switch-wrap']);
+    assert.equal(selectorData.resolve.hint.locator.direct.query, '[id="delivery-switch"]');
+    assert.equal(selectorData.resolve.hint.raw.selector, '[id="delivery-switch"]');
+    assert.equal(selectorData.warnings.includes('RESOLVED_HIDDEN_INPUT_TO_WRAPPER'), true);
+
+    const byRoleName = await executeBrowserCaptureResolve({
+        id: 'cr-hidden-switch-role',
+        name: 'browser.capture_resolve',
+        args: {role: 'switch', name: 'Instant delivery'},
+    }, deps, 'ws-hidden');
+    assert.equal(byRoleName.ok, true, JSON.stringify(byRoleName.error ?? null));
+    if (!byRoleName.ok) {return;}
+    const roleData = byRoleName.data as any;
+    assert.equal(roleData.target.nodeId, ids['switch-wrap']);
+    assert.equal(roleData.candidates.length, 1);
+    assert.equal(roleData.warnings.includes('AMBIGUOUS_TARGET'), false);
+    assert.equal(roleData.warnings.includes('RESOLVED_HIDDEN_INPUT_TO_WRAPPER'), true);
+});
+
+test('capture_resolve resolves a 0x0 hidden checkbox input to its visible label wrapper and still rejects truly hidden inputs', async () => {
+    const {deps, ids} = await createHiddenInputDeps();
+
+    const checkboxResult = await executeBrowserCaptureResolve({
+        id: 'cr-hidden-checkbox',
+        name: 'browser.capture_resolve',
+        args: {selector: '#online-checkbox-original'},
+    }, deps, 'ws-hidden');
+    assert.equal(checkboxResult.ok, true, JSON.stringify(checkboxResult.error ?? null));
+    if (!checkboxResult.ok) {return;}
+    const checkboxData = checkboxResult.data as any;
+    assert.equal(checkboxData.target.nodeId, ids['checkbox-label']);
+    assert.equal(checkboxData.resolve.hint.target.tag, 'label');
+    assert.equal(checkboxData.resolve.policy.requireVisible, true);
+    assert.deepEqual(checkboxData.resolve.hint.target.bbox, {x: 10, y: 60, width: 140, height: 24});
+    assert.equal(checkboxData.warnings.includes('RESOLVED_HIDDEN_INPUT_TO_WRAPPER'), true);
+
+    const hiddenResult = await executeBrowserCaptureResolve({
+        id: 'cr-truly-hidden-checkbox',
+        name: 'browser.capture_resolve',
+        args: {selector: '#truly-hidden-checkbox'},
+    }, deps, 'ws-hidden');
+    assert.equal(hiddenResult.ok, false);
+    if (hiddenResult.ok) {return;}
+    assert.equal(hiddenResult.error?.code, 'ERR_NOT_FOUND');
+});

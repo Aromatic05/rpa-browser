@@ -75,6 +75,7 @@ test('a page that mutates itself invalidates the observed world so a stale progr
             workspaceName,
             deps: runStepsDeps,
             runWorkspaceExecution: async (_actionType, run) => await run(),
+            barrierOn: ['unknown', 'compensatable', 'irreversible'],
         });
 
         // Capture/resolve the target at revision N on a quiet page.

@@ -36,6 +36,48 @@ const OBSERVATION_ONLY_TOOLS = new Set([
     'browser.list_tabs',
 ]);
 
+const READ_ONLY_WORKSPACE_TOOLS = new Set([
+    'browser.snapshot',
+    'browser.capture_resolve',
+    'browser.query',
+    'browser.get_page_info',
+    'browser.get_content',
+    'browser.read_console',
+    'browser.read_network',
+    'browser.take_screenshot',
+]);
+
+const READ_ONLY_ENTITY_OPS = new Set([
+    'list',
+    'get',
+    'find',
+]);
+
+const isReadOnlyWorkspaceCall = (toolName: string, args: unknown): boolean => {
+    if (READ_ONLY_WORKSPACE_TOOLS.has(toolName)) {return true;}
+    if (toolName !== 'browser.entity') {return false;}
+    if (!args || typeof args !== 'object') {return false;}
+    const op = (args as {op?: unknown}).op;
+    return typeof op === 'string' && READ_ONLY_ENTITY_OPS.has(op);
+};
+
+const createAsyncFifoQueue = () => {
+    let tail: Promise<void> = Promise.resolve();
+    return async <T>(task: () => Promise<T>): Promise<T> => {
+        const previous = tail;
+        let release!: () => void;
+        tail = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await previous;
+        try {
+            return await task();
+        } finally {
+            release();
+        }
+    };
+};
+
 export const createWorkspaceToolHandlers = (deps: WorkspaceMcpToolDeps): Record<string, McpToolHandler> => {
     const handlers: Record<string, McpToolHandler> = {
         'browser.goto': handleGotoWs(deps),
@@ -66,14 +108,21 @@ export const createWorkspaceToolHandlers = (deps: WorkspaceMcpToolDeps): Record<
         'browser.mouse': handleMouseWs(deps),
         'browser.batch': handleBatchWs(deps),
     };
-    if (!deps.runWorkspaceExecution) {return handlers;}
+    const runWorkspaceExecution = deps.runWorkspaceExecution;
+    if (!runWorkspaceExecution) {return handlers;}
+    const enqueueRead = createAsyncFifoQueue();
     return Object.fromEntries(Object.entries(handlers).map(([toolName, handler]) => [
         toolName,
         OBSERVATION_ONLY_TOOLS.has(toolName)
             ? handler
-            : async (args: unknown) => await deps.runWorkspaceExecution!(
-                `mcp.${toolName}`,
-                async () => await handler(args),
-            ),
+            : async (args: unknown) => {
+                const run = async () => await runWorkspaceExecution(
+                    `mcp.${toolName}`,
+                    async () => await handler(args),
+                );
+                return isReadOnlyWorkspaceCall(toolName, args)
+                    ? await enqueueRead(run)
+                    : await run();
+            },
     ]));
 };

@@ -100,6 +100,7 @@ const createHarness = async (options: {
         workspaceName: 'ws-cred',
         deps,
         runWorkspaceExecution: async (_actionType, run) => await run(),
+        barrierOn: ['unknown', 'compensatable', 'irreversible'],
         credentialResolver: options.credentialResolver,
         worldViewSource: {pin: async () => worldView},
     });

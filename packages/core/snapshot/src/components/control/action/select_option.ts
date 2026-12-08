@@ -80,11 +80,11 @@ export const executeSelectOptionOnPage = async (
     const target = await captureSelectTargetWithFallback(page, request, options);
     if (!target.ok) {return target.error;}
     const initial = target.snapshot;
+    let control = target.control;
     const verify = async (controlRef: string): Promise<SelectOptionActionResult> => {
-        const result = await verifySelection(page, controlRef, request.kind, values);
+        const result = await verifySelection(page, controlRef, request.kind, values, control, request.selector);
         return result.ok && target.replayFallback ? {...result, replayFallback: true} : result;
     };
-    let control = target.control;
 
     if (control.kind !== request.kind) {
         return failure('ERR_BAD_ARGS', 'control kind does not match request', {
@@ -314,27 +314,103 @@ const executeCustomSelect = async (
     return provisional(control);
 };
 
+const optionSetSignature = (options: readonly ControlOption[]): string =>
+    options.map((option) => `${option.value}\u0000${option.label.trim()}`).join('\u0001');
+
+const optionValueSignature = (options: readonly ControlOption[]): string =>
+    options.map((option) => option.value.trim()).join('\u0001');
+
+const resolvePostActionControlOnce = async (
+    page: Page,
+    finalSnapshot: ControlSnapshot,
+    controlRef: string,
+    kind: SelectOptionRequest['kind'],
+    previousControl: ControlComponent,
+    selector?: string,
+): Promise<{ok: true; snapshot: ControlSnapshot; control: ControlComponent} | {ok: false; error: SelectFailure}> => {
+    const resolution = resolveControlRef(finalSnapshot.controls, controlRef);
+    if (resolution.status === 'resolved') {
+        return {ok: true, snapshot: finalSnapshot, control: resolution.value};
+    }
+    if (resolution.status === 'ambiguous') {
+        return {
+            ok: false,
+            error: failure('ERR_AMBIGUOUS', 'control ref is ambiguous during post-action verification', {
+                controlRef,
+                candidates: resolution.candidates.map(controlDetails),
+            }),
+        };
+    }
+    // Selecting an option in React/Vue apps often unmounts/remounts the control
+    // (changing backendNodeId -> controlRef) even though the same logical control
+    // remains mounted. Re-identify safely before reporting ERR_STALE.
+    if (selector && !selector.includes('>>')) {
+        const bySelector = await captureSelectorTarget(page, selector);
+        if (bySelector.ok) {
+            const owning = (bySelector.snapshot.controls.byNodeId[bySelector.nodeId] ?? [])
+                .map((id) => bySelector.snapshot.controls.controls[id])
+                .filter((component): component is ControlComponent => Boolean(component) && component.kind === kind);
+            if (owning.length === 1) {
+                return {ok: true, snapshot: bySelector.snapshot, control: owning[0]};
+            }
+        }
+    }
+    const candidatesOfKind = Object.values(finalSnapshot.controls.controls).filter((candidate) =>
+        candidate.kind === kind && candidate.scopeId === previousControl.scopeId);
+    if (previousControl.options.length > 0) {
+        const previousSig = optionSetSignature(previousControl.options);
+        const byExactOptions = candidatesOfKind.filter((candidate) =>
+            candidate.options.length === previousControl.options.length
+            && optionSetSignature(candidate.options) === previousSig);
+        if (byExactOptions.length === 1) {
+            return {ok: true, snapshot: finalSnapshot, control: byExactOptions[0]};
+        }
+        if (byExactOptions.length > 1) {
+            return {
+                ok: false,
+                error: failure('ERR_AMBIGUOUS', 'control ref is ambiguous during post-action verification', {
+                    controlRef,
+                    candidates: byExactOptions.map(controlDetails),
+                }),
+            };
+        }
+        const previousValues = optionValueSignature(previousControl.options);
+        if (previousValues.length > 0) {
+            const byValues = candidatesOfKind.filter((candidate) =>
+                candidate.options.length === previousControl.options.length
+                && optionValueSignature(candidate.options) === previousValues);
+            if (byValues.length === 1) {
+                return {ok: true, snapshot: finalSnapshot, control: byValues[0]};
+            }
+        }
+    }
+    return {
+        ok: false,
+        error: failure('ERR_STALE', 'control disappeared before post-action verification', { controlRef }),
+    };
+};
+
 const verifySelection = async (
     page: Page,
     controlRef: string,
     kind: SelectOptionRequest['kind'],
     values: string[],
+    previousControl: ControlComponent,
+    selector?: string,
 ): Promise<SelectOptionActionResult> => {
-    const finalSnapshot = await captureControlSnapshot(page);
-    const resolution = resolveControlRef(finalSnapshot.controls, controlRef);
-    if (resolution.status === 'missing') {
-        return failure('ERR_STALE', 'control disappeared before post-action verification', { controlRef });
+    let captured = await captureControlSnapshot(page);
+    let resolved = await resolvePostActionControlOnce(page, captured, controlRef, kind, previousControl, selector);
+    if (!resolved.ok && resolved.error.code === 'ERR_STALE') {
+        await page.waitForTimeout(100);
+        captured = await captureControlSnapshot(page);
+        resolved = await resolvePostActionControlOnce(page, captured, controlRef, kind, previousControl, selector);
     }
-    if (resolution.status === 'ambiguous') {
-        return failure('ERR_AMBIGUOUS', 'control ref is ambiguous during post-action verification', {
-            controlRef,
-            candidates: resolution.candidates.map(controlDetails),
-        });
-    }
-    const control = resolution.value;
+    if (!resolved.ok) {return resolved.error;}
+    const finalSnapshot = resolved.snapshot;
+    const control = resolved.control;
     if (control.kind !== kind) {
         return failure('ERR_ASSERTION_FAILED', 'control kind changed after action', {
-            controlRef,
+            controlRef: control.ref,
             expectedKind: kind,
             actualKind: control.kind,
         });
@@ -349,7 +425,7 @@ const verifySelection = async (
         : [...expectedNodeIds].every((nodeId) => selectedNodeIds.has(nodeId));
     if (!exact) {
         return failure('ERR_ASSERTION_FAILED', 'selected state does not match requested values after recapture', {
-            controlRef,
+            controlRef: control.ref,
             expectedValues: values,
             selectedValues: control.state.selectedValues,
             selectedLabels: control.state.selectedLabels,
@@ -357,7 +433,7 @@ const verifySelection = async (
     }
     return {
         ok: true,
-        controlRef,
+        controlRef: control.ref,
         selectedValues: control.state.selectedValues,
         selectedLabels: control.state.selectedLabels,
         captureRevision: finalSnapshot.observation.identity.captureRevision,

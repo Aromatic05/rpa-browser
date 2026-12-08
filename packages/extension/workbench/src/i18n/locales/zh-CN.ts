@@ -239,6 +239,7 @@ export const zhCnMessages = {
     'chat.modelSettingsRecovery': '模型设置',
     'chat.retryAction': '重试',
     'chat.turnInterrupted': '当前智能体轮次已中断。',
+    'chat.failureReasonLabel': '失败原因',
     'chat.error.modelAuth': '模型身份认证被拒绝，请在「模型设置」中检查 API Key。',
     'chat.error.modelTransport': '无法连接模型服务，请检查接口地址与网络连接。',
     'chat.error.modelProvider': '模型请求失败，请检查「模型设置」后重试。',

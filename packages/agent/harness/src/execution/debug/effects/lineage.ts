@@ -67,5 +67,6 @@ export const worldConflictStepResult = (
         code: 'ERR_AGENT_WORLD_CONFLICT' as const,
         message: 'workspace world moved past the expected observation revision; refusing to mutate',
         details: {expected: {...precondition.revision}, actual: {...actual}},
+        effectExecution: 'not_started' as const,
     },
 });

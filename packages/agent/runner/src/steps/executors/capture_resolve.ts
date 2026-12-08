@@ -2,6 +2,8 @@ import type {RunStepsDeps, RunStepsExecutionContext} from '../../runtime/contrac
 import {
     ensureFreshPageSession,
     buildPageSessionResolve,
+    resolveVisibleHiddenInputWrapper,
+    RESOLVED_HIDDEN_INPUT_TO_WRAPPER_WARNING,
     type PageSessionResolveCandidate,
 } from '../../session';
 import {resolveSemanticRole, type ObservationNodeId} from '@rpa/snapshot/model';
@@ -63,26 +65,29 @@ export const executeBrowserCaptureResolve = async (
         tabName: context?.runtimeTabId,
         entityRulesProvider: context?.entityRulesProvider,
     });
-    const candidates = findCandidates(entry, step).slice(0, normalizedLimit.value);
-    if (candidates.length === 0) {
+    const matchedCandidates = findCandidates(entry, step).slice(0, normalizedLimit.value);
+    if (matchedCandidates.length === 0) {
         return {
             stepId: step.id,
             ok: false,
             error: {
                 code: 'ERR_NOT_FOUND',
                 message: 'browser.capture_resolve target not found',
-                details: captureResolveFailureDetails(entry, workspaceName, step, candidates.length),
+                details: captureResolveFailureDetails(entry, workspaceName, step, matchedCandidates.length),
             },
         };
     }
 
+    const candidates = matchedCandidates.map((item) => item.candidate);
+    const top = matchedCandidates[0];
     const warnings: string[] = [];
     if (candidates.length > 1) {warnings.push('AMBIGUOUS_TARGET');}
     if (candidates[0].confidence < 0.8) {warnings.push('LOW_CONFIDENCE_TARGET');}
+    if (top.redirectedFromHiddenInput) {warnings.push(RESOLVED_HIDDEN_INPUT_TO_WRAPPER_WARNING);}
     const resolve = buildPageSessionResolve({
         entry,
         candidate: candidates[0],
-        rawSelector: args.selector,
+        rawSelector: top.redirectedFromHiddenInput ? undefined : args.selector,
         warnings,
     });
     const data: CaptureResolveData = {
@@ -133,30 +138,63 @@ const captureResolveQuery = (
     return query;
 };
 
+type MatchedCandidate = {
+    candidate: PageSessionResolveCandidate;
+    redirectedFromHiddenInput: boolean;
+};
+
 const findCandidates = (
     entry: PageSnapshotSessionEntry,
     step: Step<'browser.capture_resolve'>,
-): PageSessionResolveCandidate[] => {
+): MatchedCandidate[] => {
     if (step.resolve) {
-        return matchResolveHint(entry, step)
-            .map((nodeId) => buildCandidate(entry, nodeId, 'resolve', 1));
+        return buildMatchedCandidates(entry, matchResolveHint(entry, step), 'resolve', false);
     }
     const strategy = selectStrategy(entry, step.args);
-    const nodeIds = strategy.match();
-    return nodeIds
-        .map((nodeId) => buildCandidate(entry, nodeId, strategy.kind, nodeIds.length))
-        .sort(compareCandidates);
+    return buildMatchedCandidates(entry, strategy.match(), strategy.kind, true);
+};
+
+const buildMatchedCandidates = (
+    entry: PageSnapshotSessionEntry,
+    matchedNodeIds: readonly ObservationNodeId[],
+    strategy: 'nodeId' | 'selector' | 'role+name' | 'text' | 'role' | 'name' | 'resolve',
+    sortByConfidence: boolean,
+): MatchedCandidate[] => {
+    const deduped = new Map<ObservationNodeId, {nodeId: ObservationNodeId; redirectedFromHiddenInput: boolean}>();
+    for (const matchedNodeId of matchedNodeIds) {
+        const wrapperNodeId = resolveVisibleHiddenInputWrapper(entry, matchedNodeId);
+        const nodeId = wrapperNodeId ?? matchedNodeId;
+        const redirectedFromHiddenInput = wrapperNodeId !== undefined;
+        const existing = deduped.get(nodeId);
+        if (!existing) {
+            deduped.set(nodeId, {nodeId, redirectedFromHiddenInput});
+        } else if (!redirectedFromHiddenInput && existing.redirectedFromHiddenInput) {
+            deduped.set(nodeId, {nodeId, redirectedFromHiddenInput: false});
+        }
+    }
+    const items = [...deduped.values()];
+    const totalMatches = items.length;
+    const candidates = items.map(({nodeId, redirectedFromHiddenInput}) => {
+        const candidate = buildCandidate(entry, nodeId, strategy, totalMatches);
+        if (redirectedFromHiddenInput) {
+            candidate.reason.push('resolved hidden 0x0 input to visible interactive wrapper');
+        }
+        return {candidate, redirectedFromHiddenInput};
+    });
+    return sortByConfidence
+        ? candidates.sort((left, right) => compareCandidates(left.candidate, right.candidate))
+        : candidates;
 };
 
 const selectStrategy = (
     entry: PageSnapshotSessionEntry,
     args: Step<'browser.capture_resolve'>['args'],
 ): {kind: 'nodeId' | 'selector' | 'role+name' | 'text' | 'role' | 'name'; match: () => ObservationNodeId[]} => {
-    const all = () => orderedActiveNodeIds(entry);
+    const all = () => orderedResolvableNodeIds(entry);
     if (args.nodeId) {
         return {
             kind: 'nodeId',
-            match: () => isActiveNode(entry, args.nodeId!) ? [args.nodeId!] : [],
+            match: () => isResolvableNode(entry, args.nodeId!) ? [args.nodeId!] : [],
         };
     }
     if (args.selector) {
@@ -195,12 +233,12 @@ const matchResolveHint = (
 ): ObservationNodeId[] => {
     const hint = step.resolve?.hint;
     if (!hint) {return [];}
-    let candidates = orderedActiveNodeIds(entry);
+    let candidates = orderedResolvableNodeIds(entry);
     let constrained = false;
 
     if (hint.target?.nodeId) {
         constrained = true;
-        candidates = isActiveNode(entry, hint.target.nodeId) ? [hint.target.nodeId] : [];
+        candidates = isResolvableNode(entry, hint.target.nodeId) ? [hint.target.nodeId] : [];
     } else if (hint.entity && Object.values(hint.entity).some(Boolean)) {
         constrained = true;
         const semanticNodeIds = new Set<ObservationNodeId>();
@@ -325,8 +363,18 @@ const orderedActiveNodeIds = (entry: PageSnapshotSessionEntry): ObservationNodeI
         .filter((nodeId) => isActiveNode(entry, nodeId))
         .sort((left, right) => compareNodeOrder(entry, left, right));
 
+const orderedResolvableNodeIds = (entry: PageSnapshotSessionEntry): ObservationNodeId[] =>
+    Object.keys(entry.capture.control.observation.nodes)
+        .filter((nodeId) => isResolvableNode(entry, nodeId))
+        .sort((left, right) => compareNodeOrder(entry, left, right));
+
+const isResolvableNode = (entry: PageSnapshotSessionEntry, nodeId: ObservationNodeId): boolean =>
+    isActiveNode(entry, nodeId) || resolveVisibleHiddenInputWrapper(entry, nodeId) !== undefined;
+
 const isActiveNode = (entry: PageSnapshotSessionEntry, nodeId: ObservationNodeId): boolean => {
-    const activity = entry.capture.control.observation.activity[nodeId];
+    const activityMap = entry.capture.control.observation.activity;
+    if (!Object.hasOwn(activityMap, nodeId)) {return false;}
+    const activity = activityMap[nodeId];
     return activity.rendered && !activity.hiddenByStyle && !activity.inert
         && activity.subtreeActive && activity.ariaExposed !== false;
 };

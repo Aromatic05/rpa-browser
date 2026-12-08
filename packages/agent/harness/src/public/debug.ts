@@ -7,6 +7,9 @@ export {
     worldConflictStepResult,
 } from '../execution/debug/effects/lineage';
 export {
+    effectMayHaveExecuted,
+} from '../execution/debug/effects/outcome';
+export {
     compactDebuggerSystemPromptForPause,
     debuggerSystemPromptForPause,
 } from '../execution/debug/agent/surface';
