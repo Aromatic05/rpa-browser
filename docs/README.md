@@ -16,6 +16,10 @@
 
 ## 当前目录
 
+### Guide
+
+- `Guide/QuickStart.md`：产品快速上手、首次 30 秒模型配置、Excel 批量填表、Agent/Annotator/Script 图文演示手册与数据目录说明。
+
 ### Contract
 
 - `Contract/ArtifactContract.md`：Workflow artifact / revision / persistence contract。
