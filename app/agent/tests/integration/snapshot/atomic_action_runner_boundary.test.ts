@@ -232,6 +232,13 @@ test('static pointer targets remain actionable under unrelated idempotent DOM ch
             const button = document.querySelector('#Action');
             const status = document.querySelector('#status');
             button.addEventListener('click', () => button.dataset.clicked = 'true');
+            let frame = 0;
+            const jitter = () => {
+              frame += 1;
+              button.style.transform = frame % 2 === 0 ? 'translateX(0px)' : 'translateX(0.25px)';
+              window.__jitterFrame = requestAnimationFrame(jitter);
+            };
+            window.__jitterFrame = requestAnimationFrame(jitter);
             window.__churn = setInterval(() => {
               status.textContent = 'same';
               status.dataset.value = 'same';
