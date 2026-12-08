@@ -2,8 +2,15 @@ import type {AgentMessage} from '@earendil-works/pi-agent-core';
 import {parseCompactSnapshotHeader} from './snapshot_text';
 
 export const COMPACTABLE_SNAPSHOT_MIN_CHARS = 1500;
+export const RETAINED_GET_CONTENT_RESULTS = 4;
 
 type CompactableBrowserTool = 'browser.snapshot' | 'browser.get_content' | 'browser.take_screenshot';
+
+const RETAINED_COUNT_BY_TOOL: Record<CompactableBrowserTool, number> = {
+    'browser.snapshot': 1,
+    'browser.take_screenshot': 1,
+    'browser.get_content': RETAINED_GET_CONTENT_RESULTS,
+};
 
 const resolveCompactableTool = (toolName: unknown): CompactableBrowserTool | null => {
     if (toolName === 'browser.snapshot' || toolName === 'browser__snapshot') {
@@ -126,25 +133,39 @@ const cloneWithCompactedText = (
 };
 
 /**
- * Compacts historical large `browser.snapshot` and `browser.get_content` tool
- * results while preserving the most recent result of each tool intact.
+ * Compacts historical large `browser.snapshot`, `browser.take_screenshot`, and
+ * `browser.get_content` tool results while retaining the most recent result(s)
+ * of each tool intact (`browser.snapshot` and `browser.take_screenshot` retain
+ * the latest 1; `browser.get_content` retains the latest 4 so cross-page
+ * reading/aggregation does not lose earlier extracted text).
  * Pure helper: never mutates the input messages array or any message object.
  */
 export const compactHistoricalBrowserSnapshots = (
     messages: readonly AgentMessage[],
 ): AgentMessage[] => {
-    const latestIndexByTool = new Map<CompactableBrowserTool, number>();
+    const indicesByTool = new Map<CompactableBrowserTool, number[]>();
     for (let index = 0; index < messages.length; index += 1) {
         const message = messages[index];
         if (message.role !== 'toolResult') {continue;}
         const tool = resolveCompactableTool((message as {toolName?: unknown}).toolName);
-        if (tool) {latestIndexByTool.set(tool, index);}
+        if (!tool) {continue;}
+        const list = indicesByTool.get(tool) ?? [];
+        list.push(index);
+        indicesByTool.set(tool, list);
+    }
+
+    const retainedIndices = new Set<number>();
+    for (const [tool, indices] of indicesByTool) {
+        const retainCount = RETAINED_COUNT_BY_TOOL[tool];
+        for (const keptIndex of indices.slice(-retainCount)) {
+            retainedIndices.add(keptIndex);
+        }
     }
 
     return messages.map((message, index) => {
         if (message.role !== 'toolResult') {return message;}
         const tool = resolveCompactableTool((message as {toolName?: unknown}).toolName);
-        if (!tool || latestIndexByTool.get(tool) === index) {return message;}
+        if (!tool || retainedIndices.has(index)) {return message;}
         const rawText = extractTextContent((message as {content?: unknown}).content);
         if (rawText.length <= COMPACTABLE_SNAPSHOT_MIN_CHARS) {return message;}
         const meta = extractSnapshotMeta(rawText);

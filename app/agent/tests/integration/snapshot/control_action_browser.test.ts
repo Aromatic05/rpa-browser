@@ -719,3 +719,45 @@ test('select_option uses verifySelector fallback when remounted select has dupli
         await browser.close();
     }
 });
+
+test('Element Plus opacity:0 z-index:-1 radio input redirects click to visible label.el-radio wrapper', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <style>
+            .el-radio { display: inline-flex; align-items: center; position: relative; cursor: pointer; padding: 6px 10px; }
+            .el-radio__input { position: relative; display: inline-flex; width: 16px; height: 16px; }
+            .el-radio__original { opacity: 0; position: absolute; inset: 0; width: 16px; height: 16px; z-index: -1; margin: 0; }
+            .el-radio__inner { position: relative; z-index: 1; display: inline-block; width: 16px; height: 16px; border: 1px solid #999; border-radius: 50%; background: #fff; }
+          </style>
+          <div class="el-radio-group" role="radiogroup" aria-label="Resources">
+            <label class="el-radio" id="OverlayRadioSponsor">
+              <span class="el-radio__input">
+                <input class="el-radio__original" id="OverlayInputSponsor" type="radio" name="overlay-res" value="Sponsor">
+                <span class="el-radio__inner"></span>
+              </span>
+              <span class="el-radio__label">Sponsor</span>
+            </label>
+            <label class="el-radio" id="OverlayRadioVenue">
+              <span class="el-radio__input">
+                <input class="el-radio__original" id="OverlayInputVenue" type="radio" name="overlay-res" value="Venue">
+                <span class="el-radio__inner"></span>
+              </span>
+              <span class="el-radio__label">Venue</span>
+            </label>
+          </div>
+        `);
+        const snapshot = await captureControlSnapshot(page);
+        assert.equal(snapshot.controls.validation.ok, true, JSON.stringify(snapshot.controls.validation.diagnostics));
+        const inputVenue = Object.keys(snapshot.observation.nodes).find(
+            (id) => snapshot.observation.attributes[id]?.id === 'OverlayInputVenue',
+        );
+        assert.ok(inputVenue, 'expected OverlayInputVenue nodeId');
+        const clickResult = await executeAtomicClick(page, {nodeId: inputVenue}, {timeoutMs: 2000});
+        assert.equal(clickResult.ok, true, clickResult.ok ? undefined : JSON.stringify(clickResult));
+        assert.equal(await page.locator('#OverlayInputVenue').evaluate((el: HTMLInputElement) => el.checked), true);
+    } finally {
+        await browser.close();
+    }
+});

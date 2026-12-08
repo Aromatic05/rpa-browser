@@ -748,7 +748,7 @@ const resolveVisibleToggleTrigger = (
     const inputNode = observation.nodes[inputNodeId];
     const inputActivity = observation.activity[inputNodeId];
     if (!inputNode || !inputActivity) {return undefined;}
-    if (isNodeInteractable(observation, inputNodeId)) {return undefined;}
+    const inputInteractable = isNodeInteractable(observation, inputNodeId);
     if (inputActivity.inert || isNodeDisabled(observation, inputNodeId)) {return undefined;}
 
     let current = observation.parents[inputNodeId];
@@ -761,9 +761,10 @@ const resolveVisibleToggleTrigger = (
         if (isNodeDisabled(observation, current) || !hasResolvedLocator(locators, current)) {continue;}
         const role = resolveSemanticRole(observation, current).value;
         const classes = classTokens(observation.attributes[current]?.class);
-        const matchesWrapper = node.tag === 'label'
-            || TOGGLE_ROLES.has(role)
-            || classes.some((token) => TOGGLE_WRAPPER_CLASSES.has(token));
+        const matchesWrapperClass = classes.some((token) => TOGGLE_WRAPPER_CLASSES.has(token));
+        const matchesWrapper = inputInteractable
+            ? matchesWrapperClass
+            : node.tag === 'label' || TOGGLE_ROLES.has(role) || matchesWrapperClass;
         if (!matchesWrapper) {continue;}
         const toggleInputs = descendantIds(observation, current)
             .filter((candidateId) => isToggleInputNode(observation, candidateId));
