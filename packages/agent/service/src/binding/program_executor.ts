@@ -157,10 +157,35 @@ const resolveVisibleHiddenInputWrapper = (
     entry: PageSnapshotSessionEntry,
     inputNodeId: string,
 ): string | undefined => {
-    if (!isHiddenToggleInput(entry, inputNodeId)) {return undefined;}
     const snapshot = entry.capture.control;
     const observation = snapshot.observation;
+    if (!Object.hasOwn(observation.nodes, inputNodeId) || !Object.hasOwn(observation.activity, inputNodeId)) {
+        return undefined;
+    }
     const inputNode = observation.nodes[inputNodeId];
+    if (normalizeLower(inputNode.tag) === 'input' && !observation.activity[inputNodeId].inert) {
+        const attrs = Object.hasOwn(observation.attributes, inputNodeId) ? observation.attributes[inputNodeId] : {};
+        const runtime = observation.runtimeState[inputNodeId];
+        const inputType = normalizeLower(attrs.type || runtime?.type);
+        const role = readNodeSemanticRole(observation, inputNodeId);
+        if (TOGGLE_INPUT_TYPES.has(inputType) || TOGGLE_INPUT_ROLES.has(role)) {
+            const owningIds = Object.hasOwn(snapshot.controls.byNodeId, inputNodeId)
+                ? snapshot.controls.byNodeId[inputNodeId]
+                : [];
+            for (const controlId of owningIds) {
+                if (!Object.hasOwn(snapshot.controls.controls, controlId)) {continue;}
+                const control = snapshot.controls.controls[controlId];
+                if (control.kind === 'radio_group' || control.kind === 'checkbox_group') {continue;}
+                const triggerId = control.triggerNodeId;
+                if (!triggerId || triggerId === inputNodeId || !Object.hasOwn(observation.nodes, triggerId)) {continue;}
+                const candidateNode = observation.nodes[triggerId];
+                if (candidateNode.scopeId !== inputNode.scopeId) {continue;}
+                if (NON_WRAPPER_CONTAINER_TAGS.has(normalizeLower(candidateNode.tag))) {continue;}
+                if (isVisibleActiveWrapper(entry, triggerId)) {return triggerId;}
+            }
+        }
+    }
+    if (!isHiddenToggleInput(entry, inputNodeId)) {return undefined;}
 
     const owningControlIds = Object.hasOwn(snapshot.controls.byNodeId, inputNodeId)
         ? snapshot.controls.byNodeId[inputNodeId]

@@ -54,7 +54,7 @@ const isVisibleActiveWrapper = (
     return observation.activity[nodeId].ariaExposed !== false && hasVisibleObservationBox(entry, nodeId);
 };
 
-const isHiddenToggleInput = (
+const isToggleInputNode = (
     entry: PageSnapshotSessionEntry,
     nodeId: ObservationNodeId,
 ): boolean => {
@@ -66,12 +66,40 @@ const isHiddenToggleInput = (
     if (normalizeLower(node.tag) !== 'input') {return false;}
     const activity = observation.activity[nodeId];
     if (activity.inert) {return false;}
-    if (hasVisibleObservationBox(entry, nodeId)) {return false;}
     const attrs = Object.hasOwn(observation.attributes, nodeId) ? observation.attributes[nodeId] : {};
     const runtime = observation.runtimeState[nodeId];
-    const inputType = normalizeLower(attrs.type ?? runtime?.type);
+    const inputType = normalizeLower(attrs.type || runtime?.type);
     const role = normalizeLower(resolveSemanticRole(observation, nodeId).value);
     return TOGGLE_INPUT_TYPES.has(inputType) || TOGGLE_INPUT_ROLES.has(role);
+};
+
+const isHiddenToggleInput = (
+    entry: PageSnapshotSessionEntry,
+    nodeId: ObservationNodeId,
+): boolean => isToggleInputNode(entry, nodeId) && !hasVisibleObservationBox(entry, nodeId);
+
+const resolveControlTriggerWrapper = (
+    entry: PageSnapshotSessionEntry,
+    inputNodeId: ObservationNodeId,
+): ObservationNodeId | undefined => {
+    const snapshot = entry.capture.control;
+    const observation = snapshot.observation;
+    const inputNode = observation.nodes[inputNodeId];
+    const owningControlIds = Object.hasOwn(snapshot.controls.byNodeId, inputNodeId)
+        ? snapshot.controls.byNodeId[inputNodeId]
+        : [];
+    for (const controlId of owningControlIds) {
+        if (!Object.hasOwn(snapshot.controls.controls, controlId)) {continue;}
+        const control = snapshot.controls.controls[controlId];
+        if (control.kind === 'radio_group' || control.kind === 'checkbox_group') {continue;}
+        const triggerId = control.triggerNodeId;
+        if (!triggerId || triggerId === inputNodeId || !Object.hasOwn(observation.nodes, triggerId)) {continue;}
+        const candidateNode = observation.nodes[triggerId];
+        if (candidateNode.scopeId !== inputNode.scopeId) {continue;}
+        if (NON_WRAPPER_CONTAINER_TAGS.has(normalizeLower(candidateNode.tag))) {continue;}
+        if (isVisibleActiveWrapper(entry, triggerId)) {return triggerId;}
+    }
+    return undefined;
 };
 
 const hasOtherInteractiveDescendants = (
@@ -96,6 +124,9 @@ export const resolveVisibleHiddenInputWrapper = (
     entry: PageSnapshotSessionEntry,
     inputNodeId: ObservationNodeId,
 ): ObservationNodeId | undefined => {
+    if (!isToggleInputNode(entry, inputNodeId)) {return undefined;}
+    const triggerWrapper = resolveControlTriggerWrapper(entry, inputNodeId);
+    if (triggerWrapper) {return triggerWrapper;}
     if (!isHiddenToggleInput(entry, inputNodeId)) {return undefined;}
     const snapshot = entry.capture.control;
     const observation = snapshot.observation;
