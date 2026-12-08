@@ -1,4 +1,6 @@
 import type { Locator, Page } from 'playwright';
+import { resolveExecutableLocator } from '../../../indexes/locator/execute';
+import { captureLocatorExecutionSnapshot } from '../capture/browser';
 import { resolveAtomicActionTarget } from './target';
 import type { RecordedTargetOptions } from './recorded_fallback';
 import type { AtomicActionFailure, AtomicActionResult } from '../model/contracts';
@@ -141,9 +143,68 @@ export const executeAtomicSetChecked = async (
         requiredCapabilities: ['toggle'],
     });
     if (!resolved.ok) {return resolved.error;}
+    const control = resolved.target.control;
+    let semanticLocator: Locator | undefined;
+    if (control?.triggerNodeId && control.controlNodeId && control.triggerNodeId !== control.controlNodeId) {
+        const semanticNodeId = control.controlNodeId;
+        const locatorIds = resolved.target.snapshot.locators.byNodeId[semanticNodeId] ?? [];
+        if (locatorIds.length === 0) {
+            return {
+                ...failure('ERR_UNRESOLVED', 'toggle control node has no canonical locator', {
+                    nodeId: resolved.target.nodeId,
+                    controlNodeId: semanticNodeId,
+                }),
+                effectExecution: 'not_started',
+            };
+        }
+        if (locatorIds.length > 1) {
+            return {
+                ...failure('ERR_AMBIGUOUS', 'toggle control node has multiple canonical locators', {
+                    nodeId: resolved.target.nodeId,
+                    controlNodeId: semanticNodeId,
+                    locatorIds,
+                }),
+                effectExecution: 'not_started',
+            };
+        }
+        const executable = await resolveExecutableLocator(
+            page,
+            resolved.target.snapshot.observation,
+            resolved.target.snapshot.locators,
+            locatorIds[0],
+            { refresh: () => captureLocatorExecutionSnapshot(page) },
+        );
+        if (executable.status !== 'resolved') {
+            return {
+                ...failure(
+                    executable.status === 'stale'
+                        ? 'ERR_STALE'
+                        : executable.status === 'ambiguous'
+                            ? 'ERR_AMBIGUOUS'
+                            : 'ERR_UNRESOLVED',
+                    executable.message,
+                    { nodeId: resolved.target.nodeId, controlNodeId: semanticNodeId, locatorId: locatorIds[0] },
+                ),
+                effectExecution: 'not_started',
+            };
+        }
+        semanticLocator = executable.locator;
+    }
     return await runAction(resolved.target.locator, resolved.target, async (locator) => {
         await withSnapshotIgnoredHitTestPassThrough(page, async () => {
+            await locator.scrollIntoViewIfNeeded({ timeout: options.timeoutMs });
             await locator.waitFor({state: 'visible', timeout: options.timeoutMs});
+            if (semanticLocator) {
+                const before = await readCheckedState(semanticLocator, options.timeoutMs);
+                if (before !== checked) {
+                    await locator.click({ timeout: options.timeoutMs });
+                }
+                const actual = await readCheckedState(semanticLocator, options.timeoutMs);
+                if (actual !== checked) {
+                    throw assertionError('checked state does not match after action', {expected: checked, actual});
+                }
+                return;
+            }
             if (checked) {await locator.check({timeout: options.timeoutMs});}
             else {await locator.uncheck({timeout: options.timeoutMs});}
             const actual = await locator.isChecked({timeout: options.timeoutMs});
@@ -258,13 +319,6 @@ const sampleAtomicHit = async (locator: Locator): Promise<AtomicHitSample> => aw
         return {topFrame: false, visible: false, enabled: false, receivesPointer: false, rect: {x: 0, y: 0, width: 0, height: 0}};
     }
     const view = node.ownerDocument.defaultView;
-    const rect = node.getBoundingClientRect();
-    const style = view?.getComputedStyle(node);
-    const visible = rect.width > 0
-        && rect.height > 0
-        && style?.display !== 'none'
-        && style?.visibility !== 'hidden'
-        && style?.visibility !== 'collapse';
     const enabled = !(
         (node instanceof HTMLButtonElement
             || node instanceof HTMLInputElement
@@ -274,21 +328,43 @@ const sampleAtomicHit = async (locator: Locator): Promise<AtomicHitSample> => aw
             || node instanceof HTMLOptGroupElement)
         && node.disabled
     );
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    let hit = node.ownerDocument.elementFromPoint(centerX, centerY);
-    while (hit?.shadowRoot) {
-        const nested = hit.shadowRoot.elementFromPoint(centerX, centerY);
-        if (!nested || nested === hit) {break;}
-        hit = nested;
+    const candidates: Element[] = [node];
+    if (node instanceof HTMLInputElement && (node.type === 'checkbox' || node.type === 'radio')) {
+        const label = node.closest('label');
+        if (label?.querySelectorAll('input[type="checkbox"], input[type="radio"]').length === 1) {
+            candidates.push(label);
+        }
     }
-    return {
-        topFrame: view === view?.top,
-        visible,
-        enabled,
-        receivesPointer: hit === node || (hit !== null && node.contains(hit)),
-        rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
-    };
+
+    let fallback: AtomicHitSample | undefined;
+    for (const target of candidates) {
+        const rect = target.getBoundingClientRect();
+        const style = view?.getComputedStyle(target);
+        const visible = rect.width > 0
+            && rect.height > 0
+            && style?.display !== 'none'
+            && style?.visibility !== 'hidden'
+            && style?.visibility !== 'collapse';
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        let hit = target.ownerDocument.elementFromPoint(centerX, centerY);
+        while (hit?.shadowRoot) {
+            const nested = hit.shadowRoot.elementFromPoint(centerX, centerY);
+            if (!nested || nested === hit) {break;}
+            hit = nested;
+        }
+        const sample: AtomicHitSample = {
+            topFrame: view === view?.top,
+            visible,
+            enabled,
+            receivesPointer: hit === target || (hit !== null && target.contains(hit)),
+            rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+        };
+        if (sample.visible && sample.receivesPointer) {return sample;}
+        fallback ??= sample;
+    }
+
+    return fallback ?? {topFrame: false, visible: false, enabled: false, receivesPointer: false, rect: {x: 0, y: 0, width: 0, height: 0}};
 });
 
 const sameRect = (left: AtomicHitSample['rect'], right: AtomicHitSample['rect']): boolean =>
@@ -304,7 +380,11 @@ const clickAtVerifiedStablePoint = async (
     originalError: unknown,
 ): Promise<void> => {
     await locator.evaluate((node) => {
-        if (node instanceof Element) {node.scrollIntoView({block: 'center', inline: 'center', behavior: 'auto'});}
+        if (!(node instanceof Element)) {return;}
+        const scrollTarget = node instanceof HTMLInputElement && (node.type === 'checkbox' || node.type === 'radio')
+            ? (node.closest('label') ?? node)
+            : node;
+        scrollTarget.scrollIntoView({block: 'center', inline: 'center', behavior: 'auto'});
     });
     const first = await sampleAtomicHit(locator);
     await page.waitForTimeout(34);
@@ -322,15 +402,22 @@ const clickAtVerifiedStablePoint = async (
     ) {
         throw originalError;
     }
-    const box = await locator.boundingBox();
-    if (!box || box.width <= 0 || box.height <= 0) {throw originalError;}
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    const {rect} = second;
+    if (rect.width <= 0 || rect.height <= 0) {throw originalError;}
+    await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2, {
         button: options.button,
         clickCount: options.double ? 2 : 1,
     });
 };
 
 const isTimeoutError = (error: unknown): boolean => /timeout/i.test(error instanceof Error ? error.message : String(error));
+
+const readCheckedState = async (locator: Locator, timeoutMs?: number): Promise<boolean> =>
+    await locator.evaluate(
+        (el) => el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'true',
+        undefined,
+        { timeout: timeoutMs },
+    );
 
 const readEditableValue = async (locator: Locator): Promise<string> => await locator.evaluate((node) => {
     if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) {

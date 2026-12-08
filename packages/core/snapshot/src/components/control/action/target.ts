@@ -170,20 +170,15 @@ const controlsForNode = (
 };
 
 const chooseActionNode = (
-    control: ControlComponent,
+    control: ControlComponent | undefined,
     requestedNodeId: string,
     required: readonly ControlCapability[],
 ): string => {
+    if (!control) {return requestedNodeId;}
     if (required.includes('fill') || required.includes('focus')) {
         return control.controlNodeId ?? requestedNodeId;
     }
-    if (required.includes('open_popup')) {
-        return control.triggerNodeId ?? control.controlNodeId ?? requestedNodeId;
-    }
-    if (required.includes('click')) {
-        if (control.controlNodeId === requestedNodeId || control.rootNodeId === requestedNodeId) {
-            return control.controlNodeId ?? requestedNodeId;
-        }
+    if (required.includes('click') || required.includes('toggle') || required.includes('open_popup')) {
         return control.triggerNodeId ?? control.controlNodeId ?? requestedNodeId;
     }
     return requestedNodeId;

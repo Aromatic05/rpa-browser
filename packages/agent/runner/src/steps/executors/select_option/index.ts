@@ -21,6 +21,7 @@ export const executeBrowserSelectOption = async (
         timeoutMs: deps.config.waitPolicy.visibleTimeoutMs,
         getReplayCandidates: target.getReplayCandidates,
         framePath: target.framePath,
+        verifySelector: target.selector,
     });
 
     if (!result.ok) {

@@ -94,17 +94,23 @@ test('compactHistoricalBrowserSnapshots: preserves the most recent snapshot and 
     });
 });
 
-test('compactHistoricalBrowserSnapshots: independently preserves latest browser.get_content and handles wire-encoded names', () => {
+test('compactHistoricalBrowserSnapshots: retains latest 4 browser.get_content results for cross-page aggregation and compacts older ones', () => {
     const oldSnap = largeSnapshotJson({url: 'https://example.test/a', pageEpoch: 1, captureRevision: 1, mode: 'read'}, 3000);
     const latestSnap = largeSnapshotJson({url: 'https://example.test/b', pageEpoch: 1, captureRevision: 2, mode: 'read'}, 3000);
-    const oldContent = JSON.stringify({url: 'https://example.test/doc', pageEpoch: 'e1', captureRevision: 3, content: 'c'.repeat(3000)});
-    const latestContent = JSON.stringify({url: 'https://example.test/doc2', pageEpoch: 'e1', captureRevision: 4, content: 'd'.repeat(3000)});
+    const c1 = JSON.stringify({url: 'https://example.test/doc1', pageEpoch: 'e1', captureRevision: 3, content: '1'.repeat(3000)});
+    const c2 = JSON.stringify({url: 'https://example.test/doc2', pageEpoch: 'e1', captureRevision: 4, content: '2'.repeat(3000)});
+    const c3 = JSON.stringify({url: 'https://example.test/doc3', pageEpoch: 'e1', captureRevision: 5, content: '3'.repeat(3000)});
+    const c4 = JSON.stringify({url: 'https://example.test/doc4', pageEpoch: 'e1', captureRevision: 6, content: '4'.repeat(3000)});
+    const c5 = JSON.stringify({url: 'https://example.test/doc5', pageEpoch: 'e1', captureRevision: 7, content: '5'.repeat(3000)});
 
     const messages: AgentMessage[] = [
         makeToolResult('browser__snapshot', oldSnap, 's1'),
-        makeToolResult('browser__get_content', oldContent, 'c1'),
+        makeToolResult('browser__get_content', c1, 'c1'),
+        makeToolResult('browser.get_content', c2, 'c2'),
+        makeToolResult('browser.get_content', c3, 'c3'),
         makeToolResult('browser.snapshot', latestSnap, 's2'),
-        makeToolResult('browser.get_content', latestContent, 'c2'),
+        makeToolResult('browser.get_content', c4, 'c4'),
+        makeToolResult('browser.get_content', c5, 'c5'),
     ];
 
     const compacted = compactHistoricalBrowserSnapshots(messages);
@@ -122,15 +128,18 @@ test('compactHistoricalBrowserSnapshots: independently preserves latest browser.
 
     assert.equal(oldContentSummary.compacted, true);
     assert.equal(oldContentSummary.tool, 'browser.get_content');
-    assert.equal(oldContentSummary.originalChars, oldContent.length);
+    assert.equal(oldContentSummary.originalChars, c1.length);
     assert.deepEqual(oldContentSummary.meta, {
-        url: 'https://example.test/doc',
+        url: 'https://example.test/doc1',
         pageEpoch: 'e1',
         captureRevision: 3,
     });
 
-    assert.equal(textOf(compacted[2]), latestSnap, 'latest browser.snapshot kept intact');
-    assert.equal(textOf(compacted[3]), latestContent, 'latest browser.get_content kept intact');
+    assert.equal(textOf(compacted[2]), c2, 'recent browser.get_content (2/4) kept intact');
+    assert.equal(textOf(compacted[3]), c3, 'recent browser.get_content (3/4) kept intact');
+    assert.equal(textOf(compacted[4]), latestSnap, 'latest browser.snapshot kept intact');
+    assert.equal(textOf(compacted[5]), c4, 'recent browser.get_content (4/4) kept intact');
+    assert.equal(textOf(compacted[6]), c5, 'latest browser.get_content kept intact');
 });
 
 test('compactHistoricalBrowserSnapshots: leaves small snapshots (<=1500 chars) and non-snapshot tool results untouched', () => {
@@ -297,4 +306,46 @@ test('compactHistoricalBrowserSnapshots: independently compacts older large brow
     assert.equal(oldSummary.tool, 'browser.take_screenshot');
     assert.equal(oldSummary.originalChars, oldShot.length);
     assert.equal(textOf(compacted[1]), latestShot);
+});
+
+test('compactHistoricalBrowserSnapshots: extracts metadata from compact-text browser.snapshot headers while keeping the latest intact', () => {
+    const bodyPadding = Array.from({length: 60}, (_, index) => `  button "Action ${String(index)}" [obs:btn-${String(index)}]`).join('\n');
+    const firstCompact = `[snapshot pageEpoch=epoch-10 rev=2 mode=interaction url="https://example.test/form?step=1&mode=edit" nodes=60/120]\n${bodyPadding}`;
+    const secondCompact = `[snapshot pageEpoch=epoch-10 rev=5 mode=interaction url="https://example.test/form?step=2" nodes=60/120 diff=true changed=4]\n${bodyPadding}`;
+    const latestCompact = `[snapshot pageEpoch=epoch-11 rev=1 mode=overview url="https://example.test/done" nodes=60/120]\n${bodyPadding}`;
+
+    assert.ok(firstCompact.length > COMPACTABLE_SNAPSHOT_MIN_CHARS);
+    assert.ok(secondCompact.length > COMPACTABLE_SNAPSHOT_MIN_CHARS);
+
+    const messages: AgentMessage[] = [
+        makeUserMessage('Submit the form.'),
+        makeToolResult('browser.snapshot', firstCompact, 'cs-1'),
+        makeToolResult('browser__snapshot', secondCompact, 'cs-2'),
+        makeToolResult('browser.snapshot', latestCompact, 'cs-3'),
+    ];
+
+    const compacted = compactHistoricalBrowserSnapshots(messages);
+    assert.equal(textOf(compacted[3]), latestCompact, 'latest compact snapshot must remain untouched');
+
+    const firstSummary = JSON.parse(textOf(compacted[1])) as Record<string, unknown>;
+    assert.equal(firstSummary.compacted, true);
+    assert.equal(firstSummary.tool, 'browser.snapshot');
+    assert.equal(firstSummary.originalChars, firstCompact.length);
+    assert.deepEqual(firstSummary.meta, {
+        url: 'https://example.test/form?step=1&mode=edit',
+        pageEpoch: 'epoch-10',
+        captureRevision: 2,
+        mode: 'interaction',
+    });
+
+    const secondSummary = JSON.parse(textOf(compacted[2])) as Record<string, unknown>;
+    assert.equal(secondSummary.compacted, true);
+    assert.equal(secondSummary.tool, 'browser.snapshot');
+    assert.equal(secondSummary.originalChars, secondCompact.length);
+    assert.deepEqual(secondSummary.meta, {
+        url: 'https://example.test/form?step=2',
+        pageEpoch: 'epoch-10',
+        captureRevision: 5,
+        mode: 'interaction',
+    });
 });

@@ -30,6 +30,10 @@ export {
     serializeProviderVisibleContext,
 } from '../agent/tools/context/measure';
 export {
+    DEFAULT_COMPACT_SNAPSHOT_MAX_CHARS,
+    formatCompactBrowserSnapshot,
+} from '../agent/tools/context/snapshot_text';
+export {
     AGENT_BROWSER_TOOLS,
     classifyAgentToolCall,
     resolveAgentBrowserReadToolNames,

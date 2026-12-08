@@ -435,3 +435,329 @@ test('select_option verifies selection when React/Vue remounts the select elemen
         await browser.close();
     }
 });
+
+test('hidden 0x0 Element Plus switch resolves visible wrapper trigger for click and setChecked', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <div id="ElSwitch" class="el-switch" style="display:inline-flex;align-items:center;height:32px;cursor:pointer">
+            <input id="ElSwitchInput" class="el-switch__input" type="checkbox" role="switch" aria-checked="false"
+              style="width:0;height:0;opacity:0;position:absolute;margin:0">
+            <span class="el-switch__core" style="display:inline-block;width:40px;height:20px;background:#dcdfe6;border-radius:10px"></span>
+          </div>
+          <button id="AntSwitch" type="button" role="switch" aria-checked="false" class="ant-switch"
+            style="width:44px;height:22px">Ant Switch</button>
+          <div id="HiddenSwitch" class="el-switch" style="display:none">
+            <input id="HiddenSwitchInput" class="el-switch__input" type="checkbox" role="switch"
+              style="width:0;height:0;opacity:0;position:absolute;margin:0">
+            <span class="el-switch__core" style="display:inline-block;width:40px;height:20px"></span>
+          </div>
+          <div id="DisabledSwitch" class="el-switch is-disabled" style="display:inline-flex;align-items:center;height:32px">
+            <input id="DisabledSwitchInput" class="el-switch__input" type="checkbox" role="switch" disabled
+              style="width:0;height:0;opacity:0;position:absolute;margin:0">
+            <span class="el-switch__core" style="display:inline-block;width:40px;height:20px"></span>
+          </div>
+          <script>
+            const elSwitch = document.getElementById('ElSwitch');
+            const elInput = document.getElementById('ElSwitchInput');
+            elSwitch.addEventListener('click', () => {
+              elInput.checked = !elInput.checked;
+              elInput.setAttribute('aria-checked', String(elInput.checked));
+            });
+            const antSwitch = document.getElementById('AntSwitch');
+            antSwitch.addEventListener('click', () => {
+              const next = antSwitch.getAttribute('aria-checked') !== 'true';
+              antSwitch.setAttribute('aria-checked', String(next));
+            });
+          </script>
+        `);
+
+        const snapshot = await captureControlSnapshot(page);
+        assert.equal(snapshot.controls.validation.ok, true, JSON.stringify(snapshot.controls.validation.diagnostics));
+
+        const nodeIdByDomId = (id: string) => {
+            const nodeId = Object.keys(snapshot.observation.nodes)
+                .find((candidate) => snapshot.observation.attributes[candidate]?.id === id);
+            assert.ok(nodeId, `node ${id} not captured`);
+            return nodeId;
+        };
+
+        const wrapperNodeId = nodeIdByDomId('ElSwitch');
+        const inputNodeId = nodeIdByDomId('ElSwitchInput');
+        const switchControl = (snapshot.controls.byNodeId[wrapperNodeId] ?? [])
+            .map((id) => snapshot.controls.controls[id])
+            .find((candidate) => candidate?.controlNodeId === inputNodeId);
+        assert.ok(switchControl, 'el-switch control should be indexed under wrapper node');
+        assert.equal(switchControl.triggerNodeId, wrapperNodeId);
+        assert.equal(switchControl.capabilities.includes('click'), true);
+        assert.equal(switchControl.capabilities.includes('toggle'), true);
+
+        const hiddenInputControl = (snapshot.controls.byNodeId[nodeIdByDomId('HiddenSwitchInput')] ?? [])
+            .map((id) => snapshot.controls.controls[id])[0];
+        assert.deepEqual(hiddenInputControl?.capabilities ?? [], []);
+
+        const disabledInputControl = (snapshot.controls.byNodeId[nodeIdByDomId('DisabledSwitchInput')] ?? [])
+            .map((id) => snapshot.controls.controls[id])[0];
+        assert.deepEqual(disabledInputControl?.capabilities ?? [], []);
+
+        const clickWrapper = await executeAtomicClick(page, {nodeId: wrapperNodeId}, {timeoutMs: 1000});
+        assert.equal(clickWrapper.ok, true, clickWrapper.ok ? undefined : JSON.stringify(clickWrapper));
+        assert.equal(await page.locator('#ElSwitchInput').evaluate((el: HTMLInputElement) => el.checked), true);
+
+        const clickHiddenInput = await executeAtomicClick(page, {nodeId: inputNodeId}, {timeoutMs: 1000});
+        assert.equal(clickHiddenInput.ok, true, clickHiddenInput.ok ? undefined : JSON.stringify(clickHiddenInput));
+        assert.equal(await page.locator('#ElSwitchInput').evaluate((el: HTMLInputElement) => el.checked), false);
+
+        for (const desired of [true, true, false, false]) {
+            const setRes = await executeAtomicSetChecked(page, {nodeId: inputNodeId}, desired, {timeoutMs: 1000});
+            assert.equal(setRes.ok, true, setRes.ok ? undefined : JSON.stringify(setRes));
+            assert.equal(await page.locator('#ElSwitchInput').evaluate((el: HTMLInputElement) => el.checked), desired);
+        }
+
+        const antNodeId = nodeIdByDomId('AntSwitch');
+        const antControl = (snapshot.controls.byNodeId[antNodeId] ?? [])
+            .map((id) => snapshot.controls.controls[id])[0];
+        assert.ok(antControl);
+        assert.equal(antControl.capabilities.includes('toggle'), true);
+        const antOn = await executeAtomicSetChecked(page, {nodeId: antNodeId}, true, {timeoutMs: 1000});
+        assert.equal(antOn.ok, true, antOn.ok ? undefined : JSON.stringify(antOn));
+        assert.equal(await page.locator('#AntSwitch').getAttribute('aria-checked'), 'true');
+    } finally {
+        await browser.close();
+    }
+});
+
+test('hidden 0x0 Element Plus checkbox group supports label click, input click, and select_option', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <div id="ElCheckGroup" class="el-checkbox-group" role="group">
+            <label id="LabelOnline" class="el-checkbox" style="display:inline-flex;align-items:center;cursor:pointer;padding:4px">
+              <span class="el-checkbox__input">
+                <input id="InputOnline" class="el-checkbox__original" type="checkbox"
+                  style="width:0;height:0;opacity:0;position:absolute;margin:0">
+                <span class="el-checkbox__inner" style="display:inline-block;width:14px;height:14px;border:1px solid #dcdfe6"></span>
+              </span>
+              <span class="el-checkbox__label">Online activities</span>
+            </label>
+            <label id="LabelPromo" class="el-checkbox" style="display:inline-flex;align-items:center;cursor:pointer;padding:4px">
+              <span class="el-checkbox__input">
+                <input id="InputPromo" class="el-checkbox__original" type="checkbox"
+                  style="width:0;height:0;opacity:0;position:absolute;margin:0">
+                <span class="el-checkbox__inner" style="display:inline-block;width:14px;height:14px;border:1px solid #dcdfe6"></span>
+              </span>
+              <span class="el-checkbox__label">Promotion activities</span>
+            </label>
+          </div>
+        `);
+
+        const snapshot = await captureControlSnapshot(page);
+        assert.equal(snapshot.controls.validation.ok, true, JSON.stringify(snapshot.controls.validation.diagnostics));
+
+        const nodeIdByDomId = (id: string) => {
+            const nodeId = Object.keys(snapshot.observation.nodes)
+                .find((candidate) => snapshot.observation.attributes[candidate]?.id === id);
+            assert.ok(nodeId, `node ${id} not captured`);
+            return nodeId;
+        };
+
+        const groupNodeId = nodeIdByDomId('ElCheckGroup');
+        const labelOnlineNodeId = nodeIdByDomId('LabelOnline');
+        const inputOnlineNodeId = nodeIdByDomId('InputOnline');
+
+        const groupControl = (snapshot.controls.byNodeId[groupNodeId] ?? [])
+            .map((id) => snapshot.controls.controls[id])
+            .find((candidate) => candidate?.kind === 'checkbox_group');
+        assert.ok(groupControl, 'checkbox_group should exist');
+        assert.equal(groupControl.capabilities.includes('select_option'), true);
+
+        const clickLabel = await executeAtomicClick(page, {nodeId: labelOnlineNodeId}, {timeoutMs: 1000});
+        assert.equal(clickLabel.ok, true, clickLabel.ok ? undefined : JSON.stringify(clickLabel));
+        assert.equal(await page.locator('#InputOnline').evaluate((el: HTMLInputElement) => el.checked), true);
+
+        const clickInput = await executeAtomicClick(page, {nodeId: inputOnlineNodeId}, {timeoutMs: 1000});
+        assert.equal(clickInput.ok, true, clickInput.ok ? undefined : JSON.stringify(clickInput));
+        assert.equal(await page.locator('#InputOnline').evaluate((el: HTMLInputElement) => el.checked), false);
+
+        const selectRes = await executeSelectOptionOnPage(page, {
+            kind: 'checkbox_group',
+            nodeId: labelOnlineNodeId,
+            values: ['Online activities', 'Promotion activities'],
+        }, {timeoutMs: 1000});
+        assert.equal(selectRes.ok, true, selectRes.ok ? undefined : JSON.stringify(selectRes));
+        assert.equal(await page.locator('#InputOnline').evaluate((el: HTMLInputElement) => el.checked), true);
+        assert.equal(await page.locator('#InputPromo').evaluate((el: HTMLInputElement) => el.checked), true);
+
+        const deselectOne = await executeSelectOptionOnPage(page, {
+            kind: 'checkbox_group',
+            nodeId: groupNodeId,
+            values: ['Promotion activities'],
+        }, {timeoutMs: 1000});
+        assert.equal(deselectOne.ok, true, deselectOne.ok ? undefined : JSON.stringify(deselectOne));
+        assert.equal(await page.locator('#InputOnline').evaluate((el: HTMLInputElement) => el.checked), false);
+        assert.equal(await page.locator('#InputPromo').evaluate((el: HTMLInputElement) => el.checked), true);
+    } finally {
+        await browser.close();
+    }
+});
+
+test('hidden 0x0 Element Plus radio group supports label click and select_option', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <div id="ElRadioGroup" class="el-radio-group" role="radiogroup">
+            <label id="LabelSponsor" class="el-radio" style="display:inline-flex;align-items:center;cursor:pointer;padding:4px">
+              <span class="el-radio__input">
+                <input id="InputSponsor" class="el-radio__original" type="radio" name="res" value="Sponsor"
+                  style="width:0;height:0;opacity:0;position:absolute;margin:0">
+                <span class="el-radio__inner" style="display:inline-block;width:14px;height:14px;border:1px solid #dcdfe6;border-radius:50%"></span>
+              </span>
+              <span class="el-radio__label">Sponsor</span>
+            </label>
+            <label id="LabelVenue" class="el-radio" style="display:inline-flex;align-items:center;cursor:pointer;padding:4px">
+              <span class="el-radio__input">
+                <input id="InputVenue" class="el-radio__original" type="radio" name="res" value="Venue"
+                  style="width:0;height:0;opacity:0;position:absolute;margin:0">
+                <span class="el-radio__inner" style="display:inline-block;width:14px;height:14px;border:1px solid #dcdfe6;border-radius:50%"></span>
+              </span>
+              <span class="el-radio__label">Venue</span>
+            </label>
+          </div>
+        `);
+
+        const snapshot = await captureControlSnapshot(page);
+        assert.equal(snapshot.controls.validation.ok, true, JSON.stringify(snapshot.controls.validation.diagnostics));
+
+        const nodeIdByDomId = (id: string) => {
+            const nodeId = Object.keys(snapshot.observation.nodes)
+                .find((candidate) => snapshot.observation.attributes[candidate]?.id === id);
+            assert.ok(nodeId, `node ${id} not captured`);
+            return nodeId;
+        };
+
+        const groupNodeId = nodeIdByDomId('ElRadioGroup');
+        const labelVenueNodeId = nodeIdByDomId('LabelVenue');
+
+        const groupControl = (snapshot.controls.byNodeId[groupNodeId] ?? [])
+            .map((id) => snapshot.controls.controls[id])
+            .find((candidate) => candidate?.kind === 'radio_group');
+        assert.ok(groupControl, 'radio_group should exist');
+        assert.equal(groupControl.capabilities.includes('select_option'), true);
+
+        const clickLabel = await executeAtomicClick(page, {nodeId: labelVenueNodeId}, {timeoutMs: 1000});
+        assert.equal(clickLabel.ok, true, clickLabel.ok ? undefined : JSON.stringify(clickLabel));
+        assert.equal(await page.locator('#InputVenue').evaluate((el: HTMLInputElement) => el.checked), true);
+        assert.equal(await page.locator('#InputSponsor').evaluate((el: HTMLInputElement) => el.checked), false);
+
+        const selectSponsor = await executeSelectOptionOnPage(page, {
+            kind: 'radio_group',
+            nodeId: groupNodeId,
+            values: ['Sponsor'],
+        }, {timeoutMs: 1000});
+        assert.equal(selectSponsor.ok, true, selectSponsor.ok ? undefined : JSON.stringify(selectSponsor));
+        assert.equal(await page.locator('#InputSponsor').evaluate((el: HTMLInputElement) => el.checked), true);
+        assert.equal(await page.locator('#InputVenue').evaluate((el: HTMLInputElement) => el.checked), false);
+    } finally {
+        await browser.close();
+    }
+});
+
+test('select_option uses verifySelector fallback when remounted select has duplicate option sets', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <div id="mount-a">
+            <select id="SortA">
+              <option value="az" selected>A to Z</option>
+              <option value="za">Z to A</option>
+            </select>
+          </div>
+          <div id="mount-b">
+            <select id="SortB">
+              <option value="az" selected>A to Z</option>
+              <option value="za">Z to A</option>
+            </select>
+          </div>
+          <script>
+            function bind() {
+              const sel = document.getElementById('SortA');
+              sel.addEventListener('change', (e) => {
+                const chosen = e.target.value;
+                const next = document.createElement('select');
+                next.id = 'SortA';
+                for (const [val, label] of [['az', 'A to Z'], ['za', 'Z to A']]) {
+                  const opt = document.createElement('option');
+                  opt.value = val;
+                  opt.textContent = label;
+                  opt.selected = val === chosen;
+                  next.appendChild(opt);
+                }
+                document.getElementById('mount-a').replaceChildren(next);
+                bind();
+              });
+            }
+            bind();
+          </script>
+        `);
+        const initial = await findControlByDomId(page, 'SortA');
+        const result = await executeSelectOptionOnPage(page, {
+            kind: 'native_select',
+            nodeId: initial.nodeId,
+            values: ['za'],
+        }, {
+            verifySelector: '#SortA',
+        });
+        assert.equal(result.ok, true, result.ok ? undefined : JSON.stringify(result));
+        if (result.ok) {
+            assert.deepEqual(result.selectedValues, ['za']);
+        }
+    } finally {
+        await browser.close();
+    }
+});
+
+test('Element Plus opacity:0 z-index:-1 radio input redirects click to visible label.el-radio wrapper', async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+        const page = await browser.newPage();
+        await page.setContent(`
+          <style>
+            .el-radio { display: inline-flex; align-items: center; position: relative; cursor: pointer; padding: 6px 10px; }
+            .el-radio__input { position: relative; display: inline-flex; width: 16px; height: 16px; }
+            .el-radio__original { opacity: 0; position: absolute; inset: 0; width: 16px; height: 16px; z-index: -1; margin: 0; }
+            .el-radio__inner { position: relative; z-index: 1; display: inline-block; width: 16px; height: 16px; border: 1px solid #999; border-radius: 50%; background: #fff; }
+          </style>
+          <div class="el-radio-group" role="radiogroup" aria-label="Resources">
+            <label class="el-radio" id="OverlayRadioSponsor">
+              <span class="el-radio__input">
+                <input class="el-radio__original" id="OverlayInputSponsor" type="radio" name="overlay-res" value="Sponsor">
+                <span class="el-radio__inner"></span>
+              </span>
+              <span class="el-radio__label">Sponsor</span>
+            </label>
+            <label class="el-radio" id="OverlayRadioVenue">
+              <span class="el-radio__input">
+                <input class="el-radio__original" id="OverlayInputVenue" type="radio" name="overlay-res" value="Venue">
+                <span class="el-radio__inner"></span>
+              </span>
+              <span class="el-radio__label">Venue</span>
+            </label>
+          </div>
+        `);
+        const snapshot = await captureControlSnapshot(page);
+        assert.equal(snapshot.controls.validation.ok, true, JSON.stringify(snapshot.controls.validation.diagnostics));
+        const inputVenue = Object.keys(snapshot.observation.nodes).find(
+            (id) => snapshot.observation.attributes[id]?.id === 'OverlayInputVenue',
+        );
+        assert.ok(inputVenue, 'expected OverlayInputVenue nodeId');
+        const clickResult = await executeAtomicClick(page, {nodeId: inputVenue}, {timeoutMs: 2000});
+        assert.equal(clickResult.ok, true, clickResult.ok ? undefined : JSON.stringify(clickResult));
+        assert.equal(await page.locator('#OverlayInputVenue').evaluate((el: HTMLInputElement) => el.checked), true);
+    } finally {
+        await browser.close();
+    }
+});
